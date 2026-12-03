@@ -8,8 +8,22 @@
 #include "Modules/SceneContent/SceneContentModule.hpp"
 #include "Modules/SplatLoader/SplatModule.hpp"
 
+#include "Engine/Vulkan/DebugUtilities.hpp"
+
+#include <cstdlib>
+#include <cstring>
+#include <exception>
 #include <thread>
 #include <vector>
+
+namespace
+{
+    bool VulkanValidationRequested()
+    {
+        const char* value = std::getenv("GK_TEST_VULKAN_VALIDATION");
+        return value != nullptr && std::strcmp(value, "1") == 0;
+    }
+}
 
 // Define the global hook for creating the game instance.
 // This is called by NextEngine internally.
@@ -26,7 +40,7 @@ EngineTestFixture::EngineTestFixture()
 
     // Mock arguments
     // Using a minimal resolution to speed up tests, renderer=0 (usually path tracer or default)
-    const char* argv[] = {
+    std::vector<const char*> argv = {
         "gkNextUnitTests",
         "--width=800",
         "--height=600",
@@ -36,9 +50,14 @@ EngineTestFixture::EngineTestFixture()
         // Hidden window: tests render a real swapchain but should never pop a window or steal focus.
         "--hidden-window"
     };
-    int argc = sizeof(argv) / sizeof(argv[0]);
+    vulkanValidation_ = VulkanValidationRequested();
+    if (vulkanValidation_)
+    {
+        argv.push_back("--validation");
+        validationErrorsAtStart_ = Vulkan::ValidationErrorCount();
+    }
 
-    options_ = std::make_unique<Runtime::Config::Options>(argc, argv);
+    options_ = std::make_unique<Runtime::Config::Options>(static_cast<int>(argv.size()), argv.data());
     GOption = options_.get();
 
     engine_ = std::make_unique<NextEngine>(*GOption);
@@ -65,6 +84,14 @@ EngineTestFixture::~EngineTestFixture()
     // Clear the global pointer
     GOption = nullptr;
     options_.reset();
+
+    // Skipped while unwinding: the test has already failed, and the [Vulkan][ERROR] lines are in the log.
+    if (vulkanValidation_ && std::uncaught_exceptions() == 0)
+    {
+        const uint64_t validationErrors = Vulkan::ValidationErrorCount() - validationErrorsAtStart_;
+        INFO("Vulkan validation errors (see the [Vulkan][ERROR] lines in the log): " << validationErrors);
+        CHECK(validationErrors == 0);
+    }
 }
 
 void EngineTestFixture::Simulate(int frames)

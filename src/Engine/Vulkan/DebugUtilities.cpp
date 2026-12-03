@@ -89,6 +89,8 @@ const char* Strings::VendorId(const uint32_t vendorId)
 namespace
 {
 
+std::atomic<uint64_t> GValidationErrorCount{0};
+
 const char* ObjectTypeToString(const VkObjectType objectType)
 {
     switch (objectType)
@@ -182,6 +184,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL VulkanDebugCallback(
             SPDLOG_WARN("{}", message);
             break;
         case VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT:
+            GValidationErrorCount.fetch_add(1, std::memory_order_relaxed);
             SPDLOG_ERROR("{}", message);
             break;
         default:
@@ -207,6 +210,11 @@ void DestroyDebugUtilsMessengerExt(VkInstance instance, VkDebugUtilsMessengerEXT
 }
 
 } // namespace
+
+uint64_t ValidationErrorCount()
+{
+    return GValidationErrorCount.load(std::memory_order_relaxed);
+}
 
 // ============================================================================
 // DebugUtils

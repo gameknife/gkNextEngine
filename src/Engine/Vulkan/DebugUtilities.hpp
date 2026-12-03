@@ -46,6 +46,10 @@ namespace Vulkan
     void Check(VkResult result, const char* operation);
     const char* ToString(VkResult result);
 
+    // ERROR-severity messages the debug messenger has received since the process started. It only
+    // moves while validation layers are on (--validation); unit tests read it to fail on them.
+    uint64_t ValidationErrorCount();
+
     // ============================================================================
     // Version
     // ============================================================================

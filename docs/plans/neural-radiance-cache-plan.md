@@ -23,10 +23,11 @@ last_updated: 2026-12-03
 | 构建 | `gnb.bat build`（默认 `gkNextRenderer` + `gkNextUnitTests`） | 通过 |
 | 神经单测 | `out/build/windows/bin/gkNextUnitTests.exe "[Neural]"` | 全部通过，或在不支持的设备上带说明跳过 |
 | 全量单测 | `out/build/windows/bin/gkNextUnitTests.exe` | 不新增失败。基线见下 |
+| validation 下的 GPU 单测 | `GK_TEST_VULKAN_VALIDATION=1 out/build/windows/bin/gkNextUnitTests.exe "[GPU]"` | 除基线外没有失败；validation 报错会让对应用例失败 |
 | smoke | `gnb.bat validate --all --tag smoke` | 13/13 |
 | 行数 | `gnb.bat loc` | Engine 低于 50k；NRC 的 C++ 合计不超过 800 行（设计 §10） |
 
-**全量单测的已知失败基线**（N0-1 合入时，613 个用例中 8 个失败，都与 NRC 无关）：
+**全量单测的已知失败基线**（N0-2 合入时，613 个用例中 8 个失败，都与 NRC 无关。其中 6 个带 `[GPU]` tag：物理推进的 5 个和 `Terrain walkability`）：
 
 - 物理推进：`Physical Simulation of Static Body Visibility`、`SetBodyVelocity Reactivates Resting Dynamic Body`、
   `Dynamic Physics Offset Uses Local Space`、`Wheeled vehicle suspension and drivetrain telemetry`、
@@ -44,8 +45,12 @@ last_updated: 2026-12-03
   - 桌面 instance 已在 N0-1 升到 1.3（`Engine.cpp` 的 `CreateRenderer`，版本可用 `Instance::ApiVersion()` 查询）；
     Android / iOS 仍是 1.2。其余 shader 都是 1.5。
   - 所以 N0-3 的开启条件要包括：instance 与设备的 API 版本都 ≥ 1.3。
-- **单测 fixture 没法打开 validation layer。** `TestCommon.cpp` 的启动参数是写死的。
-  CoopVec 用法出错时常常不报错、只是结果不对，所以 N0-2 先补一个开关。
+- **单测可开 validation layer（N0-2）。** 设环境变量 `GK_TEST_VULKAN_VALIDATION=1` 后，`EngineTestFixture`
+  加上 `--validation`，并把用例运行期间的 validation ERROR（`Vulkan::ValidationErrorCount()`）计为失败。
+  CoopVec 用错时常常不报错、只是结果不对，N0-5 起的 CoopVec 单测都要在这个开关下跑。
+- **新单测文件要手动登记。** `src/Tests/CMakeLists.txt` 的源文件列表是手写的，不是 glob；新文件用
+  `list(APPEND unitTestSources ...)` 加在最后，和 `Test_SunCascades.cpp` 一样。插在列表中间会打乱 unity 分批，
+  已经实测会让 `Test_NextDayzContracts.cpp` 里的匿名命名空间函数撞名而编译失败。
 - **GPU 计算单测有现成模式。** `Test_Bindless3DTexture.cpp` 用
   `PipelineCommon::ZeroBindCustomPushConstantPipeline` 加载 `assets/shaders/Util.*.comp.slang.spv`，
   缓冲区地址通过 push constant 传入，用 `SingleTimeCommands::Submit` 提交，结果放在 host-visible 缓冲区里读回。
@@ -58,18 +63,7 @@ last_updated: 2026-12-03
 
 ## M0 底座
 
-M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）已完成。做完时：设备能力有一行 `[Neural]` 日志，`NeuralMlp.slang` 有两个后端，设计 §11 的四个单元测试全部通过。
-
-### N0-2 单测可开 validation layer
-
-- **做法**：`EngineTestFixture` 在环境变量 `GK_TEST_VULKAN_VALIDATION=1` 时追加 `--validation`。
-  validation 报错计为测试失败，有两种实现方式，二选一：
-  - debug messenger 计数后由 fixture 析构时检查；
-  - 测试结束时读 messenger 的计数。
-- **完成标准**：
-  - 开关打开后，`[Bindless3D]` 等现有 GPU 单测仍然通过；
-  - 故意写错的用例会因为 validation 报错而失败。验证完删掉这个用例，不提交。
-- **验证**：通用检查，再加 `GK_TEST_VULKAN_VALIDATION=1 gkNextUnitTests "[GPU]"`。
+M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）和 N0-2（单测可开 validation layer）已完成。做完时：设备能力有一行 `[Neural]` 日志，`NeuralMlp.slang` 有两个后端，设计 §11 的四个单元测试全部通过。
 
 ### N0-3 设备能力探测
 
@@ -103,7 +97,7 @@ M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）已完成。做完时�
     - 相对 L2 loss（设计 §6）；
     - 逐元素 Adam。
   - 新增测试 shader `assets/shaders/Util.NeuralMlpTestScalar.comp.slang`，用 mode 字段选择：前向、训练一步（前向 + loss + 反向）、Adam。
-  - 新增 `src/Tests/Test_NeuralMlp.cpp`，tag 为 `[GPU][Unit][Neural]`。
+  - 新增 `src/Tests/Test_NeuralMlp.cpp`，tag 为 `[GPU][Unit][Neural]`，登记在 `src/Tests/CMakeLists.txt` 列表最后。
 - **单测 1（标量部分）**：拟合二维函数 `f(x, y) = sin(πx)·cos(πy)`，定义域 [-1, 1]²。
   - 输入：x、y 各取 8 个频率的 sin/cos 编码，凑成 32 维；
   - 网络：与 NRC 相同的 32 → 64 → 64 → 64 → 16，只用第一个输出；

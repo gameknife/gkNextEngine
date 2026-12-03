@@ -566,7 +566,9 @@ namespace Vulkan::GaussianSplat
                 sortedIndexBuffer_->GetDeviceAddress(), modelStateBuffers_[imageIndex]->GetDeviceAddress(),
                 0u, splatCount_,
                 extent.width, extent.height, std::clamp(settings->sigma, 1.0f, 4.0f)};
-            vkCmdPushConstants(commandBuffer, pipelineLayout_->Handle(), VK_SHADER_STAGE_VERTEX_BIT,
+            // Every stage of the layout's push-constant range (VUID-vkCmdPushConstants-offset-01796).
+            vkCmdPushConstants(commandBuffer, pipelineLayout_->Handle(),
+                               VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                                0, sizeof(push), &push);
             vkCmdDrawIndirect(commandBuffer, drawIndirectBuffer_->Handle(), 0, 1, sizeof(VkDrawIndirectCommand));
             vkCmdEndRenderPass(commandBuffer);

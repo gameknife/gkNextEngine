@@ -46,6 +46,7 @@
 - [SoftwareModern / SoftwareTracing 性能分析与优化方案](designs/software-modern-performance-analysis.md)（代码审计完成；优化待实施）
 - [大气散射与高度雾](designs/atmosphere-and-height-fog-design.md)
 - [GI 缓存与体素资源](designs/gi-cache-architecture.md)
+- [神经辐射缓存（NRC）与 Slang 神经着色底座](designs/neural-radiance-cache-design.md)（待实施；CoopVec 在线训练 MLP，与 SHARC A/B）
 - [AmbientCube Bake 磁盘缓存](designs/ambientcube-bake-cache-design.md)
 - [CPU TLAS 快照与后台重建](designs/cpu-tlas-snapshot-architecture.md)
 - [RenderView 多视图](designs/multi-viewport-renderview-design.md)

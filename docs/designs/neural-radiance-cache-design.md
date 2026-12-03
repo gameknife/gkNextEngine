@@ -41,6 +41,7 @@ last_updated: 2026-12-03
 | 附带能力 | 驱动支持 `VK_EXT_shader_replicated_composites`、`VK_EXT_shader_atomic_float`（`shaderBufferFloat32AtomicAdd`）、`VK_NV_shader_atomic_float16_vector`、`vulkanMemoryModel` 和 `shaderFloat16`。引擎目前只开了 `shaderFloat16` |
 | Slang | `gnb.toml` 的 `[external.slang]` 固定 2026.23.1，不再用 Vulkan SDK 1.4.341.1 自带的 2026.1（见 [CMake 结构与目标维护](../guides/cmake-structure.md)）；`gk_compile_slang_shader` 按 `-target spirv` 编译 |
 | 推理 | `coopVecMatMulAdd` 生成 `OpCooperativeVectorMatrixMulAddNV`，需要 `CooperativeVectorNV`、`Float16`、`VulkanMemoryModel` 和 `ReplicatedCompositesEXT` 四个 capability |
+| SPIR-V 版本 | CoopVec 模块只能是 SPIR-V 1.6：指定 `spirv_1_5` 时 slangc 会隐式升级（E41012）。1.6 需要 Vulkan 1.3，而引擎目前用 1.2 创建 instance，其余 shader 都是 1.5 |
 | 训练 | `coopVecMatMul`（`transpose = true`，`TrainingOptimal`）、`coopVecOuterProductAccumulate`（可累加到 Float32 矩阵）和 `coopVecReduceSumAccumulate` 都能编译并通过 spirv-val，额外需要 `CooperativeVectorTrainingNV` |
 | 自动微分 | `CoopVec<T, N>` 在 2026.23.1 里已是 `IDifferentiable`，但 `coopVecMatMulAdd` 等矩阵操作不可反向微分（E41022）。MLP 的反向传播仍须手写（§10） |
 | Slang `neural` 模块 | `import slang.neural;`，编译要加 `-experimental-feature`。提供 `FFLayer`、激活函数和 `PermutoEncoder`；向量后端有标量的 `InlineVector`，和用 KHR cooperative matrix 模拟协作向量的 `WaveTangledVector`；训练走 `bwd_diff`。**不使用**，原因见下 |
@@ -194,6 +195,8 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
 ## 9. 设备能力与回退
 
 - **开启条件**：以下能力都满足时才开启，缺任何一项都整体关闭。
+  - instance 与设备的 API 版本都不低于 1.3（CoopVec 模块是 SPIR-V 1.6，见 §2）。桌面 instance 改为请求
+    `min(加载器版本, 1.3)`，Android / iOS 维持 1.2；
   - `VK_NV_cooperative_vector`，特性位 `cooperativeVector` 与 `cooperativeVectorTraining` 都为真；
   - `cooperativeVectorSupportedStages` 包含 compute；
   - `vulkanMemoryModel`；
@@ -269,10 +272,9 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
 
 ## 12. 落地顺序
 
-详细的执行计划（编号、完成标准、每步要运行的命令）在开工时写到
-`docs/plans/neural-radiance-cache-plan.md`。
+执行计划（编号、完成标准、每步要运行的命令）见 [神经辐射缓存（NRC）实施计划](../plans/neural-radiance-cache-plan.md)。
 
-- **M0 底座**：设备能力与 `[Neural]` 日志、`NeuralMlp.slang` 两个后端、§11 的四个单元测试。不改动渲染。
+- **M0 底座**：桌面 Vulkan 1.3 instance、设备能力与 `[Neural]` 日志、`NeuralMlp.slang` 两个后端、§11 的四个单元测试。不改动渲染。
 - **M1 训练旁路**：§5 接口改动（单独提交、SHARC 不变），训练样本、训练与优化三个 pass，`r.nrc.debugMode 1`。
   这一步能看到网络实时学到的场景光照，以及移动光源后的重新适应，但不影响最终画面。
 - **M2 查询与评估**：`Core.NrcQuery` 与 `ResolvePending`，按 §11 做等耗时对比和调参，决定默认值与放宽查询条件。

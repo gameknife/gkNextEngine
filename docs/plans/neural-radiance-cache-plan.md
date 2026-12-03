@@ -26,13 +26,12 @@ last_updated: 2026-12-03
 | smoke | `gnb.bat validate --all --tag smoke` | 13/13 |
 | 行数 | `gnb.bat loc` | Engine 低于 50k；NRC 的 C++ 合计不超过 800 行（设计 §10） |
 
-**全量单测的已知失败基线**（4cafbdc4，613 个用例中 9 个失败，都与 NRC 无关）：
+**全量单测的已知失败基线**（N0-1 合入时，613 个用例中 8 个失败，都与 NRC 无关）：
 
 - 物理推进：`Physical Simulation of Static Body Visibility`、`SetBodyVelocity Reactivates Resting Dynamic Body`、
   `Dynamic Physics Offset Uses Local Space`、`Wheeled vehicle suspension and drivetrain telemetry`、
   `Geo city walkability: streets connect, towers block, harbour is off limits`；
-- 缺生成数据：`Terrain walkability: river blocks, bridge connects`、`Geo POI sidecars describe places inside their tile`、
-  `NextDayz published contract sites match the map's site anchors`；
+- 缺生成数据：`Terrain walkability: river blocks, bridge connects`、`Geo POI sidecars describe places inside their tile`；
 - 翻译表：`NextDayz translations cover item descriptions and preserve format contracts`。
 
 这些用例被修好后，从基线里删掉。
@@ -42,8 +41,9 @@ last_updated: 2026-12-03
 - **CoopVec shader 只能是 SPIR-V 1.6。**
   - 用 Slang 2026.23.1 加 `-profile spirv_1_5` 编译 CoopVec，slangc 会隐式升级到 1.6（警告 E41012）。
   - spirv-val 在 Vulkan 1.2 语义下拒绝 1.6 的模块。
-  - 引擎现在用 `VK_API_VERSION_1_2` 创建 instance（`Engine.cpp` 的 `CreateRenderer`），其余 shader 都是 1.5。
-  - 因此 N0-1 先把桌面 instance 升到 1.3；同时“设备 API 版本 ≥ 1.3”成为神经着色的开启条件之一。
+  - 桌面 instance 已在 N0-1 升到 1.3（`Engine.cpp` 的 `CreateRenderer`，版本可用 `Instance::ApiVersion()` 查询）；
+    Android / iOS 仍是 1.2。其余 shader 都是 1.5。
+  - 所以 N0-3 的开启条件要包括：instance 与设备的 API 版本都 ≥ 1.3。
 - **单测 fixture 没法打开 validation layer。** `TestCommon.cpp` 的启动参数是写死的。
   CoopVec 用法出错时常常不报错、只是结果不对，所以 N0-2 先补一个开关。
 - **GPU 计算单测有现成模式。** `Test_Bindless3DTexture.cpp` 用
@@ -58,21 +58,7 @@ last_updated: 2026-12-03
 
 ## M0 底座
 
-M0 不改动渲染。做完时：设备能力有一行 `[Neural]` 日志，`NeuralMlp.slang` 有两个后端，设计 §11 的四个单元测试全部通过。
-
-### N0-1 桌面 instance 升到 Vulkan 1.3
-
-- **做法**：
-  - `CreateRenderer` 请求 `min(vkEnumerateInstanceVersion(), VK_API_VERSION_1_3)`；Android 和 iOS 维持 1.2。
-  - VMA 的 `vulkanApiVersion` 保持 1.2，因为它只要求不超过 instance 版本。
-  - 启动时把 instance 版本打进现有的设备日志。
-- **完成标准**：
-  - Windows 日志显示 instance 1.3，其他行为不变。
-  - 打开 validation layer 跑 `smoke`，结果与改动前一致，没有新增 validation 报错。
-- **验证**：
-  - 通用检查；
-  - 改动前后各跑一次 `gnb.bat validate --script assets/agentscripts/smoke.agentscript.json -- --validation`，比较两次的 validation 报错；
-  - 用 `-- --forcenort` 再跑一次 smoke。CI 的 Lavapipe 通道走的就是这条路径。
+M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）已完成。做完时：设备能力有一行 `[Neural]` 日志，`NeuralMlp.slang` 有两个后端，设计 §11 的四个单元测试全部通过。
 
 ### N0-2 单测可开 validation layer
 
@@ -100,7 +86,7 @@ M0 不改动渲染。做完时：设备能力有一行 `[Neural]` 日志，`Neur
     - `trainingFloat32Accumulation`；
     - 选中的推理组合和训练组合。
   - 对外提供 `SupportsNeuralShading()`。
-  - 开启条件：设计 §9 的全部条件，加上设备 API 版本 ≥ 1.3。
+  - 开启条件：设计 §9 的全部条件，其中包括 `Instance::ApiVersion()` 与设备 API 版本都 ≥ 1.3。
   - 新增 `--forcenoneural` 选项（与 `--forcenort` 对称），在支持的设备上也能走回退路径。
 - **完成标准**：
   - 4070 上打出一行 `[Neural]` 日志，写明是否开启、fp32 累加是否可用、选中了哪些组合；

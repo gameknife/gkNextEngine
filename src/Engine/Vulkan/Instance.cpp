@@ -32,13 +32,12 @@ namespace
 
 }
 
-Instance::Instance(const class Window& window, const std::vector<const char*>& validationLayers, uint32_t vulkanVersion,
-                   const bool enableSynchronizationValidation) :
+Instance::Instance(const class Window& window, const std::vector<const char*>& validationLayers, uint32_t minVersion,
+                   uint32_t preferredVersion, const bool enableSynchronizationValidation) :
     window_(window),
-    validationLayers_(validationLayers)
+    validationLayers_(validationLayers),
+    apiVersion_(ResolveApiVersion(minVersion, preferredVersion))
 {
-    // Check the minimum version.
-    CheckVulkanMinimumVersion(vulkanVersion);
 
     // Get the list of required extensions.
     auto extensions = window.GetRequiredInstanceExtensions();
@@ -102,7 +101,7 @@ Instance::Instance(const class Window& window, const std::vector<const char*>& v
     appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
     appInfo.pEngineName = "No Engine";
     appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
-    appInfo.apiVersion = vulkanVersion;
+    appInfo.apiVersion = apiVersion_;
 
     VkInstanceCreateInfo createInfo = {};
     createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -240,9 +239,13 @@ bool Instance::SupportsRayQuery(VkPhysicalDevice physicalDevice) const
     return rayQueryFeatures.rayQuery && accelerationStructureFeatures.accelerationStructure;
 }
 
-void Instance::CheckVulkanMinimumVersion(const uint32_t minVersion)
+uint32_t Instance::ResolveApiVersion(const uint32_t minVersion, const uint32_t preferredVersion)
 {
-    #if !ANDROID
+    #if ANDROID
+    // Android loaders are not queried here; the minimum is what the engine has always asked for.
+    (void)preferredVersion;
+    return minVersion;
+    #else
     uint32_t version;
     Check(vkEnumerateInstanceVersion(&version),
         "query instance version");
@@ -253,6 +256,10 @@ void Instance::CheckVulkanMinimumVersion(const uint32_t minVersion)
 
         Throw(std::runtime_error(out));
     }
+
+    // Compare major.minor only: the loader's patch number is its SDK build, not an API it adds.
+    const uint32_t loaderApi = VK_MAKE_API_VERSION(0, VK_API_VERSION_MAJOR(version), VK_API_VERSION_MINOR(version), 0);
+    return std::max(minVersion, std::min(loaderApi, preferredVersion));
     #endif
 }
 

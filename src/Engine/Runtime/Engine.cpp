@@ -138,8 +138,15 @@ namespace NextRenderer
             validationLayers.push_back("VK_LAYER_KHRONOS_validation");
         }
 
+        // Cooperative-vector shaders are SPIR-V 1.6, which needs a 1.3 instance, so desktop asks for
+        // 1.3 where the loader has it. Mobile stays on 1.2: neural shading is desktop-only.
+#if ANDROID || IOS
+        constexpr uint32_t preferredVulkanVersion = VK_API_VERSION_1_2;
+#else
+        constexpr uint32_t preferredVulkanVersion = VK_API_VERSION_1_3;
+#endif
         Vulkan::Instance* instance = new Vulkan::Instance(
-            *window, validationLayers, VK_API_VERSION_1_2, GOption->SyncValidation);
+            *window, validationLayers, VK_API_VERSION_1_2, preferredVulkanVersion, GOption->SyncValidation);
 
         const auto& physicalDevices = instance->PhysicalDevices();
         const uint32_t selectedGpuIdx = GOption->GpuIdx < physicalDevices.size() ? GOption->GpuIdx : 0;

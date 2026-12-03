@@ -108,9 +108,10 @@ namespace
         return true;
     }
 
-    void PrintVulkanSdkInformation()
+    void PrintVulkanSdkInformation(const Vulkan::Instance& instance)
     {
-        SPDLOG_INFO("Vulkan SDK Header Version: {}", VK_HEADER_VERSION);
+        SPDLOG_INFO("Vulkan SDK Header Version: {}, instance API {}", VK_HEADER_VERSION,
+                    to_string(Vulkan::Version(instance.ApiVersion())));
     }
     
     void PrintVulkanDevices(const std::vector<VkPhysicalDevice>& physicalDevices)
@@ -666,7 +667,7 @@ namespace Vulkan
     void VulkanBaseRenderer::Start()
     {
         // setup vulkan
-        PrintVulkanSdkInformation();
+        PrintVulkanSdkInformation(*ctx_.instance);
         PrintVulkanDevices(ctx_.instance->PhysicalDevices());
         SelectPhysicalDevice(GOption->GpuIdx);
         PrintVulkanSwapChainInformation(*this);

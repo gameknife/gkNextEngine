@@ -12,11 +12,15 @@ namespace Vulkan
 
         VULKAN_NON_COPIABLE(Instance)
 
-        Instance(const Window& window, const std::vector<const char*>& validationLayers, uint32_t vulkanVersion,
-                 bool enableSynchronizationValidation = false);
+        // minVersion must be available from the loader. The instance asks for preferredVersion when
+        // the loader has it, and for the loader's own version (at least minVersion) when it does not.
+        Instance(const Window& window, const std::vector<const char*>& validationLayers, uint32_t minVersion,
+                 uint32_t preferredVersion, bool enableSynchronizationValidation = false);
         ~Instance();
 
         const class Window& Window() const { return window_; }
+        // The apiVersion the instance was created with. A device may still report a lower one.
+        uint32_t ApiVersion() const { return apiVersion_; }
 
         const std::vector<VkExtensionProperties>& Extensions() const { return extensions_; }
         const std::vector<VkLayerProperties>& Layers() const { return layers_; }
@@ -31,11 +35,12 @@ namespace Vulkan
         void GetVulkanLayers();
         void GetVulkanPhysicalDevices();
 
-        static void CheckVulkanMinimumVersion(uint32_t minVersion);
+        static uint32_t ResolveApiVersion(uint32_t minVersion, uint32_t preferredVersion);
         static void CheckVulkanValidationLayerSupport(const std::vector<const char*>& validationLayers);
 
         const class Window& window_;
         const std::vector<const char*> validationLayers_;
+        uint32_t apiVersion_ = 0;
 
         VULKAN_HANDLE(VkInstance, instance_)
 

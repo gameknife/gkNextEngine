@@ -41,7 +41,7 @@ last_updated: 2026-12-03
 | 附带能力 | 驱动支持 `VK_EXT_shader_replicated_composites`、`VK_EXT_shader_atomic_float`（`shaderBufferFloat32AtomicAdd`）、`VK_NV_shader_atomic_float16_vector`、`vulkanMemoryModel` 和 `shaderFloat16`。引擎目前只开了 `shaderFloat16` |
 | Slang | `gnb.toml` 的 `[external.slang]` 固定 2026.23.1，不再用 Vulkan SDK 1.4.341.1 自带的 2026.1（见 [CMake 结构与目标维护](../guides/cmake-structure.md)）；`gk_compile_slang_shader` 按 `-target spirv` 编译 |
 | 推理 | `coopVecMatMulAdd` 生成 `OpCooperativeVectorMatrixMulAddNV`，需要 `CooperativeVectorNV`、`Float16`、`VulkanMemoryModel` 和 `ReplicatedCompositesEXT` 四个 capability |
-| SPIR-V 版本 | CoopVec 模块只能是 SPIR-V 1.6：指定 `spirv_1_5` 时 slangc 会隐式升级（E41012）。1.6 需要 Vulkan 1.3，而引擎目前用 1.2 创建 instance，其余 shader 都是 1.5 |
+| SPIR-V 版本 | CoopVec 模块只能是 SPIR-V 1.6：指定 `spirv_1_5` 时 slangc 会隐式升级（E41012）。1.6 需要 Vulkan 1.3。桌面 instance 因此请求 `min(加载器版本, 1.3)`（`Instance::ApiVersion()`），Android / iOS 仍是 1.2；其余 shader 都是 1.5 |
 | 训练 | `coopVecMatMul`（`transpose = true`，`TrainingOptimal`）、`coopVecOuterProductAccumulate`（可累加到 Float32 矩阵）和 `coopVecReduceSumAccumulate` 都能编译并通过 spirv-val，额外需要 `CooperativeVectorTrainingNV` |
 | 自动微分 | `CoopVec<T, N>` 在 2026.23.1 里已是 `IDifferentiable`，但 `coopVecMatMulAdd` 等矩阵操作不可反向微分（E41022）。MLP 的反向传播仍须手写（§10） |
 | Slang `neural` 模块 | `import slang.neural;`，编译要加 `-experimental-feature`。提供 `FFLayer`、激活函数和 `PermutoEncoder`；向量后端有标量的 `InlineVector`，和用 KHR cooperative matrix 模拟协作向量的 `WaveTangledVector`；训练走 `bwd_diff`。**不使用**，原因见下 |

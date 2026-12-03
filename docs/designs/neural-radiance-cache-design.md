@@ -38,14 +38,15 @@ last_updated: 2026-12-03
 |---|---|
 | GPU / 驱动 | RTX 4070（Ada），驱动 621.01，Vulkan 1.4.357 |
 | 协作向量 | 驱动暴露 `VK_NV_cooperative_vector` rev 4。没有 KHR/EXT 跨厂商版本 |
-| 附带能力 | 驱动支持 `VK_EXT_shader_replicated_composites`、`VK_EXT_shader_atomic_float`（`shaderBufferFloat32AtomicAdd`）、`VK_NV_shader_atomic_float16_vector`、`vulkanMemoryModel` 和 `shaderFloat16`。引擎目前只开了 `shaderFloat16` |
+| 附带能力 | 驱动支持 `VK_EXT_shader_replicated_composites`、`VK_EXT_shader_atomic_float`（`shaderBufferFloat32AtomicAdd`）、`VK_NV_shader_atomic_float16_vector`、`vulkanMemoryModel` 和 `shaderFloat16`。设备支持 CoopVec 时，引擎连同 replicated composites、float32 原子加和内存模型一起开启（§9） |
 | Slang | `gnb.toml` 的 `[external.slang]` 固定 2026.23.1，不再用 Vulkan SDK 1.4.341.1 自带的 2026.1（见 [CMake 结构与目标维护](../guides/cmake-structure.md)）；`gk_compile_slang_shader` 按 `-target spirv` 编译 |
 | 推理 | `coopVecMatMulAdd` 生成 `OpCooperativeVectorMatrixMulAddNV`，需要 `CooperativeVectorNV`、`Float16`、`VulkanMemoryModel` 和 `ReplicatedCompositesEXT` 四个 capability |
 | SPIR-V 版本 | CoopVec 模块只能是 SPIR-V 1.6：指定 `spirv_1_5` 时 slangc 会隐式升级（E41012）。1.6 需要 Vulkan 1.3。桌面 instance 因此请求 `min(加载器版本, 1.3)`（`Instance::ApiVersion()`），Android / iOS 仍是 1.2；其余 shader 都是 1.5 |
 | 训练 | `coopVecMatMul`（`transpose = true`，`TrainingOptimal`）、`coopVecOuterProductAccumulate`（可累加到 Float32 矩阵）和 `coopVecReduceSumAccumulate` 都能编译并通过 spirv-val，额外需要 `CooperativeVectorTrainingNV` |
 | 自动微分 | `CoopVec<T, N>` 在 2026.23.1 里已是 `IDifferentiable`，但 `coopVecMatMulAdd` 等矩阵操作不可反向微分（E41022）。MLP 的反向传播仍须手写（§10） |
 | Slang `neural` 模块 | `import slang.neural;`，编译要加 `-experimental-feature`。提供 `FFLayer`、激活函数和 `PermutoEncoder`；向量后端有标量的 `InlineVector`，和用 KHR cooperative matrix 模拟协作向量的 `WaveTangledVector`；训练走 `bwd_diff`。**不使用**，原因见下 |
-| 运行时待确认 | `cooperativeVectorTraining` 特性位、`cooperativeVectorTrainingFloat32Accumulation`，以及 fp16 转置组合是否在 `vkGetPhysicalDeviceCooperativeVectorPropertiesNV` 列表里。vulkaninfo 不打印这些，M0 用代码查询 |
+| 运行时能力 | 由 `Vulkan::ProbeCooperativeVector` 实测（vulkaninfo 不打印这些）：`cooperativeVectorTraining` 为真；训练累加 fp32、fp16 都支持；`maxCooperativeVectorComponents` 1024；supported stages 含 compute。`vkGetPhysicalDeviceCooperativeVectorPropertiesNV` 列出 16 个组合：**唯一的浮点组合是 f16/f16 × f16 + f16 → f16**，标记为可转置；其余是 13 个 s8/u8（含 packed）× s8/u8 + s32 → s32 的整数组合，以及 2 个 f16 输入 × e4m3 / e5m2 矩阵 + f16 → f16 的 fp8 组合。没有 fp32 矩阵的推理组合 |
+| 组合的 `transpose` 字段 | 表示这个组合的矩阵**还可以**转置使用，不是另外一条只能转置的组合。所以前向（不转置）和反向（`dx = Wᵀ dy`）共用上面那一条 f16 组合 |
 
 **为什么不用 `slang.neural`。** 用它写了 32 → 64 → 64 → 16 的 MLP 和一个训练步来实测：
 
@@ -199,15 +200,20 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
     `min(加载器版本, 1.3)`，Android / iOS 维持 1.2；
   - `VK_NV_cooperative_vector`，特性位 `cooperativeVector` 与 `cooperativeVectorTraining` 都为真；
   - `cooperativeVectorSupportedStages` 包含 compute；
-  - `vulkanMemoryModel`；
+  - `vulkanMemoryModel` 与 `vulkanMemoryModelDeviceScope`；
+  - `shaderFloat16`；
   - `VK_EXT_shader_replicated_composites`；
   - `VK_EXT_shader_atomic_float` 的 `shaderBufferFloat32AtomicAdd`。
 - **组合检查**：通过 `vkGetPhysicalDeviceCooperativeVectorPropertiesNV` 确认三组组合可用：
-  fp16 推理（不转置）、fp16 转置（反向）、fp32 或 fp16 累加。
-- **实现位置**：写在 `VulkanBaseRenderer::SetPhysicalDeviceImpl`，方式与 ray query 相同，结果记为
-  `caps_.supportNeuralShading`。启动时打一行 `[Neural]` 日志，说明能力与选中的组合。
-  Engine 自己的能力（ray query、shader clock）都在这里开启；`IDeviceCreationAugmenter` 是给 Module 用的扩展点，
-  而 NRC 的使用方 PathTracingRenderer 在 Engine 里。
+  fp16 推理、该组合可转置（反向）、fp32 或 fp16 累加。
+- **实现位置**：探测与开启写在 `Engine/Vulkan/CooperativeVector.{hpp,cpp}`。`VulkanBaseRenderer::SetPhysicalDevice`
+  调 `ProbeCooperativeVector` 把结果记进 `caps_.cooperativeVector`，`SetPhysicalDeviceImpl` 用
+  `CooperativeVectorFeatures` 把扩展与特性链进 `vkCreateDevice`（另外开 `vulkanMemoryModelDeviceScope`，设备级
+  原子需要它），设备建好后加载矩阵转换函数 `CooperativeVectorProcedures`。调用方用 `SupportsNeuralShading()`
+  判断。Engine 自己的能力（ray query、shader clock）都在这里开启；`IDeviceCreationAugmenter` 是给 Module
+  用的扩展点，而 NRC 的使用方 PathTracingRenderer 在 Engine 里。
+- **日志**：启动时打一行 `[Neural] cooperative vectors on: …` 或 `off: <第一个不满足的条件>`；`--hwquery`（默认开启）
+  时再打一行 `[Neural] combinations: …` 列出设备的全部组合。`--forcenoneural` 在支持的设备上也强制关闭，用来跑回退路径。
 - **回退**：设备不支持时忽略 `r.nrc.enable`，打一次 warning，继续使用 SHARC。Android 与 SHARC 一样排除在外。
 - **标量后端**：同一个 `NeuralMlp` 模块的标量实现，在 v0 中**不作为发布路径**，用途有三个：
   - 让单元测试能在任何设备上运行；

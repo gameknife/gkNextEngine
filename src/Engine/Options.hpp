@@ -29,6 +29,8 @@ public:
     bool ForceSDR{};
     bool ReferenceMode{};
     bool ForceNoRT{};
+    // Leave cooperative-vector neural shading off on a device that supports it, to exercise the fallback.
+    bool ForceNoNeural{};
     // Pretend the GPU cannot back the full bindless arrays. The compatibility renderer otherwise
     // only runs on constrained devices (MoltenVK on A12X-class GPUs), where it cannot be exercised
     // as part of a desktop change.

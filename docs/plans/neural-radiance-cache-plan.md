@@ -44,7 +44,15 @@ last_updated: 2026-12-03
   - spirv-val 在 Vulkan 1.2 语义下拒绝 1.6 的模块。
   - 桌面 instance 已在 N0-1 升到 1.3（`Engine.cpp` 的 `CreateRenderer`，版本可用 `Instance::ApiVersion()` 查询）；
     Android / iOS 仍是 1.2。其余 shader 都是 1.5。
-  - 所以 N0-3 的开启条件要包括：instance 与设备的 API 版本都 ≥ 1.3。
+  - N0-3 的开启条件因此包括 instance 与设备的 API 版本都 ≥ 1.3。
+- **设备能力已能查询（N0-3）。** `Engine/Vulkan/CooperativeVector.{hpp,cpp}` 探测并开启 CoopVec；
+  `VulkanBaseRenderer` 提供 `SupportsNeuralShading()`、`CooperativeVector()`（`CooperativeVectorCaps`）和
+  `CooperativeVectorFunctions()`（`vkCmdConvertCooperativeVectorMatrixNV` / `vkConvertCooperativeVectorMatrixNV`）。
+  `--forcenoneural` 强制关闭。4070 的实测结果写在设计 §2，对后面几项有影响的是：
+  - 浮点组合只有一条 f16/f16 × f16 + f16 → f16，前向和转置反向都用它（组合的 `transpose` 字段表示“还可以转置”）。
+    没有 fp32 矩阵的推理组合，fp32 只能用在训练累加上；
+  - fp32、fp16 训练累加都支持，N0-5 用 fp32；
+  - `maxCooperativeVectorComponents` 是 1024，NRC 的 64 宽层远低于它。
 - **单测可开 validation layer（N0-2）。** 设环境变量 `GK_TEST_VULKAN_VALIDATION=1` 后，`EngineTestFixture`
   加上 `--validation`，并把用例运行期间的 validation ERROR（`Vulkan::ValidationErrorCount()`）计为失败。
   CoopVec 用错时常常不报错、只是结果不对，N0-5 起的 CoopVec 单测都要在这个开关下跑。
@@ -63,30 +71,7 @@ last_updated: 2026-12-03
 
 ## M0 底座
 
-M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）和 N0-2（单测可开 validation layer）已完成。做完时：设备能力有一行 `[Neural]` 日志，`NeuralMlp.slang` 有两个后端，设计 §11 的四个单元测试全部通过。
-
-### N0-3 设备能力探测
-
-- **做法**：
-  - 新增 `src/Engine/Vulkan/CooperativeVector.{hpp,cpp}`，负责：
-    - 能力探测；
-    - 组合查询，通过 `vkGetPhysicalDeviceCooperativeVectorPropertiesNV`；
-    - 设备函数指针：`vkCmdConvertCooperativeVectorMatrixNV`、`vkConvertCooperativeVectorMatrixNV`。
-  - `SetPhysicalDeviceImpl` 只调用它，并按结果开启扩展和特性：
-    - 扩展：`VK_NV_cooperative_vector`、`VK_EXT_shader_replicated_composites`、`VK_EXT_shader_atomic_float`；
-    - 特性：`cooperativeVector`、`cooperativeVectorTraining`、`vulkanMemoryModel`、`shaderReplicatedComposites`、`shaderBufferFloat32AtomicAdd`。
-  - 结果记入 `caps_`：
-    - 总开关 `supportNeuralShading`；
-    - `trainingFloat32Accumulation`；
-    - 选中的推理组合和训练组合。
-  - 对外提供 `SupportsNeuralShading()`。
-  - 开启条件：设计 §9 的全部条件，其中包括 `Instance::ApiVersion()` 与设备 API 版本都 ≥ 1.3。
-  - 新增 `--forcenoneural` 选项（与 `--forcenort` 对称），在支持的设备上也能走回退路径。
-- **完成标准**：
-  - 4070 上打出一行 `[Neural]` 日志，写明是否开启、fp32 累加是否可用、选中了哪些组合；
-  - 加 `--forcenoneural` 时这行显示关闭；
-  - 把设计 §2 的“运行时待确认”一行换成实测结果。
-- **验证**：通用检查；`gnb.bat shot --scene assets/models/playground.glb` 的日志里有这行 `[Neural]`。
+M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）、N0-2（单测可开 validation layer）和 N0-3（设备能力探测）已完成。做完时：设备能力有一行 `[Neural]` 日志，`NeuralMlp.slang` 有两个后端，设计 §11 的四个单元测试全部通过。
 
 ### N0-4 `NeuralMlp.slang` 标量后端、loss 与 Adam
 
@@ -113,7 +98,7 @@ M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）和 N0-2（单测可开
 - **做法**：
   - 在同一个模块里加 CoopVec 后端：
     - 前向：`coopVecMatMulAdd`，fp16，InferencingOptimal；
-    - 反向：`coopVecMatMul`（转置，TrainingOptimal）、`coopVecOuterProductAccumulate`（按 N0-3 的结果选 fp32 或 fp16）、`coopVecReduceSumAccumulate`。
+    - 反向：`coopVecMatMul`（转置，TrainingOptimal）、`coopVecOuterProductAccumulate`（累加到 fp32 矩阵；`CooperativeVectorCaps::trainingFloat32Accumulation` 为假的设备退到 fp16）、`coopVecReduceSumAccumulate`。
   - `CooperativeVector.cpp` 提供布局转换：
     - row-major fp32 → fp16 InferencingOptimal / TrainingOptimal；
     - TrainingOptimal 梯度 → row-major fp32。

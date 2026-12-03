@@ -9,6 +9,7 @@
 #include "Engine/Vulkan/RayTracing/TopLevelAccelerationStructure.hpp"
 #include "Engine/Vulkan/RayTracing/BottomLevelAccelerationStructure.hpp"
 #include "Engine/Vulkan/VulkanFwd.hpp"
+#include "Engine/Vulkan/CooperativeVector.hpp"
 #include "Engine/Assets/GPU/UniformBuffer.hpp"
 #include "Engine/Assets/GPU/Texture.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
@@ -371,6 +372,10 @@ namespace Vulkan
         // Capabilities / flags
         bool VisualDebug() const {return visualDebug_;}
         bool SupportsRayTracing() const { return caps_.supportRayTracing; }
+        // Cooperative-vector neural shading (docs/designs/neural-radiance-cache-design.md §9).
+        bool SupportsNeuralShading() const { return caps_.cooperativeVector.supported; }
+        const CooperativeVectorCaps& CooperativeVector() const { return caps_.cooperativeVector; }
+        const CooperativeVectorProcedures& CooperativeVectorFunctions() const { return cooperativeVectorProcedures_; }
         const Assets::FBindlessProfile& BindlessProfile() const { return caps_.bindlessProfile; }
         // Single source of truth for "which renderers may this device run"; pass this to
         // Rendering::ResolveRendererChoice / AvailableRendererChoices rather than assembling the
@@ -512,6 +517,7 @@ namespace Vulkan
             bool supportPCL              = false;
             bool fullAmbientCubeBudget   = true;
             bool supportSubgroupCull     = false;
+            CooperativeVectorCaps cooperativeVector;
         };
 
         struct RayTracingResources
@@ -749,6 +755,7 @@ namespace Vulkan
         };
 
         DeviceCaps caps_;
+        CooperativeVectorProcedures cooperativeVectorProcedures_;
         DeviceContext ctx_;
         FrameResources frame_;
         SkinnedMeshResources skin_;

@@ -189,6 +189,7 @@ Options::Options(const int argc, const char* argv[])
 
         {"Rendering", "gpu", '\0', "Index of the GPU to render on. Use --hwquery to list capabilities.", EOptKind::UInt32, &GpuIdx},
         {"Rendering", "forcenort", '\0', "Disable hardware ray tracing and fall back to the software renderers.", EOptKind::Bool, &ForceNoRT},
+        {"Rendering", "forcenoneural", '\0', "Disable cooperative-vector neural shading even where the device supports it.", EOptKind::Bool, &ForceNoNeural},
         {"Rendering", "force-compatibility-renderer", '\0', "Pretend the GPU cannot back the full bindless arrays.", EOptKind::Bool, &ForceCompatibilityRenderer},
         {"Rendering", "forcesoftgen", '\0', "Force software ray tracing for ambient cube generation.", EOptKind::Bool, &ForceSoftGen},
         {"Rendering", "disable-streamline", '\0', "Disable NVIDIA Streamline (DLSS, Reflex, Frame Generation).", EOptKind::Bool, &DisableStreamline},

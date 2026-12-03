@@ -48,6 +48,7 @@
 #include "Engine/Rendering/Upscaler/UpscalerRegistry.hpp"
 #include "Engine/Rendering/Exposure/AutoExposurePass.hpp"
 
+#include <fmt/ranges.h>
 #include <algorithm>
 #include <limits>
 #include <utility>
@@ -606,6 +607,9 @@ namespace Vulkan
             rt_ = std::make_unique<RayTracingResources>();
         }
 
+        caps_.cooperativeVector = ProbeCooperativeVector(ctx_.instance->Handle(), physicalDevice,
+                                                         ctx_.instance->ApiVersion(), GOption->ForceNoNeural);
+
         // One policy, shared with NextEngine::Start and the editor's renderer picker, rather than
         // a second hand-rolled fallback chain here.
         const ERendererType resolvedRendererType =
@@ -1088,6 +1092,11 @@ namespace Vulkan
             nextDeviceFeatures = &timelineSemaphoreFeatures;
         }
 
+        // Cooperative vectors for neural shading, chained ahead of the augmenters so they see it.
+        CooperativeVectorFeatures cooperativeVectorFeatures;
+        nextDeviceFeatures = cooperativeVectorFeatures.Enable(caps_.cooperativeVector, requiredExtensions,
+                                                              nextDeviceFeatures);
+
         // Module-requested device extensions / features (NextRemote video encode,
         // upscaler backends, ...). Augmenters own any feature structs they chain in
         // and can inspect the chain built so far to avoid duplicate entries.
@@ -1241,6 +1250,17 @@ namespace Vulkan
 
         ctx_.device.reset(new class Device(physicalDevice, *ctx_.surface, requiredExtensions, deviceFeatures,
                                        &scalarBlockLayoutFeatures));
+
+        if (caps_.cooperativeVector.supported && !cooperativeVectorProcedures_.Load(ctx_.device->Handle()))
+        {
+            caps_.cooperativeVector.supported = false;
+            caps_.cooperativeVector.unsupportedReason = "the cooperative-vector matrix conversion entry points are missing";
+        }
+        SPDLOG_INFO("{}", DescribeCooperativeVector(caps_.cooperativeVector));
+        if (GOption->HardwareQuery && !caps_.cooperativeVector.combinations.empty())
+        {
+            SPDLOG_INFO("[Neural] combinations: {}", fmt::join(caps_.cooperativeVector.combinations, "; "));
+        }
         ctx_.commandPool.reset(new class CommandPool(*ctx_.device, ctx_.device->GraphicsFamilyIndex(), 0, true));
         ctx_.commandPool2.reset(new class CommandPool(*ctx_.device, ctx_.device->TransferFamilyIndex(), 1, true));
 

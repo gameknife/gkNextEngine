@@ -195,23 +195,36 @@ endif()
 gk_collect_vulkan_sdk_candidates(vulkanSdkCandidates)
 list(APPEND slangHintDirs ${vulkanSdkCandidates})
 
-# The bundled slangc is an ARM64 Linux host tool. Other hosts use their SDK.
-set(localSlangHintDirs "")
-if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
-    list(APPEND localSlangHintDirs "${CMAKE_SOURCE_DIR}/tools/slang")
-elseif(DEFINED Vulkan_SLANGC AND Vulkan_SLANGC MATCHES "/tools/slang/")
-    unset(Vulkan_SLANGC CACHE)
+# The Slang pinned in gnb.toml wins over every SDK copy, so all hosts compile shaders with the
+# same compiler; the SDK's slangc is only the fallback when no pinned release is installed.
+include(${CMAKE_CURRENT_LIST_DIR}/PinnedSlang.cmake)
+gk_find_pinned_slangc(gkPinnedSlangc "${CMAKE_CURRENT_LIST_DIR}/..")
+if(gkPinnedSlangc)
+    set(Vulkan_SLANGC "${gkPinnedSlangc}" CACHE FILEPATH "Slang shader compiler" FORCE)
+else()
+    # A cached path into external/slang belongs to a pin that is no longer current.
+    if(DEFINED Vulkan_SLANGC AND Vulkan_SLANGC MATCHES "/external/slang/")
+        unset(Vulkan_SLANGC CACHE)
+    endif()
+    # The bundled slangc is an ARM64 Linux host tool. Other hosts use their SDK.
+    set(localSlangHintDirs "")
+    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+        list(APPEND localSlangHintDirs "${CMAKE_SOURCE_DIR}/tools/slang")
+    elseif(DEFINED Vulkan_SLANGC AND Vulkan_SLANGC MATCHES "/tools/slang/")
+        unset(Vulkan_SLANGC CACHE)
+    endif()
+    if(DEFINED Vulkan_SLANGC AND Vulkan_SLANGC AND NOT EXISTS "${Vulkan_SLANGC}")
+        unset(Vulkan_SLANGC CACHE)
+    endif()
+    find_program(Vulkan_SLANGC
+        NAMES slangc
+        HINTS
+            ${localSlangHintDirs}
+            ${slangHintDirs}
+        PATH_SUFFIXES bin macOS/bin
+    )
 endif()
-if(DEFINED Vulkan_SLANGC AND Vulkan_SLANGC AND NOT EXISTS "${Vulkan_SLANGC}")
-    unset(Vulkan_SLANGC CACHE)
-endif()
-find_program(Vulkan_SLANGC
-    NAMES slangc
-    HINTS
-        ${localSlangHintDirs}
-        ${slangHintDirs}
-    PATH_SUFFIXES bin macOS/bin
-)
 if(NOT Vulkan_SLANGC)
     message(FATAL_ERROR "slangc not found. Run `gnb setup` and configure again.")
 endif()
+message(STATUS "slangc: ${Vulkan_SLANGC}")

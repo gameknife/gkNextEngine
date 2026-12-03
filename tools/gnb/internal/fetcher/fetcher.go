@@ -33,7 +33,7 @@ func EnsureExternal(repoRoot string, cfg config.Config) error {
 
 func EnsureNamedExternal(repoRoot string, cfg config.Config, names []string) error {
 	if len(names) == 0 {
-		names = []string{"vulkan", "streamline", "fidelityfx"}
+		names = []string{"vulkan", "slang", "streamline", "fidelityfx"}
 	}
 
 	for _, name := range names {
@@ -42,6 +42,10 @@ func EnsureNamedExternal(repoRoot string, cfg config.Config, names []string) err
 			return EnsureExternal(repoRoot, cfg)
 		case "vulkan", "vulkansdk", "vulkan-sdk":
 			if err := EnsureVulkanSDK(repoRoot, cfg); err != nil {
+				return err
+			}
+		case "slang":
+			if err := EnsureSlang(repoRoot, cfg); err != nil {
 				return err
 			}
 		case "streamline":

@@ -45,7 +45,7 @@ void main(uint3 DTid : SV_DispatchThreadID, uint3 Lid : SV_GroupThreadID)
     bool emit = false;
     uint triangleCount = 0;
     uint lod = 0;
-    NodeProxy node;
+    NodeProxy node = {};
     if (inRange)
     {
         node = scene.Nodes[DTid.x];

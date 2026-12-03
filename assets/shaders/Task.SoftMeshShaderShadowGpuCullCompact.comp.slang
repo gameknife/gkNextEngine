@@ -42,8 +42,8 @@ void main(uint3 DTid : SV_DispatchThreadID, uint3 Lid : SV_GroupThreadID)
 
     // node-invariant data, computed once (predicate, no early-return before the cascade barriers)
     bool inRange = (DTid.x < scene.CustomData1) && (DTid.x < MAX_RENDER_PROXIES);
-    NodeProxy node;
-    ModelData model;
+    NodeProxy node = {};
+    ModelData model = {};
     bool isCandidate = false;
     if (inRange)
     {

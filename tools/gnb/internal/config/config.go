@@ -37,6 +37,7 @@ type ExternalConfig struct {
 	Streamline StreamlineConfig  `toml:"streamline"`
 	FidelityFX FidelityFXConfig  `toml:"fidelityfx"`
 	VulkanSDK  VulkanSDKConfig   `toml:"vulkansdk"`
+	Slang      SlangConfig       `toml:"slang"`
 	LLM        LLMConfig         `toml:"llm"`
 	DotNet     DotNetConfig      `toml:"dotnet"`
 	Tracy      TracyConfig       `toml:"tracy"`
@@ -132,6 +133,21 @@ type VulkanSDKConfig struct {
 	Root    string `toml:"root"`
 }
 
+// SlangConfig pins the Slang shader compiler independently of the Vulkan SDK, which bundles an
+// older Slang and updates far less often. It installs to external/slang/<version>; the location
+// is fixed because cmake/SetupVulkan.cmake looks there and cannot read this file. An empty
+// Version leaves shader compilation on the SDK's slangc. SHA256 is keyed by the release platform
+// suffix (e.g. "windows-x86_64"); a platform without a pinned digest is refused rather than
+// installed unverified.
+type SlangConfig struct {
+	Version     string            `toml:"version"`
+	URLTemplate string            `toml:"url_template"`
+	SHA256      map[string]string `toml:"sha256"`
+}
+
+// SlangRoot is where `gnb setup` installs the pinned Slang, relative to the repository root.
+const SlangRoot = "external/slang"
+
 type PaksConfig struct {
 	Repo       string     `toml:"repo"`
 	ReleaseTag string     `toml:"release_tag"`
@@ -219,6 +235,9 @@ func Load(repoRoot string) (Config, error) {
 	}
 	if cfg.External.VulkanSDK.Root == "" {
 		cfg.External.VulkanSDK.Root = "external/VulkanSDK"
+	}
+	if cfg.External.Slang.URLTemplate == "" {
+		cfg.External.Slang.URLTemplate = "https://github.com/shader-slang/slang/releases/download/v{version}/slang-{version}-{platform}.{ext}"
 	}
 	if cfg.Package.DefaultPreset == "" {
 		cfg.Package.DefaultPreset = "default"

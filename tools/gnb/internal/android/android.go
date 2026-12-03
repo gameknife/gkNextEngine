@@ -152,6 +152,10 @@ func Build(repoRoot string, cfg config.Config, variant, app string) (Artifact, e
 		}
 		sdkRoot = fetcher.DiscoverVulkanSDK(repoRoot, cfg)
 	}
+	// The driver compiles shaders with the pinned Slang when it is installed (tools/android/CMakeLists.txt).
+	if err := fetcher.EnsureSlang(repoRoot, cfg); err != nil {
+		return Artifact{}, err
+	}
 
 	buildDir := buildDirectory(repoRoot, variant, app)
 	driverDir := filepath.Join(repoRoot, "tools", "android")

@@ -348,7 +348,7 @@ func newDepsCommand(ctx appContext) *cobra.Command {
 	}
 
 	fetch := &cobra.Command{
-		Use:   "fetch [all|vulkan|streamline|fidelityfx]",
+		Use:   "fetch [all|vulkan|slang|streamline|fidelityfx]",
 		Short: tr("cli.deps.fetch.short"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return fetcher.EnsureNamedExternal(ctx.repoRoot, ctx.cfg, args)
@@ -401,6 +401,11 @@ func newBuildCommand(ctx appContext) *cobra.Command {
 			}
 			if !skipSetup {
 				if err := vcpkg.EnsureBootstrapped(ctx.repoRoot, ctx.cfg); err != nil {
+					return err
+				}
+				// A bumped Slang pin takes effect on the next build without a separate setup;
+				// when the pinned release is already installed this is a file check.
+				if err := fetcher.EnsureSlang(ctx.repoRoot, ctx.cfg); err != nil {
 					return err
 				}
 			}

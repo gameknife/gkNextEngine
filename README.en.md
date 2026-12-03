@@ -320,7 +320,7 @@ Beyond host tools such as Visual Studio, remaining project dependencies are hand
 Notes:
 
 - If `VULKAN_SDK` is missing, `gnb setup` automatically downloads the project-specified LunarG Vulkan SDK into `external/VulkanSDK/`
-- If `slangc` is missing, `gnb setup` automatically downloads the Slang toolchain into `external/`
+- Slang is pinned separately from the Vulkan SDK (`[external.slang]` in `gnb.toml`): `gnb setup` / `gnb build` download and verify it into `external/slang/<version>/`, and CMake prefers that `slangc` over the older one bundled with the SDK
 - Under pacman environments, `gnb setup` / first `gnb build` auto-installs system packages before bootstrapping vcpkg; otherwise install manually via `sudo pacman -S --needed base-devel cmake ninja curl zip unzip tar pkgconf libx11 libxft libxext libxi libxinerama libxcursor libxrandr wayland-protocols libxkbcommon`
 - If vcpkg hits a GitHub archive download failure, retry the same command
 - A real Steam Deck deployment postmortem is available in [docs/notes/steamdeck-deployment-notes.md](docs/notes/steamdeck-deployment-notes.md)

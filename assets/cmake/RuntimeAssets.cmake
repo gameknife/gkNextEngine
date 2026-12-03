@@ -137,6 +137,9 @@ if(NOT ANDROID AND NOT IOS AND Vulkan_SLANGC)
         "${slangc_tool_dir}/libslang*"
         "${slangc_tool_dir}/../lib/libslang*"
     )
+    # slang-llvm only backs CPU/host targets; shader hot reload compiles SPIR-V and never loads it,
+    # and in a standalone Slang release it is the largest file by far (~84 MB on Windows).
+    list(FILTER slang_tool_files EXCLUDE REGEX "slang-llvm")
     if(slang_tool_files)
         set(slang_tool_stamp "${CMAKE_CURRENT_BINARY_DIR}/slang-tool.stamp")
         list(APPEND all_asset_files ${slang_tool_files})

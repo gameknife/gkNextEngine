@@ -67,6 +67,22 @@ url_template = "https://builds.dotnet.microsoft.com/dotnet/Sdk/{version}/dotnet-
 version = "1.4.341.1"
 root = "external/VulkanSDK"
 
+[external.slang]
+# Shader compiler, pinned apart from the Vulkan SDK (whose bundled Slang lags by months).
+# `gnb setup` installs it to external/slang/<version>; CMake then prefers its slangc over the
+# SDK's. Bumping: change version, replace every digest with the release assets' sha256
+# (`gh api repos/shader-slang/slang/releases/tags/v<version> --jq '.assets[] | .name + " " + .digest'`),
+# then `gnb setup` and `gnb build --reconfigure`.
+version = "2026.23.1"
+
+[external.slang.sha256]
+windows-x86_64 = "88957ecbd51e0c45f6eab1c884138dc8a8f77a7f6b8963c9f01931a12e2eca43"
+windows-aarch64 = "4107778886d39bea591dcb11cb74a2cb9ad85416fd76511489fa1c4d7b359c6a"
+linux-x86_64 = "2f62c0dec237609f810f9a0cdec8c1ee70e84c272a98d51f351773ff0657fdea"
+linux-aarch64 = "a639419b4b4c3ec37e33841384f608a37967f2085b94d473ddbe41b7d77c7444"
+macos-aarch64 = "34b09a55e2c3b1417e11846a259638f178b725c74613b04e863c095016fb21c6"
+macos-x86_64 = "7133f615559b3ce894fbb38602c73754ab56dd219afad394d3196ff9f82115b5"
+
 [external.tracy]
 # Client and GUI must stay on the same protocol version.
 version = "0.14.1"

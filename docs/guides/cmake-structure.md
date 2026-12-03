@@ -65,6 +65,19 @@ gk_add_application(MyTarget
 
 Android 不使用根目录下的长期 Gradle 工程。`gnb android build <variant> [--app <target>]` 配置对应 driver，native、asset、Gradle 和 APK 产物都留在该 application 的构建目录。
 
-iOS 同样只有根 CMake build graph。macOS Vulkan SDK 同时提供 headers、host `slangc` 与
+iOS 同样只有根 CMake build graph。macOS Vulkan SDK 提供 headers 与
 `MoltenVK.xcframework`；CMake 固定选择 `ios-arm64` device slice。项目不提供 iOS Simulator
 构建或运行路径；`gnb ios build [--app <target>] --team-id <TEAM_ID>` 是 device preset 的薄封装。
+
+## Slang 编译器
+
+Slang 不跟 Vulkan SDK 走：`gnb.toml` 的 `[external.slang]` 固定版本和每个平台 release 包的 sha256，
+`gnb setup` / `gnb build` 把它装到 `external/slang/<version>/` 并写 `external/slang/.current_version`。
+`cmake/SetupVulkan.cmake` 只要找到这份 `slangc` 就用它（所有桌面、Android、iOS 主机一致），否则才退回
+SDK 自带的 `slangc`。`.current_version` 是配置依赖，升级版本后下一次 build 自动重新配置。
+
+升级步骤：改 `version`，用
+`gh api repos/shader-slang/slang/releases/tags/v<version> --jq '.assets[] | .name + " " + .digest'`
+取六个平台包的 sha256 替换，然后 `gnb build --reconfigure`，再跑 smoke 验证。`ShaderHotReloader` 运行时
+用的 `tools/slang` 副本由 `assets/cmake/RuntimeAssets.cmake` 从同一目录复制（不含只服务 CPU 目标的
+`slang-llvm`）。

@@ -180,10 +180,15 @@ function syncSelectedMapDossier() {
     if (selectedMap) {
         const entry = assets.maps[selectedMap.id];
         const meta = mapLocationMeta(selectedMap.id);
-        element("dossier-region").textContent = meta ? meta.region : selectedMap.training ? tr("Training") : tr("World Atlas");
-        element("dossier-name").textContent = entry ? mapTitle(entry.map) : selectedMap.name;
+        const title = entry ? mapTitle(entry.map) : selectedMap.name;
+        const regionText = meta ? meta.region : selectedMap.training ? tr("Training") : tr("World Atlas");
+        element("cabin-dest-title").textContent = title;
+        element("cabin-dest-sub").textContent = meta ? `${regionText} · 1000m · ` : `${regionText} · `;
+        element("ops-dest-echo").textContent = title;
+        element("dossier-region").textContent = regionText;
+        element("dossier-name").textContent = title;
         element("dossier-meta").textContent = meta
-            ? `${meta.lat.toFixed(3)}°, ${meta.lon.toFixed(3)}° · 1000 × 1000 m`
+            ? `${meta.lat.toFixed(4)}° N, ${meta.lon.toFixed(4)}° E  ·  1000 × 1000 m`
             : tr("Training");
         element("dossier-desc").textContent = entry
             ? (selectedMap.training ? tr("Training is practice only. Your survivor is back in the safehouse with the gear they carried.")
@@ -255,11 +260,13 @@ function showEconomy(data: Economy) {
     if (data.available) tierChip.textContent = `T${data.tier}`;
 
     const contractsPill = element("cabin-contracts-pill");
-    contractsPill.hidden = !data.available;
+    contractsPill.hidden = false;
     if (data.available) {
         element("cabin-contracts-text").textContent = data.contracts.length
             ? tr("Active contracts: {}", data.contracts.length)
-            : tr("CONTRACT BOARD  ({} / {})", data.board.length, data.slots);
+            : tr("Prepare your equipment. The helicopter is ready when you are.");
+    } else {
+        element("cabin-contracts-text").textContent = tr("Prepare your equipment. The helicopter is ready when you are.");
     }
 
     if (!data.available) return;
@@ -278,6 +285,10 @@ function showEconomy(data: Economy) {
         status.append(report);
     }
     element("stash-capacity").textContent = tr("WAREHOUSE  {} / {} stacks", data.used, data.capacity);
+    const capPct = data.capacity > 0 ? Math.min(100, Math.round((data.used / data.capacity) * 100)) : 0;
+    const capFill = element("stash-cap-fill");
+    capFill.style.width = `${capPct}%`;
+    capFill.classList.toggle("over", data.over);
 
     const card = (contract: EconomyContract, accepted: boolean) => {
         const entry = document.createElement("div");
@@ -363,8 +374,9 @@ function renderStashFilters() {
 function showProfile(data: Profile) {
     profile = data;
     element("profile-name").textContent = profile.name;
-    element("profile-gold").textContent = tr("Gold: {}", profile.gold);
+    element("profile-gold").textContent = String(profile.gold);
     element("profile-activity").textContent = tr("Sorties {} · Extractions {} · Deaths {}", profile.sorties, profile.extractions, profile.deaths);
+    element("stash-count-badge").textContent = String(profile.storage.length);
     storage.replaceChildren();
     bring.length = 0;
     renderStashFilters();
@@ -461,13 +473,10 @@ function showProfile(data: Profile) {
         radio.addEventListener("change", syncSelectedMapDossier);
         const title = document.createElement("span");
         title.textContent = entry ? mapTitle(entry.map) : map.name;
-        const subtitle = document.createElement("small");
-        const meta = mapLocationMeta(map.id);
-        subtitle.textContent = entry ? (meta ? meta.region : tr("Training")) : tr("Web assets pending");
-        title.append(subtitle);
         label.append(radio, title);
         maps.append(label);
 
+        const meta = mapLocationMeta(map.id);
         const card = document.createElement("button");
         card.type = "button";
         card.className = "ops-map-card" + (isChecked ? " active" : "");
@@ -957,7 +966,7 @@ async function init() {
     inventoryPanel = new Pack(items, shared, command, itemName);
     worldAtlas = new WorldAtlas(atlasCanvas, selectMapById);
     try {
-        lobbyScene = new LobbyScene(element("lobby-stage"), actorAssets);
+        lobbyScene = new LobbyScene(element("lobby-stage"), actorAssets, assets);
         lobbyScene.setActive(true);
     } catch {
         // Fallback smoothly to CSS ambient cabin gradient if WebGL context is unavailable.

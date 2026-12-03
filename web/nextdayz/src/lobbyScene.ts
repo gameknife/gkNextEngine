@@ -1,43 +1,198 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import type { ActorAssets } from "./actors";
+import { Assets, assetURL } from "./assets";
+import type { Manifest } from "./types";
 
-// Lightweight Three.js Helicopter Cabin + live-dressed 3D Survivor backdrop
-// for the Web login & safehouse lobby (matching desktop's 3D helicopter cabin).
+interface RigBone {
+    name: string;
+    parent: number;
+    bindT: THREE.Vector3;
+    bindR: THREE.Quaternion;
+    bindS: THREE.Vector3;
+}
+
+interface Vec3Key { time: number; value: THREE.Vector3; }
+interface QuatKey { time: number; value: THREE.Quaternion; }
+
+interface RigChannel {
+    bone: number;
+    pos: Vec3Key[];
+    rot: QuatKey[];
+    scale: Vec3Key[];
+}
+
+interface RigClip {
+    name: string;
+    duration: number;
+    loop: boolean;
+    channels: RigChannel[];
+}
+
+interface ParsedRig {
+    bones: RigBone[];
+    clips: RigClip[];
+}
+
+// Parses NDR1 binary exported by NextDayzBake/BakeRig.cpp.
+function parseRigBinary(data: Uint8Array): ParsedRig {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const utf8 = new TextDecoder();
+    let offset = 4; // skip "NDR1"
+    const u32 = () => { const v = view.getUint32(offset, true); offset += 4; return v; };
+    const i32 = () => { const v = view.getInt32(offset, true); offset += 4; return v; };
+    const f32 = () => { const v = view.getFloat32(offset, true); offset += 4; return v; };
+    const str = () => {
+        const len = u32();
+        const s = utf8.decode(data.subarray(offset, offset + len));
+        offset += len;
+        return s;
+    };
+
+    const boneCount = u32();
+    const clipCount = u32();
+    const bones: RigBone[] = [];
+    for (let i = 0; i < boneCount; ++i) {
+        const name = str();
+        const parent = i32();
+        const bindT = new THREE.Vector3(f32(), f32(), f32());
+        const bindR = new THREE.Quaternion(f32(), f32(), f32(), f32()).normalize();
+        const bindS = new THREE.Vector3(f32(), f32(), f32());
+        bones.push({ name, parent, bindT, bindR, bindS });
+    }
+
+    const clips: RigClip[] = [];
+    for (let c = 0; c < clipCount; ++c) {
+        const name = str();
+        const duration = f32();
+        const loop = data[offset++] !== 0;
+        const channelCount = u32();
+        const channels: RigChannel[] = [];
+        for (let ch = 0; ch < channelCount; ++ch) {
+            const bone = i32();
+            const posCount = u32();
+            const pos: Vec3Key[] = [];
+            for (let k = 0; k < posCount; ++k) pos.push({ time: f32(), value: new THREE.Vector3(f32(), f32(), f32()) });
+            const rotCount = u32();
+            const rot: QuatKey[] = [];
+            for (let k = 0; k < rotCount; ++k) {
+                rot.push({ time: f32(), value: new THREE.Quaternion(f32(), f32(), f32(), f32()).normalize() });
+            }
+            const scaleCount = u32();
+            const scale: Vec3Key[] = [];
+            for (let k = 0; k < scaleCount; ++k) scale.push({ time: f32(), value: new THREE.Vector3(f32(), f32(), f32()) });
+            channels.push({ bone, pos, rot, scale });
+        }
+        clips.push({ name, duration, loop, channels });
+    }
+    return { bones, clips };
+}
+
+function sampleVec3(keys: Vec3Key[], t: number, out: THREE.Vector3) {
+    if (keys.length === 1 || t <= keys[0].time) return out.copy(keys[0].value);
+    const last = keys[keys.length - 1];
+    if (t >= last.time) return out.copy(last.value);
+    for (let i = 0; i + 1 < keys.length; ++i) {
+        const a = keys[i], b = keys[i + 1];
+        if (t >= a.time && t <= b.time) {
+            const span = b.time - a.time;
+            const alpha = span > 1e-6 ? (t - a.time) / span : 0;
+            return out.lerpVectors(a.value, b.value, alpha);
+        }
+    }
+    return out.copy(last.value);
+}
+
+function sampleQuat(keys: QuatKey[], t: number, out: THREE.Quaternion) {
+    if (keys.length === 1 || t <= keys[0].time) return out.copy(keys[0].value);
+    const last = keys[keys.length - 1];
+    if (t >= last.time) return out.copy(last.value);
+    for (let i = 0; i + 1 < keys.length; ++i) {
+        const a = keys[i], b = keys[i + 1];
+        if (t >= a.time && t <= b.time) {
+            const span = b.time - a.time;
+            const alpha = span > 1e-6 ? (t - a.time) / span : 0;
+            return out.slerpQuaternions(a.value, b.value, alpha).normalize();
+        }
+    }
+    return out.copy(last.value);
+}
+
+interface AttachedPart {
+    bone: number;
+    name: string;
+    object: THREE.Object3D;
+}
+
+// Default starter wardrobe matching Desktop cabin survivor (boonie hat, field jacket, chest rig, tactical pants, small pack).
+const DEFAULT_CABIN_WARDROBE = ["hat_boonie", "jacket", "vest_military", "pants_tactical", "backpack_small"];
+
+// Exact Desktop Helicopter Cabin (baked from assets/scad/scenes/nextdayz_helicopter_lobby.scad)
+// + live-dressed seated 3D Survivor animated by the exact "cabin_seated" clip from nextdayz_survivor.rig.bin.
 export class LobbyScene {
     private renderer: THREE.WebGLRenderer;
     private scene = new THREE.Scene();
-    private camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 80);
+    // Exact Desktop "Cabin" gk_camera: SCAD [1.20, -1.50, 1.00] -> [-0.42, -0.28, 0.84], fov 40
+    // Converted SCAD (x, y, z) -> Engine/Three Y-up (x, z, -y)
+    private camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.08, 60);
+    private readonly baseCamPos = new THREE.Vector3(1.20, 1.00, 1.50);
+    private readonly baseCamTarget = new THREE.Vector3(-0.42, 0.84, 0.28);
+
+    private cabinGroup = new THREE.Group();
     private survivorRoot = new THREE.Group();
-    private gearGroup = new THREE.Group();
-    private bodyParts: { name: string; object: THREE.Object3D }[] = [];
+    private bodyParts: AttachedPart[] = [];
+    private gearParts: AttachedPart[] = [];
+    private rig: ParsedRig;
+    private seatedClip: RigClip | null;
+    private boneWorlds: THREE.Matrix4[] = [];
     private active = false;
     private rafId = 0;
     private elapsed = 0;
     private lastTime = 0;
-    private yaw = -0.34;
+    private panOffset = 0;
     private dragging = false;
     private dragX = 0;
     private gearKey = "";
     private resizeObserver: ResizeObserver;
 
-    constructor(private host: HTMLElement, private assets: ActorAssets) {
+    // Scratch math objects to avoid per-frame allocations
+    private tmpT = new THREE.Vector3();
+    private tmpR = new THREE.Quaternion();
+    private tmpS = new THREE.Vector3();
+    private tmpPos = new THREE.Vector3();
+    private tmpRot = new THREE.Quaternion();
+    private tmpScale = new THREE.Vector3();
+    private tmpLocal = new THREE.Matrix4();
+
+    constructor(private host: HTMLElement, private assets: ActorAssets, manifest: Manifest) {
         this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "default" });
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.05;
+        this.renderer.toneMappingExposure = 1.12;
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
         this.renderer.domElement.className = "lobby-canvas";
         host.replaceChildren(this.renderer.domElement);
 
-        this.scene.background = new THREE.Color(0x0c0f0d);
-        this.scene.fog = new THREE.FogExp2(0x111613, 0.095);
+        this.scene.background = new THREE.Color(0x111514);
+        this.scene.add(this.cabinGroup);
 
-        this.buildCabinSet();
+        this.rig = parseRigBinary(assets.survivor.bytes);
+        this.seatedClip = this.rig.clips.find(c => c.name === "cabin_seated")
+            ?? this.rig.clips.find(c => c.name === "idle")
+            ?? null;
+        this.boneWorlds = this.rig.bones.map(() => new THREE.Matrix4());
+
         this.buildLights();
+        this.buildPortWindowGlow();
         this.buildSurvivor();
+        this.setLoadout([]);
+        void this.loadCabinModel(manifest);
 
-        this.camera.position.set(-0.55, 1.38, 3.05);
-        this.camera.lookAt(0.28, 1.04, 0.0);
+        this.camera.position.copy(this.baseCamPos);
+        this.camera.lookAt(this.baseCamTarget);
 
         this.resizeObserver = new ResizeObserver(() => this.resize());
         this.resizeObserver.observe(host);
@@ -50,126 +205,124 @@ export class LobbyScene {
         });
         window.addEventListener("pointermove", e => {
             if (!this.dragging || !this.active) return;
-            this.yaw += (e.clientX - this.dragX) * 0.008;
+            this.panOffset = Math.max(-0.35, Math.min(0.35, this.panOffset + (e.clientX - this.dragX) * 0.0014));
             this.dragX = e.clientX;
         });
         window.addEventListener("pointerup", () => { this.dragging = false; });
     }
 
     private buildLights() {
-        const hemi = new THREE.HemisphereLight(0x88a4b2, 0x1b1e18, 0.85);
+        // Matches Desktop NextDayzGameInstance::cabinEnv_ & cabinLights_ portrait mood
+        const hemi = new THREE.HemisphereLight(0x8cb8e0, 0x262822, 0.85);
         this.scene.add(hemi);
 
-        // Warm tungsten overhead cabin lamp (matches desktop cabin mood)
-        const cabinLamp = new THREE.PointLight(0xffb866, 5.2, 11, 1.7);
-        cabinLamp.position.set(0.45, 2.35, 0.25);
-        this.scene.add(cabinLamp);
+        // 1. Low warm sun key light coming through open starboard door (+X side)
+        const sunKey = new THREE.DirectionalLight(0xffbd80, 2.35);
+        sunKey.position.set(3.4, 1.75, 2.1);
+        sunKey.target.position.set(-0.2, 0.85, -0.2);
+        sunKey.castShadow = true;
+        sunKey.shadow.mapSize.set(1024, 1024);
+        sunKey.shadow.camera.near = 0.5;
+        sunKey.shadow.camera.far = 10;
+        sunKey.shadow.camera.left = -2.4;
+        sunKey.shadow.camera.right = 2.4;
+        sunKey.shadow.camera.top = 2.4;
+        sunKey.shadow.camera.bottom = -1.2;
+        sunKey.shadow.bias = -0.0015;
+        this.scene.add(sunKey, sunKey.target);
 
-        // Cool misty daylight entering through open port/starboard hatch
-        const hatchRim = new THREE.DirectionalLight(0x9bc0d4, 1.55);
-        hatchRim.position.set(-3.2, 1.6, -1.8);
-        this.scene.add(hatchRim);
+        // 2. Overhead warm dome lamp: SCAD (0.55, -0.25, 2.14) -> Three (0.55, 2.14, 0.25)
+        const domeLamp = new THREE.PointLight(0xffcc99, 5.5, 6.5, 1.6);
+        domeLamp.position.set(0.55, 2.10, 0.25);
+        this.scene.add(domeLamp);
 
-        // Subtle warm front catchlight for readability
-        const fill = new THREE.DirectionalLight(0xf3dfc2, 0.55);
-        fill.position.set(1.4, 1.4, 3.0);
-        this.scene.add(fill);
+        // 3. Cool dusk rim light through the port door window: SCAD (-1.64, -0.72, 1.35) -> (-1.64, 1.35, 0.72)
+        const windowRim = new THREE.SpotLight(0x9ac0ff, 5.2, 5.5, Math.PI * 0.45, 0.65, 1.3);
+        windowRim.position.set(-1.52, 1.35, 0.72);
+        windowRim.target.position.set(0.0, 0.95, -0.20);
+        this.scene.add(windowRim, windowRim.target);
+
+        // 4. Subtle neutral eye catchlight behind camera: SCAD (1.35, -1.62, 1.08) -> (1.35, 1.08, 1.62)
+        const catchlight = new THREE.PointLight(0xf2f7ff, 1.15, 5.0, 1.5);
+        catchlight.position.set(1.35, 1.08, 1.62);
+        this.scene.add(catchlight);
     }
 
-    private buildCabinSet() {
-        const hullMat = new THREE.MeshStandardMaterial({ color: 0x222923, roughness: 0.86, metalness: 0.22 });
-        const ribMat = new THREE.MeshStandardMaterial({ color: 0x181e19, roughness: 0.78, metalness: 0.35 });
-        const deckMat = new THREE.MeshStandardMaterial({ color: 0x161a17, roughness: 0.92, metalness: 0.2 });
-        const crateMat = new THREE.MeshStandardMaterial({ color: 0x364133, roughness: 0.82, metalness: 0.1 });
-        const lampGlow = new THREE.MeshBasicMaterial({ color: 0xffcb78 });
-
-        const cabin = new THREE.Group();
-
-        // Deck floor
-        const floor = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.12, 4.6), deckMat);
-        floor.position.set(0, -0.06, 0);
-        cabin.add(floor);
-
-        // Rear bulkhead & side panels
-        const backWall = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.75, 0.14), hullMat);
-        backWall.position.set(0, 1.35, -1.45);
-        cabin.add(backWall);
-
-        const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.75, 4.4), hullMat);
-        rightWall.position.set(2.45, 1.35, 0.2);
-        cabin.add(rightWall);
-
-        const ceiling = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.14, 4.4), hullMat);
-        ceiling.position.set(0, 2.66, 0.2);
-        cabin.add(ceiling);
-
-        // Curved structural fuselage ribs along the cabin wall
-        for (let i = -3; i <= 3; ++i) {
-            const x = i * 0.78;
-            const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.65, 0.12), ribMat);
-            post.position.set(x, 1.32, -1.36);
-            cabin.add(post);
-
-            const beam = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 4.2), ribMat);
-            beam.position.set(x, 2.58, 0.2);
-            cabin.add(beam);
-        }
-
-        // Open hatch misty backdrop panel on left-center
-        const hatchSky = new THREE.Mesh(
-            new THREE.PlaneGeometry(1.8, 1.75),
-            new THREE.MeshBasicMaterial({ color: 0x7a8d94 })
+    // Bright overcast daylight pane outside the port sliding-door window (matches Desktop bright window backdrop).
+    private buildPortWindowGlow() {
+        const pane = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.84, 0.76),
+            new THREE.MeshBasicMaterial({ color: 0xf4f7fb })
         );
-        hatchSky.position.set(-1.35, 1.28, -1.37);
-        cabin.add(hatchSky);
+        pane.position.set(-1.66, 1.35, 0.72);
+        pane.rotation.y = Math.PI * 0.5;
+        this.scene.add(pane);
+    }
 
-        // Overhead cabin lamp fixture
-        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), lampGlow);
-        lamp.position.set(0.45, 2.52, 0.25);
-        cabin.add(lamp);
+    private async loadCabinModel(manifest: Manifest) {
+        const shared = manifest.shared?.files;
+        const cabinFile = shared?.["cabin.glb"];
+        if (!cabinFile) return;
 
-        // Side troop bench & tactical supply crates
-        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.08, 0.56), ribMat);
-        bench.position.set(0.7, 0.48, -0.95);
-        cabin.add(bench);
+        try {
+            await MeshoptDecoder.ready;
+            const cache = new Assets();
+            const bytes = await cache.read(cabinFile);
+            const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+            const base = assetURL(cabinFile.path.replace(/[^/]+$/, ""));
+            const gltf = await loader.parseAsync(bytes, base);
+            gltf.scene.traverse(obj => {
+                const mesh = obj as THREE.Mesh;
+                if (!mesh.isMesh) return;
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+            });
+            this.cabinGroup.clear();
+            this.cabinGroup.add(gltf.scene);
+            if (this.active) this.renderOnce();
+        } catch (err) {
+            console.warn("Lobby cabin.glb load failed:", err);
+        }
+    }
 
-        const crateA = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.46, 0.52), crateMat);
-        crateA.position.set(-1.65, 0.23, 0.35);
-        crateA.rotation.y = 0.18;
-        cabin.add(crateA);
-
-        const crateB = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.34, 0.42), crateMat);
-        crateB.position.set(-1.58, 0.63, 0.28);
-        crateB.rotation.y = -0.1;
-        cabin.add(crateB);
-
-        this.scene.add(cabin);
+    private attachPart(object: THREE.Object3D, bone: number, name: string): AttachedPart {
+        const clone = object.clone();
+        clone.matrixAutoUpdate = false;
+        clone.traverse(child => {
+            const mesh = child as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+        });
+        this.survivorRoot.add(clone);
+        return { bone, name, object: clone };
     }
 
     private buildSurvivor() {
-        this.survivorRoot.position.set(0.55, 0.0, -0.15);
-        this.survivorRoot.rotation.y = this.yaw;
-
-        // Place survivor rig parts in their authored neutral pose (rig meshes carry baked offsets).
+        // Exact Desktop seated origin on middle jump seat (NextDayzLobby.cpp:208)
+        this.survivorRoot.position.set(0.0, 0.0, -0.25);
         for (const part of this.assets.survivor.parts) {
-            const clone = part.object.clone();
-            this.survivorRoot.add(clone);
-            this.bodyParts.push({ name: part.name, object: clone });
+            this.bodyParts.push(this.attachPart(part.object, part.bone, part.name));
         }
-        this.survivorRoot.add(this.gearGroup);
         this.scene.add(this.survivorRoot);
+        this.applyPose(0);
     }
 
-    // Updates visible clothing & primary weapon preview when the player edits their loadout.
+    // Updates visible clothing when the player changes carried/stored gear.
     setLoadout(itemIds: string[]) {
-        const key = [...new Set(itemIds)].sort().join(",");
+        // Keep starter field kit visible when the player hasn't picked clothing yet so the cabin looks like Desktop.
+        const wornIds = itemIds.some(id =>
+            this.assets.clothes.parts.some(p => p.name.startsWith(`bone_${id}__`)))
+            ? itemIds
+            : [...itemIds, ...DEFAULT_CABIN_WARDROBE];
+        const key = [...new Set(wornIds)].sort().join(",");
         if (key === this.gearKey) return;
         this.gearKey = key;
 
-        this.gearGroup.clear();
-        const owned = new Set(itemIds);
+        for (const part of this.gearParts) this.survivorRoot.remove(part.object);
+        this.gearParts = [];
 
-        // Match clothing parts whose prefix matches an owned item id (`bone_<itemId>__<slot>`).
+        const owned = new Set(wornIds);
         let hasTorsoCoat = false;
         let hasTrousers = false;
         for (const part of this.assets.clothes.parts) {
@@ -178,9 +331,12 @@ export class LobbyScene {
             const id = part.name.slice(5, sep);
             if (!owned.has(id)) continue;
             const dest = part.name.slice(sep + 2);
-            if (dest === "torso") hasTorsoCoat = true;
-            if (dest === "pelvis" || dest === "thigh_l") hasTrousers = true;
-            this.gearGroup.add(part.object.clone());
+            const boneName = "bone_" + (dest === "harness" ? "torso" : dest);
+            const boneIndex = this.assets.survivorBones.indexOf(boneName);
+            if (boneIndex < 0) continue;
+            if (dest === "upperarm_l") hasTorsoCoat = true;
+            if (dest === "thigh_l") hasTrousers = true;
+            this.gearParts.push(this.attachPart(part.object, boneIndex, part.name));
         }
 
         for (const part of this.bodyParts) {
@@ -189,15 +345,63 @@ export class LobbyScene {
             part.object.visible = !(hasTorsoCoat && upper) && !(hasTrousers && lower);
         }
 
-        // Display first carried firearm slung in front/side for hero silhouette.
-        for (const id of itemIds) {
-            const weapon = this.assets.weapon.parts.find(p => p.name === "bone_wpn_" + id);
-            if (!weapon) continue;
-            const model = weapon.object.clone();
-            model.position.set(0.18, 1.02, 0.24);
-            model.rotation.set(0.14, 1.25, -0.32);
-            this.gearGroup.add(model);
-            break;
+        this.applyPose(this.elapsed);
+    }
+
+    // Evaluates the exact Desktop "cabin_seated" skeletal clip using RigPoseOps.cpp math:
+    //   translation = bindT + bindR * (bindS * pose.t)
+    //   rotation    = normalize(bindR * pose.r)
+    //   scale       = bindS * pose.s
+    private applyPose(timeSeconds: number) {
+        const bones = this.rig.bones;
+        const clip = this.seatedClip;
+        const clipTime = clip && clip.duration > 1e-5
+            ? (clip.loop ? (timeSeconds % clip.duration) : Math.min(timeSeconds, clip.duration))
+            : 0;
+
+        // Build per-bone channel lookup once per frame (fast: <= 20 channels)
+        const channelByBone = new Map<number, RigChannel>();
+        if (clip) {
+            for (const ch of clip.channels) channelByBone.set(ch.bone, ch);
+        }
+
+        for (let i = 0; i < bones.length; ++i) {
+            const b = bones[i];
+            const ch = channelByBone.get(i);
+
+            this.tmpT.set(0, 0, 0);
+            this.tmpR.identity();
+            this.tmpS.set(1, 1, 1);
+            if (ch) {
+                if (ch.pos.length) sampleVec3(ch.pos, clipTime, this.tmpT);
+                if (ch.rot.length) sampleQuat(ch.rot, clipTime, this.tmpR);
+                if (ch.scale.length) sampleVec3(ch.scale, clipTime, this.tmpS);
+            }
+
+            // Compose local bone matrix exactly like RigPoseOps.cpp:43-46
+            this.tmpPos.copy(this.tmpT).multiply(b.bindS).applyQuaternion(b.bindR).add(b.bindT);
+            this.tmpRot.copy(b.bindR).multiply(this.tmpR).normalize();
+            this.tmpScale.copy(b.bindS).multiply(this.tmpS);
+            this.tmpLocal.compose(this.tmpPos, this.tmpRot, this.tmpScale);
+
+            if (b.parent >= 0 && b.parent < i) {
+                this.boneWorlds[i].multiplyMatrices(this.boneWorlds[b.parent], this.tmpLocal);
+            } else {
+                this.boneWorlds[i].copy(this.tmpLocal);
+            }
+        }
+
+        for (const part of this.bodyParts) {
+            if (part.bone >= 0 && part.bone < this.boneWorlds.length) {
+                part.object.matrix.copy(this.boneWorlds[part.bone]);
+                part.object.matrixWorldNeedsUpdate = true;
+            }
+        }
+        for (const part of this.gearParts) {
+            if (part.bone >= 0 && part.bone < this.boneWorlds.length) {
+                part.object.matrix.copy(this.boneWorlds[part.bone]);
+                part.object.matrixWorldNeedsUpdate = true;
+            }
         }
     }
 
@@ -222,20 +426,25 @@ export class LobbyScene {
         this.renderer.setSize(w, h, false);
     }
 
+    private renderOnce() {
+        this.applyPose(this.elapsed);
+        const swayX = Math.sin(this.elapsed * 0.45) * 0.015;
+        const swayY = Math.cos(this.elapsed * 0.65) * 0.010;
+        this.camera.position.set(
+            this.baseCamPos.x + this.panOffset * 0.65 + swayX,
+            this.baseCamPos.y + swayY,
+            this.baseCamPos.z - Math.abs(this.panOffset) * 0.25
+        );
+        this.camera.lookAt(this.baseCamTarget.x + this.panOffset * 0.35, this.baseCamTarget.y, this.baseCamTarget.z);
+        this.renderer.render(this.scene, this.camera);
+    }
+
     private loop = (now: number) => {
         if (!this.active) return;
         const dt = Math.min((now - this.lastTime) / 1000, 0.1);
         this.lastTime = now;
         this.elapsed += dt;
-
-        // Subtle idle breathing & gentle helicopter cabin sway
-        this.survivorRoot.rotation.y = this.yaw + Math.sin(this.elapsed * 0.55) * 0.04;
-        this.survivorRoot.position.y = Math.sin(this.elapsed * 1.6) * 0.008;
-        this.camera.position.x = -0.55 + Math.sin(this.elapsed * 0.42) * 0.03;
-        this.camera.position.y = 1.38 + Math.cos(this.elapsed * 0.65) * 0.015;
-        this.camera.lookAt(0.28, 1.04, 0.0);
-
-        this.renderer.render(this.scene, this.camera);
+        this.renderOnce();
         this.rafId = requestAnimationFrame(this.loop);
     };
 

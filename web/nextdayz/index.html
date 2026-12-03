@@ -41,49 +41,51 @@
             </div>
         </form>
 
-        <!-- 02-05. Unified Safehouse Lobby (Top Nav + Fullscreen 3D Cabin + Channel Overlays) -->
+        <!-- 02-05. Unified Safehouse Lobby (Matches Desktop Cabin, Atlas, Loadout & Quartermaster) -->
         <section id="profile" data-tab="cabin" hidden>
             <header class="game-topnav">
                 <div class="topnav-left">
                     <a class="logo" href="./" aria-label="NextDayz"><i class="brand-bar"></i>NEXT<span>DAYZ</span></a>
                     <nav class="topnav-channels" aria-label="Safehouse channels">
                         <button type="button" class="nav-tab active" data-nav="cabin"><span data-i18n="Cabin">机舱</span></button>
-                        <button type="button" class="nav-tab" data-nav="ops"><span data-i18n="Operations">行动</span><kbd>M</kbd></button>
-                        <button type="button" class="nav-tab" data-nav="loadout"><span data-i18n="Loadout">整备</span><kbd>TAB</kbd></button>
-                        <button type="button" class="nav-tab" data-nav="trade"><span data-i18n="Quartermaster">军需</span><kbd>T</kbd></button>
+                        <button type="button" class="nav-tab" data-nav="ops"><span data-i18n="Operations">行动</span><span class="nav-key">[M]</span></button>
+                        <button type="button" class="nav-tab" data-nav="loadout"><span data-i18n="Loadout">整备</span><span class="nav-key">[TAB]</span></button>
+                        <button type="button" class="nav-tab" data-nav="trade"><span data-i18n="Quartermaster">军需</span><span class="nav-key">[T]</span></button>
                     </nav>
                 </div>
                 <div class="topnav-right">
-                    <div class="agent-strip">
-                        <strong id="profile-name"></strong>
-                        <span id="profile-gold" class="gold-chip"></span>
-                        <span id="profile-tier" class="tier-chip" hidden></span>
+                    <div class="resource-cluster">
+                        <span class="gold-wrap"><svg viewBox="0 0 16 16" class="coin-icon" aria-hidden="true"><path d="M8 1.2L14.8 8 8 14.8 1.2 8z" fill="currentColor"/><circle cx="8" cy="8" r="2.2" fill="rgba(255,255,255,0.45)"/></svg><span id="profile-gold" class="gold-chip">0</span></span>
+                        <span id="profile-tier" class="tier-chip" hidden>T0</span>
                     </div>
-                    <span class="server-pill"><i class="dot"></i><span id="network-label" data-i18n="Initializing the kernel">正在初始化内核</span></span>
-                    <button id="logout" class="quiet compact" type="button" data-i18n="Switch survivor">切换幸存者</button>
-                    <button id="settings-button" class="quiet compact" type="button" data-i18n="Settings">设置</button>
+                    <button id="logout" class="mode-pill" type="button" title="Switch survivor" data-i18n-label="Switch survivor">
+                        <i class="dot"></i>
+                        <strong id="profile-name"></strong>
+                        <span id="network-label" class="mode-sep" data-i18n="Initializing the kernel">正在初始化内核</span>
+                    </button>
+                    <button id="settings-button" class="gear-btn" type="button" aria-label="设置" data-i18n-label="Settings">
+                        <svg viewBox="0 0 20 20" class="gear-icon" aria-hidden="true"><path d="M8.6 1.8h2.8l.5 2.1c.5.2 1 .4 1.5.7l1.9-1.1 2 2-1.1 1.9c.3.5.5 1 .7 1.5l2.1.5v2.8l-2.1.5c-.2.5-.4 1-.7 1.5l1.1 1.9-2 2-1.9-1.1c-.5.3-1 .5-1.5.7l-.5 2.1H8.6l-.5-2.1c-.5-.2-1-.4-1.5-.7l-1.9 1.1-2-2 1.1-1.9c-.3-.5-.5-1-.7-1.5l-2.1-.5V8.6l2.1-.5c.2-.5.4-1 .7-1.5L2.7 4.7l2-2 1.9 1.1c.5-.3 1-.5 1.5-.7l.5-2.1zM10 7.1a2.9 2.9 0 1 0 0 5.8 2.9 2.9 0 0 0 0-5.8z" fill="currentColor"/></svg>
+                    </button>
                 </div>
             </header>
 
-            <!-- Cabin Home Floating HUD (Leaves 3D Survivor Hero Clear) -->
+            <!-- Cabin Home Floating HUD (Matches Desktop 028_nextdayz_helicopter_cabin) -->
             <div class="cabin-home">
                 <div class="cabin-briefing">
                     <div class="briefing-card">
-                        <div class="briefing-head">
-                            <span class="kicker" data-i18n="ACTIVE ASSIGNMENT">当前任务</span>
-                            <small id="profile-activity"></small>
-                        </div>
+                        <span class="kicker" data-i18n="ACTIVE ASSIGNMENT">当前任务</span>
                         <h2 id="deploy-title" class="sr-only" data-i18n="Deployment map">出击地图</h2>
-                        <div id="maps" role="radiogroup" aria-label="出击地图" data-i18n-label="Deployment map"></div>
+                        <div id="cabin-dest-title" class="briefing-dest"></div>
+                        <div class="briefing-meta"><span id="cabin-dest-sub"></span><span id="profile-activity"></span></div>
+                        <div id="maps" class="zone-pills" role="radiogroup" aria-label="出击地图" data-i18n-label="Deployment map"></div>
                         <div class="briefing-foot">
                             <span id="bring-summary"></span>
                             <button type="button" class="text-link" data-jump="loadout" data-i18n="Loadout">整备</button>
                         </div>
                     </div>
-                    <button type="button" id="cabin-contracts-pill" class="contracts-pill" data-jump="trade" hidden>
+                    <button type="button" id="cabin-contracts-pill" class="contracts-pill" data-jump="trade">
                         <i class="amber-dot"></i>
-                        <span id="cabin-contracts-text"></span>
-                        <kbd>T</kbd>
+                        <span id="cabin-contracts-text" data-i18n="Prepare your equipment. The helicopter is ready when you are.">整备装备，准备好后即可乘直升机出征。</span>
                     </button>
                 </div>
 
@@ -97,94 +99,108 @@
                 </div>
             </div>
 
-            <!-- Operations / World Atlas Drawer -->
+            <!-- Operations / World Atlas Panel (Matches Desktop 032_nextdayz_helicopter_map) -->
             <div class="channel-overlay" data-panel="ops" hidden>
-                <div class="channel-header">
-                    <h2><i class="accent-tick"></i><span data-i18n="World Atlas">全球战区图</span></h2>
-                    <button type="button" class="quiet compact" data-jump="cabin" data-i18n="Back to cabin">返回机舱</button>
-                </div>
-                <div class="ops-layout">
-                    <aside class="ops-sidebar">
-                        <div class="section-label" data-i18n="DEPLOYMENT ZONES">可用战区</div>
-                        <div id="ops-map-list" class="ops-map-list"></div>
-                        <button type="button" class="quiet" data-jump="loadout" data-i18n="Loadout">整备</button>
-                    </aside>
-                    <div class="ops-atlas-wrap">
-                        <canvas id="atlas-canvas" aria-label="全球战区图" data-i18n-label="World Atlas"></canvas>
-                    </div>
-                    <aside class="ops-dossier">
-                        <span id="dossier-region" class="kicker"></span>
-                        <h3 id="dossier-name"></h3>
-                        <p id="dossier-meta" class="muted"></p>
-                        <p id="dossier-desc" class="dossier-desc"></p>
-                        <div class="dossier-actions">
-                            <button id="ops-deploy" class="primary-cta" type="button" data-i18n="Deploy">出击</button>
-                            <button type="button" class="quiet" data-jump="cabin" data-i18n="Back to cabin">返回机舱</button>
-                        </div>
-                    </aside>
-                </div>
-            </div>
-
-            <!-- Loadout / Stash Workbench Drawer -->
-            <div class="channel-overlay" data-panel="loadout" hidden>
-                <div class="channel-header">
-                    <h2><i class="accent-tick"></i><span id="storage-title" data-i18n="Safehouse warehouse">安全屋仓库</span> <small id="bring-count"></small></h2>
-                    <div class="header-actions">
-                        <button id="clear-bring" class="quiet compact" type="button" data-i18n="Clear loadout">清空携行</button>
-                        <button id="bring-all" class="quiet compact" type="button" data-i18n="Bring all">全部带出</button>
+                <div class="cabin-panel-frame">
+                    <div class="channel-header">
+                        <h2><i class="accent-tick"></i><span data-i18n="WORLD / OPERATIONS">世界 / 行动</span></h2>
                         <button type="button" class="quiet compact" data-jump="cabin" data-i18n="Back to cabin">返回机舱</button>
                     </div>
-                </div>
-                <div class="loadout-workbench">
-                    <section class="stash-pane">
-                        <div class="pane-head">
-                            <span id="stash-capacity"></span>
-                            <div id="stash-filters" class="filter-bar"></div>
+                    <div class="ops-layout">
+                        <aside class="ops-sidebar">
+                            <div class="panel-sec-head"><span data-i18n="DEPLOYMENT ZONES">可用战区</span></div>
+                            <div id="ops-map-list" class="ops-map-list"></div>
+                            <div class="ops-side-foot">
+                                <span class="muted-label" data-i18n="DEPLOYMENT DESTINATION">出发目的地</span>
+                                <strong id="ops-dest-echo" class="amber-val"></strong>
+                                <button id="ops-deploy" class="primary-cta" type="button" data-i18n="Deploy">出击</button>
+                                <button type="button" class="quiet" data-jump="loadout" data-i18n="PREPARE LOADOUT">准备装备</button>
+                            </div>
+                        </aside>
+                        <div class="ops-main">
+                            <div class="ops-atlas-bar">
+                                <strong data-i18n="GLOBAL OPERATIONS">全球行动</strong>
+                                <span data-i18n="  /  KNOWN DEPLOYMENT ZONES"> / 已知任务区域</span>
+                            </div>
+                            <div class="ops-atlas-wrap">
+                                <canvas id="atlas-canvas" aria-label="全球战区图" data-i18n-label="World Atlas"></canvas>
+                            </div>
+                            <div class="ops-dossier-strip">
+                                <div class="dossier-line">
+                                    <h3 id="dossier-name"></h3>
+                                    <span id="dossier-region" class="dossier-tag"></span>
+                                    <span id="dossier-meta" class="muted"></span>
+                                </div>
+                                <p id="dossier-desc" class="dossier-desc"></p>
+                            </div>
                         </div>
-                        <div id="storage" class="stash-grid"></div>
-                    </section>
-                    <section class="carry-pane">
-                        <div class="pane-head">
-                            <span data-i18n="Carried loadout">本次出击携行</span>
-                            <small id="carry-pane-count"></small>
-                        </div>
-                        <div id="carry-preview" class="carry-list"></div>
-                        <div class="carry-foot">
-                            <button id="loadout-deploy" class="primary-cta" type="button" data-i18n="Deploy">出击</button>
-                        </div>
-                    </section>
+                    </div>
                 </div>
             </div>
 
-            <!-- Quartermaster: Contracts & Trader Drawer -->
+            <!-- Loadout / Stash Workbench Panel (Matches Desktop 060_nextdayz_helicopter_returned) -->
+            <div class="channel-overlay" data-panel="loadout" hidden>
+                <div class="cabin-panel-frame">
+                    <div class="channel-header">
+                        <h2><i class="accent-tick"></i><span id="storage-title" data-i18n="STORAGE / LOADOUT">仓库 / 装备</span> <small id="bring-count"></small></h2>
+                        <button type="button" class="quiet compact" data-jump="cabin" data-i18n="Back to cabin">返回机舱</button>
+                    </div>
+                    <div class="loadout-toolbar">
+                        <div class="warehouse-meter">
+                            <span id="stash-capacity"></span>
+                            <div class="cap-track"><div id="stash-cap-fill" class="cap-fill"></div></div>
+                        </div>
+                        <div class="header-actions">
+                            <button id="clear-bring" class="quiet compact" type="button" data-i18n="Clear loadout">清空携行</button>
+                            <button id="bring-all" class="quiet compact" type="button" data-i18n="Bring all">全部带出</button>
+                            <button id="loadout-deploy" class="primary-cta compact-cta" type="button" data-i18n="Deploy">出击</button>
+                        </div>
+                    </div>
+                    <div id="stash-filters" class="filter-bar"></div>
+                    <div class="loadout-workbench">
+                        <section class="stash-pane">
+                            <div class="panel-sec-head"><span data-i18n="Safehouse warehouse">安全屋仓库</span><b id="stash-count-badge">0</b></div>
+                            <div id="storage" class="stash-list"></div>
+                        </section>
+                        <section class="carry-pane">
+                            <div class="panel-sec-head green"><span data-i18n="Carried loadout">本次出击携行</span><b id="carry-pane-count"></b></div>
+                            <div id="carry-preview" class="carry-list"></div>
+                        </section>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quartermaster: Contracts & Trader Panel (Matches Desktop Quartermaster) -->
             <div class="channel-overlay" data-panel="trade" hidden>
-                <div class="channel-header">
-                    <h2><i class="accent-tick"></i><span data-i18n="Quartermaster">军需</span></h2>
-                    <div class="header-actions">
+                <div class="cabin-panel-frame">
+                    <div class="channel-header">
+                        <h2><i class="accent-tick"></i><span data-i18n="Quartermaster">军需</span></h2>
+                        <button type="button" class="quiet compact" data-jump="cabin" data-i18n="Back to cabin">返回机舱</button>
+                    </div>
+                    <div class="trade-toolbar">
                         <div class="segmented-bar">
                             <button type="button" class="seg-btn active" data-trade-tab="contracts" data-i18n="CONTRACTS">合同</button>
                             <button type="button" class="seg-btn" data-trade-tab="trader" data-i18n="TRADER">商人</button>
                         </div>
-                        <button type="button" class="quiet compact" data-jump="cabin" data-i18n="Back to cabin">返回机舱</button>
+                        <div id="economy-status" class="economy-bar"></div>
                     </div>
+                    <section id="economy" class="economy" hidden>
+                        <div class="economy-grid" data-trade-view="contracts">
+                            <section class="eco-col">
+                                <div class="panel-sec-head"><span id="board-title" data-i18n="CONTRACTS">合同</span></div>
+                                <div id="contract-board" class="card-stack"></div>
+                            </section>
+                            <section class="eco-col">
+                                <div class="panel-sec-head green"><span id="active-title"></span></div>
+                                <div id="contract-active" class="card-stack"></div>
+                            </section>
+                        </div>
+                        <div class="trader-view" data-trade-view="trader" hidden>
+                            <div class="panel-sec-head"><span data-i18n="Field supplies">军需补给货架</span></div>
+                            <div id="trader" class="trader-grid"></div>
+                        </div>
+                    </section>
                 </div>
-                <section id="economy" class="economy" hidden>
-                    <div id="economy-status" class="economy-bar"></div>
-                    <div class="economy-grid" data-trade-view="contracts">
-                        <section class="eco-col">
-                            <h3 id="board-title" data-i18n="CONTRACTS">合同</h3>
-                            <div id="contract-board" class="card-stack"></div>
-                        </section>
-                        <section class="eco-col">
-                            <h3 id="active-title"></h3>
-                            <div id="contract-active" class="card-stack"></div>
-                        </section>
-                    </div>
-                    <div class="trader-view" data-trade-view="trader" hidden>
-                        <h3 data-i18n="Field supplies">军需补给货架</h3>
-                        <div id="trader" class="trader-grid"></div>
-                    </div>
-                </section>
             </div>
         </section>
 

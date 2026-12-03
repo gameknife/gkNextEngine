@@ -173,6 +173,7 @@ endif()
 
 # Appended last so the unity batches of the files above stay as they are.
 list(APPEND unitTestSources Test_SunCascades.cpp)
+list(APPEND unitTestSources Test_NeuralMlp.cpp)
 
 find_package(Catch2 3 REQUIRED)
 add_executable(gkNextUnitTests ${unitTestSources})

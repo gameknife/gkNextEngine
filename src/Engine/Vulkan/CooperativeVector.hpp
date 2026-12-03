@@ -36,26 +36,32 @@ namespace Vulkan
         std::vector<std::string> combinations;
     };
 
+    // fp32 atomic add on storage buffers (VK_EXT_shader_atomic_float). Every neural training path
+    // accumulates gradients with it, the scalar MLP backend included, so it is probed and enabled on its
+    // own rather than only alongside cooperative vectors.
+    bool ProbeBufferFloat32AtomicAdd(VkPhysicalDevice physicalDevice);
+
     CooperativeVectorCaps ProbeCooperativeVector(VkInstance instance, VkPhysicalDevice physicalDevice,
                                                  uint32_t instanceApiVersion, bool forceOff);
 
     // One line: on/off, the reason when off, the combinations NRC relies on and the accumulation types.
     std::string DescribeCooperativeVector(const CooperativeVectorCaps& caps);
 
-    // The extensions and feature structs that turn cooperative vectors on at vkCreateDevice. The
-    // object holds the structs, so it must outlive the vkCreateDevice call it was chained into.
-    class CooperativeVectorFeatures final
+    // The extensions and feature structs neural shading needs at vkCreateDevice: fp32 buffer atomics
+    // where the device has them, and cooperative vectors where caps.supported. The object holds the
+    // structs, so it must outlive the vkCreateDevice call it was chained into.
+    class NeuralShadingFeatures final
     {
     public:
-        // When caps.supported, appends the extensions and chains the features in front of next and
-        // returns the new head; otherwise returns next unchanged.
-        void* Enable(const CooperativeVectorCaps& caps, std::vector<const char*>& extensions, void* next);
+        // Appends the extensions, chains the features in front of next and returns the new head.
+        void* Enable(const CooperativeVectorCaps& caps, bool bufferFloat32AtomicAdd,
+                     std::vector<const char*>& extensions, void* next);
 
     private:
+        VkPhysicalDeviceShaderAtomicFloatFeaturesEXT atomicFloat_{};
 #if GK_HAS_COOPERATIVE_VECTOR_HEADERS
         VkPhysicalDeviceCooperativeVectorFeaturesNV cooperativeVector_{};
         VkPhysicalDeviceShaderReplicatedCompositesFeaturesEXT replicatedComposites_{};
-        VkPhysicalDeviceShaderAtomicFloatFeaturesEXT atomicFloat_{};
         VkPhysicalDeviceVulkanMemoryModelFeatures memoryModel_{};
 #endif
     };

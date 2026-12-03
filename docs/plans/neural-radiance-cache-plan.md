@@ -27,7 +27,7 @@ last_updated: 2026-12-03
 | smoke | `gnb.bat validate --all --tag smoke` | 13/13 |
 | 行数 | `gnb.bat loc` | Engine 低于 50k；NRC 的 C++ 合计不超过 800 行（设计 §10） |
 
-**全量单测的已知失败基线**（N0-2 合入时，613 个用例中 8 个失败，都与 NRC 无关。其中 6 个带 `[GPU]` tag：物理推进的 5 个和 `Terrain walkability`）：
+**全量单测的已知失败基线**（N0-4 合入时，615 个用例中 8 个失败，都与 NRC 无关。其中 6 个带 `[GPU]` tag：物理推进的 5 个和 `Terrain walkability`）：
 
 - 物理推进：`Physical Simulation of Static Body Visibility`、`SetBodyVelocity Reactivates Resting Dynamic Body`、
   `Dynamic Physics Offset Uses Local Space`、`Wheeled vehicle suspension and drivetrain telemetry`、
@@ -53,6 +53,16 @@ last_updated: 2026-12-03
     没有 fp32 矩阵的推理组合，fp32 只能用在训练累加上；
   - fp32、fp16 训练累加都支持，N0-5 用 fp32；
   - `maxCooperativeVectorComponents` 是 1024，NRC 的 64 宽层远低于它。
+- **fp32 buffer 原子加单独开启（N0-4）。** `ProbeBufferFloat32AtomicAdd` 探测，`NeuralShadingFeatures` 只要设备有就开启，
+  不依赖 CoopVec；查询用 `SupportsBufferFloat32AtomicAdd()`。标量后端和测试 shader 都要它，没有时测试 `SKIP`。
+- **标量后端已就绪（N0-4）。** `import Shader.Neural;` 得到 `ScalarMlp<In, Hidden, HiddenLayers, Out>`
+  （`Forward` / `Evaluate` / `Backward`，`Trace` 存隐层激活）、`AccumulateGradient`、`RelativeL2Loss` /
+  `RelativeL2LossBackward`、`AdamStep` / `AdamSettings`，说明见设计 §10。
+  - 测试 shader `Util.NeuralMlpTestScalar.comp.slang` 的 mode：0 Evaluate（每点输出全部 16 个输出）、1 TrainStep、
+    2 Adam、3 LossGradient。采样、编码（`Encode`）、目标函数和 PCG 随机数写在这个文件里。
+  - `src/Tests/Test_NeuralMlp.cpp` 里有可复用的设备缓冲（`FNeuralDeviceBuffer`）、计算 barrier、He 初始化
+    （`NeuralInitialParams`）和留出集评估。
+  - 4070 实测：留出集相对 L2 2e-4–2.8e-3（26 次，阈值 1e-2），1000 步 2.3 s。
 - **单测可开 validation layer（N0-2）。** 设环境变量 `GK_TEST_VULKAN_VALIDATION=1` 后，`EngineTestFixture`
   加上 `--validation`，并把用例运行期间的 validation ERROR（`Vulkan::ValidationErrorCount()`）计为失败。
   CoopVec 用错时常常不报错、只是结果不对，N0-5 起的 CoopVec 单测都要在这个开关下跑。
@@ -71,27 +81,7 @@ last_updated: 2026-12-03
 
 ## M0 底座
 
-M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）、N0-2（单测可开 validation layer）和 N0-3（设备能力探测）已完成。做完时：设备能力有一行 `[Neural]` 日志，`NeuralMlp.slang` 有两个后端，设计 §11 的四个单元测试全部通过。
-
-### N0-4 `NeuralMlp.slang` 标量后端、loss 与 Adam
-
-- **做法**：
-  - 新增 `assets/shaders/common/NeuralMlp.slang`：
-    - 层宽作为泛型参数；
-    - fp32 标量前向和手写反向，梯度用 fp32 `atomicAdd` 累加；
-    - 相对 L2 loss（设计 §6）；
-    - 逐元素 Adam。
-  - 新增测试 shader `assets/shaders/Util.NeuralMlpTestScalar.comp.slang`，用 mode 字段选择：前向、训练一步（前向 + loss + 反向）、Adam。
-  - 新增 `src/Tests/Test_NeuralMlp.cpp`，tag 为 `[GPU][Unit][Neural]`，登记在 `src/Tests/CMakeLists.txt` 列表最后。
-- **单测 1（标量部分）**：拟合二维函数 `f(x, y) = sin(πx)·cos(πy)`，定义域 [-1, 1]²。
-  - 输入：x、y 各取 8 个频率的 sin/cos 编码，凑成 32 维；
-  - 网络：与 NRC 相同的 32 → 64 → 64 → 64 → 16，只用第一个输出；
-  - 训练：Adam，lr 1e-2，每步 4096 个均匀随机样本，共 1000 步；
-  - 初始阈值：留出集上的相对 L2 低于 1e-2；
-  - 阈值按实测调整，并在测试注释里写明依据。
-- **单测 3（loss 部分）**：在 64 个随机点上，loss 对网络输出的梯度与中心有限差分比较，相对误差低于 1e-3。
-- **完成标准**：上面两个测试在任何支持 compute 的设备上都通过。
-- **验证**：通用检查。
+M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）、N0-2（单测可开 validation layer）、N0-3（设备能力探测）和 N0-4（标量后端、loss、Adam）已完成。做完时：设备能力有一行 `[Neural]` 日志，`NeuralMlp.slang` 有两个后端，设计 §11 的四个单元测试全部通过。
 
 ### N0-5 CoopVec 后端与布局转换
 
@@ -103,7 +93,10 @@ M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）、N0-2（单测可开 
     - row-major fp32 → fp16 InferencingOptimal / TrainingOptimal；
     - TrainingOptimal 梯度 → row-major fp32。
     - 这部分属于底座，NRC 和以后的神经特性共用。
-  - 新增测试 shader `assets/shaders/Util.NeuralMlpTest.comp.slang`。
+  - CoopVec 后端取名 `CoopVecMlp<In, Hidden, HiddenLayers, Out>`，`Forward` / `Evaluate` / `Backward` 与 `ScalarMlp`
+    同形，测试 shader 只换一个 `typealias`。
+  - 新增测试 shader `assets/shaders/Util.NeuralMlpTest.comp.slang`，mode 与标量版相同。采样、`Encode`、目标函数和随机数
+    从 `Util.NeuralMlpTestScalar.comp.slang` 挪到两个测试 shader 共用的 include。
 - **单测**：
   - **1（CoopVec 部分）**：同一个拟合任务，初始阈值为相对 L2 低于 2e-2（fp16）。
   - **2**：相同权重下，CoopVec 与标量前向的差值不超过 `1e-2 · max(1, |y|)`。

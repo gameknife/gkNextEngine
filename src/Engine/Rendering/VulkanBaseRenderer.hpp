@@ -374,6 +374,8 @@ namespace Vulkan
         bool SupportsRayTracing() const { return caps_.supportRayTracing; }
         // Cooperative-vector neural shading (docs/designs/neural-radiance-cache-design.md §9).
         bool SupportsNeuralShading() const { return caps_.cooperativeVector.supported; }
+        // What the scalar MLP backend needs to train (and cooperative vectors require as well).
+        bool SupportsBufferFloat32AtomicAdd() const { return caps_.bufferFloat32AtomicAdd; }
         const CooperativeVectorCaps& CooperativeVector() const { return caps_.cooperativeVector; }
         const CooperativeVectorProcedures& CooperativeVectorFunctions() const { return cooperativeVectorProcedures_; }
         const Assets::FBindlessProfile& BindlessProfile() const { return caps_.bindlessProfile; }
@@ -517,6 +519,8 @@ namespace Vulkan
             bool supportPCL              = false;
             bool fullAmbientCubeBudget   = true;
             bool supportSubgroupCull     = false;
+            // fp32 atomic add on storage buffers: neural training's gradient accumulation.
+            bool bufferFloat32AtomicAdd  = false;
             CooperativeVectorCaps cooperativeVector;
         };
 

@@ -607,6 +607,7 @@ namespace Vulkan
             rt_ = std::make_unique<RayTracingResources>();
         }
 
+        caps_.bufferFloat32AtomicAdd = ProbeBufferFloat32AtomicAdd(physicalDevice);
         caps_.cooperativeVector = ProbeCooperativeVector(ctx_.instance->Handle(), physicalDevice,
                                                          ctx_.instance->ApiVersion(), GOption->ForceNoNeural);
 
@@ -1092,10 +1093,11 @@ namespace Vulkan
             nextDeviceFeatures = &timelineSemaphoreFeatures;
         }
 
-        // Cooperative vectors for neural shading, chained ahead of the augmenters so they see it.
-        CooperativeVectorFeatures cooperativeVectorFeatures;
-        nextDeviceFeatures = cooperativeVectorFeatures.Enable(caps_.cooperativeVector, requiredExtensions,
-                                                              nextDeviceFeatures);
+        // Neural shading (fp32 buffer atomics, cooperative vectors), chained ahead of the augmenters so
+        // they see it.
+        NeuralShadingFeatures neuralShadingFeatures;
+        nextDeviceFeatures = neuralShadingFeatures.Enable(caps_.cooperativeVector, caps_.bufferFloat32AtomicAdd,
+                                                          requiredExtensions, nextDeviceFeatures);
 
         // Module-requested device extensions / features (NextRemote video encode,
         // upscaler backends, ...). Augmenters own any feature structs they chain in
@@ -1257,6 +1259,10 @@ namespace Vulkan
             caps_.cooperativeVector.unsupportedReason = "the cooperative-vector matrix conversion entry points are missing";
         }
         SPDLOG_INFO("{}", DescribeCooperativeVector(caps_.cooperativeVector));
+        if (!caps_.bufferFloat32AtomicAdd)
+        {
+            SPDLOG_INFO("[Neural] fp32 buffer atomics unavailable: no neural training on this device");
+        }
         if (GOption->HardwareQuery && !caps_.cooperativeVector.combinations.empty())
         {
             SPDLOG_INFO("[Neural] combinations: {}", fmt::join(caps_.cooperativeVector.combinations, "; "));

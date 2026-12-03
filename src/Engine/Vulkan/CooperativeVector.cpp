@@ -9,14 +9,7 @@ namespace Vulkan
 
 namespace
 {
-#if GK_HAS_COOPERATIVE_VECTOR_HEADERS
-    constexpr const char* cooperativeVectorExtensions[] = {
-        VK_NV_COOPERATIVE_VECTOR_EXTENSION_NAME,
-        VK_EXT_SHADER_REPLICATED_COMPOSITES_EXTENSION_NAME,
-        VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME,
-    };
-
-    bool ListsCooperativeVectorExtension(const std::vector<VkExtensionProperties>& extensions, const char* name)
+    bool ListsExtension(const std::vector<VkExtensionProperties>& extensions, const char* name)
     {
         return std::any_of(extensions.begin(), extensions.end(),
                            [name](const VkExtensionProperties& extension)
@@ -24,6 +17,25 @@ namespace
                                return std::strcmp(extension.extensionName, name) == 0;
                            });
     }
+
+    void AppendExtension(std::vector<const char*>& extensions, const char* name)
+    {
+        const bool listed = std::any_of(extensions.begin(), extensions.end(),
+                                        [name](const char* existing) { return std::strcmp(existing, name) == 0; });
+        if (!listed)
+        {
+            extensions.push_back(name);
+        }
+    }
+
+#if GK_HAS_COOPERATIVE_VECTOR_HEADERS
+    // Training accumulates gradients with fp32 atomics, so the atomic-float extension is a condition too;
+    // NeuralShadingFeatures enables it on its own (bufferFloat32AtomicAdd).
+    constexpr const char* cooperativeVectorExtensions[] = {
+        VK_NV_COOPERATIVE_VECTOR_EXTENSION_NAME,
+        VK_EXT_SHADER_REPLICATED_COMPOSITES_EXTENSION_NAME,
+        VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME,
+    };
 
     std::string CooperativeVectorComponentName(const VkComponentTypeKHR type)
     {
@@ -55,6 +67,23 @@ namespace
         return type == VK_COMPONENT_TYPE_FLOAT16_KHR;
     }
 #endif
+}
+
+bool ProbeBufferFloat32AtomicAdd(VkPhysicalDevice physicalDevice)
+{
+    const auto extensions = GetEnumerateVector(physicalDevice, static_cast<const char*>(nullptr),
+                                               vkEnumerateDeviceExtensionProperties);
+    if (!ListsExtension(extensions, VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME))
+    {
+        return false;
+    }
+    VkPhysicalDeviceShaderAtomicFloatFeaturesEXT atomicFloatFeatures{};
+    atomicFloatFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_FEATURES_EXT;
+    VkPhysicalDeviceFeatures2 features2{};
+    features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    features2.pNext = &atomicFloatFeatures;
+    vkGetPhysicalDeviceFeatures2(physicalDevice, &features2);
+    return atomicFloatFeatures.shaderBufferFloat32AtomicAdd == VK_TRUE;
 }
 
 CooperativeVectorCaps ProbeCooperativeVector(VkInstance instance, VkPhysicalDevice physicalDevice,
@@ -96,7 +125,7 @@ CooperativeVectorCaps ProbeCooperativeVector(VkInstance instance, VkPhysicalDevi
                                                vkEnumerateDeviceExtensionProperties);
     for (const char* name : cooperativeVectorExtensions)
     {
-        if (!ListsCooperativeVectorExtension(extensions, name))
+        if (!ListsExtension(extensions, name))
         {
             return unsupported(fmt::format("{} is not available", name));
         }
@@ -229,24 +258,28 @@ std::string DescribeCooperativeVector(const CooperativeVectorCaps& caps)
         caps.maxComponents, caps.combinations.size());
 }
 
-void* CooperativeVectorFeatures::Enable(const CooperativeVectorCaps& caps, std::vector<const char*>& extensions,
-                                        void* next)
+void* NeuralShadingFeatures::Enable(const CooperativeVectorCaps& caps, const bool bufferFloat32AtomicAdd,
+                                    std::vector<const char*>& extensions, void* next)
 {
+    // Cooperative vectors were only reported supported after the same atomic check passed.
+    if (bufferFloat32AtomicAdd || caps.supported)
+    {
+        AppendExtension(extensions, VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME);
+        atomicFloat_ = {};
+        atomicFloat_.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_FEATURES_EXT;
+        atomicFloat_.pNext = next;
+        atomicFloat_.shaderBufferFloat32AtomicAdd = VK_TRUE;
+        next = &atomicFloat_;
+    }
+
 #if GK_HAS_COOPERATIVE_VECTOR_HEADERS
     if (!caps.supported)
     {
         return next;
     }
 
-    for (const char* name : cooperativeVectorExtensions)
-    {
-        const bool listed = std::any_of(extensions.begin(), extensions.end(),
-                                        [name](const char* existing) { return std::strcmp(existing, name) == 0; });
-        if (!listed)
-        {
-            extensions.push_back(name);
-        }
-    }
+    AppendExtension(extensions, VK_NV_COOPERATIVE_VECTOR_EXTENSION_NAME);
+    AppendExtension(extensions, VK_EXT_SHADER_REPLICATED_COMPOSITES_EXTENSION_NAME);
 
     memoryModel_ = {};
     memoryModel_.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_MEMORY_MODEL_FEATURES;
@@ -254,14 +287,9 @@ void* CooperativeVectorFeatures::Enable(const CooperativeVectorCaps& caps, std::
     memoryModel_.vulkanMemoryModel = VK_TRUE;
     memoryModel_.vulkanMemoryModelDeviceScope = VK_TRUE;
 
-    atomicFloat_ = {};
-    atomicFloat_.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_FEATURES_EXT;
-    atomicFloat_.pNext = &memoryModel_;
-    atomicFloat_.shaderBufferFloat32AtomicAdd = VK_TRUE;
-
     replicatedComposites_ = {};
     replicatedComposites_.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_REPLICATED_COMPOSITES_FEATURES_EXT;
-    replicatedComposites_.pNext = &atomicFloat_;
+    replicatedComposites_.pNext = &memoryModel_;
     replicatedComposites_.shaderReplicatedComposites = VK_TRUE;
 
     cooperativeVector_ = {};
@@ -271,8 +299,6 @@ void* CooperativeVectorFeatures::Enable(const CooperativeVectorCaps& caps, std::
     cooperativeVector_.cooperativeVectorTraining = VK_TRUE;
     return &cooperativeVector_;
 #else
-    (void)caps;
-    (void)extensions;
     return next;
 #endif
 }

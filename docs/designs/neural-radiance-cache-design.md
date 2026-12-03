@@ -38,7 +38,7 @@ last_updated: 2026-12-03
 |---|---|
 | GPU / 驱动 | RTX 4070（Ada），驱动 621.01，Vulkan 1.4.357 |
 | 协作向量 | 驱动暴露 `VK_NV_cooperative_vector` rev 4。没有 KHR/EXT 跨厂商版本 |
-| 附带能力 | 驱动支持 `VK_EXT_shader_replicated_composites`、`VK_EXT_shader_atomic_float`（`shaderBufferFloat32AtomicAdd`）、`VK_NV_shader_atomic_float16_vector`、`vulkanMemoryModel` 和 `shaderFloat16`。设备支持 CoopVec 时，引擎连同 replicated composites、float32 原子加和内存模型一起开启（§9） |
+| 附带能力 | 驱动支持 `VK_EXT_shader_replicated_composites`、`VK_EXT_shader_atomic_float`（`shaderBufferFloat32AtomicAdd`）、`VK_NV_shader_atomic_float16_vector`、`vulkanMemoryModel` 和 `shaderFloat16`。fp32 buffer 原子加只要设备有就开启，标量后端训练也要用它；replicated composites 和内存模型随 CoopVec 一起开启（§9） |
 | Slang | `gnb.toml` 的 `[external.slang]` 固定 2026.23.1，不再用 Vulkan SDK 1.4.341.1 自带的 2026.1（见 [CMake 结构与目标维护](../guides/cmake-structure.md)）；`gk_compile_slang_shader` 按 `-target spirv` 编译 |
 | 推理 | `coopVecMatMulAdd` 生成 `OpCooperativeVectorMatrixMulAddNV`，需要 `CooperativeVectorNV`、`Float16`、`VulkanMemoryModel` 和 `ReplicatedCompositesEXT` 四个 capability |
 | SPIR-V 版本 | CoopVec 模块只能是 SPIR-V 1.6：指定 `spirv_1_5` 时 slangc 会隐式升级（E41012）。1.6 需要 Vulkan 1.3。桌面 instance 因此请求 `min(加载器版本, 1.3)`（`Instance::ApiVersion()`），Android / iOS 仍是 1.2；其余 shader 都是 1.5 |
@@ -140,7 +140,7 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
 | 其他输入 | 入射方向 3、法线 3、粗糙度 `1 − e^(−r)` 1、diffuse albedo 3、金属度 1 | 共 11 维，加上 20 个哈希特征为 31，补零到 32。材质读取方式与 `SharcMaterialRoughness` 相同 |
 | MLP | 32 → 64 → 64 → 64 → 16 | 隐层 ReLU，输出层线性，只用前 3 个输出，使用时取 `max(0, ·)`。约 1.15 万参数 |
 | 精度 | 前向 fp16；MLP 梯度 fp32 累加；主权重和 Adam 状态 fp32 | 若 `cooperativeVectorTrainingFloat32Accumulation` 为假，则退到 fp16 累加加 loss scaling |
-| 损失 | 相对 L2：`(ŷ − y)² / (sg(ŷ)² + ε)`，按通道平均 | 防止高亮样本主导梯度 |
+| 损失 | 相对 L2：`(ŷ − y)² / (sg(ŷ)² + ε)`，ε = 1e-2（与 instant-ngp、NRC 相同），按通道平均 | 防止高亮样本主导梯度 |
 | 优化器 | Adam，初值参考 instant-ngp（lr ≈ 1e-2，β1 = 0.9，β2 = 0.99） | 哈希特征用 lazy 更新：梯度为零的项本帧不动，避免没被看到的区域漂移 |
 | 推理权重 | 主权重的 EMA（衰减 0.99） | 压时域闪烁；M2 用开关对比确认收益 |
 
@@ -208,15 +208,16 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
   fp16 推理、该组合可转置（反向）、fp32 或 fp16 累加。
 - **实现位置**：探测与开启写在 `Engine/Vulkan/CooperativeVector.{hpp,cpp}`。`VulkanBaseRenderer::SetPhysicalDevice`
   调 `ProbeCooperativeVector` 把结果记进 `caps_.cooperativeVector`，`SetPhysicalDeviceImpl` 用
-  `CooperativeVectorFeatures` 把扩展与特性链进 `vkCreateDevice`（另外开 `vulkanMemoryModelDeviceScope`，设备级
+  `NeuralShadingFeatures` 把扩展与特性链进 `vkCreateDevice`（另外开 `vulkanMemoryModelDeviceScope`，设备级
   原子需要它），设备建好后加载矩阵转换函数 `CooperativeVectorProcedures`。调用方用 `SupportsNeuralShading()`
-  判断。Engine 自己的能力（ray query、shader clock）都在这里开启；`IDeviceCreationAugmenter` 是给 Module
+  判断。fp32 buffer 原子加另由 `ProbeBufferFloat32AtomicAdd` 探测、只要设备有就开启，用
+  `SupportsBufferFloat32AtomicAdd()` 查询：标量后端训练只需要它，不需要 CoopVec。Engine 自己的能力（ray query、shader clock）都在这里开启；`IDeviceCreationAugmenter` 是给 Module
   用的扩展点，而 NRC 的使用方 PathTracingRenderer 在 Engine 里。
 - **日志**：启动时打一行 `[Neural] cooperative vectors on: …` 或 `off: <第一个不满足的条件>`；`--hwquery`（默认开启）
-  时再打一行 `[Neural] combinations: …` 列出设备的全部组合。`--forcenoneural` 在支持的设备上也强制关闭，用来跑回退路径。
+  时再打一行 `[Neural] combinations: …` 列出设备的全部组合；没有 fp32 buffer 原子加时另打一行说明不能训练。`--forcenoneural` 在支持的设备上也强制关闭，用来跑回退路径。
 - **回退**：设备不支持时忽略 `r.nrc.enable`，打一次 warning，继续使用 SHARC。Android 与 SHARC 一样排除在外。
 - **标量后端**：同一个 `NeuralMlp` 模块的标量实现，在 v0 中**不作为发布路径**，用途有三个：
-  - 让单元测试能在任何设备上运行；
+  - 让单元测试能在任何有 fp32 buffer 原子加的设备上运行；
   - 作为 CoopVec 后端的正确性参照；
   - 测量 tensor core 带来的加速倍数（M3）。
 - **后端选择**：由入口文件决定。每个 NRC 入口有 CoopVec 版和 `*Scalar` 版两个薄文件，共用同一个模块。
@@ -226,6 +227,14 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
 
 - **Shader**：
   - `assets/shaders/common/NeuralMlp.slang`：MLP 前向和反向、两个后端、Adam、相对 L2 loss。与 NRC 无关，供以后复用。
+    它属于 `Shader/Neural.slang` 模块，shader 用 `import Shader.Neural;` 引入。已有的部分：
+    - `ScalarMlp<In, Hidden, HiddenLayers, Out>`：`Forward`（留下各隐层激活 `Trace`）、`Evaluate`、`Backward`
+      （累加参数梯度，并返回对输入的梯度，供有参数的编码继续反传）。参数是一整块 row-major fp32，逐层
+      “权重矩阵 + 偏置”，梯度与 Adam 的两个矩用同一布局；
+    - `AccumulateGradient`：先 `WaveActiveSum`，每个 wave 只做一次 fp32 原子加；
+    - `RelativeL2Loss` 是 `[Differentiable]` 的，stop-gradient 的分母由单独的 `no_diff` 参数 `reference` 传入
+      （训练时传预测值本身）；`RelativeL2LossBackward` 用 `bwd_diff` 求对预测的梯度；
+    - `AdamStep` / `AdamSettings`：逐元素 Adam，带偏差修正，`gradientScale` 把累加的梯度换成批平均。
   - `assets/shaders/common/Nrc.slang`：哈希网格编码、训练记录格式、`FNrcTrainCache` / `FNrcQueryCache`。
   - 入口：`Core.NrcTrainSample`、`Core.NrcTrain`、`Core.NrcOptimize`、`Core.NrcQuery`，每个都有对应的 `*Scalar` 入口。
 - **C++**：
@@ -253,7 +262,11 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
 3. 哈希网格与 loss 的梯度与有限差分一致（标量 fp32）；
 4. 布局转换往返（row-major → optimal → row-major）结果不变。
 
-设备不支持时，只跳过 CoopVec 相关测试，并输出说明。
+设备不支持时，只跳过 CoopVec 相关测试，并输出说明；没有 fp32 buffer 原子加的设备上标量测试也跳过。
+
+标量后端的实测（4070，测试 1 的设置：32 → 64 → 64 → 64 → 16，每步 4096 个样本，Adam lr 1e-2，1000 步）：
+留出集相对 L2 从 5.4 降到 2e-4–2.8e-3（26 次运行，原子累加的顺序不固定，最后一步的抖动决定落点），
+1000 步耗时 2.3 s，即约 2.3 ms 一步。这是 M3 计算 CoopVec 加速倍数的标量基准。
 
 **接口改动**：§5 的改动提交后，`gkNextVisualTest` 中 PathTracing 场景的 baseline RMSE 不变。
 

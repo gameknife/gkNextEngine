@@ -54,6 +54,7 @@ namespace Vulkan::PipelineCommon
 namespace Vulkan
 {
     class AutoExposurePass;
+    class BloomPass;
 
     struct FFrameRenderSettings
     {
@@ -778,6 +779,7 @@ namespace Vulkan
         TemporalPostFilterResources temporalPostFilter_;
         LateToneMappingResources lateToneMapping_;
         std::unique_ptr<AutoExposurePass> autoExposure_;
+        std::unique_ptr<BloomPass> bloom_;
         AmbientCubePipelines ambient_;
         OverlayPipelines overlay_;
         ShadowCameraFamilyCache shadowCameraFamilyCache_;

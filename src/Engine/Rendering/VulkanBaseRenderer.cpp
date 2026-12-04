@@ -47,6 +47,7 @@
 #include "Engine/Rendering/Upscaler/IUpscaler.hpp"
 #include "Engine/Rendering/Upscaler/UpscalerRegistry.hpp"
 #include "Engine/Rendering/Exposure/AutoExposurePass.hpp"
+#include "Engine/Rendering/Exposure/BloomPass.hpp"
 
 #include <fmt/ranges.h>
 #include <algorithm>
@@ -495,6 +496,7 @@ namespace Vulkan
         logicRenderers_.renderers.clear();
         logicRenderers_.swapChainCreatedTypes.clear();
         restirDI_.reset();
+        bloom_.reset();
         autoExposure_.reset();
         renderViews_.reset();
         upscaler_.reset();
@@ -1663,12 +1665,17 @@ namespace Vulkan
                 kTemporalPostFilterPushConstantSize));
         }
         overlay_.toneMappingPipeline.reset(new PipelineCommon::ZeroBindCustomPushConstantPipeline(
-            SwapChain(), "assets/shaders/Process.TonemapAfterUpscaler.comp.slang.spv", 64));
+            SwapChain(), "assets/shaders/Process.TonemapAfterUpscaler.comp.slang.spv", 80));
         if (!autoExposure_)
         {
             autoExposure_ = std::make_unique<AutoExposurePass>(Device());
         }
         autoExposure_->CreatePipeline(SwapChain());
+        if (!bloom_)
+        {
+            bloom_ = std::make_unique<BloomPass>(Device());
+        }
+        bloom_->CreatePipeline(SwapChain());
         overlay_.bufferClearPipeline.reset(new PipelineCommon::ZeroBindCustomPushConstantPipeline(*frame_.swapChain, "assets/shaders/Util.BufferClear.comp.slang.spv", 4));
         overlay_.checkerboardResolvePipeline.reset(new PipelineCommon::ZeroBindPipeline(
             *frame_.swapChain, "assets/shaders/Process.CheckerboardResolve.comp.slang.spv", GetScene()));
@@ -2045,6 +2052,10 @@ namespace Vulkan
         if (autoExposure_)
         {
             autoExposure_->DestroyPipeline();
+        }
+        if (bloom_)
+        {
+            bloom_->DestroyPipeline();
         }
 
         if (upscaler_)
@@ -3122,12 +3133,20 @@ namespace Vulkan
             !frameSettings_.offlineProgressivePathTracing && !outputUbo.ShowHeatmap &&
             outputUbo.GTAODebugMode == 0 &&
             outputUbo.BackgroundMode != static_cast<uint32_t>(Assets::EBackgroundMode::Studio);
+        const uint32_t absoluteInputIndex = sourceIsUpscaled ? inputIndex : sourceViewBankBase + inputIndex;
         const VkDeviceAddress exposureAddress = autoExposure_ ? autoExposure_->Update(
             commandBuffer, exposureView->Handle(), SceneGeneration(),
-            sourceIsUpscaled ? inputIndex : sourceViewBankBase + inputIndex, inputExtent,
+            absoluteInputIndex, inputExtent,
             outputUbo.PaperWhiteNit, outputUbo.HDR != 0,
             static_cast<float>(NextEngine::GetInstance()->GetDeltaSeconds()),
             frameSettings_.userSettings, exposureEnabled) : 0;
+
+        const bool bloomAllowed = !outputUbo.ShowHeatmap && outputUbo.GTAODebugMode == 0 && ctx_.globalTexturePool != nullptr;
+        const FBloomResult bloomResult = bloom_ && bloomAllowed
+            ? bloom_->Execute(commandBuffer, *ctx_.globalTexturePool, absoluteInputIndex, inputExtent,
+                              exposureAddress, outputUbo.PaperWhiteNit, outputUbo.HDR != 0,
+                              frameSettings_.userSettings, bloomAllowed)
+            : FBloomResult{};
 
         constexpr uint32_t outputIndex = Assets::Bindless::RT_TONEMAP_OUTPUT;
         RenderImage* offscreenOutput = lateToneMapping_.outputImage.get();
@@ -3169,8 +3188,12 @@ namespace Vulkan
             uint32_t hasSky;
             uint32_t exposurePadding;
             VkDeviceAddress exposureAddress;
+            uint32_t bloomIndex;
+            uint32_t bloomWidth;
+            uint32_t bloomHeight;
+            float bloomIntensity;
         };
-        static_assert(sizeof(FPushConstants) == 64);
+        static_assert(sizeof(FPushConstants) == 80);
 
         const FPushConstants pushConstants{
             inputIndex,
@@ -3188,6 +3211,10 @@ namespace Vulkan
             outputUbo.HasSky,
             0u,
             exposureAddress,
+            bloomResult.mip0Index,
+            bloomResult.width,
+            bloomResult.height,
+            bloomResult.intensity,
         };
         overlay_.toneMappingPipeline->BindPipeline(commandBuffer, &pushConstants, sourceViewBankBase);
         vkCmdDispatch(

@@ -160,6 +160,9 @@ namespace NextCVar
         GK_CVAR_FLOAT_RANGE("r.exposure.speedToDark", settings, AutoExposureSpeedToDark, 1.0f, ECVarFlags::Archive, "Adaptation rate when entering darkness (1/s)", 0.05, 20.0);
         GK_CVAR_FLOAT_RANGE("r.exposure.speedToLight", settings, AutoExposureSpeedToLight, 3.0f, ECVarFlags::Archive, "Adaptation rate when entering light (1/s)", 0.05, 20.0);
         GK_CVAR_FLOAT_RANGE("r.exposure.compensationEV", settings, AutoExposureCompensationEV, 0.0f, ECVarFlags::Archive, "Auto exposure brightness bias in stops", -4.0, 4.0);
+        GK_CVAR_BOOL("r.bloom", settings, BloomEnable, false, ECVarFlags::Archive, "Enable linear HDR dual-filter bloom before tone mapping");
+        GK_CVAR_FLOAT_RANGE("r.bloom.intensity", settings, BloomIntensity, 0.18f, ECVarFlags::Archive, "Linear HDR bloom blend intensity", 0.0, 2.0);
+        GK_CVAR_FLOAT_RANGE("r.bloom.threshold", settings, BloomThreshold, 1.15f, ECVarFlags::Archive, "Bloom luminance threshold relative to display white", 0.0, 50.0);
         GK_CVAR_BOOL("ui.showOverlay", settings, ShowOverlay, true, ECVarFlags::Archive, "Show overlay");
         GK_CVAR_BOOL("sys.tickPhysics", settings, TickPhysics, true, ECVarFlags::Archive, "Tick physics system");
         GK_CVAR_BOOL("sys.tickAnimation", settings, TickAnimation, true, ECVarFlags::Archive, "Tick animation system");

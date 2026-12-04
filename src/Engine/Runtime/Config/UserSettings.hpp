@@ -137,6 +137,9 @@ struct UserSettings final
     float AutoExposureSpeedToDark = 1.0f;
     float AutoExposureSpeedToLight = 3.0f;
     float AutoExposureCompensationEV = 0.0f;
+    bool BloomEnable = false;
+    float BloomIntensity = 0.18f;
+    float BloomThreshold = 1.15f;
 
     bool TickPhysics = true;
     bool TickAnimation = true;

@@ -153,8 +153,10 @@ namespace Bindless
     public static const int RT_TEMPORAL_POST_PONG = RT_TEMPORAL_POST_PING + 1;
     public static const int RT_TONEMAP_INPUT = RT_TEMPORAL_POST_PONG + 1;
     public static const int RT_TONEMAP_OUTPUT = RT_TONEMAP_INPUT + 1;
+    public static const int RT_BLOOM_MIP_BASE = RT_TONEMAP_OUTPUT + 1;
+    public static const int RT_BLOOM_MIP_COUNT = 6;
 
-    public static const int RT_COUNT = RT_TONEMAP_OUTPUT + 1;
+    public static const int RT_COUNT = RT_BLOOM_MIP_BASE + RT_BLOOM_MIP_COUNT;
 
     // --- Multi-viewport (RenderView) RT bank layout ---
     // Each RenderView owns a contiguous "bank" of screen-space RT slots so it can keep an

@@ -35,13 +35,7 @@ last_updated: 2026-12-04
 
 - **W1-2 `NextPhysics` 双前桥差角转向与偏心作用力支持（E4）** —— **已完成**（`gnb.bat build gkNextRenderer gkNextUnitTests TruckerDemo` + `gkNextUnitTests "[Vehicle]"` 2 用例 56 断言全过；验证偏心拉力产生真实偏航力矩及 8×8 双前桥 `30°/17.4°` 转向角）
 
-- **W1-3 线性 HDR Bloom 后处理（E2）**
-  - **内容**：在渲染后处理链 tonemap 之前加入轻量双重滤波 HDR Bloom，注册 CVar `r.bloom`（默认 `false`）、`r.bloom.intensity`、`r.bloom.threshold`。
-  - **完成标准**：`r.bloom=0` 时现有场景基线不变；`r.bloom=1` 时高亮度发光喷流与探照灯产生柔和光晕。
-  - **合入前检查**：
-    - `gnb.bat build`
-    - `gnb.bat shot --scene assets/scad/source/others/gk_emission_demo.scad --frames 60`
-    - `gnb.bat validate --all --tag smoke`
+- **W1-3 线性 HDR Bloom 后处理（E2）** —— **已完成**（`gnb.bat build` + `[Bindless]` 4 用例 89 断言全过 + `gk_emission_demo.scad` 开关对照图确认无噪平滑光晕 + `gnb.bat validate --all --tag smoke` 13/13 全过）
 
 ### W2：C++ 工程骨架与白盒长镜头
 

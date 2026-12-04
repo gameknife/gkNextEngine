@@ -25,6 +25,10 @@ struct PushConsts
     uint HasSky;
     uint ExposurePadding;
     uint64_t ExposureAddress;
+    uint BloomIndex;
+    uint BloomWidth;
+    uint BloomHeight;
+    float BloomIntensity;
 };
 
 [[vk::push_constant]]
@@ -40,7 +44,6 @@ float4 SampleBilinear(RWTexture2D<float4> source, uint2 sourceSize, float2 uv)
     const float2 position = uv * float2(sourceSize) - 0.5f;
     const int2 base = int2(floor(position));
     const float2 fraction = frac(position);
-    const int2 size = int2(sourceSize);
     const float4 top = lerp(
         source[ClampPixel(base, sourceSize)],
         source[ClampPixel(base + int2(1, 0), sourceSize)],
@@ -90,8 +93,16 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 
     const float exposure = pushConsts.ExposureAddress != 0
         ? exp2(((float4*)pushConsts.ExposureAddress)[0].x) : 1.0f;
+    float3 exposedColor = sourceColor.rgb * exposure;
+    if (pushConsts.BloomIntensity > 0.0f && pushConsts.BloomWidth > 0u && pushConsts.BloomHeight > 0u)
+    {
+        const float3 bloomColor = SampleBilinear(
+            Bindless.GetStorageTexture<float4>(int(pushConsts.BloomIndex)),
+            uint2(pushConsts.BloomWidth, pushConsts.BloomHeight), uv).rgb;
+        exposedColor += max(bloomColor, float3(0.0f)) * pushConsts.BloomIntensity;
+    }
     const float3 displayColor = EncodeDisplayColor(
-        sourceColor.rgb * exposure,
+        exposedColor,
         pushConsts.PaperWhiteNit,
         pushConsts.HDR,
         pushConsts.HDROutputMode);

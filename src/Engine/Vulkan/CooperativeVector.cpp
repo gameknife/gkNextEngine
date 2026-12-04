@@ -145,9 +145,12 @@ CooperativeVectorCaps ProbeCooperativeVector(VkInstance instance, VkPhysicalDevi
     VkPhysicalDeviceShaderFloat16Int8Features float16Features{};
     float16Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES;
     float16Features.pNext = &memoryModelFeatures;
+    VkPhysicalDevice16BitStorageFeatures storage16BitFeatures{};
+    storage16BitFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_16BIT_STORAGE_FEATURES;
+    storage16BitFeatures.pNext = &float16Features;
     VkPhysicalDeviceFeatures2 features2{};
     features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-    features2.pNext = &float16Features;
+    features2.pNext = &storage16BitFeatures;
     vkGetPhysicalDeviceFeatures2(physicalDevice, &features2);
 
     VkPhysicalDeviceCooperativeVectorPropertiesNV cooperativeVectorProperties{};
@@ -219,9 +222,10 @@ CooperativeVectorCaps ProbeCooperativeVector(VkInstance instance, VkPhysicalDevi
     {
         return unsupported("vulkanMemoryModel / vulkanMemoryModelDeviceScope is off");
     }
-    if (!float16Features.shaderFloat16)
+    // The engine enables both wherever the device has them; fp16 weights and biases are stored to buffers.
+    if (!float16Features.shaderFloat16 || !storage16BitFeatures.storageBuffer16BitAccess)
     {
-        return unsupported("shaderFloat16 is off");
+        return unsupported("shaderFloat16 / storageBuffer16BitAccess is off");
     }
     if (getCombinations == nullptr)
     {
@@ -235,9 +239,9 @@ CooperativeVectorCaps ProbeCooperativeVector(VkInstance instance, VkPhysicalDevi
     {
         return unsupported("the fp16 combination cannot transpose its matrix");
     }
-    if (!caps.trainingFloat32Accumulation && !caps.trainingFloat16Accumulation)
+    if (!caps.trainingFloat32Accumulation)
     {
-        return unsupported("training accumulation supports neither fp32 nor fp16");
+        return unsupported("training cannot accumulate into fp32 matrices");
     }
 
     caps.supported = true;
@@ -301,6 +305,153 @@ void* NeuralShadingFeatures::Enable(const CooperativeVectorCaps& caps, const boo
 #else
     return next;
 #endif
+}
+
+#if GK_HAS_COOPERATIVE_VECTOR_HEADERS
+namespace
+{
+    VkComponentTypeKHR ComponentType(const ECooperativeVectorComponent component)
+    {
+        return component == ECooperativeVectorComponent::Float16 ? VK_COMPONENT_TYPE_FLOAT16_KHR
+                                                                 : VK_COMPONENT_TYPE_FLOAT32_KHR;
+    }
+
+    uint32_t ComponentSize(const ECooperativeVectorComponent component)
+    {
+        return component == ECooperativeVectorComponent::Float16 ? 2u : 4u;
+    }
+
+    VkCooperativeVectorMatrixLayoutNV MatrixLayout(const ECooperativeVectorLayout layout)
+    {
+        switch (layout)
+        {
+            case ECooperativeVectorLayout::InferencingOptimal: return VK_COOPERATIVE_VECTOR_MATRIX_LAYOUT_INFERENCING_OPTIMAL_NV;
+            case ECooperativeVectorLayout::TrainingOptimal: return VK_COOPERATIVE_VECTOR_MATRIX_LAYOUT_TRAINING_OPTIMAL_NV;
+            default: return VK_COOPERATIVE_VECTOR_MATRIX_LAYOUT_ROW_MAJOR_NV;
+        }
+    }
+}
+#endif
+
+CooperativeVectorMatrixPack::CooperativeVectorMatrixPack(VkDevice device, const CooperativeVectorProcedures& procedures,
+                                                         std::vector<Matrix> matrices,
+                                                         const ECooperativeVectorComponent component,
+                                                         const ECooperativeVectorLayout layout) :
+    procedures_(&procedures), matrices_(std::move(matrices)), component_(component), layout_(layout)
+{
+#if GK_HAS_COOPERATIVE_VECTOR_HEADERS
+    constexpr VkDeviceSize optimalAlignment = 64;
+    for (const Matrix& matrix : matrices_)
+    {
+        size_t size = 0;
+        VkConvertCooperativeVectorMatrixInfoNV info{};
+        info.sType = VK_STRUCTURE_TYPE_CONVERT_COOPERATIVE_VECTOR_MATRIX_INFO_NV;
+        info.srcSize = static_cast<size_t>(matrix.rows) * matrix.columns * sizeof(float);
+        info.pDstSize = &size;
+        info.srcComponentType = VK_COMPONENT_TYPE_FLOAT32_KHR;
+        info.dstComponentType = ComponentType(component_);
+        info.numRows = matrix.rows;
+        info.numColumns = matrix.columns;
+        info.srcLayout = VK_COOPERATIVE_VECTOR_MATRIX_LAYOUT_ROW_MAJOR_NV;
+        info.srcStride = static_cast<size_t>(matrix.columns) * sizeof(float);
+        info.dstLayout = MatrixLayout(layout_);
+        info.dstStride = static_cast<size_t>(matrix.columns) * ComponentSize(component_);
+        // A null destination asks for the size only.
+        Check(procedures_->convertMatrix(device, &info), "query cooperative-vector matrix size");
+
+        size_ = (size_ + optimalAlignment - 1) / optimalAlignment * optimalAlignment;
+        offsets_.push_back(static_cast<uint32_t>(size_));
+        sizes_.push_back(size);
+        size_ += size;
+    }
+#else
+    (void)device;
+#endif
+}
+
+void CooperativeVectorMatrixPack::RecordFromRowMajor(VkCommandBuffer commandBuffer, const VkDeviceAddress rowMajor,
+                                                     const VkDeviceAddress pack) const
+{
+#if GK_HAS_COOPERATIVE_VECTOR_HEADERS
+    std::vector<size_t> dstSizes = sizes_;
+    std::vector<VkConvertCooperativeVectorMatrixInfoNV> infos(matrices_.size());
+    for (size_t i = 0; i < matrices_.size(); ++i)
+    {
+        const Matrix& matrix = matrices_[i];
+        VkConvertCooperativeVectorMatrixInfoNV& info = infos[i];
+        info.sType = VK_STRUCTURE_TYPE_CONVERT_COOPERATIVE_VECTOR_MATRIX_INFO_NV;
+        info.srcSize = static_cast<size_t>(matrix.rows) * matrix.columns * sizeof(float);
+        info.srcData.deviceAddress = rowMajor + static_cast<VkDeviceAddress>(matrix.rowMajorIndex) * sizeof(float);
+        info.pDstSize = &dstSizes[i];
+        info.dstData.deviceAddress = pack + offsets_[i];
+        info.srcComponentType = VK_COMPONENT_TYPE_FLOAT32_KHR;
+        info.dstComponentType = ComponentType(component_);
+        info.numRows = matrix.rows;
+        info.numColumns = matrix.columns;
+        info.srcLayout = VK_COOPERATIVE_VECTOR_MATRIX_LAYOUT_ROW_MAJOR_NV;
+        info.srcStride = static_cast<size_t>(matrix.columns) * sizeof(float);
+        info.dstLayout = MatrixLayout(layout_);
+        info.dstStride = static_cast<size_t>(matrix.columns) * ComponentSize(component_);
+    }
+    procedures_->cmdConvertMatrix(commandBuffer, static_cast<uint32_t>(infos.size()), infos.data());
+#else
+    (void)commandBuffer;
+    (void)rowMajor;
+    (void)pack;
+#endif
+}
+
+void CooperativeVectorMatrixPack::RecordToRowMajor(VkCommandBuffer commandBuffer, const VkDeviceAddress pack,
+                                                   const VkDeviceAddress rowMajor) const
+{
+#if GK_HAS_COOPERATIVE_VECTOR_HEADERS
+    const uint32_t componentSize = ComponentSize(component_);
+    std::vector<size_t> dstSizes(matrices_.size());
+    std::vector<VkConvertCooperativeVectorMatrixInfoNV> infos(matrices_.size());
+    for (size_t i = 0; i < matrices_.size(); ++i)
+    {
+        const Matrix& matrix = matrices_[i];
+        dstSizes[i] = static_cast<size_t>(matrix.rows) * matrix.columns * componentSize;
+        VkConvertCooperativeVectorMatrixInfoNV& info = infos[i];
+        info.sType = VK_STRUCTURE_TYPE_CONVERT_COOPERATIVE_VECTOR_MATRIX_INFO_NV;
+        info.srcSize = sizes_[i];
+        info.srcData.deviceAddress = pack + offsets_[i];
+        info.pDstSize = &dstSizes[i];
+        info.dstData.deviceAddress = rowMajor + static_cast<VkDeviceAddress>(matrix.rowMajorIndex) * componentSize;
+        info.srcComponentType = ComponentType(component_);
+        info.dstComponentType = ComponentType(component_);
+        info.numRows = matrix.rows;
+        info.numColumns = matrix.columns;
+        info.srcLayout = MatrixLayout(layout_);
+        info.srcStride = static_cast<size_t>(matrix.columns) * componentSize;
+        info.dstLayout = VK_COOPERATIVE_VECTOR_MATRIX_LAYOUT_ROW_MAJOR_NV;
+        info.dstStride = static_cast<size_t>(matrix.columns) * componentSize;
+    }
+    procedures_->cmdConvertMatrix(commandBuffer, static_cast<uint32_t>(infos.size()), infos.data());
+#else
+    (void)commandBuffer;
+    (void)pack;
+    (void)rowMajor;
+#endif
+}
+
+std::vector<CooperativeVectorMatrixPack::Matrix> NeuralMlpMatrices(const uint32_t inputs, const uint32_t hidden,
+                                                                   const uint32_t hiddenLayers, const uint32_t outputs)
+{
+    std::vector<CooperativeVectorMatrixPack::Matrix> matrices;
+    uint32_t index = 0;
+    const auto addLayer = [&](uint32_t layerInputs, uint32_t layerOutputs)
+    {
+        matrices.push_back({layerOutputs, layerInputs, index});
+        index += layerInputs * layerOutputs + layerOutputs;
+    };
+    addLayer(inputs, hidden);
+    for (uint32_t layer = 1; layer < hiddenLayers; ++layer)
+    {
+        addLayer(hidden, hidden);
+    }
+    addLayer(hidden, outputs);
+    return matrices;
 }
 
 bool CooperativeVectorProcedures::Load(VkDevice device)

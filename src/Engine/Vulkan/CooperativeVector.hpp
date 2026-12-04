@@ -28,7 +28,8 @@ namespace Vulkan
         bool inferenceFloat16 = false;
         // That combination may also transpose its matrix, as the backward pass does (dx = W^T dy).
         bool transposeFloat16 = false;
-        // Which matrix types outer-product / reduce-sum accumulation may target.
+        // Which matrix types outer-product / reduce-sum accumulation may target. Gradients accumulate
+        // in fp32, so the fp32 one is required; fp16 accumulation is an M3 experiment.
         bool trainingFloat32Accumulation = false;
         bool trainingFloat16Accumulation = false;
         uint32_t maxComponents = 0;
@@ -77,4 +78,63 @@ namespace Vulkan
         // False when any entry point is missing; the caller then treats the feature as unsupported.
         bool Load(VkDevice device);
     };
+
+    enum class ECooperativeVectorLayout : uint32_t
+    {
+        RowMajor,
+        InferencingOptimal,
+        TrainingOptimal,
+    };
+
+    enum class ECooperativeVectorComponent : uint32_t
+    {
+        Float16,
+        Float32,
+    };
+
+    // The weight matrices of one network in a cooperative-vector layout, converted from and back to the
+    // network's authoritative row-major fp32 array with vkCmdConvertCooperativeVectorMatrixNV, the only
+    // place the opaque layouts are produced or read (docs/designs/neural-radiance-cache-design.md §6).
+    // Every matrix starts 64-byte aligned, as optimal layouts require; Offsets() goes to the shader.
+    class CooperativeVectorMatrixPack final
+    {
+    public:
+        struct Matrix
+        {
+            uint32_t rows = 0;    // outputs
+            uint32_t columns = 0; // inputs
+            // Element index of the matrix's first weight in the row-major array.
+            uint32_t rowMajorIndex = 0;
+        };
+
+        // Asks the driver for each matrix's size in this component type and layout. Only valid where
+        // cooperative vectors are supported.
+        CooperativeVectorMatrixPack(VkDevice device, const CooperativeVectorProcedures& procedures,
+                                    std::vector<Matrix> matrices, ECooperativeVectorComponent component,
+                                    ECooperativeVectorLayout layout);
+
+        VkDeviceSize Size() const { return size_; }
+        // Byte offset of each matrix in the pack.
+        const std::vector<uint32_t>& Offsets() const { return offsets_; }
+
+        // Row-major fp32 array -> pack, converting to the pack's component type.
+        void RecordFromRowMajor(VkCommandBuffer commandBuffer, VkDeviceAddress rowMajor, VkDeviceAddress pack) const;
+        // Pack -> row-major array of the pack's component type (conversion only narrows, so an fp16 pack
+        // comes back as fp16). Matrix i lands at rowMajorIndex times the component size.
+        void RecordToRowMajor(VkCommandBuffer commandBuffer, VkDeviceAddress pack, VkDeviceAddress rowMajor) const;
+
+    private:
+        const CooperativeVectorProcedures* procedures_ = nullptr;
+        std::vector<Matrix> matrices_;
+        ECooperativeVectorComponent component_;
+        ECooperativeVectorLayout layout_;
+        std::vector<uint32_t> offsets_;
+        std::vector<size_t> sizes_;
+        VkDeviceSize size_ = 0;
+    };
+
+    // The weight matrices of NeuralMlp.slang's flat parameter layout, In -> Hidden x HiddenLayers -> Out:
+    // layer after layer, each row-major weight matrix followed by its bias.
+    std::vector<CooperativeVectorMatrixPack::Matrix> NeuralMlpMatrices(uint32_t inputs, uint32_t hidden,
+                                                                       uint32_t hiddenLayers, uint32_t outputs);
 }

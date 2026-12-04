@@ -71,6 +71,10 @@ namespace Vulkan
         VkMemoryPropertyFlags propertyFlags{};
         bool dedicated = false;
         bool preferRandomAccess = false;
+        // Buffers only: place the allocation at a multiple of this as well as of the buffer's own
+        // alignment, for consumers that need more than the memory requirements state (cooperative-vector
+        // matrix conversion wants 64-byte aligned addresses). 0 keeps the buffer's alignment.
+        VkDeviceSize minAlignment = 0;
     };
 
     using VmaAllocatorHandle = ::VmaAllocator_T*;

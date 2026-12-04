@@ -127,6 +127,7 @@ DeviceMemory::DeviceMemory(
         .allocateFlags = options.AllocateFlags,
         .propertyFlags = propertyFlags,
         .dedicated = options.Dedicated,
+        .minAlignment = options.MinAlignment,
     };
     const MemoryAllocationHandle allocationHandle = device_.GetMemoryAllocator().AllocateForBuffer(buffer.Handle(), request);
     allocation_ = allocationHandle.allocation;

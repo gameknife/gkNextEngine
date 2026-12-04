@@ -1,10 +1,10 @@
 ---
 title: "神经辐射缓存（NRC）与 Slang 神经着色底座"
 category: design
-status: 待实施
+status: 实施中
 owner: engine/rendering
 created: 2026-12-03
-last_updated: 2026-12-03
+last_updated: 2026-12-04
 ---
 
 # 神经辐射缓存（NRC）与 Slang 神经着色底座
@@ -139,7 +139,7 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
 | 位置编码 | 多分辨率哈希网格：L = 10 级，每级 F = 2 个特征，每级 T = 2^16 项（`r.nrc.hashTablePow2`） | 世界空间，三线性插值。格尺寸从 `r.nrc.coarsestCell`（16 m）到 `r.nrc.finestCell`（0.1 m）按几何级数分布 |
 | 其他输入 | 入射方向 3、法线 3、粗糙度 `1 − e^(−r)` 1、diffuse albedo 3、金属度 1 | 共 11 维，加上 20 个哈希特征为 31，补零到 32。材质读取方式与 `SharcMaterialRoughness` 相同 |
 | MLP | 32 → 64 → 64 → 64 → 16 | 隐层 ReLU，输出层线性，只用前 3 个输出，使用时取 `max(0, ·)`。约 1.15 万参数 |
-| 精度 | 前向 fp16；MLP 梯度 fp32 累加；主权重和 Adam 状态 fp32 | 若 `cooperativeVectorTrainingFloat32Accumulation` 为假，则退到 fp16 累加加 loss scaling |
+| 精度 | 前向 fp16；MLP 梯度 fp32 累加；主权重和 Adam 状态 fp32 | fp32 训练累加是开启条件（§9），不做 fp16 累加的回退。fp16 累加加 loss scaling 只作为 M3 的性能实验 |
 | 损失 | 相对 L2：`(ŷ − y)² / (sg(ŷ)² + ε)`，ε = 1e-2（与 instant-ngp、NRC 相同），按通道平均 | 防止高亮样本主导梯度 |
 | 优化器 | Adam，初值参考 instant-ngp（lr ≈ 1e-2，β1 = 0.9，β2 = 0.99） | 哈希特征用 lazy 更新：梯度为零的项本帧不动，避免没被看到的区域漂移 |
 | 推理权重 | 主权重的 EMA（衰减 0.99） | 压时域闪烁；M2 用开关对比确认收益 |
@@ -157,6 +157,17 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
   副本，以及把 TrainingOptimal 梯度转回 row-major。
 - Adam 只处理同一种布局的数组，不依赖不透明布局的内部排列。
 - MLP 参数只有约 1 万个，每帧转换的开销可以忽略。
+- 转换只能收窄精度（fp32 → fp16），不能放宽。所以梯度矩阵存成 **fp32** TrainingOptimal，换回 row-major 时仍是 fp32，
+  直接落进与参数同布局的 flat 梯度数组；fp16 的副本也只能往返回 fp16 row-major。
+- 偏置不经过转换：反向时 `coopVecReduceSumAccumulate` 直接累加到 flat 梯度数组里偏置的位置；推理和训练用的
+  fp16 偏置由一个小 pass（`CoopVecMlp::PackBias`）从 fp32 参数写出。
+- 转换的源与目的地址都必须 64 字节对齐。参与转换的缓冲用 `BufferAllocationOptions::MinAlignment = 64` 分配
+  （VMA 的子分配默认只保证 16 字节）。flat 布局里第 l 个矩阵的起点是前面各层 `Out × (In + 1)` 之和，
+  除最后一层外各层输出宽是 32 的倍数时，它在 fp32 和 fp16 下都落在 64 字节边界上；NRC 的 64 宽层满足这一点。
+- 每个训练步的顺序：训练 pass（fp16 TrainingOptimal 权重）→ 梯度矩阵转回 flat fp32 梯度，`vkCmdFillBuffer` 清零梯度矩阵
+  → Adam（与标量后端同一个 pass）→ 参数转成 fp16 TrainingOptimal 并写 fp16 偏置。推理前再把参数转成
+  InferencingOptimal。转换在只有 sync2 才有的 `CONVERT_COOPERATIVE_VECTOR_MATRIX` stage 执行；引擎没开 sync2，
+  sync1 barrier 用 `ALL_COMMANDS` 覆盖它。
 
 ## 7. 训练数据
 
@@ -200,12 +211,13 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
     `min(加载器版本, 1.3)`，Android / iOS 维持 1.2；
   - `VK_NV_cooperative_vector`，特性位 `cooperativeVector` 与 `cooperativeVectorTraining` 都为真；
   - `cooperativeVectorSupportedStages` 包含 compute；
+  - `cooperativeVectorTrainingFloat32Accumulation`（梯度矩阵是 fp32，§6）；
   - `vulkanMemoryModel` 与 `vulkanMemoryModelDeviceScope`；
-  - `shaderFloat16`；
+  - `shaderFloat16`，以及 `storageBuffer16BitAccess`（shader 要把 fp16 偏置写进 buffer）；
   - `VK_EXT_shader_replicated_composites`；
   - `VK_EXT_shader_atomic_float` 的 `shaderBufferFloat32AtomicAdd`。
-- **组合检查**：通过 `vkGetPhysicalDeviceCooperativeVectorPropertiesNV` 确认三组组合可用：
-  fp16 推理、该组合可转置（反向）、fp32 或 fp16 累加。
+- **组合检查**：通过 `vkGetPhysicalDeviceCooperativeVectorPropertiesNV` 确认 f16/f16 × f16 + f16 → f16 组合可用，
+  并且可转置（反向要用）。
 - **实现位置**：探测与开启写在 `Engine/Vulkan/CooperativeVector.{hpp,cpp}`。`VulkanBaseRenderer::SetPhysicalDevice`
   调 `ProbeCooperativeVector` 把结果记进 `caps_.cooperativeVector`，`SetPhysicalDeviceImpl` 用
   `NeuralShadingFeatures` 把扩展与特性链进 `vkCreateDevice`（另外开 `vulkanMemoryModelDeviceScope`，设备级
@@ -235,12 +247,28 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
     - `RelativeL2Loss` 是 `[Differentiable]` 的，stop-gradient 的分母由单独的 `no_diff` 参数 `reference` 传入
       （训练时传预测值本身）；`RelativeL2LossBackward` 用 `bwd_diff` 求对预测的梯度；
     - `AdamStep` / `AdamSettings`：逐元素 Adam，带偏差修正，`gradientScale` 把累加的梯度换成批平均。
+    - `CoopVecMlp<In, Hidden, HiddenLayers, Out>`：与 `ScalarMlp` 同形的 CoopVec 后端，层宽必须是 8 的倍数。
+      输入输出是 `CoopVec<half, N>`。权重不是指针参数，而是两个描述表：
+      - `CoopVecMlpWeights`：矩阵 pack 的地址、fp16 偏置的地址、每个矩阵在 pack 里的偏移；
+      - `CoopVecMlpGradients`：fp32 梯度矩阵 pack 的地址、flat fp32 梯度数组的地址、偏移。
+      `Evaluate` 读 InferencingOptimal，`Forward` / `Backward` 读 TrainingOptimal；`Backward` 返回对输入的梯度。
+      `PackBias` 每线程写一个 fp16 偏置。
+      Slang 的 CoopVec 指针重载接收 `void*`、不带偏移参数，偏移要先加到 `uint64_t` 地址上；
+      用 `uint8_t*` 做指针运算会引入 Int8 capability。
+  - `assets/shaders/common/NeuralMlpTest.slang`：两个测试 shader 共用的任务、采样、编码、push constant 和 Adam pass。
   - `assets/shaders/common/Nrc.slang`：哈希网格编码、训练记录格式、`FNrcTrainCache` / `FNrcQueryCache`。
   - 入口：`Core.NrcTrainSample`、`Core.NrcTrain`、`Core.NrcOptimize`、`Core.NrcQuery`，每个都有对应的 `*Scalar` 入口。
 - **C++**：
+  - `Engine/Vulkan/CooperativeVector.{hpp,cpp}` 的布局转换属于底座：
+    - `CooperativeVectorMatrixPack`：给定一组矩阵（行 = 输出、列 = 输入、在 flat 数组里的起点）、分量类型和布局，
+      用 null dst 查询每个矩阵的大小，按 64 字节对齐排进一块 pack，`Offsets()` 交给 shader；
+    - `RecordFromRowMajor` / `RecordToRowMajor` 在命令缓冲里转换；
+    - `NeuralMlpMatrices` 给出 `NeuralMlp.slang` flat 布局的矩阵表。
+  - `MemoryAllocationRequest::minAlignment` / `BufferAllocationOptions::MinAlignment`：提高单个缓冲的分配对齐，
+    转换用的缓冲需要它。
   - `src/Engine/Rendering/PathTracing/NeuralRadianceCache.{hpp,cpp}` 负责缓冲区、布局转换和 dispatch；
     `PathTracingRenderer` 只负责调用它。
-  - Engine 目前约 42.5k / 50k 行，NRC 的 C++ 部分控制在 800 行以内。
+  - Engine 目前约 43.1k / 50k 行，NRC 的 C++ 部分控制在 800 行以内。
   - 放在 Engine 而不是做成 Module：缓存是在 `PathTracingRenderer::Render` 内部选择的，
     抽出一个扩展点的代价比它能省下的更大。
 - **配置**：CVar 用 `r.nrc.*` 前缀，用户设置 `NrcEnable` 等字段与 `Sharc*` 并列放在 `UserSettings.hpp`。
@@ -260,13 +288,24 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
 1. 用 MLP 拟合一个二维函数：两个后端都要在 N 步内把 loss 降到阈值以下；
 2. 在相同权重下，CoopVec 与标量后端的前向输出在 fp16 容差内一致；
 3. 哈希网格与 loss 的梯度与有限差分一致（标量 fp32）；
-4. 布局转换往返（row-major → optimal → row-major）结果不变。
+4. 布局转换往返（row-major → optimal → row-major）结果不变：fp16 InferencingOptimal、fp16 TrainingOptimal 与原数据的
+   fp16 值逐位相同（测试数据本身取 fp16 可精确表示的值），fp32 TrainingOptimal 逐位相同。
 
 设备不支持时，只跳过 CoopVec 相关测试，并输出说明；没有 fp32 buffer 原子加的设备上标量测试也跳过。
 
-标量后端的实测（4070，测试 1 的设置：32 → 64 → 64 → 64 → 16，每步 4096 个样本，Adam lr 1e-2，1000 步）：
-留出集相对 L2 从 5.4 降到 2e-4–2.8e-3（26 次运行，原子累加的顺序不固定，最后一步的抖动决定落点），
-1000 步耗时 2.3 s，即约 2.3 ms 一步。这是 M3 计算 CoopVec 加速倍数的标量基准。
+4070 实测，测试 1 的设置：32 → 64 → 64 → 64 → 16，每步 4096 个样本，Adam lr 1e-2，1000 步。
+
+| | 留出集相对 L2（从 5.4 起） | 1000 步耗时 | 单步 | 阈值 |
+|---|---|---|---|---|
+| 标量 | 2e-4–2.8e-3（26 次） | 2.3 s | 约 2.3 ms | 1e-2 |
+| CoopVec | 1.7e-4–1.9e-3（20 次，中位数约 4e-4） | 0.072–0.075 s | 约 0.072 ms | 2e-2 |
+
+- 原子累加的顺序不固定，最后一步的抖动决定落点，所以留出集误差有一个数量级的散布。
+- 每步含训练、梯度转换、Adam 与权重转换，CoopVec 比标量快约 32 倍。这是 MLP 单独的倍数；
+  M3 要量的是 NRC 训练 pass 在整帧里的倍数。
+- 测试 2 用初始权重比较 1024 个点的全部 16 个输出，最大差值是容差的 0.46。
+- pack 大小（NRC 形状）：fp16 InferencingOptimal 22528 字节，fp16 TrainingOptimal 43008 字节，
+  fp32 TrainingOptimal 45056 字节；flat fp32 参数 45888 字节（11472 个）。
 
 **接口改动**：§5 的改动提交后，`gkNextVisualTest` 中 PathTracing 场景的 baseline RMSE 不变。
 
@@ -297,13 +336,15 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
 - **M1 训练旁路**：§5 接口改动（单独提交、SHARC 不变），训练样本、训练与优化三个 pass，`r.nrc.debugMode 1`。
   这一步能看到网络实时学到的场景光照，以及移动光源后的重新适应，但不影响最终画面。
 - **M2 查询与评估**：`Core.NrcQuery` 与 `ResolvePending`，按 §11 做等耗时对比和调参，决定默认值与放宽查询条件。
-- **M3 性能**：CoopVec 与标量后端的耗时倍数、minibatch 数、fp16 累加、查询压缩 pass（视 M2 的测量结果而定）。
+- **M3 性能**：NRC 各 pass 在 CoopVec 与标量后端下的耗时倍数（MLP 单独的倍数已在 M0 量过，§11）、minibatch 数、
+  fp16 累加、查询压缩 pass（视 M2 的测量结果而定）。
 
 ## 13. 风险、未决项与不选的方向
 
 风险与未决：
 
-- **CoopVec 支持组合**：fp32 累加与 fp16 转置组合要等 M0 的运行时查询确认。如果不支持，反向传播退到 fp16 累加加 loss scaling。
+- **设备覆盖**：fp32 训练累加和 fp16 可转置组合已在 4070 上确认（§2），并设为开启条件（§9）。
+  缺少其中任一项的设备整体回退到 SHARC，不做 fp16 累加的反向传播。
 - **大世界**：NextDayz 地图有 1–5 km，世界空间哈希网格可能冲突严重，最细格也可能不够。
   备选方案是参考 SHARC，按相机距离分级。
 - **时域稳定性**：在线训练会引入闪烁，可用的手段是 EMA、学习率、每帧步数；与 DLSS-RR 和时域滤波的相互作用要在 M2 观察。

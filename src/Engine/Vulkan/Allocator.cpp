@@ -8,6 +8,7 @@
 #include "Engine/Utilities/Exception.hpp"
 #include "Engine/Vulkan/WindowSurface.hpp"
 
+#include <algorithm>
 #include <array>
 
 namespace Vulkan
@@ -135,8 +136,19 @@ namespace Vulkan
 
         VmaAllocation allocation = nullptr;
         VmaAllocationInfo allocationInfo{};
-        Check(vmaAllocateMemoryForBuffer(allocator_, buffer, &createInfo, &allocation, &allocationInfo),
-            "allocate VMA buffer memory");
+        if (request.minAlignment > 0)
+        {
+            VkMemoryRequirements requirements{};
+            vkGetBufferMemoryRequirements(device_.Handle(), buffer, &requirements);
+            requirements.alignment = std::max(requirements.alignment, request.minAlignment);
+            Check(vmaAllocateMemory(allocator_, &requirements, &createInfo, &allocation, &allocationInfo),
+                "allocate aligned VMA buffer memory");
+        }
+        else
+        {
+            Check(vmaAllocateMemoryForBuffer(allocator_, buffer, &createInfo, &allocation, &allocationInfo),
+                "allocate VMA buffer memory");
+        }
         Check(vmaBindBufferMemory(allocator_, allocation, buffer),
             "bind VMA buffer memory");
         SetDefaultAllocationName(allocator_, allocation, "VMA Buffer Memory");

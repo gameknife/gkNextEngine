@@ -21,6 +21,8 @@ namespace Vulkan
             VkMemoryAllocateFlags AllocateFlags = 0;
             bool Dedicated = false;
             bool Passthrough = false;
+            // See MemoryAllocationRequest::minAlignment.
+            VkDeviceSize MinAlignment = 0;
         };
 
         DeviceMemory(const DeviceMemory&) = delete;

@@ -1,10 +1,10 @@
 ---
 title: "神经辐射缓存（NRC）实施计划"
 category: plan
-status: 待实施
+status: 实施中
 owner: engine/rendering
 created: 2026-12-03
-last_updated: 2026-12-03
+last_updated: 2026-12-04
 ---
 
 # 神经辐射缓存（NRC）实施计划
@@ -27,7 +27,7 @@ last_updated: 2026-12-03
 | smoke | `gnb.bat validate --all --tag smoke` | 13/13 |
 | 行数 | `gnb.bat loc` | Engine 低于 50k；NRC 的 C++ 合计不超过 800 行（设计 §10） |
 
-**全量单测的已知失败基线**（N0-4 合入时，615 个用例中 8 个失败，都与 NRC 无关。其中 6 个带 `[GPU]` tag：物理推进的 5 个和 `Terrain walkability`）：
+**全量单测的已知失败基线**（N0-5 合入时，618 个用例中 8 个失败，都与 NRC 无关。其中 6 个带 `[GPU]` tag：物理推进的 5 个和 `Terrain walkability`）：
 
 - 物理推进：`Physical Simulation of Static Body Visibility`、`SetBodyVelocity Reactivates Resting Dynamic Body`、
   `Dynamic Physics Offset Uses Local Space`、`Wheeled vehicle suspension and drivetrain telemetry`、
@@ -51,18 +51,29 @@ last_updated: 2026-12-03
   `--forcenoneural` 强制关闭。4070 的实测结果写在设计 §2，对后面几项有影响的是：
   - 浮点组合只有一条 f16/f16 × f16 + f16 → f16，前向和转置反向都用它（组合的 `transpose` 字段表示“还可以转置”）。
     没有 fp32 矩阵的推理组合，fp32 只能用在训练累加上；
-  - fp32、fp16 训练累加都支持，N0-5 用 fp32；
+  - fp32、fp16 训练累加都支持；N0-5 起 fp32 累加和 `storageBuffer16BitAccess` 都是开启条件；
   - `maxCooperativeVectorComponents` 是 1024，NRC 的 64 宽层远低于它。
 - **fp32 buffer 原子加单独开启（N0-4）。** `ProbeBufferFloat32AtomicAdd` 探测，`NeuralShadingFeatures` 只要设备有就开启，
   不依赖 CoopVec；查询用 `SupportsBufferFloat32AtomicAdd()`。标量后端和测试 shader 都要它，没有时测试 `SKIP`。
 - **标量后端已就绪（N0-4）。** `import Shader.Neural;` 得到 `ScalarMlp<In, Hidden, HiddenLayers, Out>`
   （`Forward` / `Evaluate` / `Backward`，`Trace` 存隐层激活）、`AccumulateGradient`、`RelativeL2Loss` /
   `RelativeL2LossBackward`、`AdamStep` / `AdamSettings`，说明见设计 §10。
-  - 测试 shader `Util.NeuralMlpTestScalar.comp.slang` 的 mode：0 Evaluate（每点输出全部 16 个输出）、1 TrainStep、
-    2 Adam、3 LossGradient。采样、编码（`Encode`）、目标函数和 PCG 随机数写在这个文件里。
-  - `src/Tests/Test_NeuralMlp.cpp` 里有可复用的设备缓冲（`FNeuralDeviceBuffer`）、计算 barrier、He 初始化
-    （`NeuralInitialParams`）和留出集评估。
   - 4070 实测：留出集相对 L2 2e-4–2.8e-3（26 次，阈值 1e-2），1000 步 2.3 s。
+- **CoopVec 后端与布局转换已就绪（N0-5）。** 说明见设计 §6 的参数布局和 §10，实测见 §11（1000 步 0.072 s，约为标量的 1/32）。
+  M1 直接用到的有：
+  - `CoopVecMlp<…>` 的权重通过 `CoopVecMlpWeights` / `CoopVecMlpGradients` 描述表传入，`Backward` 返回对输入的梯度，
+    哈希网格的反传从这里接上；
+  - 每个训练步的顺序（训练 → 梯度转回 flat 并清零 → Adam → 权重转回 fp16 并 `PackBias`），`Test_NeuralMlp.cpp` 的
+    `FNeuralCoopVecNetwork`（`RecordGradients` / `RecordWeights`）就是 `NeuralRadianceCache` 要照抄的那一段；
+  - 参与转换的缓冲必须 64 字节对齐，用 `BufferAllocationOptions::MinAlignment = 64` 分配，否则 validation 报
+    `srcData/dstData.deviceAddress must be 64 byte aligned`；
+  - 转换不在 sync1 的任何 stage 里，barrier 用 `VK_PIPELINE_STAGE_ALL_COMMANDS_BIT`（测试里的 `NeuralBarrier`）。
+- **测试 shader 共用一个 include。** `assets/shaders/common/NeuralMlpTest.slang` 放任务、采样、`Encode`、目标函数、
+  PCG、push constant 和 Adam pass，以及 mode 表：0 Evaluate（每点输出全部 16 个输出）、1 TrainStep、2 Adam、
+  3 LossGradient（只在标量版）、4 PackBias（只在 CoopVec 版）。`Util.NeuralMlpTestScalar.comp.slang` 与
+  `Util.NeuralMlpTest.comp.slang` 各自只写和后端有关的部分。
+- **测试辅助。** `src/Tests/Test_NeuralMlp.cpp` 里有可复用的设备缓冲（`FNeuralDeviceBuffer`，带 device address、
+  64 字节对齐）、计算 barrier、He 初始化（`NeuralInitialParams`）、拟合流程（`FNeuralFit`）和留出集评估。
 - **单测可开 validation layer（N0-2）。** 设环境变量 `GK_TEST_VULKAN_VALIDATION=1` 后，`EngineTestFixture`
   加上 `--validation`，并把用例运行期间的 validation ERROR（`Vulkan::ValidationErrorCount()`）计为失败。
   CoopVec 用错时常常不报错、只是结果不对，N0-5 起的 CoopVec 单测都要在这个开关下跑。
@@ -81,31 +92,8 @@ last_updated: 2026-12-03
 
 ## M0 底座
 
-M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）、N0-2（单测可开 validation layer）、N0-3（设备能力探测）和 N0-4（标量后端、loss、Adam）已完成。做完时：设备能力有一行 `[Neural]` 日志，`NeuralMlp.slang` 有两个后端，设计 §11 的四个单元测试全部通过。
-
-### N0-5 CoopVec 后端与布局转换
-
-- **做法**：
-  - 在同一个模块里加 CoopVec 后端：
-    - 前向：`coopVecMatMulAdd`，fp16，InferencingOptimal；
-    - 反向：`coopVecMatMul`（转置，TrainingOptimal）、`coopVecOuterProductAccumulate`（累加到 fp32 矩阵；`CooperativeVectorCaps::trainingFloat32Accumulation` 为假的设备退到 fp16）、`coopVecReduceSumAccumulate`。
-  - `CooperativeVector.cpp` 提供布局转换：
-    - row-major fp32 → fp16 InferencingOptimal / TrainingOptimal；
-    - TrainingOptimal 梯度 → row-major fp32。
-    - 这部分属于底座，NRC 和以后的神经特性共用。
-  - CoopVec 后端取名 `CoopVecMlp<In, Hidden, HiddenLayers, Out>`，`Forward` / `Evaluate` / `Backward` 与 `ScalarMlp`
-    同形，测试 shader 只换一个 `typealias`。
-  - 新增测试 shader `assets/shaders/Util.NeuralMlpTest.comp.slang`，mode 与标量版相同。采样、`Encode`、目标函数和随机数
-    从 `Util.NeuralMlpTestScalar.comp.slang` 挪到两个测试 shader 共用的 include。
-- **单测**：
-  - **1（CoopVec 部分）**：同一个拟合任务，初始阈值为相对 L2 低于 2e-2（fp16）。
-  - **2**：相同权重下，CoopVec 与标量前向的差值不超过 `1e-2 · max(1, |y|)`。
-  - **4**：
-    - row-major fp32 → InferencingOptimal fp16 → row-major fp32 的结果，与原数据舍入到 fp16 后逐位相同；
-    - TrainingOptimal fp32 往返逐位相同。
-  - 不支持的设备上，CoopVec 测试用 `SKIP` 跳过并说明原因。
-- **完成标准**：4070 上四个测试都通过；`GK_TEST_VULKAN_VALIDATION=1` 下没有 validation 报错。
-- **验证**：通用检查，再加 `GK_TEST_VULKAN_VALIDATION=1 gkNextUnitTests "[Neural]"`。
+M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）、N0-2（单测可开 validation layer）、N0-3（设备能力探测）、
+N0-4（标量后端、loss、Adam）和 N0-5（CoopVec 后端与布局转换）已完成。做完时：设备能力有一行 `[Neural]` 日志，`NeuralMlp.slang` 有两个后端，设计 §11 的四个单元测试全部通过。
 
 ### N0-6 哈希网格编码（Slang 自动微分）
 
@@ -113,7 +101,7 @@ M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）、N0-2（单测可开 
   - 新增 `assets/shaders/common/Nrc.slang`，内容是多分辨率哈希网格：
     - 参数：L = 10、F = 2、T = 2^16，格尺寸从 16 m 到 0.1 m（设计 §6）；
     - 三线性插值标为 `[Differentiable]`，梯度用 `bwd_diff` 求，不手写。
-  - 测试 shader 扩展到 `Util.NeuralMlpTestScalar.comp.slang` 里，新增一个 mode。
+  - 测试 shader 扩展到 `Util.NeuralMlpTestScalar.comp.slang` 里，新增 mode 5（mode 表在 `common/NeuralMlpTest.slang`）。
 - **单测 3（哈希网格部分）**：在 64 个随机点上，`bwd_diff` 得到的特征梯度与中心有限差分比较，相对误差低于 1e-3。
   采样点要避开格边界，因为三线性插值在格边界上不可导。
 - **完成标准**：设计 §11 的四个测试全部就位、全部通过。
@@ -121,7 +109,8 @@ M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）、N0-2（单测可开 
 
 ### N0-7 M0 收尾
 
-- 把 M0 的实测结论写回设计 §2 / §6：可用的组合、测试阈值的实际取值、标量与 CoopVec 后端的单步耗时（粗测即可）。
+- 组合、测试阈值和两个后端的单步耗时已随 N0-3 到 N0-5 写进设计 §2 / §6 / §11；收尾时补上哈希网格的结论，
+  并更新 `docs/README.md` 里两条索引的进度。
 - 把 M1 在本文展开到 M0 的粒度。
 
 ## M1 训练旁路（M0 完成后展开）
@@ -145,5 +134,5 @@ M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）、N0-2（单测可开 
 
 ## M3 性能（视 M2 的结论而定）
 
-只在 M2 判定 NRC 值得继续时做：CoopVec 与标量后端的加速倍数、每帧多个 minibatch、fp16 累加、查询压缩 pass。
+只在 M2 判定 NRC 值得继续时做：NRC 各 pass 在 CoopVec 与标量后端下的加速倍数、每帧多个 minibatch、fp16 累加、查询压缩 pass。
 不值得继续时，在设计文档里写明原因，并删除本计划。

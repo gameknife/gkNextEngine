@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <fmt/format.h>
+#include <glm/gtc/matrix_transform.hpp>
 #include <imgui.h>
 
 namespace NextWandering
@@ -13,16 +14,34 @@ namespace NextWandering
         {
             if (slip > 1.25f)
             {
-                return IM_COL32(255, 118, 66, 240); // Heavy wheelspin
+                return IM_COL32(255, 118, 66, 240);
             }
             switch (surface)
             {
-            case ESurfaceType::DeepSnow:   return IM_COL32(130, 210, 255, 240);
-            case ESurfaceType::BlackIce:   return IM_COL32(160, 140, 255, 240);
-            case ESurfaceType::ShallowSnow:return IM_COL32(195, 215, 232, 220);
+            case ESurfaceType::DeepSnow:    return IM_COL32(130, 210, 255, 240);
+            case ESurfaceType::BlackIce:    return IM_COL32(160, 140, 255, 240);
+            case ESurfaceType::ShallowSnow: return IM_COL32(195, 215, 232, 220);
             case ESurfaceType::PackedRoad:
-            default:                       return IM_COL32(120, 224, 156, 230);
+            default:                        return IM_COL32(120, 224, 156, 230);
             }
+        }
+
+        bool ProjectToViewport(const glm::vec3& worldPos, const glm::mat4& viewProj,
+                               const ImGuiViewport* vp, ImVec2& outScreen)
+        {
+            const glm::vec4 clip = viewProj * glm::vec4(worldPos, 1.0f);
+            if (clip.w <= 0.25f)
+            {
+                return false;
+            }
+            const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+            if (ndc.x < -1.05f || ndc.x > 1.05f || ndc.y < -1.05f || ndc.y > 1.05f)
+            {
+                return false;
+            }
+            outScreen.x = vp->Pos.x + (ndc.x * 0.5f + 0.5f) * vp->Size.x;
+            outScreen.y = vp->Pos.y + (0.5f - ndc.y * 0.5f) * vp->Size.y;
+            return true;
         }
     }
 
@@ -58,6 +77,48 @@ namespace NextWandering
         ImDrawList* fg = ImGui::GetForegroundDrawList(const_cast<ImGuiViewport*>(vp));
         const float pad = 18.0f;
 
+        // World-space SnowRunner winch anchor rings & Relay Pad objective beacon while driving.
+        if (snapshot.Driving)
+        {
+            const float aspect = vp->Size.x / std::max(1.0f, vp->Size.y);
+            const glm::mat4 proj = glm::perspectiveRH_NO(glm::radians(snapshot.CameraFovDeg), aspect, 0.2f, 5000.0f);
+            const glm::mat4 viewProj = proj * snapshot.CameraView;
+
+            for (const FWinchAnchorCandidate& cand : snapshot.WinchCandidates)
+            {
+                ImVec2 screenPos{};
+                if (!ProjectToViewport(cand.WorldPos, viewProj, vp, screenPos))
+                {
+                    continue;
+                }
+                const bool highlight = cand.IsAttached || cand.IsSelected;
+                const float radius = cand.IsAttached ? 11.0f : (cand.IsSelected ? 9.5f : 6.5f);
+                const ImU32 ringCol = cand.IsAttached
+                    ? IM_COL32(255, 196, 56, 250)
+                    : (cand.IsSelected ? IM_COL32(115, 224, 255, 240) : IM_COL32(220, 232, 245, 165));
+                fg->AddCircle(screenPos, radius, ringCol, 20, highlight ? 2.4f : 1.5f);
+                fg->AddCircleFilled(screenPos, 2.5f, ringCol, 12);
+                if (highlight)
+                {
+                    const std::string tag = fmt::format("{} {:.0f}m", cand.Label, cand.Distance);
+                    fg->AddText(ImVec2(screenPos.x + radius + 5.0f, screenPos.y - 7.0f), ringCol, tag.c_str());
+                }
+            }
+
+            if (!snapshot.RelayDelivered)
+            {
+                ImVec2 relayScr{};
+                if (ProjectToViewport(snapshot.RelayMarkerWorldPos, viewProj, vp, relayScr))
+                {
+                    const ImU32 cyan = IM_COL32(92, 224, 255, 235);
+                    fg->AddQuad(ImVec2(relayScr.x, relayScr.y - 9.0f), ImVec2(relayScr.x + 9.0f, relayScr.y),
+                                ImVec2(relayScr.x, relayScr.y + 9.0f), ImVec2(relayScr.x - 9.0f, relayScr.y), cyan, 2.0f);
+                    const std::string lbl = fmt::format("3号火石中继台 {:.0f}m", snapshot.DistanceToRelay);
+                    fg->AddText(ImVec2(relayScr.x + 13.0f, relayScr.y - 7.0f), cyan, lbl.c_str());
+                }
+            }
+        }
+
         // Top-left cinema / mode status pill.
         const char* modeLabel = "CINEMA";
         if (snapshot.ModeName == "freecam") modeLabel = "FREECAM (F9)";
@@ -74,6 +135,24 @@ namespace NextWandering
         fg->AddRectFilled(boxMin, boxMax, IM_COL32(10, 16, 26, 200), 4.0f);
         fg->AddRect(boxMin, boxMax, IM_COL32(82, 168, 255, 165), 4.0f);
         fg->AddText(ImVec2(boxMin.x + 11.0f, boxMin.y + 7.0f), IM_COL32(228, 240, 255, 255), header.c_str());
+
+        // Top-right mission objective pill when driving or roaming.
+        if (snapshot.Driving)
+        {
+            const std::string missionTxt = snapshot.RelayDelivered
+                ? fmt::format("火石已送达 3 号中继台！ 用时 {:.1f}s | 完好度 {:.0f}%",
+                              snapshot.MissionElapsedSeconds, snapshot.FlintIntegrity)
+                : fmt::format("目标: 运送火石至 3 号中继台 ({:.0f} m)", snapshot.DistanceToRelay);
+            const ImVec2 msz = ImGui::CalcTextSize(missionTxt.c_str());
+            const ImVec2 mMax(vp->Pos.x + vp->Size.x - pad, vp->Pos.y + pad + msz.y + 14.0f);
+            const ImVec2 mMin(mMax.x - msz.x - 24.0f, vp->Pos.y + pad);
+            const ImU32 borderCol = snapshot.RelayDelivered ? IM_COL32(96, 245, 160, 235) : IM_COL32(92, 212, 255, 185);
+            fg->AddRectFilled(mMin, mMax, IM_COL32(10, 16, 26, 200), 4.0f);
+            fg->AddRect(mMin, mMax, borderCol, 4.0f);
+            fg->AddText(ImVec2(mMin.x + 12.0f, mMin.y + 7.0f),
+                        snapshot.RelayDelivered ? IM_COL32(150, 255, 196, 255) : IM_COL32(215, 242, 255, 255),
+                        missionTxt.c_str());
+        }
 
         // Foot scouting interaction banner.
         if (snapshot.NearTransporter)
@@ -96,39 +175,51 @@ namespace NextWandering
         // SnowRunner-inspired dual-corner driving cluster.
         if (snapshot.Driving)
         {
-            // Bottom-left: Fuel, real-time burn rate (L/min), dominant arctic surface.
-            const ImVec2 blMin(vp->Pos.x + pad, vp->Pos.y + vp->Size.y - 148.0f);
-            const ImVec2 blMax(blMin.x + 258.0f, blMin.y + 96.0f);
-            fg->AddRectFilled(blMin, blMax, IM_COL32(10, 16, 26, 205), 6.0f);
+            // Bottom-left: Fuel + L/min burn + Flint Core integrity + Surface + Speed.
+            const ImVec2 blMax(vp->Pos.x + pad + 278.0f, vp->Pos.y + vp->Size.y - 52.0f);
+            const ImVec2 blMin(vp->Pos.x + pad, blMax.y - 138.0f);
+            fg->AddRectFilled(blMin, blMax, IM_COL32(10, 16, 26, 208), 6.0f);
             fg->AddRect(blMin, blMax, IM_COL32(82, 168, 255, 145), 6.0f);
 
             const float fuelFrac = std::clamp(snapshot.FuelLiters / std::max(1.0f, snapshot.FuelCapacity), 0.0f, 1.0f);
-            const std::string fuelTxt = fmt::format("FUEL  {:.0f} / {:.0f} L   ({:.1f} L/min)",
-                                                    snapshot.FuelLiters, snapshot.FuelCapacity, snapshot.FuelBurnLPerMin);
-            fg->AddText(ImVec2(blMin.x + 12.0f, blMin.y + 10.0f), IM_COL32(228, 240, 255, 255), fuelTxt.c_str());
-            const ImVec2 bar0(blMin.x + 12.0f, blMin.y + 34.0f);
-            const ImVec2 bar1(blMax.x - 12.0f, blMin.y + 44.0f);
+            const std::string fuelTxt = fmt::format("FUEL  {:.0f}/{:.0f} L  ({:.1f} L/m){}",
+                                                    snapshot.FuelLiters, snapshot.FuelCapacity, snapshot.FuelBurnLPerMin,
+                                                    snapshot.RefuelingNow ? "  [补油中]" : "");
+            fg->AddText(ImVec2(blMin.x + 12.0f, blMin.y + 10.0f),
+                        snapshot.RefuelingNow ? IM_COL32(128, 255, 168, 255) : IM_COL32(228, 240, 255, 255),
+                        fuelTxt.c_str());
+            const ImVec2 bar0(blMin.x + 12.0f, blMin.y + 30.0f);
+            const ImVec2 bar1(blMax.x - 12.0f, blMin.y + 39.0f);
             fg->AddRectFilled(bar0, bar1, IM_COL32(28, 38, 52, 220), 3.0f);
             const ImU32 fuelCol = fuelFrac < 0.2f ? IM_COL32(255, 92, 68, 240) : IM_COL32(255, 188, 66, 240);
             fg->AddRectFilled(bar0, ImVec2(bar0.x + (bar1.x - bar0.x) * fuelFrac, bar1.y), fuelCol, 3.0f);
 
-            const std::string surfTxt = fmt::format("路况: {}   |   {}", snapshot.SurfaceName, snapshot.CameraViewName);
-            fg->AddText(ImVec2(blMin.x + 12.0f, blMin.y + 56.0f), IM_COL32(168, 218, 255, 255), surfTxt.c_str());
-            const std::string spdTxt = fmt::format("速度: {:4.1f} km/h   RPM: {:.0f}", snapshot.SpeedKmh, snapshot.Rpm);
-            fg->AddText(ImVec2(blMin.x + 12.0f, blMin.y + 74.0f), IM_COL32(205, 222, 240, 240), spdTxt.c_str());
+            const float flintFrac = std::clamp(snapshot.FlintIntegrity / 100.0f, 0.0f, 1.0f);
+            const std::string flintTxt = fmt::format("火石抗震完好度  {:.0f}%", snapshot.FlintIntegrity);
+            fg->AddText(ImVec2(blMin.x + 12.0f, blMin.y + 48.0f), IM_COL32(138, 224, 255, 255), flintTxt.c_str());
+            const ImVec2 fbar0(blMin.x + 12.0f, blMin.y + 68.0f);
+            const ImVec2 fbar1(blMax.x - 12.0f, blMin.y + 77.0f);
+            fg->AddRectFilled(fbar0, fbar1, IM_COL32(28, 38, 52, 220), 3.0f);
+            fg->AddRectFilled(fbar0, ImVec2(fbar0.x + (fbar1.x - fbar0.x) * flintFrac, fbar1.y),
+                              IM_COL32(78, 212, 255, 240), 3.0f);
 
-            // Bottom-right: Transfer case gate (R N L A H) + AWD / DIFF / HAND + 8-wheel status diagram.
+            const std::string surfTxt = fmt::format("路况: {}  |  {}", snapshot.SurfaceName, snapshot.CameraViewName);
+            fg->AddText(ImVec2(blMin.x + 12.0f, blMin.y + 90.0f), IM_COL32(180, 222, 255, 255), surfTxt.c_str());
+            const std::string spdTxt = fmt::format("速度: {:4.1f} km/h   RPM: {:.0f}", snapshot.SpeedKmh, snapshot.Rpm);
+            fg->AddText(ImVec2(blMin.x + 12.0f, blMin.y + 111.0f), IM_COL32(205, 222, 240, 240), spdTxt.c_str());
+
+            // Bottom-right: Transfer case gate (R N L A H) + AWD/DIFF/PARK + Winch + 8-wheel diagram.
             const ImVec2 brMax(vp->Pos.x + vp->Size.x - pad, vp->Pos.y + vp->Size.y - 52.0f);
-            const ImVec2 brMin(brMax.x - 280.0f, brMax.y - 122.0f);
-            fg->AddRectFilled(brMin, brMax, IM_COL32(10, 16, 26, 205), 6.0f);
+            const ImVec2 brMin(brMax.x - 362.0f, brMax.y - 138.0f);
+            fg->AddRectFilled(brMin, brMax, IM_COL32(10, 16, 26, 208), 6.0f);
             fg->AddRect(brMin, brMax, IM_COL32(82, 168, 255, 145), 6.0f);
 
             static constexpr const char* kGears[5] = {"R", "N", "L", "A", "H"};
             for (int i = 0; i < 5; ++i)
             {
                 const bool active = (snapshot.GearCode == kGears[i]);
-                const ImVec2 g0(brMin.x + 12.0f + i * 32.0f, brMin.y + 12.0f);
-                const ImVec2 g1(g0.x + 26.0f, g0.y + 26.0f);
+                const ImVec2 g0(brMin.x + 12.0f + i * 34.0f, brMin.y + 12.0f);
+                const ImVec2 g1(g0.x + 28.0f, g0.y + 26.0f);
                 fg->AddRectFilled(g0, g1, active ? IM_COL32(255, 174, 48, 240) : IM_COL32(26, 36, 52, 210), 4.0f);
                 fg->AddText(ImVec2(g0.x + 9.0f, g0.y + 5.0f),
                             active ? IM_COL32(14, 18, 24, 255) : IM_COL32(175, 195, 218, 230), kGears[i]);
@@ -137,33 +228,42 @@ namespace NextWandering
             auto drawLamp = [&](float x, float y, const char* label, bool on, ImU32 onCol)
             {
                 const ImVec2 p0(x, y);
-                const ImVec2 p1(x + 52.0f, y + 22.0f);
+                const ImVec2 p1(x + 56.0f, y + 22.0f);
                 fg->AddRectFilled(p0, p1, on ? onCol : IM_COL32(24, 34, 48, 200), 4.0f);
-                fg->AddText(ImVec2(x + 9.0f, y + 4.0f),
+                fg->AddText(ImVec2(x + 11.0f, y + 4.0f),
                             on ? IM_COL32(12, 18, 24, 255) : IM_COL32(140, 160, 182, 200), label);
             };
-            drawLamp(brMin.x + 12.0f, brMin.y + 48.0f, "AWD", snapshot.Awd, IM_COL32(92, 216, 255, 245));
-            drawLamp(brMin.x + 70.0f, brMin.y + 48.0f, "DIFF", snapshot.DiffLock, IM_COL32(255, 178, 56, 245));
-            drawLamp(brMin.x + 128.0f, brMin.y + 48.0f, "PARK", snapshot.Handbrake, IM_COL32(255, 96, 80, 245));
+            drawLamp(brMin.x + 12.0f, brMin.y + 46.0f, "AWD", snapshot.Awd, IM_COL32(92, 216, 255, 245));
+            drawLamp(brMin.x + 74.0f, brMin.y + 46.0f, "DIFF", snapshot.DiffLock, IM_COL32(255, 178, 56, 245));
+            drawLamp(brMin.x + 136.0f, brMin.y + 46.0f, "PARK", snapshot.Handbrake, IM_COL32(255, 96, 80, 245));
 
-            fg->AddText(ImVec2(brMin.x + 12.0f, brMin.y + 82.0f), IM_COL32(150, 185, 218, 220),
-                        "1:L  2:A  3:H  4:R  Q:AWD  X:DIFF");
-            fg->AddText(ImVec2(brMin.x + 12.0f, brMin.y + 99.0f), IM_COL32(150, 185, 218, 220),
-                        "C:视角  Space:手刹  R:救援扶正");
+            // Winch status readout
+            const std::string winchTxt = snapshot.WinchAttached
+                ? fmt::format("绞盘: {} -> {} ({:.1f}m){}", snapshot.WinchHookName, snapshot.WinchTargetLabel,
+                              snapshot.WinchLength, snapshot.WinchReeling ? " [绞收]" : " [绷紧]")
+                : fmt::format("绞盘: {} (射程内 {} 锚点)", snapshot.WinchHookName, snapshot.WinchCandidates.size());
+            fg->AddText(ImVec2(brMin.x + 12.0f, brMin.y + 78.0f),
+                        snapshot.WinchAttached ? IM_COL32(255, 210, 88, 255) : IM_COL32(165, 198, 228, 230),
+                        winchTxt.c_str());
 
-            // 8-wheel mini schematic (4 axles x 2 sides) showing surface & slip color.
+            fg->AddText(ImVec2(brMin.x + 12.0f, brMin.y + 98.0f), IM_COL32(145, 178, 210, 215),
+                        "1-4:L/A/H/R  Q:AWD  X:DIFF");
+            fg->AddText(ImVec2(brMin.x + 12.0f, brMin.y + 115.0f), IM_COL32(145, 178, 210, 215),
+                        "F:挂钩/绞收  V:换挂点  G:脱钩  C:视角");
+
+            // 8-wheel mini schematic (4 axles x 2 sides).
             const float cx = brMax.x - 42.0f;
-            const float topY = brMin.y + 18.0f;
-            fg->AddRect(ImVec2(cx - 14.0f, topY + 2.0f), ImVec2(cx + 14.0f, topY + 84.0f), IM_COL32(90, 125, 160, 160), 2.0f);
+            const float topY = brMin.y + 22.0f;
+            fg->AddRect(ImVec2(cx - 14.0f, topY + 2.0f), ImVec2(cx + 14.0f, topY + 92.0f), IM_COL32(90, 125, 160, 160), 2.0f);
             for (int axle = 0; axle < 4; ++axle)
             {
-                const float wy = topY + 6.0f + axle * 22.0f;
+                const float wy = topY + 7.0f + axle * 23.0f;
                 for (int side = 0; side < 2; ++side)
                 {
                     const int idx = axle * 2 + side;
                     const float wx = side == 0 ? (cx - 24.0f) : (cx + 15.0f);
                     const ImU32 col = WheelColorFor(snapshot.WheelSurfaces[idx], snapshot.WheelSlips[idx]);
-                    fg->AddRectFilled(ImVec2(wx, wy), ImVec2(wx + 9.0f, wy + 15.0f), col, 2.0f);
+                    fg->AddRectFilled(ImVec2(wx, wy), ImVec2(wx + 9.0f, wy + 16.0f), col, 2.0f);
                 }
             }
         }
@@ -180,7 +280,7 @@ namespace NextWandering
         }
         else if (snapshot.ModeName == "drive")
         {
-            hint = "[WASD] 驾驶   [1-4] 分动箱 L/A/H/R   [Q] AWD   [X] 差速锁   [C] 视角   [E] 下车   [Tab] 无损返回镜头";
+            hint = "[WASD] 驾驶   [1-4] 分动箱   [Q] AWD   [X] 差速锁   [F/V/G] 绞盘   [C] 视角   [Tab] 无损回轨";
         }
         const ImVec2 hintSize = ImGui::CalcTextSize(hint);
         const ImVec2 hintPos(vp->Pos.x + (vp->Size.x - hintSize.x) * 0.5f, vp->Pos.y + vp->Size.y - 34.0f);

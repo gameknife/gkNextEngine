@@ -14,8 +14,10 @@
 #include "Application/Game/NextWandering/UI/WanderingHud.hpp"
 #include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
 #include "Application/Game/NextWandering/Vehicle/VehicleCamera.hpp"
+#include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
 #include "Application/Game/NextWandering/World/EnginePlume.hpp"
+#include "Application/Game/NextWandering/World/FlintMission.hpp"
 
 #include <string>
 
@@ -75,6 +77,8 @@ private:
     NextWandering::FSuitPlayer suitPlayer_;
     NextWandering::FTransporterVehicle vehicle_;
     NextWandering::FVehicleCamera vehicleCamera_;
+    NextWandering::FWinchSystem winch_;
+    NextWandering::FFlintMission flintMission_;
     NextWandering::FWanderingHud hud_;
 
     EMode mode_ = EMode::Shot;
@@ -100,6 +104,7 @@ private:
     bool keyDown_ = false;
     bool keyFast_ = false;
     bool keySpace_ = false;
+    bool keyWinchReel_ = false;
     bool jumpQueued_ = false;
     bool rmbDown_ = false;
     glm::dvec2 lastMouse_{0.0, 0.0};

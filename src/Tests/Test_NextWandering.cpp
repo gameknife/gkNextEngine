@@ -3,7 +3,9 @@
 #include "Application/Game/NextWandering/Shot/CameraRail.hpp"
 #include "Application/Game/NextWandering/Shot/ShotClock.hpp"
 #include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
+#include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
+#include "Application/Game/NextWandering/World/FlintMission.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 #include "Engine/Runtime/Components/TerrainComponent.hpp"
 
@@ -188,4 +190,63 @@ TEST_CASE("FTransporterVehicle::MapWheelNodesToSlots matches scrambled 8x8 wheel
     CHECK(map[5] == 6);
     CHECK(map[6] == 5);
     CHECK(map[7] == 0);
+}
+
+TEST_CASE("FWinchSystem clamps pull force to <= 1.4*m*g and holds taut arrestor load", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+
+    const float massKg = 16500.0f;
+    const float safetyCap = 1.4f * massKg * 9.81f;
+
+    // Reeling with huge nominal maxForce must still clamp strictly under 1.4 * m * g.
+    const glm::vec3 pull = FWinchSystem::ComputeWinchForce(
+        {0.0f, 1.0f, 0.0f}, {15.0f, 2.0f, 0.0f}, {0.0f, 0.0f, 0.0f},
+        15.0f, true, massKg, 999999.0f, 18000.0f);
+    CHECK(glm::length(pull) <= safetyCap + 1.0f);
+    CHECK(pull.x > 0.0f);
+
+    // Passive taut cable exerts zero force when slack, and pulls back when stretched past lockedLength.
+    const glm::vec3 slack = FWinchSystem::ComputeWinchForce(
+        {0.0f, 1.0f, 0.0f}, {10.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f},
+        12.0f, false, massKg, 195000.0f, 18000.0f);
+    CHECK(glm::length(slack) == Catch::Approx(0.0f));
+
+    const glm::vec3 taut = FWinchSystem::ComputeWinchForce(
+        {0.0f, 1.0f, 0.0f}, {14.0f, 1.0f, 0.0f}, {-1.0f, 0.0f, 0.0f},
+        12.0f, false, massKg, 195000.0f, 18000.0f);
+    CHECK(taut.x > 50000.0f);
+    CHECK(glm::length(taut) <= safetyCap + 1.0f);
+}
+
+TEST_CASE("FFlintMission tracks shock integrity, tanker refuel zone and relay delivery", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+
+    FLevelIndex idx{};
+    idx.HasRelayPad = true;
+    idx.RelayPadPos = {0.0f, 0.0f, -320.0f};
+    idx.HasFuelTanker = true;
+    idx.FuelTankerPos = {82.0f, 0.0f, -58.0f};
+
+    FFlintMission mission;
+    mission.Bind(idx);
+    CHECK(mission.Integrity() == Catch::Approx(100.0f));
+    CHECK_FALSE(mission.Delivered());
+
+    // Prime velocity then simulate hard shock (> 16 m/s^2).
+    mission.Update(0.05f, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -10.0f}, 10.0f, 0.8f);
+    const auto shock = mission.Update(0.05f, {0.0f, 0.0f, -0.5f}, {0.0f, 0.0f, 0.0f}, 0.0f, 0.8f);
+    CHECK(shock.TookShockDamage);
+    CHECK(mission.Integrity() < 100.0f);
+
+    // Park near South-route fuel tanker -> refuels.
+    const auto refuel = mission.Update(0.1f, {80.0f, 0.0f, -56.0f}, {0.0f, 0.0f, 0.0f}, 0.2f, 0.5f);
+    CHECK(refuel.Refueling);
+    CHECK(refuel.RefuelLiters > 0.0f);
+
+    // Arrive at Forward Relay Pad #3 -> completes delivery.
+    const auto deliver = mission.Update(0.1f, {2.0f, 0.0f, -318.0f}, {0.0f, 0.0f, 0.0f}, 0.5f, 0.7f);
+    CHECK(deliver.JustDelivered);
+    CHECK(mission.Delivered());
 }

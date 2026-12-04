@@ -1,0 +1,75 @@
+{
+  "name": "nextwandering-smoke",
+  "target": "NextWandering",
+  "tags": ["nextwandering"],
+  "defaults": {
+    "waitFrames": 2,
+    "stepTimeoutMs": 20000
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "steps": [
+    { "type": "log", "message": "1. Verify cinema long-take boot and bindings" },
+    { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },
+    { "type": "assert", "query": "game.camKeyCount", "op": "eq", "value": 9 },
+    { "type": "assert", "query": "game.convoyCount", "op": "eq", "value": 2 },
+
+    { "type": "log", "message": "2. Jump to Beat 4 and verify cinema framing" },
+    { "type": "cvar", "name": "nw.shotTime", "set": 18.0 },
+    { "type": "wait-frames", "n": 25 },
+    { "type": "assert", "query": "game.beat", "op": "eq", "value": 4 },
+    { "type": "screenshot", "out": "screenshots/nw_smoke_beat4_shot", "ui": true },
+
+    { "type": "log", "message": "3. Tab freeze-roam on foot in winter suit" },
+    { "type": "cvar", "name": "nw.shotTime", "set": -1.0 },
+    { "type": "key", "code": "TAB" },
+    { "type": "assert", "query": "game.mode", "op": "eq", "value": "foot" },
+    { "type": "wait-frames", "n": 55 },
+    { "type": "assert", "query": "game.nearTransporter", "op": "eq", "value": true },
+    { "type": "screenshot", "out": "screenshots/nw_smoke_foot", "ui": true },
+
+    { "type": "log", "message": "4. Board CN171-11 8x8 transporter and verify DiffLock gear interlock" },
+    { "type": "key", "code": "e" },
+    { "type": "assert", "query": "game.mode", "op": "eq", "value": "drive" },
+    { "type": "assert", "query": "game.gearMode", "op": "eq", "value": "A" },
+    { "type": "key", "code": "x" },
+    { "type": "assert", "query": "game.diffLock", "op": "eq", "value": false },
+
+    { "type": "log", "message": "5. Engage Low + AWD + DiffLock, drive forward, and attach winch" },
+    { "type": "key", "code": "1" },
+    { "type": "assert", "query": "game.gearMode", "op": "eq", "value": "L" },
+    { "type": "key", "code": "x" },
+    { "type": "assert", "query": "game.diffLock", "op": "eq", "value": true },
+    { "type": "assert", "query": "game.awd", "op": "eq", "value": true },
+
+    { "type": "key", "code": "w", "action": "down" },
+    { "type": "wait-frames", "n": 65 },
+    { "type": "key", "code": "w", "action": "up" },
+    { "type": "assert", "query": "game.speedKmh", "op": "gt", "value": 0.5 },
+
+    { "type": "key", "code": "f", "action": "down" },
+    { "type": "wait-frames", "n": 35 },
+    { "type": "assert", "query": "game.winchAttached", "op": "eq", "value": true },
+    { "type": "screenshot", "out": "screenshots/nw_smoke_drive_winch", "ui": true },
+    { "type": "key", "code": "f", "action": "up" },
+    { "type": "key", "code": "g" },
+    { "type": "assert", "query": "game.winchAttached", "op": "eq", "value": false },
+
+    { "type": "log", "message": "6. Verify spherical-wheel cab view" },
+    { "type": "key", "code": "c" },
+    { "type": "assert", "query": "game.cameraView", "op": "eq", "value": "cab" },
+    { "type": "wait-frames", "n": 15 },
+    { "type": "screenshot", "out": "screenshots/nw_smoke_cab", "ui": true },
+
+    { "type": "log", "message": "7. Lossless Tab return to cinema long-take rail" },
+    { "type": "key", "code": "TAB" },
+    { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },
+    { "type": "assert", "query": "game.winchAttached", "op": "eq", "value": false },
+    { "type": "assert", "query": "game.shotTime", "op": "ge", "value": 18.0 },
+    { "type": "wait-frames", "n": 40 },
+    { "type": "assert", "query": "game.shotTime", "op": "gt", "value": 18.2 },
+    { "type": "screenshot", "out": "screenshots/nw_smoke_return_shot", "ui": true }
+  ]
+}

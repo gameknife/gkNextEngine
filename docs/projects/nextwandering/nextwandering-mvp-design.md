@@ -1,7 +1,7 @@
 ---
 title: "NextWandering：《流浪地球》长镜头可玩复刻 × SnowRunner 极地重卡 —— 设计与 MVP"
 category: project
-status: 已确认（待实施）
+status: 已实施
 owner: NextWandering
 created: 2026-12-04
 last_updated: 2026-12-04
@@ -19,7 +19,7 @@ last_updated: 2026-12-04
 > 在零下 84℃ 的及膝深雪坑与镜面黑冰断桥之间把火石运往行星发动机前哨台；随时再按一次 `Tab`，无缝飞回电影镜头接着播。
 >
 > 工程代号 `NextWandering`（纯原生 C++ 子项目，不依赖 `.NET` / C#）。项目定位见 §8：非商业的致敬与技术演示。
-> 执行顺序与验收见配套计划 [NextWandering MVP 开发计划](nextwandering-mvp-plan.md)。
+> MVP 已完整实施，现行架构、契约、键位与验证命令见 [AGENT_GUIDE/NextWandering.md](../../AGENT_GUIDE/NextWandering.md)。
 
 ## 1. 决策摘要
 

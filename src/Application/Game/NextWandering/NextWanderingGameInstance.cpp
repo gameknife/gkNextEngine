@@ -85,6 +85,11 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("surface", [this]() -> std::string { return NextWandering::FSurfaceQuery::SurfaceCode(vehicle_.DominantSurface()); });
     reg.Add("speedKmh", [this]() { return static_cast<double>(vehicle_.SpeedKmh()); });
     reg.Add("fuel", [this]() { return static_cast<double>(vehicle_.FuelLiters()); });
+    reg.Add("winchAttached", [this]() { return winch_.IsAttached(); });
+    reg.Add("winchHook", [this]() -> std::string { return winch_.HookName(); });
+    reg.Add("winchCandidates", [this]() { return static_cast<int64_t>(winch_.InRangeCandidates().size()); });
+    reg.Add("flintIntegrity", [this]() { return static_cast<double>(flintMission_.Integrity()); });
+    reg.Add("relayDelivered", [this]() { return flintMission_.Delivered(); });
     reg.Add("cameraView", [this]() -> std::string
             { return vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab ? "cab" : "orbit"; });
     reg.Add("playerX", [this]()
@@ -118,6 +123,7 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
                                                    std::vector<Assets::AnimationTrack>& tracks)
 {
     sceneReady_ = false;
+    winch_.Detach();
     vehicle_.Exit(GetEngine().GetPhysicsEngine());
     suitPlayer_.Despawn();
     convoy_.Clear();
@@ -135,8 +141,9 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
                        { return tr.NodeName_ == ownedCamNode || tr.AnimationName == config_.Shot.PathName; }),
         tracks.end());
 
-    // Inject winter suit character rig models & materials before GPU primitive buffer sizing.
+    // Inject winter suit character rig & 3D winch steel cable before GPU primitive buffer sizing.
     suitPlayer_.InjectRigAssets(models, materials);
+    winch_.InjectCableAsset(models, materials);
 
     for (const std::shared_ptr<Assets::Node>& node : nodes)
     {
@@ -162,6 +169,9 @@ void NextWanderingGameInstance::OnSceneLoaded()
     convoy_.Bind(levelIndex_, config_.Vehicle.WheelRadius);
     plume_.Bind(levelIndex_.Plumes);
     suitPlayer_.OnSceneLoaded(scene);
+    winch_.OnSceneLoaded(scene);
+    winch_.BindAnchors(levelIndex_.WinchAnchors, config_.Winch);
+    flintMission_.Bind(levelIndex_);
 
     convoy_.Update(shotClock_.ShotTime());
     plume_.Update(shotClock_.DecorTime());
@@ -181,6 +191,7 @@ void NextWanderingGameInstance::OnSceneLoaded()
 void NextWanderingGameInstance::OnSceneUnloaded()
 {
     sceneReady_ = false;
+    winch_.OnSceneUnloaded();
     vehicle_.Exit(GetEngine().GetPhysicsEngine());
     suitPlayer_.OnSceneUnloaded();
     convoy_.Clear();
@@ -205,6 +216,7 @@ void NextWanderingGameInstance::ClearInputState()
     keyDown_ = false;
     keyFast_ = false;
     keySpace_ = false;
+    keyWinchReel_ = false;
     jumpQueued_ = false;
     rmbDown_ = false;
     hasLastMouse_ = false;
@@ -272,10 +284,12 @@ void NextWanderingGameInstance::TryBoardNearestTransporter()
 
     suitPlayer_.Despawn();
     ClearInputState();
+    winch_.Reset();
+    flintMission_.Reset();
     vehicleCamera_.Reset(vehicle_);
     cameraHandoff_.Begin(activeCamera_, 0.9f);
     mode_ = EMode::Drive;
-    PushToast(fmt::format("已接管 CN171-11 ({}) —— [1-4] 分动箱 [Q] AWD [X] 差速锁 [C] 视角", rig->Id));
+    PushToast(fmt::format("已接管 CN171-11 ({}) —— [1-4] 分动箱 [Q] AWD [X] 差速锁 [F/V/G] 绞盘 [C] 视角", rig->Id));
 }
 
 void NextWanderingGameInstance::ExitVehicleToFoot()
@@ -292,6 +306,7 @@ void NextWanderingGameInstance::ExitVehicleToFoot()
     glm::vec3 footPos = vehGround - right * 5.2f;
     footPos.y = levelIndex_.SampleGroundHeight(footPos.x, footPos.z, vehGround.y);
 
+    winch_.Detach();
     vehicle_.Exit(GetEngine().GetPhysicsEngine());
     // Keep the convoy transporter parked cleanly at its timeline pose when stepping out on foot.
     if (idx >= 0)
@@ -313,6 +328,8 @@ void NextWanderingGameInstance::ReturnToShotLossless()
         return;
     }
     const int detachedIdx = vehicle_.IsActive() ? vehicle_.TransporterIndex() : -1;
+    winch_.Detach();
+    flintMission_.Reset();
     vehicle_.Exit(GetEngine().GetPhysicsEngine());
     suitPlayer_.Despawn();
 
@@ -394,7 +411,37 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         driveIn.Steer = (keyRight_ ? 1.0f : 0.0f) - (keyLeft_ ? 1.0f : 0.0f);
         driveIn.Handbrake = keySpace_;
 
-        vehicle_.Tick(dt, GetEngine().GetPhysicsEngine(), levelIndex_.Terrains, driveIn, infiniteFuel_);
+        NextPhysics* physics = GetEngine().GetPhysicsEngine();
+        vehicle_.Tick(dt, physics, levelIndex_.Terrains, driveIn, infiniteFuel_);
+        winch_.Tick(dt, physics, vehicle_, keyWinchReel_);
+
+        glm::vec3 bodyVel(0.0f);
+        if (physics)
+        {
+            if (const NextBodyID bid = vehicle_.BodyId(physics); !bid.IsInvalid())
+            {
+                if (const FNextPhysicsBody* body = physics->GetBody(bid))
+                {
+                    bodyVel = body->velocity;
+                }
+            }
+        }
+        const float fuelFrac = vehicle_.FuelLiters() / std::max(1.0f, vehicle_.FuelCapacity());
+        const NextWandering::FFlintMissionTickResult missionRes =
+            flintMission_.Update(dt, vehicle_.GroundPosition(), bodyVel, vehicle_.ForwardSpeedMs(), fuelFrac);
+        if (missionRes.Refueling)
+        {
+            vehicle_.Refuel(missionRes.RefuelLiters);
+        }
+        if (missionRes.JustDelivered)
+        {
+            PushToast("火石核心已成功送达 3 号中继台！信标灯塔已点亮！", 5.0f);
+        }
+        else if (missionRes.TookShockDamage)
+        {
+            PushToast(fmt::format("警告：剧烈撞击！火石抗震完好度降至 {:.0f}%", flintMission_.Integrity()), 2.0f);
+        }
+
         desiredCam = vehicleCamera_.Update(dt, vehicle_);
     }
     else if (cameraRail_.HasKeys())
@@ -453,6 +500,25 @@ bool NextWanderingGameInstance::OnRenderUI()
         snap.WheelSlips = vehicle_.WheelSlips();
         snap.WheelSinks = vehicle_.WheelSinks();
         snap.WheelSurfaces = vehicle_.WheelSurfaces();
+
+        snap.WinchAttached = winch_.IsAttached();
+        snap.WinchReeling = winch_.IsReeling();
+        snap.WinchHookName = winch_.HookName();
+        snap.WinchTargetLabel = winch_.AttachedAnchorLabel();
+        snap.WinchLength = winch_.CableLength();
+        snap.WinchCandidates = winch_.InRangeCandidates();
+
+        snap.FlintIntegrity = flintMission_.Integrity();
+        snap.RelayDelivered = flintMission_.Delivered();
+        snap.RefuelingNow = flintMission_.RefuelingNow();
+        snap.DistanceToRelay = flintMission_.DistanceToRelay();
+        snap.MissionElapsedSeconds = flintMission_.ElapsedDriveSeconds();
+        snap.RelayMarkerWorldPos = flintMission_.RelayPadPos() + glm::vec3(0.0f, 16.0f, 0.0f);
+
+        Assets::Camera tmpCam{};
+        NextWandering::FCameraRail::FillEngineCamera(activeCamera_, tmpCam);
+        snap.CameraView = tmpCam.ModelView;
+        snap.CameraFovDeg = tmpCam.FieldOfView;
     }
 
     hud_.Draw(snap);
@@ -491,6 +557,17 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     if (mode_ == EMode::Drive && key == SDLK_SPACE)
     {
         keySpace_ = down;
+        return true;
+    }
+    if (mode_ == EMode::Drive && key == SDLK_F)
+    {
+        keyWinchReel_ = down;
+        if (down && !repeat && !winch_.IsAttached())
+        {
+            std::string status;
+            winch_.TryAttach(vehicle_, &status);
+            PushToast(status);
+        }
         return true;
     }
     if (mode_ == EMode::Foot && key == SDLK_SPACE && down && !repeat)
@@ -592,6 +669,21 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         {
             vehicleCamera_.ToggleViewMode();
             PushToast(fmt::format("切换视角: {}", vehicleCamera_.ViewModeName()));
+            return true;
+        }
+        if (key == SDLK_V)
+        {
+            winch_.CycleHook(vehicle_);
+            PushToast(fmt::format("切换绞盘挂点: {}", winch_.HookName()));
+            return true;
+        }
+        if (key == SDLK_G)
+        {
+            if (winch_.IsAttached())
+            {
+                winch_.Detach();
+                PushToast("绞盘已脱钩");
+            }
             return true;
         }
         if (key == SDLK_1) { vehicle_.SetGear(NextWandering::EGearMode::Low); PushToast("分动箱: 低速脱困挡 [L]"); return true; }

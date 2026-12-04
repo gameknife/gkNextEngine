@@ -33,14 +33,14 @@ namespace NextWandering
                                                   int slotIndex, float shotTimeSeconds,
                                                   const std::vector<Runtime::TerrainComponent*>& terrains)
     {
-        // Convoy rolls smoothly north along engine -Z (SCAD +Y) from the portal exit toward
-        // the frozen basin & Planetary Engine, with gentle S-curve following the cleared lane.
-        constexpr float kCruiseSpeed = 8.2f; // ~30 km/h heavy rig pace
-        const float startDelay = static_cast<float>(std::max(0, slotIndex)) * 1.1f;
+        // Convoy rolls smoothly along each vehicle's authored heading (baseRot * +X) with gentle
+        // S-curve tracking so both eastbound mining lanes (video beat 1) and northbound lanes work.
+        constexpr float kCruiseSpeed = 6.2f; // Heavy ore hauler pace (~22 km/h)
+        const float startDelay = static_cast<float>(std::max(0, slotIndex)) * 0.6f;
         const float activeTime = std::max(0.0f, shotTimeSeconds - startDelay);
 
-        // Smooth acceleration over the first 3 seconds out of the portal.
-        const float accelSpan = 3.0f;
+        // Smooth acceleration over the first 2 seconds.
+        const float accelSpan = 2.0f;
         float distance = 0.0f;
         if (activeTime < accelSpan)
         {
@@ -51,36 +51,49 @@ namespace NextWandering
         {
             distance = 0.5f * kCruiseSpeed * accelSpan + kCruiseSpeed * (activeTime - accelSpan);
         }
-        distance = std::min(distance, 420.0f);
+        distance = std::min(distance, 180.0f);
 
-        auto curveX = [&](float d) -> float
+        glm::vec3 baseForward = baseRot * glm::vec3(1.0f, 0.0f, 0.0f);
+        baseForward.y = 0.0f;
+        if (glm::length(baseForward) < 1.0e-3f)
         {
-            return basePos.x + 11.0f * std::sin(d * 0.014f) - 6.0f * std::sin(d * 0.006f);
+            baseForward = glm::vec3(1.0f, 0.0f, 0.0f);
+        }
+        baseForward = glm::normalize(baseForward);
+        const glm::vec3 worldUp(0.0f, 1.0f, 0.0f);
+        const glm::vec3 baseRight = glm::normalize(glm::cross(baseForward, worldUp));
+
+        auto sampleXZ = [&](float d) -> glm::vec2
+        {
+            const float lateral = 2.8f * std::sin(d * 0.025f);
+            const glm::vec3 p = basePos + baseForward * d + baseRight * lateral;
+            return glm::vec2(p.x, p.z);
         };
 
-        const float x = curveX(distance);
-        const float z = basePos.z - distance; // Engine -Z == SCAD +Y (north toward engine)
+        const glm::vec2 xz = sampleXZ(distance);
+        const float x = xz.x;
+        const float z = xz.y;
         const float y = SampleGroundHeight(terrains, x, z, basePos.y);
 
         // Finite-difference tangent for realistic yaw & gentle terrain pitch.
-        const float dAhead = std::min(distance + 2.5f, 420.0f);
-        const float xAhead = curveX(dAhead);
-        const float zAhead = basePos.z - dAhead;
+        const float dAhead = std::min(distance + 2.5f, 180.0f);
+        const glm::vec2 xzAhead = sampleXZ(dAhead);
+        const float xAhead = xzAhead.x;
+        const float zAhead = xzAhead.y;
         const float yAhead = SampleGroundHeight(terrains, xAhead, zAhead, basePos.y);
 
         glm::vec3 forward(xAhead - x, yAhead - y, zAhead - z);
         if (glm::length(forward) < 1.0e-3f)
         {
-            forward = baseRot * glm::vec3(1.0f, 0.0f, 0.0f);
+            forward = baseForward;
         }
         forward = glm::normalize(forward);
 
         // Transporter local +X is forward (matching kit_wandering & Jolt vehicle forward).
-        const glm::vec3 worldUp(0.0f, 1.0f, 0.0f);
         glm::vec3 right = glm::cross(forward, worldUp);
         if (glm::length(right) < 1.0e-3f)
         {
-            right = glm::vec3(1.0f, 0.0f, 0.0f);
+            right = baseRight;
         }
         else
         {

@@ -126,8 +126,8 @@ namespace NextWandering
         else if (snapshot.ModeName == "drive") modeLabel = "CN171-11 8x8 DRIVE";
 
         const std::string header = fmt::format(
-            "NEXTWANDERING  |  {}  |  BEAT {}/9  |  {:05.2f}s / {:.0f}s{}",
-            modeLabel, snapshot.Beat, snapshot.ShotTime, snapshot.ShotDuration,
+            "NEXTWANDERING  |  {}  |  BEAT {}/{}  |  {:05.2f}s / {:.0f}s{}",
+            modeLabel, snapshot.Beat, std::max(1, snapshot.BeatCount), snapshot.ShotTime, snapshot.ShotDuration,
             snapshot.Paused ? "  [PAUSED]" : "");
         const ImVec2 headerSize = ImGui::CalcTextSize(header.c_str());
         const ImVec2 boxMin(vp->Pos.x + pad, vp->Pos.y + pad);
@@ -266,6 +266,23 @@ namespace NextWandering
                     fg->AddRectFilled(ImVec2(wx, wy), ImVec2(wx + 9.0f, wy + 16.0f), col, 2.0f);
                 }
             }
+        }
+
+        // Finale space-station title card (fades in during Beat 10, t = 49..54s).
+        if (snapshot.ModeName == "shot" && snapshot.StationTitleAlpha > 0.02f)
+        {
+            const uint8_t a = static_cast<uint8_t>(std::clamp(snapshot.StationTitleAlpha, 0.0f, 1.0f) * 252.0f);
+            const float baseX = vp->Pos.x + vp->Size.x * 0.068f;
+            const float baseY = vp->Pos.y + vp->Size.y * 0.665f;
+            ImFont* font = ImGui::GetFont();
+            const float titleSize = std::max(30.0f, vp->Size.y * 0.048f);
+            const float subSize = std::max(13.5f, vp->Size.y * 0.0195f);
+            fg->AddRectFilled(ImVec2(baseX, baseY), ImVec2(baseX + 6.5f, baseY + titleSize + subSize + 12.0f),
+                              IM_COL32(236, 40, 32, a), 1.0f);
+            fg->AddText(font, titleSize, ImVec2(baseX + 18.0f, baseY - 2.0f),
+                        IM_COL32(246, 250, 255, a), "领航员国际空间站");
+            fg->AddText(font, subSize, ImVec2(baseX + 19.0f, baseY + titleSize + 6.0f),
+                        IM_COL32(204, 218, 236, a), "THE NAVIGATION PLATFORM INTERNATIONAL SPACE STATION");
         }
 
         // Bottom hint strip.

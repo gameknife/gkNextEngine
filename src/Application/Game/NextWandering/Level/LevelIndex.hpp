@@ -68,6 +68,15 @@ namespace NextWandering
         bool HasFuelTanker = false;
         glm::vec3 FuelTankerPos{80.0f, 0.0f, -60.0f};
 
+        // Layered cosmic pull-out stage nodes driven purely by f(shotTime) and play mode.
+        std::vector<std::shared_ptr<Assets::Node>> GroundStageNodes;
+        std::shared_ptr<Assets::Node> CloudRingNode;
+        std::shared_ptr<Assets::Node> NozzleNode;
+        std::shared_ptr<Assets::Node> EarthArcNode;
+        std::shared_ptr<Assets::Node> EarthSunNode;
+        std::shared_ptr<Assets::Node> StationHeroNode;
+        glm::quat StationHeroBaseRot{1.0f, 0.0f, 0.0f, 0.0f};
+
         float SampleGroundHeight(float worldX, float worldZ, float fallbackY = 0.0f) const;
         static FLevelIndex Build(Assets::Scene& scene, const std::string& pathName);
     };

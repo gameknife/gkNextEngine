@@ -33,7 +33,9 @@ namespace
     {
         return name == "we_veh_transport" || name == "we_part_chassis" || name == "we_part_flint_core" ||
                name == "we_part_wheel" || name == "we_part_plume" || name == "we_mega_engine" ||
-               name == "we_mega_engine_far" || name == "we_sky_jupiter" || name == "we_sky_station" ||
+               name == "we_mega_engine_far" || name == "we_mega_bwe" || name == "we_mega_nozzle" ||
+               name == "we_sky_jupiter" || name == "we_sky_station" || name == "we_sky_cloud_ring" ||
+               name == "we_sky_earth_arc" || name == "we_sky_earth_sun" || name == "we_sky_station_hero" ||
                name == "we_far_ice_horizon";
     }
 }
@@ -172,9 +174,11 @@ void NextWanderingGameInstance::OnSceneLoaded()
     winch_.OnSceneLoaded(scene);
     winch_.BindAnchors(levelIndex_.WinchAnchors, config_.Winch);
     flintMission_.Bind(levelIndex_);
+    lastStageMask_ = 0xFFFFFFFFu;
 
     convoy_.Update(shotClock_.ShotTime());
     plume_.Update(shotClock_.DecorTime());
+    UpdateShotStageVisuals(shotClock_.ShotTime(), shotClock_.DecorTime());
     activeCamera_ = cameraRail_.Sample(shotClock_.ShotTime());
     scene.MarkTransformDirty();
     sceneReady_ = true;
@@ -346,6 +350,77 @@ void NextWanderingGameInstance::ReturnToShotLossless()
     PushToast(fmt::format("无损回归长镜头轨道 (t={:.2f}s)", shotClock_.ShotTime()));
 }
 
+void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float decorTime)
+{
+    Assets::Scene& scene = GetEngine().GetScene();
+    const bool inShot = (mode_ == EMode::Shot);
+
+    NextWandering::FAtmosphere::ApplyForShot(scene, config_.Atmosphere, shotTime, inShot);
+
+    // Pure f(shotTime) visibility layering across the 3 nested altitude domains:
+    //   Ground / Nozzle (t < 30.6s or gameplay roam/drive): mining basin + engine + cloud ring + fiery nozzle
+    //   Stratosphere / Earth Arc (30.6s <= t < 41.0s): curved planet + 65 planetary engine beams (ground hidden!)
+    //   Deep Space / Hero Station (t >= 41.0s): dark planet+sun + 4-ring hero space station in pure black cosmos
+    const bool showGround = !inShot || shotTime < 30.6f;
+    const bool showGroundPlumes = !inShot || shotTime < 25.0f;
+    const bool showCloudNozzle = !inShot || shotTime < 30.6f;
+    const bool showEarthArc = inShot && shotTime >= 30.4f && shotTime < 41.0f;
+    const bool showDeepSpace = inShot && shotTime >= 41.0f;
+
+    const uint32_t stageMask = (showGround ? 1u : 0u) | (showCloudNozzle ? 2u : 0u) |
+                               (showEarthArc ? 4u : 0u) | (showDeepSpace ? 8u : 0u) |
+                               (showGroundPlumes ? 16u : 0u);
+    if (stageMask != lastStageMask_)
+    {
+        lastStageMask_ = stageMask;
+        for (const std::shared_ptr<Assets::Node>& gnode : levelIndex_.GroundStageNodes)
+        {
+            Assets::NodeUtils::SetVisible(gnode, showGround);
+        }
+        // Hide the ground engine's wide thick plume once inside the nozzle/cloud climb (t >= 25s)
+        // so we_mega_nozzle's crisp 12-spoke interior and slender central beam are never washed out.
+        if (!showGroundPlumes)
+        {
+            for (const NextWandering::FPlumeNode& pl : levelIndex_.Plumes)
+            {
+                if (pl.Node)
+                {
+                    Assets::NodeUtils::SetVisibleRecursive(pl.Node, false);
+                }
+            }
+        }
+        if (levelIndex_.CloudRingNode)
+        {
+            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.CloudRingNode, showCloudNozzle);
+        }
+        if (levelIndex_.NozzleNode)
+        {
+            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.NozzleNode, showCloudNozzle);
+        }
+        if (levelIndex_.EarthArcNode)
+        {
+            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.EarthArcNode, showEarthArc);
+        }
+        if (levelIndex_.EarthSunNode)
+        {
+            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.EarthSunNode, showDeepSpace);
+        }
+        if (levelIndex_.StationHeroNode)
+        {
+            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.StationHeroNode, showDeepSpace);
+        }
+        scene.MarkDirty();
+    }
+    if (levelIndex_.StationHeroNode && showDeepSpace)
+    {
+        // Gentle centrifugal rotation around the station's axial spine (local +Z in engine space).
+        const float spinRad = decorTime * glm::radians(4.2f);
+        const glm::quat spin = glm::angleAxis(spinRad, glm::vec3(0.0f, 0.0f, 1.0f));
+        levelIndex_.StationHeroNode->SetRotation(glm::normalize(levelIndex_.StationHeroBaseRot * spin));
+        levelIndex_.StationHeroNode->RecalcTransform(true);
+    }
+}
+
 void NextWanderingGameInstance::OnTick(double deltaSeconds)
 {
     const float dt = static_cast<float>(std::min(deltaSeconds, 0.1));
@@ -380,6 +455,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     const int detachedIdx = (mode_ == EMode::Drive && vehicle_.IsActive()) ? vehicle_.TransporterIndex() : -1;
     convoy_.Update(shotClock_.ShotTime(), detachedIdx);
     plume_.Update(shotClock_.DecorTime());
+    UpdateShotStageVisuals(shotClock_.ShotTime(), shotClock_.DecorTime());
 
     NextWandering::FCameraSample desiredCam = activeCamera_;
     nearTransporterIdx_ = -1;
@@ -470,6 +546,10 @@ bool NextWanderingGameInstance::OnRenderUI()
     snap.ShotTime = shotClock_.ShotTime();
     snap.ShotDuration = shotClock_.Duration();
     snap.Beat = shotClock_.CurrentBeat();
+    snap.BeatCount = static_cast<int>(config_.Shot.BeatTimes.size());
+    snap.StationTitleAlpha = (mode_ == EMode::Shot && shotClock_.ShotTime() >= 49.0f)
+        ? std::clamp((shotClock_.ShotTime() - 49.0f) / 1.8f, 0.0f, 1.0f)
+        : 0.0f;
     snap.Paused = shotClock_.IsPaused();
     snap.Letterbox = letterboxEnabled_;
     snap.LetterboxAlpha = letterboxAlpha_;

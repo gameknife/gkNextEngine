@@ -82,11 +82,11 @@ TEST_CASE("FCameraRail interpolates positions, orientations, fov and easing smoo
     CHECK(FCameraRail::ApplyEase(0.5f, EKeyEase::EaseOut) == Catch::Approx(0.75f));
 }
 
-TEST_CASE("FConvoySystem::EvaluateConvoyPose is pure and monotonic along the north lane", "[Unit][NextWandering]")
+TEST_CASE("FConvoySystem::EvaluateConvoyPose is pure and monotonic along authored heading", "[Unit][NextWandering]")
 {
     using namespace NextWandering;
-    const glm::vec3 start(0.0f, 0.0f, 218.0f);
-    const glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f);
+    const glm::vec3 start(-48.0f, 0.0f, 172.0f);
+    const glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f); // +X eastbound mining lane
     const std::vector<Runtime::TerrainComponent*> noTerrain;
 
     const FConvoyPose p0 = FConvoySystem::EvaluateConvoyPose(start, rot, 0, 0.0f, noTerrain);
@@ -95,8 +95,8 @@ TEST_CASE("FConvoySystem::EvaluateConvoyPose is pure and monotonic along the nor
     const FConvoyPose pSlot1 = FConvoySystem::EvaluateConvoyPose(start, rot, 1, 10.0f, noTerrain);
 
     CHECK(p0.DistanceTraveled == Catch::Approx(0.0f));
-    CHECK(p10.DistanceTraveled > 60.0f);
-    CHECK(p10.Position.z < p0.Position.z);
+    CHECK(p10.DistanceTraveled > 45.0f);
+    CHECK(p10.Position.x > p0.Position.x);
     CHECK(p10.Position.x == Catch::Approx(p10Repeat.Position.x));
     CHECK(p10.Position.z == Catch::Approx(p10Repeat.Position.z));
     CHECK(pSlot1.DistanceTraveled < p10.DistanceTraveled);

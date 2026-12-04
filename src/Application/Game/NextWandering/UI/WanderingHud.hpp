@@ -18,6 +18,8 @@ namespace NextWandering
         float ShotTime = 0.0f;
         float ShotDuration = 54.0f;
         int Beat = 1;
+        int BeatCount = 10;
+        float StationTitleAlpha = 0.0f;
         bool Paused = false;
         bool Letterbox = true;
         float LetterboxAlpha = 1.0f;

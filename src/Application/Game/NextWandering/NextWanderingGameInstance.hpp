@@ -64,6 +64,7 @@ private:
     void TryBoardNearestTransporter();
     void ExitVehicleToFoot();
     void ReturnToShotLossless();
+    void UpdateShotStageVisuals(float shotTime, float decorTime);
 
     NextWandering::FConfig config_{};
     NextWandering::FLiveScadWatcher liveWatcher_;
@@ -87,6 +88,7 @@ private:
     bool showHud_ = true;
     int nearTransporterIdx_ = -1;
     float nearTransporterDist_ = 999.0f;
+    uint32_t lastStageMask_ = 0xFFFFFFFFu;
 
     // CVars
     float forcedShotTime_ = -1.0f;

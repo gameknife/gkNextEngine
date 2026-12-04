@@ -4,6 +4,7 @@
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
 #include "Engine/Runtime/Components/PhysicsComponent.hpp"
+#include "Engine/Runtime/Components/RenderComponent.hpp"
 #include "Engine/Runtime/Components/TerrainComponent.hpp"
 #include "Engine/Runtime/Scene/NodeUtils.hpp"
 #include "Modules/ScadLoader/FScadShared.h"
@@ -160,9 +161,31 @@ namespace NextWandering
             {
                 CollectPhysicsBodyIdsRecursive(node, idx.IceBridgeBodyIds);
             }
+            else if (name == "we_sky_cloud_ring" && !idx.CloudRingNode)
+            {
+                idx.CloudRingNode = node;
+            }
+            else if (name == "we_mega_nozzle" && !idx.NozzleNode)
+            {
+                idx.NozzleNode = node;
+            }
+            else if (name == "we_sky_earth_arc" && !idx.EarthArcNode)
+            {
+                idx.EarthArcNode = node;
+            }
+            else if (name == "we_sky_earth_sun" && !idx.EarthSunNode)
+            {
+                idx.EarthSunNode = node;
+            }
+            else if (name == "we_sky_station_hero" && !idx.StationHeroNode)
+            {
+                idx.StationHeroNode = node;
+                idx.StationHeroBaseRot = glm::normalize(node->Rotation());
+            }
 
             if (Assets::Scad::MetadataBool(meta, "winch", false) ||
-                name == "we_prop_pylon" || name == "we_prop_light_mast" || name == "we_prop_boulder")
+                name == "we_prop_pylon" || name == "we_prop_light_mast" || name == "we_prop_boulder" ||
+                name == "we_prop_crane" || name == "we_bldg_conveyor")
             {
                 glm::vec3 anchorPos = node->WorldTranslation() + glm::vec3(0.0f, 2.2f, 0.0f);
                 glm::vec3 bmin(0.0f), bmax(0.0f);
@@ -178,6 +201,41 @@ namespace NextWandering
 
         std::sort(idx.CameraKeys.begin(), idx.CameraKeys.end(),
                   [](const FCameraKey& a, const FCameraKey& b) { return a.Time < b.Time; });
+
+        // Collect every renderable node belonging to the ground mining pit / Planetary Engine layer
+        // (excluding the layered orbital/deep-space stages and gameplay runtime rigs) so transitioning
+        // into stratosphere / deep space hides the ground basin & horizon plane completely.
+        auto isManagedStageOrUtility = [&](const Assets::Node* node) -> bool
+        {
+            for (const Assets::Node* p = node; p != nullptr; p = p->GetParent())
+            {
+                if (p == idx.CloudRingNode.get() || p == idx.NozzleNode.get() ||
+                    p == idx.EarthArcNode.get() || p == idx.EarthSunNode.get() ||
+                    p == idx.StationHeroNode.get())
+                {
+                    return true;
+                }
+                const std::string& pName = p->GetName();
+                if (StartsWith(pName, "we_player_suit") || StartsWith(pName, "we_winch_cable") ||
+                    StartsWith(pName, "camkey_") || StartsWith(pName, "campath_"))
+                {
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        for (const std::shared_ptr<Assets::Node>& node : scene.Nodes())
+        {
+            if (!node || !node->GetComponent<Runtime::RenderComponent>())
+            {
+                continue;
+            }
+            if (!isManagedStageOrUtility(node.get()))
+            {
+                idx.GroundStageNodes.push_back(node);
+            }
+        }
         return idx;
     }
 }

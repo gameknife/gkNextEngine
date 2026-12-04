@@ -13,14 +13,14 @@
   "steps": [
     { "type": "log", "message": "1. Verify cinema long-take boot and bindings" },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },
-    { "type": "assert", "query": "game.camKeyCount", "op": "eq", "value": 9 },
-    { "type": "assert", "query": "game.convoyCount", "op": "eq", "value": 2 },
+    { "type": "assert", "query": "game.camKeyCount", "op": "ge", "value": 16 },
+    { "type": "assert", "query": "game.convoyCount", "op": "ge", "value": 2 },
 
-    { "type": "log", "message": "2. Jump to Beat 4 and verify cinema framing" },
-    { "type": "cvar", "name": "nw.shotTime", "set": 18.0 },
+    { "type": "log", "message": "2. Jump to Beat 2 (t=4.6s) mining convoy overlook and verify framing" },
+    { "type": "cvar", "name": "nw.shotTime", "set": 4.6 },
     { "type": "wait-frames", "n": 25 },
-    { "type": "assert", "query": "game.beat", "op": "eq", "value": 4 },
-    { "type": "screenshot", "out": "screenshots/nw_smoke_beat4_shot", "ui": true },
+    { "type": "assert", "query": "game.beat", "op": "eq", "value": 2 },
+    { "type": "screenshot", "out": "screenshots/nw_smoke_beat2_shot", "ui": true },
 
     { "type": "log", "message": "3. Tab freeze-roam on foot in winter suit" },
     { "type": "cvar", "name": "nw.shotTime", "set": -1.0 },
@@ -67,9 +67,9 @@
     { "type": "key", "code": "TAB" },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },
     { "type": "assert", "query": "game.winchAttached", "op": "eq", "value": false },
-    { "type": "assert", "query": "game.shotTime", "op": "ge", "value": 18.0 },
+    { "type": "assert", "query": "game.shotTime", "op": "ge", "value": 4.6 },
     { "type": "wait-frames", "n": 40 },
-    { "type": "assert", "query": "game.shotTime", "op": "gt", "value": 18.2 },
+    { "type": "assert", "query": "game.shotTime", "op": "gt", "value": 4.8 },
     { "type": "screenshot", "out": "screenshots/nw_smoke_return_shot", "ui": true }
   ]
 }

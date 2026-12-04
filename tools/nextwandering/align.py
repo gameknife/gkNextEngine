@@ -18,7 +18,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-BEAT_TIMES = [0.0, 5.5, 11.5, 18.0, 24.5, 31.0, 38.0, 45.0, 50.0]
+BEAT_TIMES = [0.0, 4.6, 7.4, 12.6, 15.8, 19.2, 27.8, 32.4, 37.8, 45.4, 52.5]
 
 
 def parse_beats(spec: str) -> list[int]:
@@ -61,7 +61,7 @@ def make_comparison(shot_path: Path, ref_path: Path, out_path: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Capture NextWandering long-take beats for alignment.")
-    parser.add_argument("--beats", default="1-9", help="Beat list/range, e.g. 1-9 or 1,4,5,9")
+    parser.add_argument("--beats", default="1-11", help="Beat list/range, e.g. 1-11 or 1,4,7,11")
     parser.add_argument("--frames", type=int, default=45, help="Warm-up frames per beat")
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
@@ -75,7 +75,7 @@ def main() -> int:
 
     beats = parse_beats(args.beats)
     if not beats:
-        print("No valid beats selected (1..9).", file=sys.stderr)
+        print(f"No valid beats selected (1..{len(BEAT_TIMES)}).", file=sys.stderr)
         return 1
 
     steps = [

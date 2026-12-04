@@ -27,11 +27,7 @@ last_updated: 2026-12-04
 
 ### W0：拆镜、双路线地形规划与尺度探针
 
-- **W0-1 逐帧拆镜、极地双路线落位与尺度探针**
-  - **内容**：对正片 18:04 起 54 s“出地面”长镜头完成关键节拍拆解，填妥设计文档 §4 拆镜表，并将 *SnowRunner* 双路线（北线镜面黑冰高架断桥 vs 南线深雪冻河谷）对位进镜头近中景布局；编写探针场景 `assets/scad/source/wandering/spike_scale.scad` 实测万米级与强制透视缩比级两组发光喷流表现，敲定最终场景尺度系数。
-  - **完成标准**：拆镜表完整；探针场景在 `PathTracing` 与 `SoftwareModern` 下均无 Z-fighting、阴影断层或网格抖动。
-  - **合入前检查**：
-    - `gnb.bat shot --scene assets/scad/source/wandering/spike_scale.scad --frames 60`
+- **W0-1 逐帧拆镜、极地双路线落位与尺度探针** —— **已完成**（9 节拍拆镜与北线黑冰断桥/南线深雪谷坐标落位写入设计 §4；`spike_scale.scad` 在默认 `r.camera.farPlane = 10,000 m` Reverse-Z 下通过 `gnb.bat shot` 实测，确认 L1 1:1 可玩盆地 + L2 强制透视 680 m 发动机/3.8 km 喷流 + L3 木星/空间站 0 warning、无裁剪无 Z-fighting）
 
 ### W1：引擎通用底座（E1 自发光 / E3 相机关键帧 / E4 8×8 转向与偏心绞盘力 / E2 Bloom）
 

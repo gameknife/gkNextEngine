@@ -28,9 +28,10 @@ module gk_camera(name = "cam", fov = 55, aperture = 0, focal = 0)
 }
 
 // ---- 路径相机关键帧 ---------------------------------------------------------
-// 同一个 path 名的所有 key 构成一条相机动画；loader 按 t（秒）升序采样。
+// 同一个 path 名的所有 key 构成一条相机动画；loader 按 t（秒）升序采样，并把
+// path/t/fov/aperture/focal/ease 写入 camkey_<path>_<i> 节点的 metadata。
 // 至少 2 个 key 才会生成动画；t 从 0 开始，最后一条 key 的 t 即时长。
-module gk_camera_key(path = "fly", t = 0, fov = 55, aperture = 0, focal = 0)
+module gk_camera_key(path = "fly", t = 0, fov = 55, aperture = 0, focal = 0, ease = "linear")
 {
 }
 
@@ -52,9 +53,9 @@ module gk_camera_lookat(eye, target, name = "cam", fov = 55, aperture = 0, focal
             gk_camera(name, fov, aperture, focal > 0 ? focal : norm(target - eye));
 }
 
-module gk_camera_lookat_key(eye, target, path = "fly", t = 0, fov = 55, aperture = 0, focal = 0)
+module gk_camera_lookat_key(eye, target, path = "fly", t = 0, fov = 55, aperture = 0, focal = 0, ease = "linear")
 {
     translate(eye)
         rotate([_gk_cam_pitch(eye, target), 0, _gk_cam_yaw(eye, target)])
-            gk_camera_key(path, t, fov, aperture, focal > 0 ? focal : norm(target - eye));
+            gk_camera_key(path, t, fov, aperture, focal > 0 ? focal : norm(target - eye), ease);
 }

@@ -46,7 +46,7 @@ namespace Assets
             const float roughness = std::clamp(
                 alpha < 0.99f && !properties.explicitParameters ? 0.0f : properties.roughness, 0.0f, 1.0f);
             const float metalness = std::clamp(properties.metalness, 0.0f, 1.0f);
-            if (alpha < 0.99f)
+            if (alpha < 0.99f && properties.style.emission <= 0.0f)
             {
                 Material material = Material::Dielectric(1.45f, roughness);
                 material.Diffuse = glm::vec4(rgb, alpha);
@@ -58,10 +58,13 @@ namespace Assets
                 properties.texture ? ProceduralTexture::AcquireMaps(*properties.texture)
                                    : FProceduralTextureIds{};
             Material material = Material::Surface(rgb, roughness, metalness, properties.style, maps.albedo);
-            material.NormalTextureId = maps.normal;
-            if (material.MaterialModel != Material::Enum::Lambertian)
+            if (material.MaterialModel != Material::Enum::DiffuseLight)
             {
-                material.MRATextureId = maps.mra;
+                material.NormalTextureId = maps.normal;
+                if (material.MaterialModel != Material::Enum::Lambertian)
+                {
+                    material.MRATextureId = maps.mra;
+                }
             }
             return material;
         }
@@ -788,8 +791,25 @@ namespace Assets
                         firstRotation = rotation;
                         firstWorld = entry->second;
                     }
-                    // Rename the key marker node for outliner readability.
+                    // Rename the key marker node for outliner readability and
+                    // stamp resolved parameters so custom spline rails can read
+                    // per-key timing, FOV, focus and easing from metadata.
+                    const float fov = ScadParamNumber(marker, "fov", 55.0f);
+                    const float aperture = ScadParamNumber(marker, "aperture", 0.0f);
+                    const float focal = ScadParamNumber(marker, "focal", 0.0f);
+                    std::string ease = ScadParamString(marker, "ease", "linear");
+                    if (ease.find_first_of(";=") != std::string::npos)
+                    {
+                        ease = "linear";
+                    }
+                    std::string safePath = pathName;
+                    if (safePath.find_first_of(";=") != std::string::npos)
+                    {
+                        safePath = "fly";
+                    }
                     entry->first->SetName(uniqueName(fmt::format("camkey_{}_{}", pathName, keyIndex)));
+                    entry->first->SetMetadata(fmt::format("path={};t={:g};fov={:g};aperture={:g};focal={:g};ease={}",
+                                                          safePath, time, fov, aperture, focal, ease));
                 }
                 if (track.Duration_ <= 0.0f)
                 {

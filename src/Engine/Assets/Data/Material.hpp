@@ -15,15 +15,18 @@ namespace Assets
         float sheen = 0.0f;             // [0,1] grazing fabric fuzz on the silhouette
         float foliageTransmission = 0.0f; // > 0: Lambertian leaf with back-lit diffuse transmission
         float foliageThickness = 0.10f;
+        float emission = 0.0f; // > 0: emissive DiffuseLight (radiance = diffuse * emission)
 
         bool IsDefault() const
         {
-            return ior < 0.0f && subsurface <= 0.0f && sheen <= 0.0f && foliageTransmission <= 0.0f;
+            return ior < 0.0f && subsurface <= 0.0f && sheen <= 0.0f && foliageTransmission <= 0.0f &&
+                   emission <= 0.0f;
         }
         bool operator==(const FSurfaceStyle& other) const
         {
             return ior == other.ior && subsurface == other.subsurface && sheen == other.sheen &&
-                   foliageTransmission == other.foliageTransmission && foliageThickness == other.foliageThickness;
+                   foliageTransmission == other.foliageTransmission &&
+                   foliageThickness == other.foliageThickness && emission == other.emission;
         }
     };
 
@@ -65,6 +68,10 @@ namespace Assets
         static Material Surface(const glm::vec3& diffuse, float roughness, float metalness,
                                 const FSurfaceStyle& style = {}, int32_t textureId = -1)
         {
+            if (style.emission > 0.0f)
+            {
+                return DiffuseLight(glm::max(diffuse, glm::vec3(0.0f)) * style.emission, textureId);
+            }
             roughness = std::clamp(roughness, 0.0f, 1.0f);
             metalness = std::clamp(metalness, 0.0f, 1.0f);
             const bool matte = roughness >= 0.999f && metalness <= 0.001f;

@@ -22,6 +22,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <bit>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -78,6 +79,11 @@ namespace Assets::Scad
             const auto q = [](float v) { return static_cast<uint64_t>(std::lround((v + 2.0f) * 1000.0f)) & 0xFFFFu; };
             mix(0x5157A11E00000000ULL ^ (q(s.ior) << 48u) ^ (q(s.subsurface) << 32u) ^ (q(s.sheen) << 16u) ^
                 q(s.foliageTransmission) ^ (q(s.foliageThickness) << 8u));
+            if (s.emission > 0.0f)
+            {
+                const float quantized = std::round(s.emission * 100.0f) * 0.01f;
+                mix(0xE117510E00000000ULL ^ static_cast<uint64_t>(std::bit_cast<uint32_t>(quantized)));
+            }
         }
         return key;
     }

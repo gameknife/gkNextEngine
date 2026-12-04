@@ -2383,3 +2383,140 @@ TEST_CASE("Special variables passed to user modules use dynamic scope", "[Unit][
                                      "n = segs($fn = 8);\n"
                                      "cylinder(r = 1, h = 1, $fn = n);\n")) == cyl8);
 }
+
+TEST_CASE("gk_material emission creates DiffuseLight materials for scene and ScadRig", "[Unit][Scad]")
+{
+    ScopedDir dir;
+    const std::filesystem::path scenePath = dir.Write(
+        "emit.scad", "module test_emit() {\n"
+                     "    gk_material([0.4, 0.7, 1.0], emission = 10.0) cube(1);\n"
+                     "    gk_material([0.4, 0.7, 1.0], emission = 25.0) translate([2, 0, 0]) cube(1);\n"
+                     "    gk_material([0.4, 0.7, 1.0], roughness = 1.0) translate([4, 0, 0]) cube(1);\n"
+                     "}\n"
+                     "test_emit();\n");
+    Assets::EnvironmentSetting environment;
+    std::vector<std::shared_ptr<Assets::Node>> nodes;
+    std::vector<Assets::Model> models;
+    std::vector<Assets::FMaterial> materials;
+    std::vector<Assets::LightObject> lights;
+    std::vector<Assets::AnimationTrack> tracks;
+    std::vector<Assets::Skeleton> skeletons;
+    REQUIRE(Assets::FScadLoader::LoadScadScene(scenePath.string(), environment, nodes, models, materials, lights,
+                                               tracks, skeletons));
+
+    int emit10 = 0;
+    int emit25 = 0;
+    int matte = 0;
+    for (const Assets::FMaterial& m : materials)
+    {
+        if (m.gpuMaterial_.MaterialModel == Assets::Material::Enum::DiffuseLight)
+        {
+            // gk_material emission scales by 50 (matching glTF KHR_materials_emissive_strength).
+            if (m.gpuMaterial_.Diffuse.b == Catch::Approx(500.0f).margin(0.5f))
+            {
+                ++emit10;
+                CHECK(m.gpuMaterial_.Diffuse.r == Catch::Approx(200.0f).margin(0.5f));
+                CHECK(m.gpuMaterial_.Diffuse.g == Catch::Approx(350.0f).margin(0.5f));
+                CHECK(m.gpuMaterial_.NormalTextureId == -1);
+                CHECK(m.gpuMaterial_.MRATextureId == -1);
+            }
+            else if (m.gpuMaterial_.Diffuse.b == Catch::Approx(1250.0f).margin(0.5f))
+            {
+                ++emit25;
+                CHECK(m.gpuMaterial_.Diffuse.r == Catch::Approx(500.0f).margin(0.5f));
+                CHECK(m.gpuMaterial_.Diffuse.g == Catch::Approx(875.0f).margin(0.5f));
+            }
+        }
+        else if (m.gpuMaterial_.MaterialModel == Assets::Material::Enum::Lambertian)
+        {
+            ++matte;
+        }
+    }
+    CHECK(emit10 == 1);
+    CHECK(emit25 == 1);
+    CHECK(matte == 1);
+
+    // ScadRig parts also carry emission through AddRigSectionMaterial.
+    const SceneEvalResult rigEval =
+        EvalSceneProgram("module bone_head() {\n"
+                         "    gk_material([0.9, 0.9, 0.9], roughness = 0.5) cube(0.2);\n"
+                         "    gk_material([0.3, 0.8, 1.0], emission = 8.0) translate([0, -0.11, 0]) cube([0.12, 0.02, 0.05]);\n"
+                         "}\n"
+                         "bone_head();\n");
+    Assets::FRigAsset rigAsset;
+    std::string rigErr;
+    REQUIRE(Assets::FScadRigLoader::BuildRig(rigEval, Assets::ScadRigLoadOptions{}, rigAsset, rigErr));
+    REQUIRE(rigAsset.parts.size() == 1);
+    const Assets::FRigPart& part = rigAsset.parts[0];
+    REQUIRE(part.sectionStyles.size() == 2);
+
+    std::vector<Assets::FMaterial> rigMaterials;
+    int rigLights = 0;
+    for (size_t section = 0; section < part.sectionStyles.size(); ++section)
+    {
+        const Assets::Material& m =
+            rigMaterials[Assets::SceneBuilder::AddRigSectionMaterial(rigMaterials, part, section)].gpuMaterial_;
+        if (m.MaterialModel == Assets::Material::Enum::DiffuseLight)
+        {
+            ++rigLights;
+            CHECK(m.Diffuse.r == Catch::Approx(120.0f).margin(0.5f));
+            CHECK(m.Diffuse.g == Catch::Approx(320.0f).margin(0.5f));
+            CHECK(m.Diffuse.b == Catch::Approx(400.0f).margin(0.5f));
+        }
+    }
+    CHECK(rigLights == 1);
+}
+
+TEST_CASE("gk_camera_key writes timing, fov, focal, aperture and ease into camkey metadata", "[Unit][Scad]")
+{
+    ScopedDir dir;
+    const std::filesystem::path scenePath = dir.Write(
+        "camkeys.scad",
+        "module gk_camera_key(path = \"fly\", t = 0, fov = 55, aperture = 0, focal = 0, ease = \"linear\") {}\n"
+        "translate([0, -10, 2]) gk_camera_key(path = \"longtake\", t = 0, fov = 38, aperture = 0.02, focal = 120, ease = \"in\");\n"
+        "translate([0, 20, 12]) gk_camera_key(path = \"longtake\", t = 6.5, fov = 46, focal = 300, ease = \"inout\");\n"
+        "cube(1);\n");
+    Assets::EnvironmentSetting environment;
+    std::vector<std::shared_ptr<Assets::Node>> nodes;
+    std::vector<Assets::Model> models;
+    std::vector<Assets::FMaterial> materials;
+    std::vector<Assets::LightObject> lights;
+    std::vector<Assets::AnimationTrack> tracks;
+    std::vector<Assets::Skeleton> skeletons;
+    REQUIRE(Assets::FScadLoader::LoadScadScene(scenePath.string(), environment, nodes, models, materials, lights,
+                                               tracks, skeletons));
+    REQUIRE(tracks.size() == 1);
+    CHECK(tracks[0].Duration_ == Catch::Approx(6.5f));
+
+    std::shared_ptr<Assets::Node> key0;
+    std::shared_ptr<Assets::Node> key1;
+    for (const auto& node : nodes)
+    {
+        if (node->GetName() == "camkey_longtake_0")
+        {
+            key0 = node;
+        }
+        else if (node->GetName() == "camkey_longtake_1")
+        {
+            key1 = node;
+        }
+    }
+    REQUIRE(key0 != nullptr);
+    REQUIRE(key1 != nullptr);
+
+    const FMetadata m0 = ParseScadMetadata(key0->GetMetadata());
+    CHECK(MetadataString(m0, "path", "") == "longtake");
+    CHECK(MetadataNumber(m0, "t", -1.0) == Catch::Approx(0.0));
+    CHECK(MetadataNumber(m0, "fov", -1.0) == Catch::Approx(38.0));
+    CHECK(MetadataNumber(m0, "aperture", -1.0) == Catch::Approx(0.02));
+    CHECK(MetadataNumber(m0, "focal", -1.0) == Catch::Approx(120.0));
+    CHECK(MetadataString(m0, "ease", "") == "in");
+
+    const FMetadata m1 = ParseScadMetadata(key1->GetMetadata());
+    CHECK(MetadataString(m1, "path", "") == "longtake");
+    CHECK(MetadataNumber(m1, "t", -1.0) == Catch::Approx(6.5));
+    CHECK(MetadataNumber(m1, "fov", -1.0) == Catch::Approx(46.0));
+    CHECK(MetadataNumber(m1, "aperture", -1.0) == Catch::Approx(0.0));
+    CHECK(MetadataNumber(m1, "focal", -1.0) == Catch::Approx(300.0));
+    CHECK(MetadataString(m1, "ease", "") == "inout");
+}

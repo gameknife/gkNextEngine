@@ -35,15 +35,7 @@ last_updated: 2026-12-04
 
 ### W1：引擎通用底座（E1 自发光 / E3 相机关键帧 / E4 8×8 转向与偏心绞盘力 / E2 Bloom）
 
-- **W1-1 SCAD 原生自发光 `gk_material(..., emission)` 与 `camkey` metadata（E1 + E3）**
-  - **内容**：
-    1. 在 `Modules/ScadLoader` 为 `gk_material` 增加关键字参数 `emission = 0`（覆盖场景与 `FScadRig` 部件）：`emission > 0` 时生成 `Assets::Material::DiffuseLight(rgb * emission)` 并纳入材质合并键；新增 `assets/scad/source/others/gk_emission_demo.scad` 并更新 `docs/AGENT_GUIDE/SCADLoader.md`。
-    2. 在 `assets/scad/lib/gk_camera.scad` 为 `gk_camera_key` / `gk_camera_lookat_key` 增加可选参数 `ease = "linear"`，并在 `FScadLoader.cpp` 将 `t`、`fov`、`focal`、`aperture`、`ease` 写入 `camkey_*` 节点 `metadata`。
-  - **完成标准**：`gk_emission_demo.scad` 在 PathTracing 下照亮地面且 0 warning；`camkey_*` metadata 可准确读回。
-  - **合入前检查**：
-    - `gnb.bat build`
-    - `out/build/windows/bin/gkNextUnitTests.exe "[Scad]"`
-    - `gnb.bat shot --scene assets/scad/source/others/gk_emission_demo.scad --frames 60`
+- **W1-1 SCAD 原生自发光 `gk_material(..., emission)` 与 `camkey` metadata（E1 + E3）** —— **已完成**（`gnb.bat build` + `gkNextUnitTests "[Scad]"` 124 用例全过 + `gnb.bat shot gk_emission_demo.scad` 实测发光与 GI 成立，标度按 `*50` 对齐 glTF）
 
 - **W1-2 `NextPhysics` 双前桥差角转向与偏心作用力支持（E4）**
   - **内容**：在 `NextPhysics.hpp` 的 `FNextWheelSettings` 增加 `float steerAngleScale = 1.0f`（在 `JoltPhysicsBackend::CreateWheeledVehicle` 中乘上 `maxSteerAngleDeg`，供 8×8 双前桥阿克曼转向使用）；在 `NextPhysics` 与 `FJoltPhysicsBackend` 增加 `AddForceAtPosition(NextBodyID, const glm::vec3& force, const glm::vec3& worldPoint)`（供多挂点物理绞盘产生拉拔与扶正力矩）。

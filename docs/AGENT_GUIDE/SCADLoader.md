@@ -149,8 +149,8 @@ rotate → scale` 顺序最多各出现一次，终点是 kit 表里能解析到
 材料——皮革（0.45~0.65）、哑光漆（0.7~0.75）、塑料扣（0.45）、清漆木（0.4）、油浸木（0.6~0.65）、
 橡胶（0.85）、金属件（metalness 0.9~1）。同一件装备里按部件分层，比整件一个粗糙度更有质感。
 
-**触感参数（只认关键字参数）**：`gk_material(c, roughness, metalness, ior = 自动, subsurface = 0, sheen = 0)`。
-三者都不写时与以前逐字节一致。映射集中在 `Assets::Material::Surface`（`Material.hpp`），场景节点与
+**触感与自发光参数（只认关键字参数）**：`gk_material(c, roughness, metalness, ior = 自动, subsurface = 0, sheen = 0, emission = 0)`。
+不写时与以前逐字节一致。映射集中在 `Assets::Material::Surface`（`Material.hpp`），场景节点与
 ScadRig 部件（`FRigPart::sectionStyles` → `SceneBuilder::AddRigSectionMaterial`）共用：
 
 | 参数 | GPU 字段 | 效果 |
@@ -158,6 +158,7 @@ ScadRig 部件（`FRigPart::sectionStyles` → `SceneBuilder::AddRigSectionMater
 | `ior`（1..2） | Mixture `RefractionIndex` / `RefractionIndex2` | 非金属 F0 = ((ior−1)/(ior+1))²。抹灰/陶土/风化木 1.18~1.25 只有约 1% 的温润微光泽。不写时：roughness < 1 为 1.45；roughness = 1 但带了 subsurface/sheen 时为 **1.0（无镜面）**，所以布料写 `sheen` 不会裹上塑料膜。 |
 | `subsurface`（0..1） | Mixture `Reserved2` | 漫反射余弦换成能量守恒的包裹 `saturate((N·L + w)/(1 + w)²)`，`w = 0.45·subsurface`；包裹多出来的光（明暗交界带）带暖红色，再乘反照率。皮肤 0.5 左右，蜡与温润木件更低。 |
 | `sheen`（0..1） | Mixture `Reserved3` | 掠射角织物绒光 `sheen·0.25/π·mix(1, base, 0.5)·(1−N·V)⁴·saturate(N·L + 0.3)`，正面保持哑光、轮廓泛光。外套、裤装、背包 0.3~0.5。 |
+| `emission`（> 0） | `Material::DiffuseLight(c * emission * 50)` | 自发光面光源（标度对齐 glTF `KHR_materials_emissive_strength`，`1..50` 即可在日光/极寒天光下自然发亮），直接产生 HDR 辐射亮度并在 PathTracing / GI 烘焙中照亮周围几何；可叠加 `gk_texture` 印花。样板场景：`assets/scad/source/others/gk_emission_demo.scad`。 |
 
 **透光窗玻璃**：`gk_material(..., shadow = false)` 的几何进独立的 `<节点名>__glass` 子节点：照常绘制、
 照常碰撞（射线拾取、物理），但不投阴影（不进太阳阴影射线的 TLAS mask，也不进 CSM）、不进光追场景
@@ -367,10 +368,11 @@ glTF 相机完全相同的运行时结构：定点机位进 `EnvironmentSetting.
 
 - `gk_camera(name=..., fov=55, aperture=0, focal=0)` — 定点机位。文件中第一个 `gk_camera`
   即场景默认入场视角（`cameras[0]`）。
-- `gk_camera_key(path=..., t=秒, fov=...)` — 路径关键帧。同一 `path` 名 ≥2 个 key 生成一条
-  相机动画（按 t 升序，key 世界变换烘焙进 track，引擎侧 ping-pong 回放）。
+- `gk_camera_key(path=..., t=秒, fov=..., ease="linear")` — 路径关键帧。同一 `path` 名 ≥2 个 key 生成一条
+  相机动画（按 t 升序，key 世界变换烘焙进 track，引擎侧 ping-pong 回放），同时 loader 会把规范化的
+  `path/t/fov/aperture/focal/ease` 写入 `camkey_<path>_<i>` 节点的 `metadata`，便于游戏自行样条采样。
 - 推荐用 lookat 便捷模块免除手写旋转：`gk_camera_lookat(eye, target, name, fov, focal)` /
-  `gk_camera_lookat_key(eye, target, path, t, fov)`（focal 缺省取 eye→target 距离）。
+  `gk_camera_lookat_key(eye, target, path, t, fov, aperture, focal, ease)`（focal 缺省取 eye→target 距离）。
 - **朝向约定**：手动摆放时相机局部 front = +Y、up = +Z（SCAD 空间），即
   `translate(eye) rotate([pitch,0,yaw])`（pitch 正=抬头；yaw 0=朝 +Y，-90=朝 +X）。
   该约定经 Z-up→Y-up 转换后与引擎相机 front=-Z/up=+Y 一致。

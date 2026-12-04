@@ -878,6 +878,14 @@ namespace Assets::Scad
                             static_cast<float>(std::clamp(Arg(inst, "subsurface", -1).AsNumber(0.0), 0.0, 1.0));
                         material.style.sheen =
                             static_cast<float>(std::clamp(Arg(inst, "sheen", -1).AsNumber(0.0), 0.0, 1.0));
+                        const Value emission = Arg(inst, "emission", -1);
+                        if (emission.IsNumber() && emission.num > 0.0)
+                        {
+                            // Match glTF KHR_materials_emissive_strength (* 50) so authoring values
+                            // of 1..50 read naturally against the engine's sky/sun HDR scale.
+                            constexpr double kScadEmissionRadianceScale = 50.0;
+                            material.style.emission = static_cast<float>(emission.num * kScadEmissionRadianceScale);
+                        }
                         const Value shadow = Arg(inst, "shadow", -1);
                         material.castShadows = shadow.type == Value::Type::Undef || shadow.IsTruthy();
                         // A surface change keeps an enclosing gk_texture() print.

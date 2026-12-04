@@ -52,10 +52,13 @@ namespace Assets::SceneBuilder
         // The print's relief lights every surface; its roughness/metalness
         // factors only mean something to a specular (non-Lambertian) one.
         Assets::Material& material = materials[index].gpuMaterial_;
-        material.NormalTextureId = maps.normal;
-        if (material.MaterialModel != Assets::Material::Enum::Lambertian)
+        if (material.MaterialModel != Assets::Material::Enum::DiffuseLight)
         {
-            material.MRATextureId = maps.mra;
+            material.NormalTextureId = maps.normal;
+            if (material.MaterialModel != Assets::Material::Enum::Lambertian)
+            {
+                material.MRATextureId = maps.mra;
+            }
         }
         return index;
     }

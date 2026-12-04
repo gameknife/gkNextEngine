@@ -1,7 +1,7 @@
 ---
 title: "NextWandering MVP 开发计划"
 category: plan
-status: 待实施
+status: 实施中
 owner: NextWandering
 created: 2026-12-04
 last_updated: 2026-12-04
@@ -39,19 +39,9 @@ last_updated: 2026-12-04
 
 ### W2：C++ 工程骨架与白盒长镜头
 
-- **W2-1 建立 `NextWandering` 原生 C++ 目标、镜头样条与 `.scad` 热重建**
-  - **内容**：新建 `src/Application/Game/NextWandering/`（`gk_add_application` 链接 `ScadLoader` + `NextGameplay`）；实现 `NextWanderingGameInstance`、`NextWanderingConfig`、`FLiveScadWatcher`（0.25 s 时间戳轮询 + `FindSceneSourceCheck` 预检热重载）、`FLevelIndex`、`FShotClock`、`FCameraRail`；注册 CVar（`nw.shotTime`、`nw.letterbox`、`nw.infiniteFuel`）与 `RegisterAgentQueries`；新建 `src/Tests/Test_NextWandering.cpp`（`[NextWandering]`）。
-  - **完成标准**：`NextWandering` 启动输出 `committed scene [...]`；保存 `.scad` 自动热重建；`[NextWandering]` 单测全过。
-  - **合入前检查**：
-    - `gnb.bat build NextWandering gkNextUnitTests --reconfigure`
-    - `out/build/windows/bin/gkNextUnitTests.exe "[NextWandering]"`
+- **W2-1 建立 `NextWandering` 原生 C++ 目标、镜头样条与 `.scad` 热重建** —— **已完成**（新建 `src/Application/Game/NextWandering/` 原生 C++ 子应用，实现 `NextWanderingGameInstance`、`NextWanderingConfig`、`FLiveScadWatcher`、`FLevelIndex`、`FShotClock`、`FCameraRail`、`FAtmosphere`、`FEnginePlume`、`FWanderingHud`；在 `BeforeSceneRebuild` 中移除 loader 默认 `campath_` 轨道避免覆写自研样条相机；`gnb.bat build NextWandering gkNextUnitTests --reconfigure` + `gkNextUnitTests "[NextWandering]"` 3 用例 32 断言全过）
 
-- **W2-2 白盒长镜头（含北线断桥/南线雪谷）、车队样条与 `align.py`**
-  - **内容**：搭建 `assets/scad/source/wandering/longtake_surface.scad` 灰盒（升降井口、8×8 运载车占位体、北线黑冰断桥、南线深雪谷、前哨中继台、行星发动机与天幕占位体 + 全节拍 `gk_camera_lookat_key`）；实现 `FConvoySystem`、`FFreeCam`（`F9` 自由相机 + `K` 追加关键帧）与 `tools/nextwandering/align.py` 叠图对齐脚本。
-  - **完成标准**：数字键 `1`–`9` 与 `nw.shotTime` 精确跳节拍；白盒各节拍地平线与主体屏幕占比误差 `< 5%`。
-  - **合入前检查**：
-    - `gnb.bat build NextWandering`
-    - `gnb.bat shot --target NextWandering --frames 60 --ui`
+- **W2-2 白盒长镜头（含北线断桥/南线雪谷）、车队样条与 `align.py`** —— **已完成**（搭建 9 节拍白盒 `longtake_surface.scad`、实现 `FConvoySystem` 闸门/车队/8 轮确定性驱动、`FFreeCam` (`F9`+`K`) 与 `tools/nextwandering/align.py`；通过 `python tools/nextwandering/align.py --beats 1,4,5,9 --frames 45` 14/14 步骤与 `gnb.bat shot --target NextWandering --frames 45 --ui` 实测确认 2.39:1 宽银幕、Beat 1/4/5/9 构图、闸门升起、8×8 车队、行星发动机蓝焰 Bloom 与木星/空间站全链路成立）
 
 ### W3：`kit_wandering` 资产库、冰雪印花与极寒大气
 

@@ -234,6 +234,38 @@ function tex_asphalt() =
                height = tx_select(crack, 0.25, tx_add(tx_select(patched, 0.7, 0.5), tx_mul(swell, 0.1))),
                rough = tx_select(patched, 0.9, 1), tilt = 4, blur = 2);
 
+// 极地风蚀雪地：柔和风波纹、雪脊微亮与浅冷沟槽、细冰晶颗粒（低对比调制，乘在雪本色上）。
+function tex_snow() =
+    let(drift = tx_posterize(tx_warp(tx_fbm(3, 8, 4, 211), tx_fbm(2, 2, 2, 213), 0.5, 0.16), 4),
+        sparkle = tx_hash(128, 128, 215),
+        shade = tx_mul(_sh(0.86, 0.14, drift),
+                       tx_select(_gt(sparkle, 0.95), 1.03, tx_select(_lt(sparkle, 0.08), 0.93, 1))))
+    tx_surface(tx_mul(tx_palette(0, [1, 1, 1]), tx_min(shade, 1)),
+               height = tx_add(tx_mul(drift, 0.72), tx_mul(tx_fbm(18, 18, 2, 217), 0.22)),
+               rough = _sh(0.76, 0.24, tx_invert(drift)), tilt = 6, blur = 2);
+
+// 极寒挂霜：金属/混凝土表面的风霜斑块与细碎冰晶缘（低对比调制，霜斑偏亮粗糙）。
+function tex_frost() =
+    let(field = tx_warp(tx_fbm(4, 4, 4, 221), tx_fbm(3, 3, 2, 223), tx_fbm(3, 3, 2, 225), 0.12),
+        patch = tx_top(field, 0.34),
+        cryst = tx_min(tx_mul(tx_cells(24, 227, "edge"), 6), 1),
+        base = _sh(0.82, 0.14, tx_posterize(field, 3)),
+        frostCol = tx_mul(tx_palette(1, [0.95, 0.99, 1.0]), _sh(0.92, 0.08, cryst)))
+    tx_surface(tx_select(patch, frostCol, tx_mul(tx_palette(0, [1, 1, 1]), base)),
+               height = tx_select(patch, _sh(0.62, 0.28, cryst), _sh(0.32, 0.16, field)),
+               rough = tx_select(patch, 0.95, 0.74), tilt = 8, blur = 1);
+
+// 冻结黑冰：光滑冰面叠加内部云翳与多边形应力冰裂（裂纹泛白偏糙，冰面光滑反光）。
+function tex_ice() =
+    let(cloud = tx_posterize(tx_fbm(5, 5, 3, 235), 4),
+        crack = _lt(tx_cells(10, 231, "edge"), 0.045),
+        hair = _lt(tx_cells(22, 233, "edge"), 0.025),
+        fracture = tx_max(crack, hair),
+        shade = tx_select(fracture, [0.96, 0.99, 1.0], tx_mul(tx_palette(0, [1, 1, 1]), _sh(0.78, 0.16, cloud))))
+    tx_surface(shade,
+               height = tx_select(crack, 0.22, tx_select(hair, 0.38, _sh(0.65, 0.12, cloud))),
+               rough = tx_select(fracture, 0.90, _sh(0.26, 0.16, cloud)), tilt = 7, blur = 1);
+
 // ---- 建筑（乘在本色上）----
 // 石灰抹灰：柔和污斑、竖向雨痕、局部剥落露出砖色（palette[1]），剥落处凹下、边缘翘起。
 function tex_plaster() =

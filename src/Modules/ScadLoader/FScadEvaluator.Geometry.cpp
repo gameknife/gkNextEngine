@@ -24,6 +24,7 @@ namespace Assets::Scad::EvalDetail
                 {"terrain_sand", {"dirt", 4.0f, 4}},
                 {"terrain_rock", {"rock", 6.0f, 5}},
                 {"terrain_rock_high", {"rock", 6.0f, 6}},
+                {"terrain_snow", {"snow", 7.0f, 15}},
                 {"terrain_bed", {"gravel", 3.0f, 7}},
                 {"terrain_road", {"dirt", 5.0f, 8}},       // ploughland and farmyards
                 {"terrain_pad", {"stone", 1.6f, 9}},       // cobbled squares and yards

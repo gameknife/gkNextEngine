@@ -45,14 +45,7 @@ last_updated: 2026-12-04
 
 ### W3：`kit_wandering` 资产库、冰雪印花与极寒大气
 
-- **W3-1 冰雪程序印花与 `kit_wandering.scad`（8×8 重卡 + 绞盘锚点件）+ Showcase**
-  - **内容**：在 `gk_texgraph.scad` 新增 `tex_snow`、`tex_frost`、`tex_ice`；编写 `kit_wandering.scad`（`we_mega_engine` / `_far`、`we_veh_transport`［拆分 `we_part_chassis` + `we_part_flint_core` + **8×`we_part_wheel`**，全标 `collision = "none"`］、`we_veh_fuel_tanker`、`we_bldg_portal`、`we_bldg_relay_pad`、`we_bldg_frozen_tower`、`we_road_ice_bridge`、带 `winch = true` 的电塔/桥墩/灯柱/冻岩、`we_sky_jupiter`、`we_sky_station`）与 `we_suit.scad` 防寒服 Rig；建 `wandering_showcase.scad` 陈列验收。
-  - **完成标准**：`ScadCatalog` 0 bad / 0 warning；过程纹理单测通过；showcase 截图确认 8 轮着地 `z=0`、比例厚重硬朗。
-  - **合入前检查**：
-    - `gnb.bat build ScadCatalog gkNextUnitTests`
-    - `out/build/windows/bin/gkNextUnitTests.exe "[Scad]"`
-    - `gnb.bat scad catalog`
-    - `gnb.bat shot --scene assets/scad/source/wandering/wandering_showcase.scad --frames 60`
+- **W3-1 冰雪程序印花与 `kit_wandering.scad`（8×8 重卡 + 绞盘锚点件）+ Showcase** —— **已完成**（在 `gk_texgraph.scad` 新增 `tex_snow`/`tex_frost`/`tex_ice` 并注册 `terrain_snow` 印花；创建 `kit_wandering.scad` 30 模块（8×8 CN171-11 重卡 `zMin=0.0`、火石核心、球形方向盘轮廓、绞盘挂钩、油罐车、地下城出入口、3 号中继台、黑冰断桥、高压电塔、覆雪冻岩、行星发动机与木星风暴云带/空间站）、`we_suit.scad` 防寒服 Rig 与 `wandering_showcase.scad`；通过 `[ProceduralTexture]` 9/9（811 断言）、`[Scad]` 124/124（115,734 断言）、`gnb.bat scad catalog` 0 bad / 0 warning 及 showcase + we_suit 实机截图验收）
 
 - **W3-2 正式长镜头场景组装与极寒光影/Bloom 调校**
   - **内容**：在 `longtake_surface.scad` 铺设 1 km 雪原 `gk_terrain`（含 `road` 冻土带、`ice` 区域与南线 `DeepSnow` 积雪多边形 `paint`）与全套 `kit_wandering` 正式资产，接入 `FAtmosphere` 与 `FEnginePlume`，重跑 `align.py` 调准各节拍光比。

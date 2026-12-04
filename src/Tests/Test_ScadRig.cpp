@@ -1234,8 +1234,8 @@ TEST_CASE("Ground and building prints stay a low-contrast modulation", "[Unit][P
     // parts. Bright on average and with a narrow spread they add grain, while
     // the facet shading keeps carrying the low-poly form.
     constexpr uint32_t size = 128;
-    for (const char* pattern : {"meadow", "dirt", "gravel", "asphalt", "rock", "plaster", "brick", "tiles",
-                                "planks", "stone", "concrete", "mudplaster"})
+    for (const char* pattern : {"meadow", "dirt", "gravel", "asphalt", "rock", "snow", "frost", "ice",
+                                "plaster", "brick", "tiles", "planks", "stone", "concrete", "mudplaster"})
     {
         INFO(pattern);
         FProceduralTexture texture = PrintNamed(pattern);

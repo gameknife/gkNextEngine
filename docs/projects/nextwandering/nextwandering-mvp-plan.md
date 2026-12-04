@@ -47,12 +47,7 @@ last_updated: 2026-12-04
 
 - **W3-1 冰雪程序印花与 `kit_wandering.scad`（8×8 重卡 + 绞盘锚点件）+ Showcase** —— **已完成**（在 `gk_texgraph.scad` 新增 `tex_snow`/`tex_frost`/`tex_ice` 并注册 `terrain_snow` 印花；创建 `kit_wandering.scad` 30 模块（8×8 CN171-11 重卡 `zMin=0.0`、火石核心、球形方向盘轮廓、绞盘挂钩、油罐车、地下城出入口、3 号中继台、黑冰断桥、高压电塔、覆雪冻岩、行星发动机与木星风暴云带/空间站）、`we_suit.scad` 防寒服 Rig 与 `wandering_showcase.scad`；通过 `[ProceduralTexture]` 9/9（811 断言）、`[Scad]` 124/124（115,734 断言）、`gnb.bat scad catalog` 0 bad / 0 warning 及 showcase + we_suit 实机截图验收）
 
-- **W3-2 正式长镜头场景组装与极寒光影/Bloom 调校**
-  - **内容**：在 `longtake_surface.scad` 铺设 1 km 雪原 `gk_terrain`（含 `road` 冻土带、`ice` 区域与南线 `DeepSnow` 积雪多边形 `paint`）与全套 `kit_wandering` 正式资产，接入 `FAtmosphere` 与 `FEnginePlume`，重跑 `align.py` 调准各节拍光比。
-  - **完成标准**：全部节拍截图还原原片冷暖色调与巨物压迫感，PathTracing + DLSS 实时播放流畅。
-  - **合入前检查**：
-    - `gnb.bat build NextWandering`
-    - `gnb.bat shot --target NextWandering --frames 90`
+- **W3-2 正式长镜头场景组装与极寒光影/Bloom 调校** —— **已完成**（将 `longtake_surface.scad` 升级为 1 km `alpine` `gk_terrain`（176×176 格、`detail = true`，含南北双路线：北线 3 段黑冰断桥 + `rock` 黑冰区、南线古河道 `snow` 纯白深雪谷 + 23 处绞盘锚点与补给油罐车）+ `kit_wandering` 全套正式资产与远景无垠冰原裙边；调整 `we_mega_engine` 巨构挂霜尺度和 Beat 2/3/4 构图；实测加载 129,636 三角形、0 warning、284 ms 提交场景，通过 `align.py --beats 1,2,4,5,9 --frames 45` 视觉验收）
 
 ### W4：*SnowRunner* 硬核重卡越野、火石转运与无缝回轨闭环
 

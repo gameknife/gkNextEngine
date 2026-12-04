@@ -150,13 +150,13 @@ module we_mega_engine(scale_k = 1.0, collision = "none")
         scale([scale_k, scale_k, scale_k])
         {
             // 地下/冰原嵌入防浮空底座裙边 + 第一级锥台
-            we_m_frost(we_CONCD(), s = 24.0)
+            we_m_frost(we_CONCD(), s = 120.0)
             {
                 translate([0, 0, -60]) cylinder(r1 = 560, r2 = 490, h = 75, $fn = 14);
                 cylinder(r1 = 490, r2 = 250, h = 230, $fn = 14);
             }
             // 主推进器中上部核心装甲筒
-            we_m_steel(we_STEEL(), s = 22.0)
+            we_m_steel(we_STEEL(), s = 110.0)
             {
                 translate([0, 0, 225]) cylinder(r1 = 245, r2 = 165, h = 455, $fn = 14);
                 // 三级承力环梁（随主锥收分）
@@ -165,7 +165,7 @@ module we_mega_engine(scale_k = 1.0, collision = "none")
                 translate([0, 0, 610]) cylinder(r1 = 198, r2 = 186, h = 32, $fn = 14);
             }
             // 七根标志性内倾重型承力支臂（位于 [0, -r, z]，rotate([-20,0,0]) 顶端内收）
-            we_m_steel(we_STEELD(), s = 20.0)
+            we_m_steel(we_STEELD(), s = 110.0)
             {
                 for (i = [0 : 6])
                 {
@@ -698,7 +698,7 @@ module we_sky_jupiter(collision = "none")
     {
         // 主气态行星球体 + 程序化水平风暴云带（温和自发光模拟太阳背照反射）
         gk_material([1.0, 1.0, 1.0], emission = 1.35)
-            gk_texture(we_tex_jupiter(), scale = 950.0, relief = 0.1)
+            gk_texture(we_tex_jupiter(), scale = 2400.0, relief = 0.05)
                 sphere(r = 1480, $fn = 36);
         // 大红斑外涡与核心
         we_m_emit([0.66, 0.30, 0.18], e = 1.65)

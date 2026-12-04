@@ -1,0 +1,141 @@
+#pragma once
+
+#include "Engine/Common/CoreMinimal.hpp"
+#include "Engine/Runtime/Subsystems/NextPhysics.hpp"
+#include "Application/Game/NextWandering/Level/LevelIndex.hpp"
+#include "Application/Game/NextWandering/NextWanderingConfig.hpp"
+#include "Application/Game/NextWandering/World/ConvoySystem.hpp"
+#include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
+
+#include <array>
+#include <cstdint>
+#include <string>
+#include <unordered_set>
+#include <vector>
+
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+
+namespace NextWandering
+{
+    enum class EGearMode : uint8_t
+    {
+        Reverse = 0,
+        Neutral = 1,
+        Low = 2,
+        Auto = 3,
+        High = 4,
+    };
+
+    struct FDriveInput
+    {
+        float Throttle = 0.0f; // 0..1
+        float Brake = 0.0f;    // 0..1
+        float Steer = 0.0f;    // -1 (left) .. +1 (right)
+        bool Handbrake = false;
+    };
+
+    // Pure transfer-case state machine (tested directly in Catch2 unit tests).
+    struct FDrivetrainState
+    {
+        EGearMode Gear = EGearMode::Auto;
+        bool Awd = false;
+        bool DiffLock = false;
+
+        void SetGear(EGearMode next);
+        void ToggleAwd();
+        // DiffLock is strictly interlocked to Low / Reverse gears only (SnowRunner rule).
+        bool TryToggleDiffLock(std::string* outReason = nullptr);
+        bool IsDiffLockAllowed() const;
+
+        const char* GearShortName() const;
+        const char* GearCode() const;
+
+        FNextVehicleInput BuildPhysicsInput(const FDriveInput& input, float forwardSpeed,
+                                            bool hasFuel, bool& outEffectiveReverse) const;
+    };
+
+    class FTransporterVehicle final
+    {
+    public:
+        static constexpr int kWheelCount = 8;
+        static constexpr float kChassisOriginHeight = 1.45f; // physics center height above wheel-bottom ground plane
+
+        // Deterministic spatial nearest-neighbor matching of 8 wheel local coordinates to Jolt slots 0..7
+        // (4 axles front->rear, left (-Z) then right (+Z) per axle).
+        static std::array<int, kWheelCount> MapWheelNodesToSlots(const std::vector<glm::vec3>& localPositions);
+
+        bool Enter(NextPhysics* physics, int transporterIndex, const FTransporterNodeSet& rig,
+                   const FConvoyPose& pose, const FVehicleConfig& cfg,
+                   const std::unordered_set<uint32_t>& iceBridgeBodies);
+        void Exit(NextPhysics* physics);
+
+        void Tick(float deltaSeconds, NextPhysics* physics, const std::vector<Runtime::TerrainComponent*>& terrains,
+                  const FDriveInput& input, bool infiniteFuel);
+
+        void Recover(NextPhysics* physics, const glm::vec3& groundPos, const glm::quat& rot);
+        void Refuel(float liters);
+
+        void SetGear(EGearMode gear);
+        void ShiftUp();
+        void ShiftDown();
+        void ToggleAwd();
+        bool TryToggleDiffLock(std::string* outReason = nullptr);
+
+        bool IsActive() const { return active_; }
+        int TransporterIndex() const { return transporterIndex_; }
+        NextVehicleID VehicleId() const { return vehicleId_; }
+        NextBodyID BodyId(NextPhysics* physics) const;
+
+        glm::vec3 BodyPosition() const { return bodyPos_; }
+        glm::quat BodyRotation() const { return bodyRot_; }
+        glm::vec3 GroundPosition() const { return bodyPos_ - bodyRot_ * glm::vec3(0.0f, kChassisOriginHeight, 0.0f); }
+        float ForwardSpeedMs() const { return forwardSpeed_; }
+        float SpeedKmh() const { return std::abs(forwardSpeed_) * 3.6f; }
+        float Rpm() const { return telemetry_.rpm; }
+        float FuelLiters() const { return fuelLiters_; }
+        float FuelCapacity() const { return fuelCapacity_; }
+        float FuelBurnLPerMin() const { return fuelBurnLPerMin_; }
+        bool HandbrakeActive() const { return handbrakeActive_; }
+        const FDrivetrainState& Drivetrain() const { return drivetrain_; }
+
+        ESurfaceType DominantSurface() const { return dominantSurface_; }
+        const std::array<ESurfaceType, kWheelCount>& WheelSurfaces() const { return wheelSurfaces_; }
+        const std::array<float, kWheelCount>& WheelSlips() const { return wheelSlips_; }
+        const std::array<float, kWheelCount>& WheelSinks() const { return wheelSinks_; }
+        const std::array<bool, kWheelCount>& WheelContacts() const { return wheelContacts_; }
+
+        // Body-space winch hook points (front bumper, rear hitch, left rail, right rail).
+        glm::vec3 WinchHookWorldPos(int hookIndex) const;
+        static const char* WinchHookName(int hookIndex);
+        static constexpr int kWinchHookCount = 4;
+
+    private:
+        void ApplyVisuals(NextPhysics* physics) const;
+
+        bool active_ = false;
+        int transporterIndex_ = -1;
+        NextVehicleID vehicleId_ = invalidNextVehicleId;
+        FTransporterNodeSet nodes_{};
+        std::array<std::shared_ptr<Assets::Node>, kWheelCount> orderedWheels_{};
+        std::unordered_set<uint32_t> iceBridgeBodies_;
+        FVehicleConfig config_{};
+
+        FDrivetrainState drivetrain_{};
+        FNextVehicleTelemetry telemetry_{};
+        glm::vec3 bodyPos_{0.0f};
+        glm::quat bodyRot_{1.0f, 0.0f, 0.0f, 0.0f};
+        float forwardSpeed_ = 0.0f;
+        bool handbrakeActive_ = false;
+
+        float fuelLiters_ = 320.0f;
+        float fuelCapacity_ = 320.0f;
+        float fuelBurnLPerMin_ = 0.0f;
+
+        ESurfaceType dominantSurface_ = ESurfaceType::PackedRoad;
+        std::array<ESurfaceType, kWheelCount> wheelSurfaces_{};
+        std::array<float, kWheelCount> wheelSlips_{};
+        std::array<float, kWheelCount> wheelSinks_{};
+        std::array<bool, kWheelCount> wheelContacts_{};
+    };
+}

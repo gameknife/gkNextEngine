@@ -2,15 +2,17 @@
 
 #include "Application/Game/NextWandering/Shot/CameraRail.hpp"
 #include "Application/Game/NextWandering/Shot/ShotClock.hpp"
+#include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
+#include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
+#include "Engine/Runtime/Components/TerrainComponent.hpp"
 
 #include <cmath>
 #include <glm/gtc/quaternion.hpp>
 
-using namespace NextWandering;
-
 TEST_CASE("FShotClock tracks beats, pause, freeze, forced time and decorative time", "[Unit][NextWandering]")
 {
+    using namespace NextWandering;
     FShotClock clock;
     clock.Configure(54.0f, {0.0f, 5.5f, 11.5f, 18.0f, 24.5f, 31.0f, 38.0f, 45.0f, 50.0f});
 
@@ -43,6 +45,7 @@ TEST_CASE("FShotClock tracks beats, pause, freeze, forced time and decorative ti
 
 TEST_CASE("FCameraRail interpolates positions, orientations, fov and easing smoothly", "[Unit][NextWandering]")
 {
+    using namespace NextWandering;
     FCameraRail rail;
     const glm::quat q0 = glm::angleAxis(glm::radians(0.0f), glm::vec3(0, 1, 0));
     const glm::quat q1 = glm::angleAxis(glm::radians(45.0f), glm::vec3(0, 1, 0));
@@ -57,7 +60,6 @@ TEST_CASE("FCameraRail interpolates positions, orientations, fov and easing smoo
     REQUIRE(rail.KeyCount() == 3);
     CHECK(rail.Duration() == Catch::Approx(10.0f));
 
-    // Exact endpoint & interior key matches.
     const FCameraSample s0 = rail.Sample(0.0f);
     CHECK(s0.Position.x == Catch::Approx(0.0f));
     CHECK(s0.FovDeg == Catch::Approx(38.0f));
@@ -67,7 +69,6 @@ TEST_CASE("FCameraRail interpolates positions, orientations, fov and easing smoo
     CHECK(s1.Position.z == Catch::Approx(-20.0f).margin(1e-3f));
     CHECK(s1.FovDeg == Catch::Approx(44.0f));
 
-    // Midpoint at t = 2.5 uses EaseInOut(0.5) = 0.5 -> continuous position & fov.
     const FCameraSample sMid = rail.Sample(2.5f);
     CHECK(sMid.Position.x > 3.5f);
     CHECK(sMid.Position.x < 6.5f);
@@ -81,6 +82,7 @@ TEST_CASE("FCameraRail interpolates positions, orientations, fov and easing smoo
 
 TEST_CASE("FConvoySystem::EvaluateConvoyPose is pure and monotonic along the north lane", "[Unit][NextWandering]")
 {
+    using namespace NextWandering;
     const glm::vec3 start(0.0f, 0.0f, 218.0f);
     const glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f);
     const std::vector<Runtime::TerrainComponent*> noTerrain;
@@ -95,6 +97,95 @@ TEST_CASE("FConvoySystem::EvaluateConvoyPose is pure and monotonic along the nor
     CHECK(p10.Position.z < p0.Position.z);
     CHECK(p10.Position.x == Catch::Approx(p10Repeat.Position.x));
     CHECK(p10.Position.z == Catch::Approx(p10Repeat.Position.z));
-    // Second truck in convoy trails the lead truck cleanly.
     CHECK(pSlot1.DistanceTraveled < p10.DistanceTraveled);
+}
+
+TEST_CASE("FDrivetrainState enforces SnowRunner DiffLock gear interlock (Low/Reverse only)", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FDrivetrainState dt{};
+    CHECK(dt.Gear == EGearMode::Auto);
+    CHECK_FALSE(dt.DiffLock);
+
+    // Auto / High / Neutral must reject DiffLock.
+    std::string reason;
+    CHECK_FALSE(dt.TryToggleDiffLock(&reason));
+    CHECK_FALSE(dt.DiffLock);
+    CHECK_FALSE(reason.empty());
+
+    dt.SetGear(EGearMode::High);
+    CHECK_FALSE(dt.TryToggleDiffLock(&reason));
+    CHECK_FALSE(dt.DiffLock);
+
+    dt.SetGear(EGearMode::Neutral);
+    CHECK_FALSE(dt.TryToggleDiffLock(&reason));
+    CHECK_FALSE(dt.DiffLock);
+
+    // Low allows DiffLock; shifting out to Auto automatically disengages DiffLock.
+    dt.SetGear(EGearMode::Low);
+    CHECK(dt.TryToggleDiffLock(&reason));
+    CHECK(dt.DiffLock);
+
+    dt.SetGear(EGearMode::Auto);
+    CHECK_FALSE(dt.DiffLock);
+
+    // Reverse also allows DiffLock.
+    dt.SetGear(EGearMode::Reverse);
+    CHECK(dt.TryToggleDiffLock(&reason));
+    CHECK(dt.DiffLock);
+
+    // Neutral blocks engine drive throttle.
+    dt.SetGear(EGearMode::Neutral);
+    bool rev = false;
+    const FNextVehicleInput neutralOut = dt.BuildPhysicsInput({1.0f, 0.0f, 0.5f, false}, 0.0f, true, rev);
+    CHECK(neutralOut.throttle == Catch::Approx(0.0f));
+}
+
+TEST_CASE("FSurfaceQuery classifies 4 arctic surface states and physical parameters", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    CHECK(FSurfaceQuery::ClassifyTerrain(Runtime::TerrainComponent::kFlagRoad, 6, false) == ESurfaceType::PackedRoad);
+    CHECK(FSurfaceQuery::ClassifyTerrain(Runtime::TerrainComponent::kFlagPad, 5, false) == ESurfaceType::PackedRoad);
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 6, true) == ESurfaceType::BlackIce);
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 4, false) == ESurfaceType::BlackIce);
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 5, false) == ESurfaceType::ShallowSnow);
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 6, false) == ESurfaceType::DeepSnow);
+
+    const FArcticSurfaceSpec road = FSurfaceQuery::ParamsFor(ESurfaceType::PackedRoad);
+    const FArcticSurfaceSpec ice = FSurfaceQuery::ParamsFor(ESurfaceType::BlackIce);
+    const FArcticSurfaceSpec shallow = FSurfaceQuery::ParamsFor(ESurfaceType::ShallowSnow);
+    const FArcticSurfaceSpec deep = FSurfaceQuery::ParamsFor(ESurfaceType::DeepSnow);
+
+    // Black ice has the lowest lateral traction; deep snow has the highest drag & -0.22 m wheel sink.
+    CHECK(ice.LateralFriction < deep.LateralFriction);
+    CHECK(ice.LateralFriction < 0.30f);
+    CHECK(deep.ViscousDragPerWheel > shallow.ViscousDragPerWheel);
+    CHECK(shallow.ViscousDragPerWheel > road.ViscousDragPerWheel);
+    CHECK(deep.VisualSinkMeters == Catch::Approx(0.22f));
+    CHECK(road.VisualSinkMeters == Catch::Approx(0.0f));
+}
+
+TEST_CASE("FTransporterVehicle::MapWheelNodesToSlots matches scrambled 8x8 wheels spatially", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    // Deliberately scrambled order of the 8 wheel local positions (engine space: +X forward, -Z left, +Z right).
+    const std::vector<glm::vec3> scrambled = {
+        {-3.80f, 0.85f,  1.55f}, // expected slot 7 (axle 3 right)
+        { 1.55f, 0.85f, -1.55f}, // expected slot 2 (axle 1 left)
+        { 3.80f, 0.85f,  1.55f}, // expected slot 1 (axle 0 right)
+        {-1.55f, 0.85f, -1.55f}, // expected slot 4 (axle 2 left)
+        { 3.80f, 0.85f, -1.55f}, // expected slot 0 (axle 0 left)
+        {-3.80f, 0.85f, -1.55f}, // expected slot 6 (axle 3 left)
+        {-1.55f, 0.85f,  1.55f}, // expected slot 5 (axle 2 right)
+        { 1.55f, 0.85f,  1.55f}, // expected slot 3 (axle 1 right)
+    };
+    const auto map = FTransporterVehicle::MapWheelNodesToSlots(scrambled);
+    CHECK(map[0] == 4);
+    CHECK(map[1] == 2);
+    CHECK(map[2] == 1);
+    CHECK(map[3] == 7);
+    CHECK(map[4] == 3);
+    CHECK(map[5] == 6);
+    CHECK(map[6] == 5);
+    CHECK(map[7] == 0);
 }

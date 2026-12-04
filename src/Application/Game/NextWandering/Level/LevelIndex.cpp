@@ -3,6 +3,7 @@
 
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
+#include "Engine/Runtime/Components/PhysicsComponent.hpp"
 #include "Engine/Runtime/Components/TerrainComponent.hpp"
 #include "Engine/Runtime/Scene/NodeUtils.hpp"
 #include "Modules/ScadLoader/FScadShared.h"
@@ -43,6 +44,39 @@ namespace NextWandering
                 CollectTransportParts(child, out);
             }
         }
+
+        void CollectPhysicsBodyIdsRecursive(const std::shared_ptr<Assets::Node>& node,
+                                            std::unordered_set<uint32_t>& outIds)
+        {
+            if (!node)
+            {
+                return;
+            }
+            if (auto* phys = node->GetComponent<Runtime::PhysicsComponent>())
+            {
+                const NextBodyID bid = phys->GetPhysicsBody();
+                if (!bid.IsInvalid())
+                {
+                    outIds.insert(bid.Value());
+                }
+            }
+            for (const std::shared_ptr<Assets::Node>& child : node->Children())
+            {
+                CollectPhysicsBodyIdsRecursive(child, outIds);
+            }
+        }
+    }
+
+    float FLevelIndex::SampleGroundHeight(float worldX, float worldZ, float fallbackY) const
+    {
+        for (const Runtime::TerrainComponent* terrain : Terrains)
+        {
+            if (terrain && terrain->HasData() && terrain->ContainsWorld(worldX, worldZ))
+            {
+                return terrain->SampleHeight(worldX, worldZ);
+            }
+        }
+        return fallbackY;
     }
 
     FLevelIndex FLevelIndex::Build(Assets::Scene& scene, const std::string& pathName)
@@ -121,6 +155,10 @@ namespace NextWandering
                 idx.HasFuelTanker = true;
                 idx.FuelTankerPos = node->WorldTranslation();
                 idx.WinchAnchors.push_back({"补给油罐车", node->WorldTranslation() + glm::vec3(0.0f, 1.8f, 0.0f), node});
+            }
+            else if (name == "we_road_ice_bridge")
+            {
+                CollectPhysicsBodyIdsRecursive(node, idx.IceBridgeBodyIds);
             }
 
             if (Assets::Scad::MetadataBool(meta, "winch", false) ||

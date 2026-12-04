@@ -5,6 +5,7 @@
 
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -57,6 +58,7 @@ namespace NextWandering
         std::vector<FWinchAnchor> WinchAnchors;
         std::vector<FPlumeNode> Plumes;
         std::vector<Runtime::TerrainComponent*> Terrains;
+        std::unordered_set<uint32_t> IceBridgeBodyIds;
 
         std::shared_ptr<Assets::Node> PortalGateNode;
         glm::vec3 PortalGateBasePos{0.0f};
@@ -66,6 +68,7 @@ namespace NextWandering
         bool HasFuelTanker = false;
         glm::vec3 FuelTankerPos{80.0f, 0.0f, -60.0f};
 
+        float SampleGroundHeight(float worldX, float worldZ, float fallbackY = 0.0f) const;
         static FLevelIndex Build(Assets::Scene& scene, const std::string& pathName);
     };
 }

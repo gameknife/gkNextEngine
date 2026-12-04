@@ -51,15 +51,7 @@ last_updated: 2026-12-04
 
 ### W4：*SnowRunner* 硬核重卡越野、火石转运与无缝回轨闭环
 
-- **W4-1 定格步行勘路 + 8×8 重卡底盘、分动箱（`L/A/H/R`）、`AWD`/`DiffLock` 与四态雪地**
-  - **内容**：
-    1. 实现 `FSuitPlayer` 与 `FCameraHandoff`（`Tab` 定格下场步行勘路，靠近运载车按 `E` 上下车）。
-    2. 实现 `FSurfaceQuery` 与 `FTransporterVehicle`：8 轮空间配对、双前桥阿克曼转向、长行程低频悬挂；分动箱 `L/A/H/R` 状态机与 **`DiffLock` 仅限 `L/R` 挡互锁规则**；8 轮逐帧独立采样 `TerrainComponent` 结算四态摩擦/黏滞阻力与**深雪车轮视觉下陷（`-0.22 m`）**；实现 *SnowRunner* 偏置低角度看胎轨道相机 + 驾驶室球形方向盘视角（`C` 键）。
-    3. 在 `Test_NextWandering.cpp` 补充分动箱/差速锁互锁规则与四态地表映射单测。
-  - **完成标准**：上车零物理弹飞；在深雪区 `A` 挡明显刨雪受阻，切 `L + AWD + DiffLock` 后稳定蠕行脱困，车轮下陷与悬挂铰接肉眼清晰可读。
-  - **合入前检查**：
-    - `gnb.bat build NextWandering gkNextUnitTests`
-    - `out/build/windows/bin/gkNextUnitTests.exe "[NextWandering]"`
+- **W4-1 定格步行勘路 + 8×8 重卡底盘、分动箱（`L/A/H/R`）、`AWD`/`DiffLock` 与四态雪地** —— **已完成**（实现 `FCameraHandoff`、`FSuitPlayer`（`we_suit.scad` Rig 注入 + `NextCharacterController` 步行勘路 + 边界预警）、`FSurfaceQuery`（`PackedRoad` / `BlackIce` / `ShallowSnow` / `DeepSnow` 逐轮四态采样 + 冰桥物理体识别）、`FTransporterVehicle`（8 轮空间最近邻映射、双前桥阿克曼转向、分动箱 `R/N/L/A/H` 与 `DiffLock` 仅限 `L/R` 互锁、深雪 `-0.22 m` 车轮视觉下陷与雪阻、油耗滑移惩罚）与 `FVehicleCamera`（SnowRunner 低角度看胎视角 + `C` 键通透驾驶室球形方向盘视角）；`gnb.bat build NextWandering gkNextUnitTests`、`gkNextUnitTests "[NextWandering]"` 6/6（67 断言）及实机步行/驾驶/驾驶室视角 23/23 全过）
 
 - **W4-2 多挂点物理绞盘、火石转运微循环与一键无损回轨验证**
   - **内容**：

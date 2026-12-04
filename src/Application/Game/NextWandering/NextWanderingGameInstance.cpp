@@ -2,36 +2,21 @@
 #include "Application/Game/NextWandering/NextWanderingGameInstance.hpp"
 
 #include "Application/Game/NextWandering/World/Atmosphere.hpp"
+#include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
-#include "Engine/Options.hpp"
 #include "Engine/Runtime/Config/CVarSystem.hpp"
 #include "Engine/Runtime/Engine.hpp"
 #include "Engine/Runtime/Interface/AgentQueries.hpp"
 #include "Engine/Runtime/Scene/NodeUtils.hpp"
+#include "Engine/Runtime/Subsystems/NextPhysics.hpp"
+#include "Engine/Utilities/FileHelper.hpp"
 #include "Modules/ScadLoader/ScadModule.hpp"
 
-#include <SDL3/SDL_events.h>
-#include <SDL3/SDL_keycode.h>
-#include <SDL3/SDL_mouse.h>
 #include <algorithm>
+#include <cmath>
 #include <fmt/format.h>
-#include <spdlog/spdlog.h>
-
-using namespace NextWandering;
-
-namespace
-{
-    constexpr const char* kConfigPath = "assets/configs/nextwandering/gameplay.json";
-
-    bool IsNoCollisionModule(const std::string& name)
-    {
-        return name == "we_veh_transport" || name == "we_part_chassis" || name == "we_part_flint_core" ||
-               name == "we_part_wheel" || name == "we_part_plume" || name == "we_part_portal_gate" ||
-               name == "we_mega_engine" || name == "we_mega_engine_far" ||
-               name == "we_sky_jupiter" || name == "we_sky_station";
-    }
-}
+#include <SDL3/SDL.h>
 
 std::unique_ptr<NextGameInstanceBase> CreateGameInstance(Vulkan::WindowConfig& config,
                                                          Runtime::Config::Options& options, NextEngine* engine)
@@ -40,11 +25,28 @@ std::unique_ptr<NextGameInstanceBase> CreateGameInstance(Vulkan::WindowConfig& c
     return std::make_unique<NextWanderingGameInstance>(config, options, engine);
 }
 
+namespace
+{
+    constexpr const char* kConfigPath = "assets/configs/nextwandering/gameplay.json";
+
+    bool IsNoCollisionModule(const std::string& name)
+    {
+        return name == "we_veh_transport" || name == "we_part_chassis" || name == "we_part_flint_core" ||
+               name == "we_part_wheel" || name == "we_part_plume" || name == "we_mega_engine" ||
+               name == "we_mega_engine_far" || name == "we_sky_jupiter" || name == "we_sky_station" ||
+               name == "we_far_ice_horizon";
+    }
+}
+
 NextWanderingGameInstance::NextWanderingGameInstance(Vulkan::WindowConfig& config,
                                                      Runtime::Config::Options& options, NextEngine* engine)
     : NextGameInstanceBase(config, options, engine)
 {
-    ConfigureWindow(config, options, "NextWandering", 1920, 1080, false);
+    config.Title = "NextWandering";
+    config.Width = 1280;
+    config.Height = 720;
+    config.ForceSDR = false;
+    config.HideTitleBar = false;
 }
 
 void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
@@ -63,17 +65,32 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     cvars.RegisterBool("nw.plumeLockToShot", false, &plumeLockToShot_, NextCVar::ECVarFlags::None,
                        "Lock plasma plume pulsation clock to shotTime for deterministic captures",
                        [this]() { shotClock_.SetDecorLockToShot(plumeLockToShot_); });
+    cvars.RegisterBool("nw.infiniteFuel", false, &infiniteFuel_, NextCVar::ECVarFlags::None,
+                       "Disable diesel consumption while driving the 8x8 transporter");
 }
 
 void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQueryRegistry& reg)
 {
-    reg.Add("game.mode", [this]() -> std::string { return ModeName(); });
-    reg.Add("game.shotTime", [this]() { return static_cast<double>(shotClock_.ShotTime()); });
-    reg.Add("game.beat", [this]() { return static_cast<int64_t>(shotClock_.CurrentBeat()); });
-    reg.Add("game.paused", [this]() { return shotClock_.IsPaused(); });
-    reg.Add("game.camKeyCount", [this]() { return static_cast<int64_t>(cameraRail_.KeyCount()); });
-    reg.Add("game.convoyCount", [this]() { return static_cast<int64_t>(convoy_.Count()); });
-    reg.Add("game.liveRebuilds", [this]() { return static_cast<int64_t>(liveWatcher_.RebuildCount()); });
+    reg.Add("mode", [this]() -> std::string { return ModeName(); });
+    reg.Add("shotTime", [this]() { return static_cast<double>(shotClock_.ShotTime()); });
+    reg.Add("beat", [this]() { return static_cast<int64_t>(shotClock_.CurrentBeat()); });
+    reg.Add("paused", [this]() { return shotClock_.IsPaused(); });
+    reg.Add("camKeyCount", [this]() { return static_cast<int64_t>(cameraRail_.KeyCount()); });
+    reg.Add("convoyCount", [this]() { return static_cast<int64_t>(convoy_.Count()); });
+    reg.Add("liveRebuilds", [this]() { return static_cast<int64_t>(liveWatcher_.RebuildCount()); });
+    reg.Add("nearTransporter", [this]() { return nearTransporterIdx_ >= 0; });
+    reg.Add("gearMode", [this]() -> std::string { return vehicle_.Drivetrain().GearCode(); });
+    reg.Add("awd", [this]() { return vehicle_.Drivetrain().Awd; });
+    reg.Add("diffLock", [this]() { return vehicle_.Drivetrain().DiffLock; });
+    reg.Add("surface", [this]() -> std::string { return NextWandering::FSurfaceQuery::SurfaceCode(vehicle_.DominantSurface()); });
+    reg.Add("speedKmh", [this]() { return static_cast<double>(vehicle_.SpeedKmh()); });
+    reg.Add("fuel", [this]() { return static_cast<double>(vehicle_.FuelLiters()); });
+    reg.Add("cameraView", [this]() -> std::string
+            { return vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab ? "cab" : "orbit"; });
+    reg.Add("playerX", [this]()
+            { return static_cast<double>(mode_ == EMode::Drive ? vehicle_.BodyPosition().x : suitPlayer_.Position().x); });
+    reg.Add("playerZ", [this]()
+            { return static_cast<double>(mode_ == EMode::Drive ? vehicle_.BodyPosition().z : suitPlayer_.Position().z); });
 }
 
 void NextWanderingGameInstance::OnInit()
@@ -95,15 +112,19 @@ void NextWanderingGameInstance::OnInit()
 }
 
 void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<Assets::Node>>& nodes,
-                                                   std::vector<Assets::Model>& /*models*/,
-                                                   std::vector<Assets::FMaterial>& /*materials*/,
+                                                   std::vector<Assets::Model>& models,
+                                                   std::vector<Assets::FMaterial>& materials,
                                                    std::vector<Assets::LightObject>& /*lights*/,
                                                    std::vector<Assets::AnimationTrack>& tracks)
 {
     sceneReady_ = false;
+    vehicle_.Exit(GetEngine().GetPhysicsEngine());
+    suitPlayer_.Despawn();
     convoy_.Clear();
     plume_.Clear();
     cameraRail_.Clear();
+    cameraHandoff_.Cancel();
+    mode_ = EMode::Shot;
 
     // Strip the loader's default linear campath track for our long-take path so Scene::Update
     // does not overwrite OverrideRenderCamera with its own wall-clock animation playback.
@@ -113,6 +134,9 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
                        [&](const Assets::AnimationTrack& tr)
                        { return tr.NodeName_ == ownedCamNode || tr.AnimationName == config_.Shot.PathName; }),
         tracks.end());
+
+    // Inject winter suit character rig models & materials before GPU primitive buffer sizing.
+    suitPlayer_.InjectRigAssets(models, materials);
 
     for (const std::shared_ptr<Assets::Node>& node : nodes)
     {
@@ -127,9 +151,9 @@ void NextWanderingGameInstance::OnSceneLoaded()
 {
     liveWatcher_.OnSceneLoaded();
     Assets::Scene& scene = GetEngine().GetScene();
-    FAtmosphere::Apply(scene, config_.Atmosphere);
+    NextWandering::FAtmosphere::Apply(scene, config_.Atmosphere);
 
-    levelIndex_ = FLevelIndex::Build(scene, config_.Shot.PathName);
+    levelIndex_ = NextWandering::FLevelIndex::Build(scene, config_.Shot.PathName);
     cameraRail_.SetKeys(levelIndex_.CameraKeys);
     if (cameraRail_.Duration() > 1.0f)
     {
@@ -137,6 +161,7 @@ void NextWanderingGameInstance::OnSceneLoaded()
     }
     convoy_.Bind(levelIndex_, config_.Vehicle.WheelRadius);
     plume_.Bind(levelIndex_.Plumes);
+    suitPlayer_.OnSceneLoaded(scene);
 
     convoy_.Update(shotClock_.ShotTime());
     plume_.Update(shotClock_.DecorTime());
@@ -144,8 +169,9 @@ void NextWanderingGameInstance::OnSceneLoaded()
     scene.MarkTransformDirty();
     sceneReady_ = true;
 
-    SPDLOG_INFO("[NextWandering] bound {} camkeys, {} transporters, {} plumes, {} winch anchors",
-                cameraRail_.KeyCount(), convoy_.Count(), levelIndex_.Plumes.size(), levelIndex_.WinchAnchors.size());
+    SPDLOG_INFO("[NextWandering] bound {} camkeys, {} transporters, {} plumes, {} winch anchors, {} ice bodies",
+                cameraRail_.KeyCount(), convoy_.Count(), levelIndex_.Plumes.size(), levelIndex_.WinchAnchors.size(),
+                levelIndex_.IceBridgeBodyIds.size());
     if (liveWatcher_.RebuildCount() > 0)
     {
         PushToast(fmt::format("SCAD 热重建 #{} 完成", liveWatcher_.RebuildCount()));
@@ -155,14 +181,152 @@ void NextWanderingGameInstance::OnSceneLoaded()
 void NextWanderingGameInstance::OnSceneUnloaded()
 {
     sceneReady_ = false;
+    vehicle_.Exit(GetEngine().GetPhysicsEngine());
+    suitPlayer_.OnSceneUnloaded();
     convoy_.Clear();
     plume_.Clear();
     cameraRail_.Clear();
+    cameraHandoff_.Cancel();
+    mode_ = EMode::Shot;
 }
 
 void NextWanderingGameInstance::OnDestroy()
 {
     OnSceneUnloaded();
+}
+
+void NextWanderingGameInstance::ClearInputState()
+{
+    keyForward_ = false;
+    keyBack_ = false;
+    keyLeft_ = false;
+    keyRight_ = false;
+    keyUp_ = false;
+    keyDown_ = false;
+    keyFast_ = false;
+    keySpace_ = false;
+    jumpQueued_ = false;
+    rmbDown_ = false;
+    hasLastMouse_ = false;
+}
+
+void NextWanderingGameInstance::EnterFootRoam()
+{
+    if (!sceneReady_)
+    {
+        return;
+    }
+    ClearInputState();
+
+    // Place the winter-suit scout safely beside the lead transporter so the player immediately sees
+    // the 8x8 CN171-11 rig, frozen basin, dual routes, and towering Planetary Engine.
+    glm::vec3 spawnPos(0.0f, 0.0f, 180.0f);
+    float spawnYaw = 0.0f;
+    if (convoy_.Count() > 0)
+    {
+        const NextWandering::FConvoyPose lead = convoy_.CurrentPose(0);
+        const glm::vec3 rigForward = lead.Rotation * glm::vec3(1.0f, 0.0f, 0.0f);
+        const glm::vec3 rigRight = lead.Rotation * glm::vec3(0.0f, 0.0f, 1.0f);
+        spawnPos = lead.Position - rigRight * 6.5f - rigForward * 2.5f;
+        spawnYaw = std::atan2(-rigForward.x, -rigForward.z);
+    }
+    else
+    {
+        spawnPos = activeCamera_.Position;
+        spawnPos.x = std::clamp(spawnPos.x, -420.0f, 420.0f);
+        spawnPos.z = std::clamp(spawnPos.z, -420.0f, 420.0f);
+    }
+    spawnPos.y = levelIndex_.SampleGroundHeight(spawnPos.x, spawnPos.z, spawnPos.y);
+
+    cameraHandoff_.Begin(activeCamera_, 0.65f);
+    suitPlayer_.Spawn(GetEngine().GetPhysicsEngine(), spawnPos, spawnYaw);
+    mode_ = EMode::Foot;
+    PushToast("镜头已定格 —— 防寒服着陆勘路，靠近运载车按 [E] 驾驶 / [Tab] 返回长镜头");
+}
+
+void NextWanderingGameInstance::TryBoardNearestTransporter()
+{
+    if (!sceneReady_ || mode_ != EMode::Foot)
+    {
+        return;
+    }
+    float dist = 0.0f;
+    const int idx = convoy_.FindNearestTransporter(suitPlayer_.Position(), 12.0f, dist);
+    if (idx < 0)
+    {
+        PushToast("附近没有 CN171-11 运载车（靠近车体 12 m 内按 [E]）");
+        return;
+    }
+    const NextWandering::FTransporterNodeSet* rig = convoy_.GetTransporter(idx);
+    if (!rig)
+    {
+        return;
+    }
+    const NextWandering::FConvoyPose pose = convoy_.CurrentPose(idx);
+    NextPhysics* physics = GetEngine().GetPhysicsEngine();
+    if (!vehicle_.Enter(physics, idx, *rig, pose, config_.Vehicle, levelIndex_.IceBridgeBodyIds))
+    {
+        PushToast("无法启动运载车物理底盘");
+        return;
+    }
+
+    suitPlayer_.Despawn();
+    ClearInputState();
+    vehicleCamera_.Reset(vehicle_);
+    cameraHandoff_.Begin(activeCamera_, 0.9f);
+    mode_ = EMode::Drive;
+    PushToast(fmt::format("已接管 CN171-11 ({}) —— [1-4] 分动箱 [Q] AWD [X] 差速锁 [C] 视角", rig->Id));
+}
+
+void NextWanderingGameInstance::ExitVehicleToFoot()
+{
+    if (!sceneReady_ || mode_ != EMode::Drive || !vehicle_.IsActive())
+    {
+        return;
+    }
+    const glm::vec3 vehGround = vehicle_.GroundPosition();
+    const glm::quat vehRot = vehicle_.BodyRotation();
+    const int idx = vehicle_.TransporterIndex();
+
+    const glm::vec3 right = vehRot * glm::vec3(0.0f, 0.0f, 1.0f);
+    glm::vec3 footPos = vehGround - right * 5.2f;
+    footPos.y = levelIndex_.SampleGroundHeight(footPos.x, footPos.z, vehGround.y);
+
+    vehicle_.Exit(GetEngine().GetPhysicsEngine());
+    // Keep the convoy transporter parked cleanly at its timeline pose when stepping out on foot.
+    if (idx >= 0)
+    {
+        convoy_.RestoreTransporter(idx, shotClock_.ShotTime());
+    }
+
+    ClearInputState();
+    cameraHandoff_.Begin(activeCamera_, 0.8f);
+    suitPlayer_.Spawn(GetEngine().GetPhysicsEngine(), footPos, 0.0f);
+    mode_ = EMode::Foot;
+    PushToast("已下车步行勘路 —— [E] 重新上车 / [Tab] 无损返回长镜头");
+}
+
+void NextWanderingGameInstance::ReturnToShotLossless()
+{
+    if (!sceneReady_ || mode_ == EMode::Shot)
+    {
+        return;
+    }
+    const int detachedIdx = vehicle_.IsActive() ? vehicle_.TransporterIndex() : -1;
+    vehicle_.Exit(GetEngine().GetPhysicsEngine());
+    suitPlayer_.Despawn();
+
+    // Losslessly snap the driven transporter and all 8 wheels back to pure f(shotTime).
+    if (detachedIdx >= 0)
+    {
+        convoy_.RestoreTransporter(detachedIdx, shotClock_.ShotTime());
+    }
+    convoy_.Update(shotClock_.ShotTime(), -1);
+
+    ClearInputState();
+    cameraHandoff_.Begin(activeCamera_, 0.65f);
+    mode_ = EMode::Shot;
+    PushToast(fmt::format("无损回归长镜头轨道 (t={:.2f}s)", shotClock_.ShotTime()));
 }
 
 void NextWanderingGameInstance::OnTick(double deltaSeconds)
@@ -196,19 +360,49 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     const float targetLetterbox = (mode_ == EMode::Shot && letterboxEnabled_) ? 1.0f : 0.0f;
     letterboxAlpha_ = glm::mix(letterboxAlpha_, targetLetterbox, std::min(1.0f, dt * 8.0f));
 
-    convoy_.Update(shotClock_.ShotTime());
+    const int detachedIdx = (mode_ == EMode::Drive && vehicle_.IsActive()) ? vehicle_.TransporterIndex() : -1;
+    convoy_.Update(shotClock_.ShotTime(), detachedIdx);
     plume_.Update(shotClock_.DecorTime());
+
+    NextWandering::FCameraSample desiredCam = activeCamera_;
+    nearTransporterIdx_ = -1;
+    nearTransporterDist_ = 999.0f;
 
     if (mode_ == EMode::FreeCam)
     {
         freeCam_.Update(dt, keyForward_, keyBack_, keyLeft_, keyRight_, keyUp_, keyDown_, keyFast_);
-        activeCamera_ = freeCam_.CurrentSample();
+        desiredCam = freeCam_.CurrentSample();
+    }
+    else if (mode_ == EMode::Foot)
+    {
+        NextWandering::FFootInput footIn{};
+        footIn.Forward = (keyForward_ ? 1.0f : 0.0f) - (keyBack_ ? 1.0f : 0.0f);
+        footIn.Right = (keyRight_ ? 1.0f : 0.0f) - (keyLeft_ ? 1.0f : 0.0f);
+        footIn.Sprint = keyFast_;
+        footIn.Jump = jumpQueued_;
+        jumpQueued_ = false;
+
+        suitPlayer_.Update(dt, footIn, levelIndex_.Terrains, 460.0f);
+        nearTransporterIdx_ = convoy_.FindNearestTransporter(suitPlayer_.Position(), 12.0f, nearTransporterDist_);
+        desiredCam = suitPlayer_.BuildCameraSample();
+    }
+    else if (mode_ == EMode::Drive)
+    {
+        NextWandering::FDriveInput driveIn{};
+        driveIn.Throttle = keyForward_ ? 1.0f : 0.0f;
+        driveIn.Brake = keyBack_ ? 1.0f : 0.0f;
+        driveIn.Steer = (keyRight_ ? 1.0f : 0.0f) - (keyLeft_ ? 1.0f : 0.0f);
+        driveIn.Handbrake = keySpace_;
+
+        vehicle_.Tick(dt, GetEngine().GetPhysicsEngine(), levelIndex_.Terrains, driveIn, infiniteFuel_);
+        desiredCam = vehicleCamera_.Update(dt, vehicle_);
     }
     else if (cameraRail_.HasKeys())
     {
-        activeCamera_ = cameraRail_.Sample(shotClock_.ShotTime());
+        desiredCam = cameraRail_.Sample(shotClock_.ShotTime());
     }
 
+    activeCamera_ = cameraHandoff_.Update(dt, desiredCam);
     GetEngine().GetScene().MarkTransformDirty();
 }
 
@@ -218,13 +412,13 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
     {
         return false;
     }
-    FCameraRail::FillEngineCamera(activeCamera_, outRenderCamera);
+    NextWandering::FCameraRail::FillEngineCamera(activeCamera_, outRenderCamera);
     return true;
 }
 
 bool NextWanderingGameInstance::OnRenderUI()
 {
-    FHudSnapshot snap{};
+    NextWandering::FHudSnapshot snap{};
     snap.ModeName = ModeName();
     snap.ShotTime = shotClock_.ShotTime();
     snap.ShotDuration = shotClock_.Duration();
@@ -237,6 +431,30 @@ bool NextWanderingGameInstance::OnRenderUI()
     snap.LiveScad = liveWatcher_.IsLive();
     snap.LiveError = liveWatcher_.LastError();
     snap.Toast = toast_;
+
+    snap.NearTransporter = (mode_ == EMode::Foot && nearTransporterIdx_ >= 0);
+    snap.NearTransporterDist = nearTransporterDist_;
+    snap.NearBoundary = (mode_ == EMode::Foot && suitPlayer_.IsNearBoundary());
+
+    if (mode_ == EMode::Drive && vehicle_.IsActive())
+    {
+        snap.Driving = true;
+        snap.SpeedKmh = vehicle_.SpeedKmh();
+        snap.Rpm = vehicle_.Rpm();
+        snap.GearCode = vehicle_.Drivetrain().GearShortName();
+        snap.Awd = vehicle_.Drivetrain().Awd;
+        snap.DiffLock = vehicle_.Drivetrain().DiffLock;
+        snap.Handbrake = vehicle_.HandbrakeActive();
+        snap.FuelLiters = vehicle_.FuelLiters();
+        snap.FuelCapacity = vehicle_.FuelCapacity();
+        snap.FuelBurnLPerMin = vehicle_.FuelBurnLPerMin();
+        snap.SurfaceName = NextWandering::FSurfaceQuery::ParamsFor(vehicle_.DominantSurface()).DisplayName;
+        snap.CameraViewName = vehicleCamera_.ViewModeName();
+        snap.WheelSlips = vehicle_.WheelSlips();
+        snap.WheelSinks = vehicle_.WheelSinks();
+        snap.WheelSurfaces = vehicle_.WheelSurfaces();
+    }
+
     hud_.Draw(snap);
     return true;
 }
@@ -248,9 +466,11 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         return false;
     }
     const bool down = event.type == SDL_EVENT_KEY_DOWN;
+    const bool repeat = event.key.repeat != 0;
     const SDL_Keycode key = event.key.key;
 
-    if (mode_ == EMode::FreeCam)
+    // Continuous movement / driving keys
+    if (mode_ == EMode::FreeCam || mode_ == EMode::Foot || mode_ == EMode::Drive)
     {
         switch (key)
         {
@@ -258,19 +478,54 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         case SDLK_S: keyBack_ = down; return true;
         case SDLK_A: keyLeft_ = down; return true;
         case SDLK_D: keyRight_ = down; return true;
-        case SDLK_E: keyUp_ = down; return true;
-        case SDLK_Q: keyDown_ = down; return true;
         case SDLK_LSHIFT:
         case SDLK_RSHIFT: keyFast_ = down; return true;
         default: break;
         }
     }
+    if (mode_ == EMode::FreeCam)
+    {
+        if (key == SDLK_E) { keyUp_ = down; return true; }
+        if (key == SDLK_Q) { keyDown_ = down; return true; }
+    }
+    if (mode_ == EMode::Drive && key == SDLK_SPACE)
+    {
+        keySpace_ = down;
+        return true;
+    }
+    if (mode_ == EMode::Foot && key == SDLK_SPACE && down && !repeat)
+    {
+        jumpQueued_ = true;
+        return true;
+    }
 
-    if (!down)
+    if (!down || repeat)
     {
         return false;
     }
 
+    // Global HUD toggle
+    if (key == SDLK_H)
+    {
+        showHud_ = !showHud_;
+        return true;
+    }
+
+    // Tab: Freeze-Roam <-> Lossless Return to Shot
+    if (key == SDLK_TAB)
+    {
+        if (mode_ == EMode::Shot)
+        {
+            EnterFootRoam();
+        }
+        else
+        {
+            ReturnToShotLossless();
+        }
+        return true;
+    }
+
+    // F9: Authoring FreeCam toggle
     if (key == SDLK_F9)
     {
         if (mode_ == EMode::Shot)
@@ -279,7 +534,7 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             mode_ = EMode::FreeCam;
             PushToast("进入自由调镜相机 (F9退出 / K记录关键帧)");
         }
-        else
+        else if (mode_ == EMode::FreeCam)
         {
             mode_ = EMode::Shot;
             PushToast("返回长镜头轨道");
@@ -300,37 +555,109 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         }
         return true;
     }
-    if (key == SDLK_H)
+
+    // Foot mode controls
+    if (mode_ == EMode::Foot)
     {
-        showHud_ = !showHud_;
-        return true;
+        if (key == SDLK_E)
+        {
+            TryBoardNearestTransporter();
+            return true;
+        }
+        return false;
     }
-    if (key == SDLK_SPACE && mode_ == EMode::Shot)
+
+    // Drive mode SnowRunner controls
+    if (mode_ == EMode::Drive)
     {
-        shotClock_.TogglePause();
-        return true;
+        if (key == SDLK_E)
+        {
+            ExitVehicleToFoot();
+            return true;
+        }
+        if (key == SDLK_Q)
+        {
+            vehicle_.ToggleAwd();
+            PushToast(vehicle_.Drivetrain().Awd ? "全轮驱动 AWD 已开启 (8x8)" : "全轮驱动 AWD 已关闭 (8x4)");
+            return true;
+        }
+        if (key == SDLK_X)
+        {
+            std::string reason;
+            vehicle_.TryToggleDiffLock(&reason);
+            PushToast(reason);
+            return true;
+        }
+        if (key == SDLK_C)
+        {
+            vehicleCamera_.ToggleViewMode();
+            PushToast(fmt::format("切换视角: {}", vehicleCamera_.ViewModeName()));
+            return true;
+        }
+        if (key == SDLK_1) { vehicle_.SetGear(NextWandering::EGearMode::Low); PushToast("分动箱: 低速脱困挡 [L]"); return true; }
+        if (key == SDLK_2) { vehicle_.SetGear(NextWandering::EGearMode::Auto); PushToast("分动箱: 自动挡 [A]"); return true; }
+        if (key == SDLK_3) { vehicle_.SetGear(NextWandering::EGearMode::High); PushToast("分动箱: 高速挡 [H]"); return true; }
+        if (key == SDLK_4) { vehicle_.SetGear(NextWandering::EGearMode::Reverse); PushToast("分动箱: 倒挡 [R]"); return true; }
+        if (key == SDLK_5) { vehicle_.SetGear(NextWandering::EGearMode::Neutral); PushToast("分动箱: 空挡 [N]"); return true; }
+        if (key == SDLK_UP)
+        {
+            vehicle_.ShiftUp();
+            PushToast(fmt::format("分动箱: [{}]", vehicle_.Drivetrain().GearShortName()));
+            return true;
+        }
+        if (key == SDLK_DOWN)
+        {
+            vehicle_.ShiftDown();
+            PushToast(fmt::format("分动箱: [{}]", vehicle_.Drivetrain().GearShortName()));
+            return true;
+        }
+        if (key == SDLK_R)
+        {
+            glm::vec3 pos = vehicle_.GroundPosition();
+            pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
+            glm::vec3 fwd = vehicle_.BodyRotation() * glm::vec3(1.0f, 0.0f, 0.0f);
+            fwd.y = 0.0f;
+            if (glm::length(fwd) < 0.05f) fwd = glm::vec3(0.0f, 0.0f, -1.0f);
+            fwd = glm::normalize(fwd);
+            const glm::vec3 right = glm::normalize(glm::cross(fwd, glm::vec3(0.0f, 1.0f, 0.0f)));
+            const glm::quat upright = glm::normalize(glm::quat_cast(glm::mat3(fwd, glm::vec3(0.0f, 1.0f, 0.0f), right)));
+            vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos, upright);
+            PushToast("已完成原地救援扶正");
+            return true;
+        }
+        return false;
     }
-    if (key == SDLK_LEFT && mode_ == EMode::Shot)
+
+    // Shot mode playback controls
+    if (mode_ == EMode::Shot)
     {
-        shotClock_.Step(-1.0f);
-        return true;
-    }
-    if (key == SDLK_RIGHT && mode_ == EMode::Shot)
-    {
-        shotClock_.Step(1.0f);
-        return true;
-    }
-    if (key >= SDLK_1 && key <= SDLK_9 && mode_ == EMode::Shot)
-    {
-        shotClock_.JumpToBeat(static_cast<int>(key - SDLK_1) + 1);
-        return true;
+        if (key == SDLK_SPACE)
+        {
+            shotClock_.TogglePause();
+            return true;
+        }
+        if (key == SDLK_LEFT)
+        {
+            shotClock_.Step(-1.0f);
+            return true;
+        }
+        if (key == SDLK_RIGHT)
+        {
+            shotClock_.Step(1.0f);
+            return true;
+        }
+        if (key >= SDLK_1 && key <= SDLK_9)
+        {
+            shotClock_.JumpToBeat(static_cast<int>(key - SDLK_1) + 1);
+            return true;
+        }
     }
     return false;
 }
 
 bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 {
-    if (mode_ != EMode::FreeCam)
+    if (mode_ == EMode::Shot)
     {
         return false;
     }
@@ -345,7 +672,7 @@ bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 
 bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 {
-    if (mode_ != EMode::FreeCam || !rmbDown_)
+    if (mode_ == EMode::Shot || !rmbDown_)
     {
         return false;
     }
@@ -358,23 +685,51 @@ bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
     }
     const glm::dvec2 delta = cur - lastMouse_;
     lastMouse_ = cur;
-    freeCam_.AddLookDelta(static_cast<float>(delta.x), static_cast<float>(delta.y));
+    if (mode_ == EMode::FreeCam)
+    {
+        freeCam_.AddLookDelta(static_cast<float>(delta.x), static_cast<float>(delta.y));
+    }
+    else if (mode_ == EMode::Foot)
+    {
+        suitPlayer_.AddLookDelta(static_cast<float>(delta.x), static_cast<float>(delta.y));
+    }
+    else if (mode_ == EMode::Drive)
+    {
+        vehicleCamera_.AddOrbitDelta(static_cast<float>(delta.x), static_cast<float>(delta.y));
+    }
     return true;
 }
 
 bool NextWanderingGameInstance::OnScroll(double /*xoffset*/, double yoffset)
 {
-    if (mode_ != EMode::FreeCam)
+    if (mode_ == EMode::FreeCam)
     {
-        return false;
+        freeCam_.AdjustSpeed(static_cast<float>(yoffset));
+        return true;
     }
-    freeCam_.AdjustSpeed(static_cast<float>(yoffset));
-    return true;
+    if (mode_ == EMode::Foot)
+    {
+        suitPlayer_.AdjustZoom(static_cast<float>(yoffset));
+        return true;
+    }
+    if (mode_ == EMode::Drive)
+    {
+        vehicleCamera_.AdjustZoom(static_cast<float>(yoffset));
+        return true;
+    }
+    return false;
 }
 
 const char* NextWanderingGameInstance::ModeName() const
 {
-    return mode_ == EMode::FreeCam ? "freecam" : "shot";
+    switch (mode_)
+    {
+    case EMode::FreeCam: return "freecam";
+    case EMode::Foot:    return "foot";
+    case EMode::Drive:   return "drive";
+    case EMode::Shot:
+    default:             return "shot";
+    }
 }
 
 void NextWanderingGameInstance::PushToast(std::string message, float seconds)

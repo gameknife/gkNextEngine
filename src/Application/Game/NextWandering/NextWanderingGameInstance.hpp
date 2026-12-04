@@ -6,10 +6,14 @@
 #include "Application/Game/NextWandering/Level/LevelIndex.hpp"
 #include "Application/Game/NextWandering/Level/LiveScadWatcher.hpp"
 #include "Application/Game/NextWandering/NextWanderingConfig.hpp"
+#include "Application/Game/NextWandering/Player/SuitPlayer.hpp"
+#include "Application/Game/NextWandering/Shot/CameraHandoff.hpp"
 #include "Application/Game/NextWandering/Shot/CameraRail.hpp"
 #include "Application/Game/NextWandering/Shot/FreeCam.hpp"
 #include "Application/Game/NextWandering/Shot/ShotClock.hpp"
 #include "Application/Game/NextWandering/UI/WanderingHud.hpp"
+#include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
+#include "Application/Game/NextWandering/Vehicle/VehicleCamera.hpp"
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
 #include "Application/Game/NextWandering/World/EnginePlume.hpp"
 
@@ -46,33 +50,48 @@ private:
     {
         Shot,
         FreeCam,
+        Foot,
+        Drive,
     };
 
     const char* ModeName() const;
     void PushToast(std::string message, float seconds = 2.6f);
+    void ClearInputState();
+
+    void EnterFootRoam();
+    void TryBoardNearestTransporter();
+    void ExitVehicleToFoot();
+    void ReturnToShotLossless();
 
     NextWandering::FConfig config_{};
     NextWandering::FLiveScadWatcher liveWatcher_;
     NextWandering::FLevelIndex levelIndex_{};
     NextWandering::FShotClock shotClock_;
     NextWandering::FCameraRail cameraRail_;
+    NextWandering::FCameraHandoff cameraHandoff_;
     NextWandering::FFreeCam freeCam_;
     NextWandering::FConvoySystem convoy_;
     NextWandering::FEnginePlume plume_;
+    NextWandering::FSuitPlayer suitPlayer_;
+    NextWandering::FTransporterVehicle vehicle_;
+    NextWandering::FVehicleCamera vehicleCamera_;
     NextWandering::FWanderingHud hud_;
 
     EMode mode_ = EMode::Shot;
     NextWandering::FCameraSample activeCamera_{};
     bool sceneReady_ = false;
     bool showHud_ = true;
+    int nearTransporterIdx_ = -1;
+    float nearTransporterDist_ = 999.0f;
 
     // CVars
     float forcedShotTime_ = -1.0f;
     bool letterboxEnabled_ = true;
     bool plumeLockToShot_ = false;
+    bool infiniteFuel_ = false;
     float letterboxAlpha_ = 1.0f;
 
-    // FreeCam input state
+    // Shared directional & driving input state
     bool keyForward_ = false;
     bool keyBack_ = false;
     bool keyLeft_ = false;
@@ -80,6 +99,8 @@ private:
     bool keyUp_ = false;
     bool keyDown_ = false;
     bool keyFast_ = false;
+    bool keySpace_ = false;
+    bool jumpQueued_ = false;
     bool rmbDown_ = false;
     glm::dvec2 lastMouse_{0.0, 0.0};
     bool hasLastMouse_ = false;

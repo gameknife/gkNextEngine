@@ -985,6 +985,21 @@ void FJoltPhysicsBackend::AddForceToBody(NextBodyID bodyID, const glm::vec3& for
     bodyInterface.AddForce(ToJoltBodyID(bodyID), Vec3(force.x, force.y, force.z), EActivation::Activate);
 }
 
+void FJoltPhysicsBackend::AddForceAtPosition(NextBodyID bodyID, const glm::vec3& force, const glm::vec3& worldPoint)
+{
+    CompleteTick();
+    if (!context_ || bodyID.IsInvalid())
+    {
+        return;
+    }
+    BodyInterface& bodyInterface = context_->physicsSystem.GetBodyInterface();
+    bodyInterface.AddForce(
+        ToJoltBodyID(bodyID),
+        Vec3(force.x, force.y, force.z),
+        RVec3(worldPoint.x, worldPoint.y, worldPoint.z),
+        EActivation::Activate);
+}
+
 void FJoltPhysicsBackend::MoveKinematicBody(NextBodyID bodyID, const glm::vec3& position,
                                            const glm::quat& rotation, float deltaSeconds)
 {
@@ -1354,7 +1369,8 @@ NextVehicleID FJoltPhysicsBackend::CreateWheeledVehicle(const FNextVehicleSettin
         wheel->mSuspensionPreloadLength = source.suspensionPreload;
         wheel->mSuspensionSpring = SpringSettings(ESpringMode::FrequencyAndDamping,
                                                   source.suspensionFrequency, source.suspensionDamping);
-        wheel->mMaxSteerAngle = source.steered ? DegreesToRadians(settings.maxSteerAngleDeg) : 0.0f;
+        wheel->mMaxSteerAngle =
+            source.steered ? DegreesToRadians(settings.maxSteerAngleDeg * source.steerAngleScale) : 0.0f;
         wheel->mMaxHandBrakeTorque = source.steered ? 0.0f : 5000.0f;
         vehicleSettings.mWheels.push_back(Ref<WheelSettings>(wheel));
     }

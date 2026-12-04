@@ -61,6 +61,7 @@ struct FNextWheelSettings
     float suspensionMax = 0.42f;
     bool steered = false;
     bool driven = false;
+    float steerAngleScale = 1.0f;
     float suspensionFrequency = 1.5f;
     float suspensionDamping = 0.5f;
     float suspensionPreload = 0.0f;
@@ -158,6 +159,7 @@ public:
     virtual bool CookMeshShape(const NextMeshShapeHandle& meshShape) = 0;
 
     virtual void AddForceToBody(NextBodyID bodyID, const glm::vec3& force) = 0;
+    virtual void AddForceAtPosition(NextBodyID bodyID, const glm::vec3& force, const glm::vec3& worldPoint) = 0;
 
     virtual void MoveKinematicBody(NextBodyID bodyID, const glm::vec3& position,
                                    const glm::quat& rotation, float deltaSeconds) = 0;

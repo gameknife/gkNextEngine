@@ -32,6 +32,7 @@ namespace Modules::Physics
         bool CookMeshShape(const NextMeshShapeHandle& meshShape) override;
 
         void AddForceToBody(NextBodyID bodyID, const glm::vec3& force) override;
+        void AddForceAtPosition(NextBodyID bodyID, const glm::vec3& force, const glm::vec3& worldPoint) override;
         void MoveKinematicBody(NextBodyID bodyID, const glm::vec3& position,
                                const glm::quat& rotation, float deltaSeconds) override;
         void SetBodyTransform(NextBodyID bodyID, const glm::vec3& position,

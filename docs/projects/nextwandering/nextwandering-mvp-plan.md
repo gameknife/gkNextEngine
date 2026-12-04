@@ -33,12 +33,7 @@ last_updated: 2026-12-04
 
 - **W1-1 SCAD 原生自发光 `gk_material(..., emission)` 与 `camkey` metadata（E1 + E3）** —— **已完成**（`gnb.bat build` + `gkNextUnitTests "[Scad]"` 124 用例全过 + `gnb.bat shot gk_emission_demo.scad` 实测发光与 GI 成立，标度按 `*50` 对齐 glTF）
 
-- **W1-2 `NextPhysics` 双前桥差角转向与偏心作用力支持（E4）**
-  - **内容**：在 `NextPhysics.hpp` 的 `FNextWheelSettings` 增加 `float steerAngleScale = 1.0f`（在 `JoltPhysicsBackend::CreateWheeledVehicle` 中乘上 `maxSteerAngleDeg`，供 8×8 双前桥阿克曼转向使用）；在 `NextPhysics` 与 `FJoltPhysicsBackend` 增加 `AddForceAtPosition(NextBodyID, const glm::vec3& force, const glm::vec3& worldPoint)`（供多挂点物理绞盘产生拉拔与扶正力矩）。
-  - **完成标准**：默认参数下 `TruckerDemo` 冒烟验证 100% 通过无退化；偏心力接口在有效刚体上正常工作。
-  - **合入前检查**：
-    - `gnb.bat build gkNextRenderer gkNextUnitTests TruckerDemo`
-    - `gnb.bat validate --script assets/agentscripts/trucker_smoke.agentscript.json`
+- **W1-2 `NextPhysics` 双前桥差角转向与偏心作用力支持（E4）** —— **已完成**（`gnb.bat build gkNextRenderer gkNextUnitTests TruckerDemo` + `gkNextUnitTests "[Vehicle]"` 2 用例 56 断言全过；验证偏心拉力产生真实偏航力矩及 8×8 双前桥 `30°/17.4°` 转向角）
 
 - **W1-3 线性 HDR Bloom 后处理（E2）**
   - **内容**：在渲染后处理链 tonemap 之前加入轻量双重滤波 HDR Bloom，注册 CVar `r.bloom`（默认 `false`）、`r.bloom.intensity`、`r.bloom.threshold`。

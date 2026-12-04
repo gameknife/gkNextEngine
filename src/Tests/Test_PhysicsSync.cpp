@@ -508,3 +508,88 @@ TEST_CASE_METHOD(EngineTestFixture, "Wheeled vehicle suspension and drivetrain t
     physics->RemoveVehicle(climbingVehicle);
     physics->RemoveBody(ramp);
 }
+
+
+TEST_CASE_METHOD(EngineTestFixture, "Off-center force generates torque and 8x8 vehicle applies steerAngleScale",
+                 "[GPU][Integration][Physics][Vehicle][Wandering]")
+{
+    auto* physics = engine_->GetPhysicsEngine();
+    REQUIRE(physics != nullptr);
+    physics->OnSceneStarted();
+
+    const NextBodyID floor =
+        physics->CreateBoxBody({0.0f, -0.5f, 0.0f}, {60.0f, 0.5f, 60.0f}, NextMotionType::Static);
+    const NextBodyID box =
+        physics->CreateBoxBody({0.0f, 1.0f, 0.0f}, {2.0f, 0.5f, 0.5f}, NextMotionType::Dynamic);
+
+    // Pull on the +X tip toward +Z: generates both +Z translation and yaw rotation.
+    for (int step = 0; step < 30; ++step)
+    {
+        const FNextPhysicsBody* state = physics->GetBody(box);
+        REQUIRE(state != nullptr);
+        const glm::vec3 hookPoint = state->position + state->rotation * glm::vec3(1.8f, 0.0f, 0.0f);
+        physics->AddForceAtPosition(box, {0.0f, 0.0f, 12000.0f}, hookPoint);
+        physics->Tick(1.0 / 60.0);
+    }
+    const FNextPhysicsBody* afterPull = physics->GetBody(box);
+    REQUIRE(afterPull != nullptr);
+    const glm::vec3 rotatedX = afterPull->rotation * glm::vec3(1.0f, 0.0f, 0.0f);
+    CHECK(afterPull->position.z > 0.05f);
+    CHECK(std::abs(rotatedX.z) > 0.05f);
+    physics->RemoveBody(box);
+
+    // 8x8 heavy transporter with dual steered front axles (1.0x and 0.58x Ackermann ratio).
+    FNextVehicleSettings settings;
+    settings.chassisHalfExtent = {5.8f, 0.9f, 1.65f};
+    settings.initialPosition = {0.0f, 2.2f, 0.0f};
+    settings.mass = 16000.0f;
+    settings.maxSteerAngleDeg = 30.0f;
+    settings.engine.maxTorque = 5200.0f;
+    constexpr float axleX[4] = {4.2f, 1.8f, -1.8f, -4.2f};
+    for (int axle = 0; axle < 4; ++axle)
+    {
+        for (int side = 0; side < 2; ++side)
+        {
+            FNextWheelSettings wheel;
+            wheel.position = {axleX[axle], -0.4f, side ? -1.75f : 1.75f};
+            wheel.radius = 0.8f;
+            wheel.width = 0.62f;
+            wheel.suspensionMin = 0.20f;
+            wheel.suspensionMax = 0.72f;
+            wheel.suspensionFrequency = axle < 2 ? 1.15f : 1.35f;
+            wheel.suspensionDamping = 0.45f;
+            wheel.steered = axle < 2;
+            wheel.steerAngleScale = axle == 1 ? 0.58f : 1.0f;
+            wheel.driven = axle >= 2;
+            settings.wheels.push_back(wheel);
+        }
+    }
+    const NextVehicleID rig = physics->CreateWheeledVehicle(settings);
+    REQUIRE(rig != invalidNextVehicleId);
+    physics->SetVehicleAllWheelDrive(rig, true);
+    physics->SetVehicleInput(rig, {0.2f, 1.0f, 0.0f, 0.0f});
+    for (int step = 0; step < 30; ++step)
+    {
+        physics->Tick(1.0 / 60.0);
+    }
+
+    FNextVehicleTelemetry telemetry;
+    REQUIRE(physics->GetVehicleTelemetry(rig, telemetry));
+    CHECK(telemetry.wheelSlip.size() == 8);
+    CHECK(telemetry.wheelContact.size() == 8);
+
+    glm::vec3 pos0, pos1;
+    glm::quat rot0, rot1;
+    REQUIRE(physics->GetVehicleWheelLocalTransform(rig, 0, pos0, rot0));
+    REQUIRE(physics->GetVehicleWheelLocalTransform(rig, 2, pos1, rot1));
+    // Measure wheel axle vector (+Z) so wheel spin about Z does not alias steering angle.
+    const glm::vec3 axle0 = rot0 * glm::vec3(0.0f, 0.0f, 1.0f);
+    const glm::vec3 axle1 = rot1 * glm::vec3(0.0f, 0.0f, 1.0f);
+    const float steer0 = std::abs(std::atan2(axle0.x, axle0.z));
+    const float steer1 = std::abs(std::atan2(axle1.x, axle1.z));
+    CHECK(steer0 == Catch::Approx(glm::radians(30.0f)).margin(glm::radians(1.5f)));
+    CHECK(steer1 == Catch::Approx(glm::radians(30.0f * 0.58f)).margin(glm::radians(1.5f)));
+
+    physics->RemoveVehicle(rig);
+    physics->RemoveBody(floor);
+}

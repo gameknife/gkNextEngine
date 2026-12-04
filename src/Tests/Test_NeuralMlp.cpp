@@ -19,7 +19,8 @@
 #include <random>
 #include <vector>
 
-// The neural MLP of assets/shaders/common/NeuralMlp.slang, both backends, driven through
+// The neural MLP of assets/shaders/common/NeuralMlp.slang, both backends, and the hash-grid encoding of
+// common/NeuralHashGrid.slang, driven through
 // Util.NeuralMlpTestScalar / Util.NeuralMlpTest.comp.slang (docs/designs/neural-radiance-cache-design.md §11).
 // The task and the shader modes are described in assets/shaders/common/NeuralMlpTest.slang.
 namespace
@@ -51,7 +52,18 @@ namespace
         Adam = 2,
         LossGradient = 3,
         PackBias = 4,
+        HashGridEncode = 5,
+        HashGridBackward = 6,
     };
+
+    // The NRC hash grid (design §6): 10 levels of 2 features, 2^16 entries a level, cells from 16 m down
+    // to 0.1 m. A point's row in the hash-grid modes is its position, a pad and its feature gradient.
+    constexpr int neuralHashLevels = 10;
+    constexpr int neuralHashFeatures = 2 * neuralHashLevels;
+    constexpr int neuralHashRowFloats = 4 + neuralHashFeatures;
+    constexpr uint32_t neuralHashTableSize = 1u << 16;
+    constexpr float neuralHashCoarsestCell = 16.0f;
+    constexpr float neuralHashFinestCell = 0.1f;
 
     // Mirrors PushConsts of common/NeuralMlpTest.slang after the 16-byte view header.
     struct FNeuralMlpTestParams
@@ -65,9 +77,9 @@ namespace
         float beta2 = 0.0f;
         float epsilon = 0.0f;
         float gradientScale = 0.0f;
-        uint32_t pad0 = 0;
-        uint32_t pad1 = 0;
-        uint32_t pad2 = 0;
+        uint32_t hashTableMask = 0;
+        float hashCoarsestScale = 0.0f;
+        float hashLevelGrowth = 0.0f;
         VkDeviceAddress paramsAddress = 0;
         VkDeviceAddress gradientsAddress = 0;
         VkDeviceAddress momentsAddress = 0;
@@ -432,6 +444,69 @@ namespace
         std::unique_ptr<FNeuralDeviceBuffer> table_;
     };
 
+    // CPU mirror of HashGridEncoding<10> (assets/shaders/common/NeuralHashGrid.slang). Level l has
+    // coarsestScale * levelGrowth^l cells per metre, built by repeated fp32 multiplication as the shader
+    // does, so both sides scale a point to the same floats and pick the same cells.
+    struct FNeuralHashGrid
+    {
+        float coarsestScale = 1.0f / neuralHashCoarsestCell;
+        float levelGrowth = static_cast<float>(
+            std::pow(static_cast<double>(neuralHashCoarsestCell / neuralHashFinestCell), 1.0 / (neuralHashLevels - 1)));
+
+        // visit(level, entry, weight) for the 8 corners of the point's cell at every level; entry indexes the
+        // table in two-feature entries, and a feature is the weighted sum of its entries.
+        template <class Visit>
+        void Corners(const float* position, Visit&& visit) const
+        {
+            float scale = coarsestScale;
+            for (int level = 0; level < neuralHashLevels; ++level)
+            {
+                int32_t cell[3];
+                float t[3];
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    const float scaled = position[axis] * scale;
+                    const float cellFloor = std::floor(scaled);
+                    t[axis] = scaled - cellFloor;
+                    cell[axis] = static_cast<int32_t>(cellFloor);
+                }
+                for (int corner = 0; corner < 8; ++corner)
+                {
+                    const int offset[3] = {corner & 1, (corner >> 1) & 1, corner >> 2};
+                    float weight = 1.0f;
+                    uint32_t c[3];
+                    for (int axis = 0; axis < 3; ++axis)
+                    {
+                        weight *= offset[axis] != 0 ? t[axis] : 1.0f - t[axis];
+                        c[axis] = static_cast<uint32_t>(cell[axis] + offset[axis]);
+                    }
+                    const uint32_t hash = c[0] ^ (c[1] * 2654435761u) ^ (c[2] * 805459861u);
+                    visit(level, static_cast<size_t>(level) * neuralHashTableSize + (hash & (neuralHashTableSize - 1)),
+                          weight);
+                }
+                scale *= levelGrowth;
+            }
+        }
+
+        // The smallest distance from the point to a cell face, in cells, over every level and axis.
+        float FaceDistance(const float* position) const
+        {
+            float distance = 1.0f;
+            float scale = coarsestScale;
+            for (int level = 0; level < neuralHashLevels; ++level)
+            {
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    const float scaled = position[axis] * scale;
+                    const float t = scaled - std::floor(scaled);
+                    distance = std::min({distance, t, 1.0f - t});
+                }
+                scale *= levelGrowth;
+            }
+            return distance;
+        }
+    };
+
     // A normal fp16 value, as its bits, to float; exact.
     float NeuralHalfToFloat(uint16_t bits)
     {
@@ -543,6 +618,188 @@ TEST_CASE_METHOD(EngineTestFixture, "Relative L2 loss gradient matches central d
             CHECK(std::abs(gradient - difference) <= tolerance);
         }
     }
+}
+
+// The hash-grid features and the table gradient bwd_diff produces, against the CPU mirror entry by entry,
+// and the gradient against a central difference of the GPU encoding along a random table direction.
+TEST_CASE_METHOD(EngineTestFixture, "Hash-grid encoding and its autodiff gradient match a reference",
+                 "[GPU][Unit][Neural]")
+{
+    auto& renderer = engine_->GetRenderer();
+    if (!renderer.SupportsBufferFloat32AtomicAdd())
+    {
+        SKIP("the device has no fp32 buffer atomic add, which gradient accumulation needs");
+    }
+    auto& commandPool = renderer.CommandPool();
+
+    constexpr uint32_t pointCount = 64;
+    const size_t tableFloats = static_cast<size_t>(neuralHashLevels) * neuralHashTableSize * 2;
+    const FNeuralHashGrid grid;
+
+    std::mt19937 rng(13);
+    std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+    std::vector<float> table(tableFloats);
+    std::vector<float> direction(tableFloats);
+    for (size_t i = 0; i < tableFloats; ++i)
+    {
+        table[i] = unit(rng);
+        direction[i] = unit(rng);
+    }
+    // The encoding is linear in the table, so a central difference is exact for any step; a whole unit
+    // keeps fp32 rounding of the two sides out of it.
+    constexpr float step = 1.0f;
+    std::vector<float> tablePlus(tableFloats);
+    std::vector<float> tableMinus(tableFloats);
+    for (size_t i = 0; i < tableFloats; ++i)
+    {
+        tablePlus[i] = table[i] + step * direction[i];
+        tableMinus[i] = table[i] - step * direction[i];
+    }
+
+    // Points in a 100 m box around the origin, both signs of every coordinate. CPU and GPU round the same
+    // products, but a point within rounding of a cell face could still fall into different cells.
+    std::vector<float> rows;
+    {
+        std::uniform_real_distribution<float> coordinate(-50.0f, 50.0f);
+        while (rows.size() < static_cast<size_t>(pointCount) * neuralHashRowFloats)
+        {
+            const float position[3] = {coordinate(rng), coordinate(rng), coordinate(rng)};
+            if (grid.FaceDistance(position) < 1e-3f)
+            {
+                continue;
+            }
+            rows.insert(rows.end(), {position[0], position[1], position[2], 0.0f});
+            for (int k = 0; k < neuralHashFeatures; ++k)
+            {
+                rows.push_back(unit(rng));
+            }
+        }
+    }
+
+    FNeuralDeviceBuffer tableBuffer(commandPool, "NeuralHashGridTest Table", table);
+    FNeuralDeviceBuffer tablePlusBuffer(commandPool, "NeuralHashGridTest TablePlus", tablePlus);
+    FNeuralDeviceBuffer tableMinusBuffer(commandPool, "NeuralHashGridTest TableMinus", tableMinus);
+    FNeuralDeviceBuffer gradientBuffer(commandPool, "NeuralHashGridTest Gradients", std::vector<float>(tableFloats, 0.0f));
+    FNeuralDeviceBuffer rowBuffer(commandPool, "NeuralHashGridTest Rows", rows);
+    // The features of the three tables, one after the other.
+    const size_t featureFloats = static_cast<size_t>(pointCount) * neuralHashFeatures;
+    FNeuralDeviceBuffer featureBuffer(commandPool, "NeuralHashGridTest Features", std::vector<float>(3 * featureFloats, 0.0f));
+
+    Vulkan::PipelineCommon::ZeroBindCustomPushConstantPipeline pipeline(
+        renderer.SwapChain(), neuralMlpScalarShader, sizeof(FNeuralMlpTestParams));
+
+    FNeuralMlpTestParams base;
+    base.count = pointCount;
+    base.hashTableMask = neuralHashTableSize - 1;
+    base.hashCoarsestScale = grid.coarsestScale;
+    base.hashLevelGrowth = grid.levelGrowth;
+    base.gradientsAddress = gradientBuffer.Address();
+    base.inputAddress = rowBuffer.Address();
+    Vulkan::SingleTimeCommands::Submit(commandPool, [&](VkCommandBuffer commandBuffer)
+    {
+        const VkDeviceAddress tables[3] = {tableBuffer.Address(), tablePlusBuffer.Address(), tableMinusBuffer.Address()};
+        for (int run = 0; run < 3; ++run)
+        {
+            FNeuralMlpTestParams encode = base;
+            encode.mode = ENeuralTestMode::HashGridEncode;
+            encode.paramsAddress = tables[run];
+            encode.outputAddress = featureBuffer.Address() + run * featureFloats * sizeof(float);
+            NeuralDispatch(commandBuffer, pipeline, encode);
+        }
+        FNeuralMlpTestParams backward = base;
+        backward.mode = ENeuralTestMode::HashGridBackward;
+        backward.paramsAddress = tableBuffer.Address();
+        NeuralDispatch(commandBuffer, pipeline, backward);
+    });
+    const std::vector<float> features = featureBuffer.Read<float>(commandPool);
+    const std::vector<float> gradients = gradientBuffer.Read<float>(commandPool);
+
+    std::vector<double> expectedFeatures(featureFloats, 0.0);
+    std::vector<double> expectedGradients(tableFloats, 0.0);
+    std::vector<uint8_t> touched(tableFloats, 0);
+    for (uint32_t point = 0; point < pointCount; ++point)
+    {
+        const float* row = &rows[static_cast<size_t>(point) * neuralHashRowFloats];
+        grid.Corners(row, [&](int level, size_t entry, float weight)
+        {
+            for (int feature = 0; feature < 2; ++feature)
+            {
+                const size_t index = 2 * entry + feature;
+                const int k = 2 * level + feature;
+                expectedFeatures[static_cast<size_t>(point) * neuralHashFeatures + k] += weight * table[index];
+                expectedGradients[index] += weight * row[4 + k];
+                touched[index] = 1;
+            }
+        });
+    }
+
+    // Features are sums of 8 products of values in [-1, 1]: rounding stays far below 1e-5.
+    double worstFeature = 0.0;
+    size_t worstFeatureIndex = 0;
+    for (size_t i = 0; i < featureFloats; ++i)
+    {
+        const double error = std::abs(features[i] - expectedFeatures[i]);
+        if (error > worstFeature)
+        {
+            worstFeature = error;
+            worstFeatureIndex = i;
+        }
+    }
+    INFO("worst feature: point " << worstFeatureIndex / neuralHashFeatures << " feature "
+         << worstFeatureIndex % neuralHashFeatures << ", GPU " << features[worstFeatureIndex] << ", reference "
+         << expectedFeatures[worstFeatureIndex]);
+    CHECK(worstFeature <= 1e-5);
+
+    // Every touched entry holds its sum of weighted feature gradients (atomics in any order), every other
+    // entry stays exactly zero.
+    size_t touchedCount = 0;
+    size_t strayCount = 0;
+    double worstGradient = 0.0;
+    size_t worstGradientIndex = 0;
+    for (size_t i = 0; i < tableFloats; ++i)
+    {
+        if (touched[i] == 0)
+        {
+            strayCount += gradients[i] != 0.0f ? 1 : 0;
+            continue;
+        }
+        ++touchedCount;
+        const double error = std::abs(gradients[i] - expectedGradients[i]) / std::max(1.0, std::abs(expectedGradients[i]));
+        if (error > worstGradient)
+        {
+            worstGradient = error;
+            worstGradientIndex = i;
+        }
+    }
+    INFO("touched table floats: " << touchedCount << " of at most " << pointCount * neuralHashFeatures * 8);
+    INFO("worst gradient: entry " << worstGradientIndex / 2 << " feature " << worstGradientIndex % 2 << ", GPU "
+         << gradients[worstGradientIndex] << ", reference " << expectedGradients[worstGradientIndex]);
+    CHECK(touchedCount > static_cast<size_t>(pointCount) * neuralHashFeatures * 4);
+    CHECK(strayCount == 0);
+    CHECK(worstGradient <= 1e-5);
+
+    // d/ds of sum_points dFeatures . features(table + s * direction) at s = 0, by central difference of the
+    // GPU encoding, against the directional derivative of the bwd_diff gradient.
+    double objectivePlus = 0.0;
+    double objectiveMinus = 0.0;
+    for (uint32_t point = 0; point < pointCount; ++point)
+    {
+        for (int k = 0; k < neuralHashFeatures; ++k)
+        {
+            const double dFeature = rows[static_cast<size_t>(point) * neuralHashRowFloats + 4 + k];
+            const size_t i = static_cast<size_t>(point) * neuralHashFeatures + k;
+            objectivePlus += dFeature * features[featureFloats + i];
+            objectiveMinus += dFeature * features[2 * featureFloats + i];
+        }
+    }
+    const double difference = (objectivePlus - objectiveMinus) / (2.0 * step);
+    double directional = 0.0;
+    for (size_t i = 0; i < tableFloats; ++i)
+    {
+        directional += static_cast<double>(gradients[i]) * direction[i];
+    }
+    INFO("central difference " << difference << ", autodiff along the direction " << directional);
+    CHECK(std::abs(difference - directional) <= 1e-3 * std::abs(directional));
 }
 
 TEST_CASE_METHOD(EngineTestFixture, "Cooperative-vector MLP learns sin(pi x) cos(pi y)", "[GPU][Unit][Neural]")

@@ -20,7 +20,7 @@ last_updated: 2026-12-04
 
 - 作为 `IRadianceCache` 的新实现接入 PathTracing。SHARC 保持默认，`r.nrc.enable` 切到 NRC。
 - 回答“值不值”：同等耗时下比较 NRC 与 SHARC 相对参考图的误差，验收标准见 §11。
-- 留下可复用的部分：设备能力探测、`NeuralMlp` Slang 模块（CoopVec 与标量两个后端）、Adam、单元测试。
+- 留下可复用的部分：设备能力探测、`Shader.Neural` Slang 模块（MLP 的 CoopVec 与标量两个后端、哈希网格编码、Adam）、单元测试。
 
 非目标：
 
@@ -136,7 +136,7 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
 
 | 项 | 初值 | 说明 |
 |---|---|---|
-| 位置编码 | 多分辨率哈希网格：L = 10 级，每级 F = 2 个特征，每级 T = 2^16 项（`r.nrc.hashTablePow2`） | 世界空间，三线性插值。格尺寸从 `r.nrc.coarsestCell`（16 m）到 `r.nrc.finestCell`（0.1 m）按几何级数分布 |
+| 位置编码 | 多分辨率哈希网格：L = 10 级，每级 F = 2 个特征，每级 T = 2^16 项（`r.nrc.hashTablePow2`） | 世界空间，三线性插值。格尺寸从 `r.nrc.coarsestCell`（16 m）到 `r.nrc.finestCell`（0.1 m）按几何级数分布：第 l 级每米 `coarsestScale · levelGrowth^l` 格，`levelGrowth = (16 / 0.1)^(1/9) ≈ 1.758`。所有级都哈希（世界无界，没有 instant-ngp 粗级的直接索引），哈希是 instant-ngp 的三素数异或。表为 fp32，每级 512 KiB，共 5 MiB |
 | 其他输入 | 入射方向 3、法线 3、粗糙度 `1 − e^(−r)` 1、diffuse albedo 3、金属度 1 | 共 11 维，加上 20 个哈希特征为 31，补零到 32。材质读取方式与 `SharcMaterialRoughness` 相同 |
 | MLP | 32 → 64 → 64 → 64 → 16 | 隐层 ReLU，输出层线性，只用前 3 个输出，使用时取 `max(0, ·)`。约 1.15 万参数 |
 | 精度 | 前向 fp16；MLP 梯度 fp32 累加；主权重和 Adam 状态 fp32 | fp32 训练累加是开启条件（§9），不做 fp16 累加的回退。fp16 累加加 loss scaling 只作为 M3 的性能实验 |
@@ -255,8 +255,16 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
       `PackBias` 每线程写一个 fp16 偏置。
       Slang 的 CoopVec 指针重载接收 `void*`、不带偏移参数，偏移要先加到 `uint64_t` 地址上；
       用 `uint8_t*` 做指针运算会引入 Int8 capability。
+  - `assets/shaders/common/NeuralHashGrid.slang`：多分辨率哈希网格，同属 `Shader/Neural.slang` 模块，与 NRC 无关。
+    - `HashGridParams`：表与梯度表的指针、`tableMask`、`coarsestScale`、`levelGrowth`。第 l 级占第
+      `l · T` 起的 T 项，每项两个 fp32 特征；梯度表同布局。
+    - `HashGridEncoding<Levels>`：`Encode` 输出 `float2 features[Levels]`；它是 `[Differentiable]` 的，但点的位置
+      是 `no_diff`，只对表求导（NRC 不需要对位置的梯度）。`Backward(grid, position, dFeatures)` 就是
+      `bwd_diff(Encode)`，把表的梯度累加进梯度表。
+    - 读表是一个带 `[BackwardDerivative]` 的函数，它的导数是对梯度表同一项的 fp32 原子加。这样插值的反传完全由
+      Slang 生成，读表之外不写任何梯度代码。
   - `assets/shaders/common/NeuralMlpTest.slang`：两个测试 shader 共用的任务、采样、编码、push constant 和 Adam pass。
-  - `assets/shaders/common/Nrc.slang`：哈希网格编码、训练记录格式、`FNrcTrainCache` / `FNrcQueryCache`。
+  - `assets/shaders/common/Nrc.slang`：NRC 专用的部分：输入的拼装、训练记录格式、`FNrcTrainCache` / `FNrcQueryCache`。
   - 入口：`Core.NrcTrainSample`、`Core.NrcTrain`、`Core.NrcOptimize`、`Core.NrcQuery`，每个都有对应的 `*Scalar` 入口。
 - **C++**：
   - `Engine/Vulkan/CooperativeVector.{hpp,cpp}` 的布局转换属于底座：
@@ -277,7 +285,9 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
     `dx = Wᵀ·dy`（`coopVecMatMul` 转置）、`dW += dy·xᵀ`（`coopVecOuterProductAccumulate`）、
     `db += dy`（`coopVecReduceSumAccumulate`）。
   - 哈希网格插值、输入编码和 loss 这些标量部分用 Slang 的 `[Differentiable]` / `bwd_diff`，
-    不手写梯度，并用有限差分单测校验。
+    不手写梯度，并用单测校验（§11 测试 3）。
+  - 两段在输入处接上：`CoopVecMlp::Backward` 返回对输入的梯度，前 20 维转成 fp32 交给
+    `HashGridEncoding::Backward`。
   - Slang 2026.23.1 已让 `CoopVec` 成为 `IDifferentiable`，但矩阵操作本身还不可微。等 `coopVecMatMulAdd`
     有了反向导数，手写的反向传播再改为自动生成。
 
@@ -287,7 +297,12 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
 
 1. 用 MLP 拟合一个二维函数：两个后端都要在 N 步内把 loss 降到阈值以下；
 2. 在相同权重下，CoopVec 与标量后端的前向输出在 fp16 容差内一致；
-3. 哈希网格与 loss 的梯度与有限差分一致（标量 fp32）；
+3. 梯度正确（标量 fp32）：
+   - loss：`bwd_diff` 的梯度与中心有限差分一致；
+   - 哈希网格：64 个随机点（100 m 见方、避开格面）在随机表上的特征，以及 `bwd_diff` 累加出的梯度表，与测试里的
+     CPU 实现（`FNeuralHashGrid`）逐项比较。梯度表还要沿一个随机方向，与 GPU 编码的中心差分比较。
+     编码对表是线性的，逐项做有限差分只会重算一遍插值权重，所以逐项比较用独立的 CPU 实现，
+     有限差分只做方向导数；
 4. 布局转换往返（row-major → optimal → row-major）结果不变：fp16 InferencingOptimal、fp16 TrainingOptimal 与原数据的
    fp16 值逐位相同（测试数据本身取 fp16 可精确表示的值），fp32 TrainingOptimal 逐位相同。
 
@@ -306,6 +321,10 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
 - 测试 2 用初始权重比较 1024 个点的全部 16 个输出，最大差值是容差的 0.46。
 - pack 大小（NRC 形状）：fp16 InferencingOptimal 22528 字节，fp16 TrainingOptimal 43008 字节，
   fp32 TrainingOptimal 45056 字节；flat fp32 参数 45888 字节（11472 个）。
+- 测试 3 的哈希网格部分，测试 64 个点共写到梯度表 9014 个 float（上限 10240，粗级有共用的角）：
+  - 与 CPU 实现比，特征最大误差 1.1e-7，梯度最大误差 5.4e-8，阈值都是 1e-5；
+  - 中心差分与方向导数相差 8.6e-8，容差是方向导数的 1e-3（7.7e-3）；
+  - 把反向的写入位置故意错开一项时，两项检查都失败。
 
 **接口改动**：§5 的改动提交后，`gkNextVisualTest` 中 PathTracing 场景的 baseline RMSE 不变。
 
@@ -337,7 +356,7 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
   这一步能看到网络实时学到的场景光照，以及移动光源后的重新适应，但不影响最终画面。
 - **M2 查询与评估**：`Core.NrcQuery` 与 `ResolvePending`，按 §11 做等耗时对比和调参，决定默认值与放宽查询条件。
 - **M3 性能**：NRC 各 pass 在 CoopVec 与标量后端下的耗时倍数（MLP 单独的倍数已在 M0 量过，§11）、minibatch 数、
-  fp16 累加、查询压缩 pass（视 M2 的测量结果而定）。
+  fp16 累加、哈希表梯度的 wave 内合并、查询压缩 pass（视 M2 的测量结果而定）。
 
 ## 13. 风险、未决项与不选的方向
 
@@ -346,7 +365,10 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
 - **设备覆盖**：fp32 训练累加和 fp16 可转置组合已在 4070 上确认（§2），并设为开启条件（§9）。
   缺少其中任一项的设备整体回退到 SHARC，不做 fp16 累加的反向传播。
 - **大世界**：NextDayz 地图有 1–5 km，世界空间哈希网格可能冲突严重，最细格也可能不够。
-  备选方案是参考 SHARC，按相机距离分级。
+  备选方案是参考 SHARC，按相机距离分级。fp32 位置本身够用：5 km 处最细级的格坐标约 5 万，舍入只有 0.4% 格。
+- **哈希表梯度的原子争用**：每个训练样本对表做 160 次 fp32 原子加（10 级 × 8 角 × 2 特征）。粗级的格有 16 m，
+  一帧 6.5 万个样本里大量落在同一批项上。N1-4 先实测训练 pass 的耗时；不够快时，在 wave 内把同一项的梯度先合并再加
+  （M3）。
 - **时域稳定性**：在线训练会引入闪烁，可用的手段是 EMA、学习率、每帧步数；与 DLSS-RR 和时域滤波的相互作用要在 M2 观察。
 - **确定性**：原子累加的顺序不固定，开启 NRC 后画面不能逐位复现。
   `gnb shot` / `gnb validate` 的 baseline 默认不开 NRC；NRC 自己的视觉测试需要容差。

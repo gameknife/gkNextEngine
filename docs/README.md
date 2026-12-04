@@ -46,7 +46,7 @@
 - [SoftwareModern / SoftwareTracing 性能分析与优化方案](designs/software-modern-performance-analysis.md)（代码审计完成；优化待实施）
 - [大气散射与高度雾](designs/atmosphere-and-height-fog-design.md)
 - [GI 缓存与体素资源](designs/gi-cache-architecture.md)
-- [神经辐射缓存（NRC）与 Slang 神经着色底座](designs/neural-radiance-cache-design.md)（实施中：M0 底座进行到 N0-5，执行计划见下方“剩余计划”；CoopVec 在线训练 MLP，与 SHARC A/B）
+- [神经辐射缓存（NRC）与 Slang 神经着色底座](designs/neural-radiance-cache-design.md)（实施中：M0 底座进行到 N0-6，执行计划见下方“剩余计划”；CoopVec 在线训练 MLP，与 SHARC A/B）
 - [AmbientCube Bake 磁盘缓存](designs/ambientcube-bake-cache-design.md)
 - [CPU TLAS 快照与后台重建](designs/cpu-tlas-snapshot-architecture.md)
 - [RenderView 多视图](designs/multi-viewport-renderview-design.md)
@@ -137,7 +137,7 @@
 - [PathTracing 材质模型统一](plans/shader-material-model-unification-plan.md)（待审阅）
 - [地理城市生成剩余项](plans/geo-city-generation-plan.md)（P0–P5 已完成；只保留未完成项）
 - [ScadLibrary AI 创作收口](plans/scadlibrary-ai-authoring-plan.md)（M0–M4 已完成；只剩 ScadStudio 退役门槛）
-- [神经辐射缓存（NRC）实施计划](plans/neural-radiance-cache-plan.md)（实施中：N0-1～N0-5 已完成；`N0` 底座：桌面 Vulkan 1.3、CoopVec 能力探测、`NeuralMlp` 两个后端与四个单测 → `N1–N3` 训练旁路、查询评估、性能）
+- [神经辐射缓存（NRC）实施计划](plans/neural-radiance-cache-plan.md)（实施中：N0-1～N0-6 已完成；`N0` 底座：桌面 Vulkan 1.3、CoopVec 能力探测、`NeuralMlp` 两个后端与四个单测 → `N1–N3` 训练旁路、查询评估、性能）
 
 未在本页重复列出的具体 loader、游戏代码入口和验证命令，以对应 `AGENT_GUIDE/`、代码旁注释与
 `gnb <command> --help` 为准。

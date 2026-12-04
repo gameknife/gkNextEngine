@@ -95,6 +95,51 @@ void LossGradient(uint index)
     }
 }
 
+typealias Grid = HashGridEncoding<hashGridLevels>;
+
+HashGridParams LoadHashGrid()
+{
+    HashGridParams grid;
+    grid.table = (float*)pushConsts.ParamsAddress;
+    grid.gradients = (float*)pushConsts.GradientsAddress;
+    grid.tableMask = pushConsts.HashTableMask;
+    grid.coarsestScale = pushConsts.HashCoarsestScale;
+    grid.levelGrowth = pushConsts.HashLevelGrowth;
+    return grid;
+}
+
+void HashGridEncode(uint index)
+{
+    if (index >= pushConsts.Count)
+    {
+        return;
+    }
+    float* row = (float*)pushConsts.InputAddress + index * hashGridRowFloats;
+    float2 features[hashGridLevels];
+    Grid.Encode(LoadHashGrid(), float3(row[0], row[1], row[2]), features);
+    float* output = (float*)pushConsts.OutputAddress + index * hashGridFeatureCount;
+    for (int level = 0; level < hashGridLevels; ++level)
+    {
+        output[2 * level] = features[level].x;
+        output[2 * level + 1] = features[level].y;
+    }
+}
+
+void HashGridBackward(uint index)
+{
+    if (index >= pushConsts.Count)
+    {
+        return;
+    }
+    float* row = (float*)pushConsts.InputAddress + index * hashGridRowFloats;
+    float2 dFeatures[hashGridLevels];
+    for (int level = 0; level < hashGridLevels; ++level)
+    {
+        dFeatures[level] = float2(row[4 + 2 * level], row[5 + 2 * level]);
+    }
+    Grid.Backward(LoadHashGrid(), float3(row[0], row[1], row[2]), dFeatures);
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void main(uint3 dispatchThreadId : SV_DispatchThreadID)
@@ -113,6 +158,12 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
         break;
     case modeLossGradient:
         LossGradient(index);
+        break;
+    case modeHashGridEncode:
+        HashGridEncode(index);
+        break;
+    case modeHashGridBackward:
+        HashGridBackward(index);
         break;
     default:
         break;

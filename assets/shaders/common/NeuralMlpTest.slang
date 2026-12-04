@@ -12,12 +12,26 @@
 //   3 LossGradient  scalar only, one thread per point: 3 predictions and 3 targets in; the autodiff
 //                   gradient, the loss at prediction +/- h per channel with the reference held, and h out
 //   4 PackBias      cooperative vectors only, one thread per bias: fp32 parameters -> fp16 biases
+//   5 HashGridEncode    scalar only, one thread per point: the hash-grid features of the point, with the
+//                       table at Params
+//   6 HashGridBackward  scalar only, one thread per point: accumulates the table gradient for the
+//                       point's feature gradient into Gradients
+// Both hash-grid modes read hashGridRowFloats floats per point: the position (3), a pad, and the
+// feature gradient (hashGridFeatureCount), which Encode ignores. Encode writes hashGridFeatureCount
+// features per point.
 
 static const uint modeEvaluate = 0;
 static const uint modeTrainStep = 1;
 static const uint modeAdam = 2;
 static const uint modeLossGradient = 3;
 static const uint modePackBias = 4;
+static const uint modeHashGridEncode = 5;
+static const uint modeHashGridBackward = 6;
+
+// The NRC grid (design §6): 10 levels of 2 features.
+static const int hashGridLevels = 10;
+static const int hashGridFeatureCount = 2 * hashGridLevels;
+static const int hashGridRowFloats = 4 + hashGridFeatureCount;
 
 static const int testInputs = 32;
 static const int testHidden = 64;
@@ -45,9 +59,10 @@ struct PushConsts
     float Beta2;
     float Epsilon;
     float GradientScale;
-    uint Pad0;
-    uint Pad1;
-    uint Pad2;
+    // The hash-grid modes' HashGridParams; the table is at Params, its gradient at Gradients.
+    uint HashTableMask;
+    float HashCoarsestScale;
+    float HashLevelGrowth;
     uint64_t ParamsAddress;
     uint64_t GradientsAddress;
     // First moments, then second moments, Count each.

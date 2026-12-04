@@ -27,7 +27,7 @@ last_updated: 2026-12-04
 | smoke | `gnb.bat validate --all --tag smoke` | 13/13 |
 | 行数 | `gnb.bat loc` | Engine 低于 50k；NRC 的 C++ 合计不超过 800 行（设计 §10） |
 
-**全量单测的已知失败基线**（N0-5 合入时，618 个用例中 8 个失败，都与 NRC 无关。其中 6 个带 `[GPU]` tag：物理推进的 5 个和 `Terrain walkability`）：
+**全量单测的已知失败基线**（N0-6 合入时，619 个用例中 8 个失败，都与 NRC 无关。其中 6 个带 `[GPU]` tag：物理推进的 5 个和 `Terrain walkability`）：
 
 - 物理推进：`Physical Simulation of Static Body Visibility`、`SetBodyVelocity Reactivates Resting Dynamic Body`、
   `Dynamic Physics Offset Uses Local Space`、`Wheeled vehicle suspension and drivetrain telemetry`、
@@ -68,12 +68,21 @@ last_updated: 2026-12-04
   - 参与转换的缓冲必须 64 字节对齐，用 `BufferAllocationOptions::MinAlignment = 64` 分配，否则 validation 报
     `srcData/dstData.deviceAddress must be 64 byte aligned`；
   - 转换不在 sync1 的任何 stage 里，barrier 用 `VK_PIPELINE_STAGE_ALL_COMMANDS_BIT`（测试里的 `NeuralBarrier`）。
+- **哈希网格已就绪（N0-6）。** 在 `common/NeuralHashGrid.slang`，属于 `Shader.Neural` 模块，不在计划里写的 `Nrc.slang`：
+  它与 NRC 无关，`Nrc.slang` 留给 NRC 专用的部分。说明见设计 §6 和 §10。M1 直接用到的有：
+  - `HashGridEncoding<10>.Encode(grid, position, features)` 输出 `float2 features[10]`；
+    `Backward(grid, position, dFeatures)` 把表的梯度原子累加进 `grid.gradients`；
+  - `HashGridParams` 的 `levelGrowth` 由 C++ 算：`pow(coarsest / finest, 1 / (L - 1))`；`coarsestScale = 1 / coarsest`；
+  - 表的 Adam 与 MLP 共用 `AdamStep`，但设计 §6 要求 lazy 更新（梯度为零的项不动），N1-4 要在 Adam pass 里加这个判断；
+  - 每个样本 160 次原子加，粗级争用重，N1-4 要量训练 pass 的耗时（设计 §13）。
 - **测试 shader 共用一个 include。** `assets/shaders/common/NeuralMlpTest.slang` 放任务、采样、`Encode`、目标函数、
   PCG、push constant 和 Adam pass，以及 mode 表：0 Evaluate（每点输出全部 16 个输出）、1 TrainStep、2 Adam、
-  3 LossGradient（只在标量版）、4 PackBias（只在 CoopVec 版）。`Util.NeuralMlpTestScalar.comp.slang` 与
-  `Util.NeuralMlpTest.comp.slang` 各自只写和后端有关的部分。
+  3 LossGradient（只在标量版）、4 PackBias（只在 CoopVec 版）、5 HashGridEncode、6 HashGridBackward（只在标量版）。
+  push constant 的 `HashTableMask` / `HashCoarsestScale` / `HashLevelGrowth` 给哈希网格用。
+  `Util.NeuralMlpTestScalar.comp.slang` 与 `Util.NeuralMlpTest.comp.slang` 各自只写和后端有关的部分。
 - **测试辅助。** `src/Tests/Test_NeuralMlp.cpp` 里有可复用的设备缓冲（`FNeuralDeviceBuffer`，带 device address、
-  64 字节对齐）、计算 barrier、He 初始化（`NeuralInitialParams`）、拟合流程（`FNeuralFit`）和留出集评估。
+  64 字节对齐）、计算 barrier、He 初始化（`NeuralInitialParams`）、拟合流程（`FNeuralFit`）、留出集评估，
+  以及哈希网格的 CPU 实现（`FNeuralHashGrid`：逐级逐角给出表项和权重）。
 - **单测可开 validation layer（N0-2）。** 设环境变量 `GK_TEST_VULKAN_VALIDATION=1` 后，`EngineTestFixture`
   加上 `--validation`，并把用例运行期间的 validation ERROR（`Vulkan::ValidationErrorCount()`）计为失败。
   CoopVec 用错时常常不报错、只是结果不对，N0-5 起的 CoopVec 单测都要在这个开关下跑。
@@ -93,25 +102,16 @@ last_updated: 2026-12-04
 ## M0 底座
 
 M0 不改动渲染。N0-1（桌面 Vulkan 1.3 instance）、N0-2（单测可开 validation layer）、N0-3（设备能力探测）、
-N0-4（标量后端、loss、Adam）和 N0-5（CoopVec 后端与布局转换）已完成。做完时：设备能力有一行 `[Neural]` 日志，`NeuralMlp.slang` 有两个后端，设计 §11 的四个单元测试全部通过。
-
-### N0-6 哈希网格编码（Slang 自动微分）
-
-- **做法**：
-  - 新增 `assets/shaders/common/Nrc.slang`，内容是多分辨率哈希网格：
-    - 参数：L = 10、F = 2、T = 2^16，格尺寸从 16 m 到 0.1 m（设计 §6）；
-    - 三线性插值标为 `[Differentiable]`，梯度用 `bwd_diff` 求，不手写。
-  - 测试 shader 扩展到 `Util.NeuralMlpTestScalar.comp.slang` 里，新增 mode 5（mode 表在 `common/NeuralMlpTest.slang`）。
-- **单测 3（哈希网格部分）**：在 64 个随机点上，`bwd_diff` 得到的特征梯度与中心有限差分比较，相对误差低于 1e-3。
-  采样点要避开格边界，因为三线性插值在格边界上不可导。
-- **完成标准**：设计 §11 的四个测试全部就位、全部通过。
-- **验证**：通用检查。
+N0-4（标量后端、loss、Adam）、N0-5（CoopVec 后端与布局转换）和 N0-6（哈希网格编码）已完成：设备能力有一行
+`[Neural]` 日志，`Shader.Neural` 有 MLP 的两个后端和哈希网格，设计 §11 的四个单元测试全部就位、全部通过。
 
 ### N0-7 M0 收尾
 
-- 组合、测试阈值和两个后端的单步耗时已随 N0-3 到 N0-5 写进设计 §2 / §6 / §11；收尾时补上哈希网格的结论，
-  并更新 `docs/README.md` 里两条索引的进度。
-- 把 M1 在本文展开到 M0 的粒度。
+- M0 的实测结论（组合、测试阈值、两个后端的单步耗时、哈希网格的误差）已随 N0-3 到 N0-6 写进设计 §2 / §6 / §11 / §13，
+  不再另补。
+- 把 M1 在本文展开到 M0 的粒度：每项的做法、单测、完成标准和验证命令，并把上面“已确认的事实”里只对 M0 有用的条目删掉。
+- 更新 `docs/README.md` 里两条索引的进度（M0 完成）。
+- 只改文档，一个提交。
 
 ## M1 训练旁路（M0 完成后展开）
 

@@ -120,6 +120,8 @@
   [剩余计划](projects/nextra/economy-build-plan.md)
 - NextTotalwar：[行军/地图约束](projects/nexttotalwar/nexttotalwar-mvp-design.md) ·
   [基础战斗循环](projects/nexttotalwar/nexttotalwar-productization-design.md)
+- NextWandering：[《流浪地球》长镜头可玩复刻 × SnowRunner 极地重卡设计](projects/nextwandering/nextwandering-mvp-design.md) ·
+  [MVP 开发计划](projects/nextwandering/nextwandering-mvp-plan.md)（已确认，待实施：54s 镜头播放 ⇄ SnowRunner 式 8×8 重卡分动箱/差速锁/绞盘拉火石 ⇄ 无损回轨）
 - [ScadStudio](projects/scad-studio/architecture.md) ·
   [ScadLibrary AI 实现](projects/scadlibrary/ai-authoring.md) ·
   [StudioSim](projects/studio-sim/architecture.md) ·
@@ -127,6 +129,7 @@
 
 ## 剩余计划
 
+- [NextWandering MVP 开发计划](projects/nextwandering/nextwandering-mvp-plan.md)（待实施，纯 C++：`W0` 拆镜与双路线落位 → `W1` SCAD 自发光 / camkey / 8×8 转向与偏心绞盘力 / HDR Bloom → `W2` C++ 白盒长镜头 → `W3` 资产与极寒光影 → `W4` SnowRunner 式 8×8 分动箱/差速锁/绞盘火石转运 + 无损回轨）
 - [NextDayz 皮克斯感 Low-Poly 视觉升级](projects/nextdayz/nextdayz-visual-upgrade-plan.md)（待实施；`V0-1` 微缩样板间 → `V1` SCAD 圆角/扫掠与 SSS/Sheen/Foliage 底座 → `V2–V5` 光影、角色、植被与地域建筑重塑）
 - [大地图 GI 覆盖：Voxel / AmbientCube clipmap](plans/ambientcube-clipmap-plan.md)（阶段 1–4 已实施：
   5 级贴合场景布局、probe 发布规则、DDA 多级行走、环形寻址、brick 粒度管线、近场跟随滚动、级间过渡、pong

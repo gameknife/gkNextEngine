@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <fmt/format.h>
 #include <utility>
 #include <SDL3/SDL.h>
@@ -210,6 +211,7 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
                 return ids;
             });
     reg.Add("mapOpen", [this]() { return showMap_; });
+    reg.Add("groundY", [this]() { return static_cast<double>(PlayerGround().y); });
     reg.Add("cameraView", [this]() -> std::string
             { return vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab ? "cab" : "orbit"; });
     reg.Add("playerX", [this]()
@@ -645,6 +647,30 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
 
 void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
 {
+    // "@x,y[,heading]": the truck to a map point (SCAD x east, y north; heading in degrees
+    // counter-clockwise from east), for scripted drives over a given stretch.
+    if (!siteId.empty() && siteId[0] == '@')
+    {
+        float sx = 0.0f;
+        float sy = 0.0f;
+        float heading = 0.0f;
+        const int read = std::sscanf(siteId.c_str() + 1, "%f,%f,%f", &sx, &sy, &heading);
+        if (read < 2 || mode_ != EMode::Drive || !vehicle_.IsActive())
+        {
+            SPDLOG_WARN("[NextWandering] nw.debugWarp '{}': needs '@x,y[,heading]' while driving", siteId);
+            return;
+        }
+        glm::vec3 pos(sx, 0.0f, -sy);
+        pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, 0.0f);
+        winch_.Detach();
+        vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos,
+                         glm::angleAxis(glm::radians(heading), glm::vec3(0.0f, 1.0f, 0.0f)));
+        haul_.ResetShockTracking();
+        vehicleCamera_.Reset(vehicle_);
+        cameraHandoff_.Cancel();
+        PushToast(fmt::format("[debug] 传送到 ({:.0f}, {:.0f})", sx, sy));
+        return;
+    }
     const NextWandering::FSiteMarker* site = haul_.FindSite(siteId);
     if (!site)
     {

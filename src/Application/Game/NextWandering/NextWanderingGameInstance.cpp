@@ -91,6 +91,11 @@ NextWanderingGameInstance::NextWanderingGameInstance(Vulkan::WindowConfig& confi
 void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
 {
     std::string error;
+    // DLSS Ray Reconstruction requires PathTracing. Use Quality for the long take.
+    cvars.SetDefaultFromString("r.rendererType", "0", &error);
+    cvars.SetDefaultFromString("r.upscaler.type", "2", &error);
+    cvars.SetDefaultFromString("r.upscaler.qualityMode", "0", &error);
+
     // The pull-out ends ~165 km from the Earth with the sun and star shell up to ~880 km away;
     // reverse-Z float depth keeps that range precise.
     cvars.SetDefaultFromString("r.camera.farPlane", "2000000", &error);

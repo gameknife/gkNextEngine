@@ -7,7 +7,6 @@
 #include <cmath>
 
 #define GLM_ENABLE_EXPERIMENTAL
-#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/quaternion.hpp>
 
 namespace NextWandering
@@ -430,9 +429,10 @@ namespace NextWandering
 
     void FCameraRail::FillEngineCamera(const FCameraSample& sample, Assets::Camera& outCamera)
     {
-        const glm::vec3 forward = sample.Rotation * glm::vec3(0.0f, 0.0f, -1.0f);
-        const glm::vec3 up = sample.Rotation * glm::vec3(0.0f, 1.0f, 0.0f);
-        outCamera.ModelView = glm::lookAtRH(sample.Position, sample.Position + forward, up);
+        // Build the view axes directly to preserve direction precision far from the origin.
+        const glm::mat3 viewRotation = glm::mat3_cast(glm::conjugate(sample.Rotation));
+        outCamera.ModelView = glm::mat4(viewRotation);
+        outCamera.ModelView[3] = glm::vec4(-(viewRotation * sample.Position), 1.0f);
         outCamera.FieldOfView = std::clamp(sample.FovDeg, 15.0f, 110.0f);
         outCamera.FocalDistance = std::max(0.5f, sample.FocalDistance);
         outCamera.Aperture = std::max(0.0f, sample.Aperture);

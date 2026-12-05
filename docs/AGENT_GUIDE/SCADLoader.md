@@ -371,8 +371,10 @@ glTF 相机完全相同的运行时结构：定点机位进 `EnvironmentSetting.
 - `gk_camera_key(path=..., t=秒, fov=..., ease="linear")` — 路径关键帧。同一 `path` 名 ≥2 个 key 生成一条
   相机动画（按 t 升序，key 世界变换烘焙进 track，引擎侧 ping-pong 回放），同时 loader 会把规范化的
   `path/t/fov/aperture/focal/ease` 写入 `camkey_<path>_<i>` 节点的 `metadata`，便于游戏自行样条采样。
-- 推荐用 lookat 便捷模块免除手写旋转：`gk_camera_lookat(eye, target, name, fov, focal)` /
-  `gk_camera_lookat_key(eye, target, path, t, fov, aperture, focal, ease)`（focal 缺省取 eye→target 距离）。
+- 推荐用 lookat 便捷模块免除手写旋转：`gk_camera_lookat(eye, target, name, fov, focal, roll)` /
+  `gk_camera_lookat_key(eye, target, path, t, fov, aperture, focal, ease, roll)`（focal 缺省取 eye→target 距离）。
+  `roll`（度）是绕视线的滚转：正值 = 相机顺时针倾，画面里的地平线逆时针转（右端抬高）；它烘焙进 key 的
+  世界旋转，游戏侧的四元数插值会在相邻 key 之间平滑过渡滚转。
 - **朝向约定**：手动摆放时相机局部 front = +Y、up = +Z（SCAD 空间），即
   `translate(eye) rotate([pitch,0,yaw])`（pitch 正=抬头；yaw 0=朝 +Y，-90=朝 +X）。
   该约定经 Z-up→Y-up 转换后与引擎相机 front=-Z/up=+Y 一致。

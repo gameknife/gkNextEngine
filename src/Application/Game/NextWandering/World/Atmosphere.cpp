@@ -117,26 +117,35 @@ namespace NextWandering
         }
         const float t = shotTimeSeconds;
 
+        // Cinema grade for the ground stage: the reference's snow is a grey-blue, not paper white, and its
+        // shadows are much darker than the open-world sky fill gives (the trucks' shadows read blue-grey).
+        // Down in the pit (10-19 s) most of the floor lies in the east rim's shadow (a 28 deg sun throws it
+        // ~100 m), while the reference pit reads as bright overcast snow: give the sky fill back there.
+        constexpr float kShotSunScale = 0.92f;
+        const float kShotSkyScale = 0.68f + 0.32f * Bump(10.0f, 19.0f, 1.5f, t);
+
         // Opening blizzard: the convoy emerges from a thick white wall (headlights, dark hulls and
-        // nothing else); it thins as the camera rises over the yard.
-        const float blizzard = 1.0f - SmoothStep(2.0f, 4.8f, t);
+        // nothing else); it clears while the camera pans onto the lead truck's flank (reference 3.0 s).
+        const float blizzard = 1.0f - SmoothStep(2.4f, 3.5f, t);
         BlendWhiteout(env, glm::vec3(0.80f, 0.84f, 0.90f) * config.FogRadiance * 1.15f, 0.045f, 0.8f * blizzard);
 
         // Haze over the industrial belt and the engine-base city (reference 19-24 s): the far
         // structures and the engine's support arms read as pale silhouettes, not hard dark walls.
-        BlendWhiteout(env, config.FogColor * config.FogRadiance, 0.0024f,
-                      0.7f * Bump(kIndustryHazeIn, kIndustryHazeOut, 1.2f, t));
+        BlendWhiteout(env, config.FogColor * config.FogRadiance * 0.78f, 0.0055f,
+                      0.8f * Bump(kIndustryHazeIn, kIndustryHazeOut, 1.2f, t));
 
-        // Sky: ground overcast -> bright stratosphere blue over the Earth -> navy -> black space.
-        const float uStrato = SmoothStep(24.0f, kEarthSwap, t);
+        // Sky: ground overcast -> bright stratosphere blue over the Earth -> navy -> black space. The blue
+        // only comes in inside the plasma white-out: above the nozzle the reference is still the grey
+        // overcast with dark grey clouds, not a blue sky lighting them lilac.
+        const float uStrato = SmoothStep(kPlasmaWhiteoutIn, kEarthSwap, t);
         const float uDusk = SmoothStep(31.0f, kNightfallStart, t);
         const float uSpace = SmoothStep(kNightfallStart - 0.5f, kStationVisible, t);
         const glm::vec3 stratoSky(0.22f, 0.46f, 0.92f);
         const glm::vec3 duskSky(0.03f, 0.08f, 0.24f);
         const glm::vec3 spaceSky(0.004f, 0.006f, 0.012f);
         env.SkyColor = glm::mix(glm::mix(glm::mix(config.SkyColor, stratoSky, uStrato), duskSky, uDusk), spaceSky, uSpace);
-        env.SkyIntensity =
-            glm::mix(glm::mix(glm::mix(config.SkyIntensity, 90.0f, uStrato), 16.0f, uDusk), 0.14f, uSpace);
+        env.SkyIntensity = glm::mix(
+            glm::mix(glm::mix(config.SkyIntensity * kShotSkyScale, 90.0f, uStrato), 16.0f, uDusk), 0.14f, uSpace);
 
         // Sun: ground daylight -> a high sun over the Earth's top cap (switched inside the
         // white-out) -> swings behind the Earth so the planet falls into night as the camera leaves.
@@ -171,8 +180,9 @@ namespace NextWandering
             stationKeyDim = uLane;
         }
         AnglesFromDirection(sunDir, env.SunRotation, env.SunElevation);
-        env.SunIntensity = glm::mix(glm::mix(config.SunIntensity, 270.0f, uDaySwap), 250.0f, uNight) *
-                           (1.0f - 0.35f * stationKeyDim);
+        env.SunIntensity =
+            glm::mix(glm::mix(config.SunIntensity * kShotSunScale, 270.0f, uDaySwap), 250.0f, uNight) *
+            (1.0f - 0.35f * stationKeyDim);
         env.SunColor = glm::mix(glm::mix(config.SunColor, glm::vec3(1.0f, 0.92f, 0.80f), uDaySwap),
                                 glm::vec3(0.98f, 0.97f, 0.95f), uNight);
 
@@ -182,8 +192,10 @@ namespace NextWandering
         env.Atmosphere.FogDensity *= hazeFade;
         env.Atmosphere.FogMaxOpacity *= hazeFade;
 
-        // White-outs hide the cloud deck crossing and the ground -> Earth layer swap.
-        BlendWhiteout(env, glm::vec3(0.80f, 0.83f, 0.88f) * config.FogRadiance * 3.0f, 0.09f,
+        // White-outs hide the cloud deck crossing and the ground -> Earth layer swap. Inside the cloud deck
+        // the reference is a grey-blue murk, not a blown-out white: the armour wall right beside the camera
+        // still shows as a dark silhouette, everything farther than ~60 m is gone.
+        BlendWhiteout(env, glm::vec3(0.70f, 0.76f, 0.86f) * config.FogRadiance * 1.25f, 0.05f,
                       Bump(kCloudWhiteoutIn, kCloudWhiteoutOut, 0.7f, t));
         BlendWhiteout(env, glm::vec3(1.05f, 1.08f, 1.15f) * config.FogRadiance * 2.4f, 0.03f,
                       Bump(kPlasmaWhiteoutIn, kPlasmaWhiteoutOut, 0.65f, t));

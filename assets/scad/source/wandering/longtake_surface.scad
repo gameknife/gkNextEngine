@@ -2,13 +2,15 @@
 // longtake_surface.scad — NextWandering 54 秒太空拉远长镜头 × 极地露天矿场
 //
 // 对照参考片 wandering_clone.mp4 00:02..00:56（片内时间 = 视频时间 - 2.75 s）逐秒排布，单场景一镜到底：
-//   0-5 s   暴雪堆场低机位：CN171 重卡迎面驶来、从右侧擦过，镜头转向跟拍侧面并开始上升
-//   5-9 s   穿过堆取料机斜拉索，俯瞰堆场（矿卡车阵、信号灯、矿堆、塔吊），沿下坑栈桥飞向矿坑
-//   9-14 s  掠过斗轮机 B 的斗轮与长臂，俯瞰台阶状矿坑，横移看斗轮机 A 的侧面剪影
-//   14-17 s 贴地钻进斗轮机 A 的履带拱门，穿出后掠过坑底穹顶生活舱
-//   17-21 s 贴着北坑壁爬升，越过坑口红光传送带，沿架空传送带飞过北侧工业区
-//   21-26 s 越过发动机基座巨构城，贴着装甲塔身直上，冲入云层
-//   26-30 s 云层之上俯瞰 12 辐炽橙喷口与淡紫光丝，冲进主光柱（白屏中切换到地球层）
+// 地面段（0-25 s）是"后退拉高"：除开场迎着车队，镜头始终面朝来路（朝南）往北倒飞、一边升高，结构从画面下沿
+// 冒出再退远，roll 随转弯带正负倾角：
+//   0-5 s   暴雪堆场低机位：CN171 重卡迎面驶来、从右侧擦过，镜头转向贴着车侧跟拍，3.5 s 起朝来路倒飞拉高
+//   5-9 s   倒飞越过堆场：堆取料机长臂、桅塔林斜拉管与碎矿料场从画面下沿掠过，矿卡车阵与车辙在下方后退
+//   9-14 s  倒退越过南坑口、沿南坑壁下坑：斗轮机 B 的斗轮从右侧摆进画面，长臂斜贯画面，坑底满地碎石
+//   14-17 s 坑底倒退穿过斗轮机 A 的履带拱门，穹顶生活舱在画面中退远
+//   17-21 s 夹在两条斜坡传送带之间贴北坑壁倒退爬升，越过坑口头部厂房，退到管线走廊上空
+//   21-26 s 倒退拉高越过发动机基座巨构城，沿南支撑臂外侧上升，冲入灰蓝云层
+//   26-30 s 云海之上以约 37° 俯角绕深井式 12 辐炽橙喷口环绕后退，冲进主光柱（白屏中切换到地球层）
 //   30-41 s 地球顶冠：平流层地平线 → 俯瞰云海大陆与成片发动机光针 → 拉远成整颗地球、转入背阳面
 //   41-48 s 深空：地球缩成小圆盘、太阳在其边缘；急刹进入领航员空间站，贴着中轴与核心环之间穿过
 //   48-54 s 从背面正对空间站环面，再侧移后拉成空间站居右、太阳居左的定格构图
@@ -207,20 +209,166 @@ module nw_pipe_rack(length = 140)
     }
 }
 
+// 南北走向的地面管线走廊（镜头 t≈20-23 s 倒飞时，成束的管道沿视线方向汇向远处）
+module nw_pipe_run(length = 300, n = 6, big = false, seed = 1)
+{
+    gk_flatten()
+    {
+        we_m_steel(we_STEELD(), s = 3.0)
+        {
+            for (y = [0 : 14 : length])
+            {
+                for (sx = [-n * 0.75 - 0.6, n * 0.75 + 0.6])
+                    translate([sx, y, 0]) we_slab([0.7, 0.7, 7.4]);
+                translate([0, y, 7.4]) we_boxc([n * 1.5 + 2.4, 0.7, 0.7]);
+            }
+        }
+        we_m_steel([0.34, 0.37, 0.41], s = 4.0)
+        {
+            for (k = [0 : n - 1])
+            {
+                r = big ? we_rndr(seed * 17 + k, 0.9, 1.6) : we_rndr(seed * 17 + k, 0.35, 0.8);
+                translate([-n * 0.75 + 0.75 + k * 1.5, length * 0.5, 8.2 + r])
+                    rotate([90, 0, 0]) cylinder(r = r, h = length, center = true, $fn = 8);
+            }
+        }
+        we_m_snow(we_SNOW(), s = 3.0)
+            translate([0, length * 0.5, 8.0 + (big ? 3.4 : 1.8)]) we_boxc([n * 1.5, length, 0.14]);
+        we_m_emit(we_LAMP_WARM(), e = 16.0)
+        {
+            for (y = [7 : 42 : length])
+                translate([n * 0.75 + 0.9, y, 7.9]) sphere(r = 0.45, $fn = 6);
+        }
+    }
+}
+
+// 堆场格构桅塔：四腿方桁架 + 顶部红/绿航标灯 + 两根粗白斜拉管落地（参考 t≈5-9 s 堆场上空一片斜拉白管与
+// 细缆交织的"桅塔林"，镜头倒飞拉高时它们成排从画面下方掠过）
+module nw_yard_pylon(h = 28, seed = 1, away = -999)
+{
+    w = 1.6 + h * 0.035;
+    gk_flatten()
+    {
+        we_m_steel(we_STEELD(), s = 2.0)
+        {
+            for (sx = [-w, w], sy = [-w, w])
+                we_link([sx, sy, 0], [sx * 0.45, sy * 0.45, h], 0.22, 4);
+            for (z = [3 : 4.5 : h - 1])
+            {
+                k = 1 - 0.55 * z / h;
+                translate([0, 0, z]) difference()
+                {
+                    we_boxc([2 * w * k + 0.3, 2 * w * k + 0.3, 0.25]);
+                    we_boxc([2 * w * k - 0.3, 2 * w * k - 0.3, 0.4]);
+                }
+                for (sx = [-1, 1])
+                    we_link([sx * w * k, -w * k, z], [-sx * w * k, w * k, z + 4.5], 0.09, 4);
+            }
+            translate([0, 0, h]) we_boxc([2.4, 2.4, 0.5]);
+        }
+        we_m_frost(we_CONC(), s = 2.0) we_boxc([2 * w + 1.2, 2 * w + 1.2, 0.8]);
+        // 粗白斜拉管：塔顶 -> 远处地锚（两根，方位随 seed）
+        we_m_paint([0.66, 0.68, 0.70])
+        {
+            for (k = [0 : 1])
+            {
+                a = away < -500 ? we_rnd(seed * 7 + k, 360) + k * 150 : away + (k == 0 ? -32 : 36);
+                d = we_rndr(seed * 5 + k, 0.9, 1.5) * h;
+                we_link([0, 0, h - 1.5], [d * cos(a), d * sin(a), 0.4], 0.38 + 0.12 * k, 6);
+                translate([d * cos(a), d * sin(a), 0]) we_boxc([2.2, 2.2, 1.0]);
+            }
+        }
+        // 细黑拉索（四向）
+        we_m_steel([0.10, 0.11, 0.12], s = 1.0)
+        {
+            for (k = [0 : 3])
+            {
+                a = away < -500 ? 45 + k * 90 + we_rnd(seed + k, 20) : away + (k - 1.5) * 34;
+                we_link([0, 0, h - 3], [h * 0.75 * cos(a), h * 0.75 * sin(a), 0.2], 0.07, 4);
+            }
+        }
+        we_m_emit(seed % 3 == 0 ? [0.30, 1.0, 0.45] : we_LAMP_RED(), e = 36.0)
+            translate([0, 0, h + 0.9]) sphere(r = 0.55, $fn = 8);
+        we_m_emit(we_LAMP_WARM(), e = 14.0)
+            translate([0, -w * 0.5, h * 0.6]) we_boxc([0.6, 0.2, 0.35]);
+    }
+}
+
+// 发动机基座城的超高层支撑塔楼：逐级收分的深钢塔身 + 竖向窗带 + 顶部航标灯
+module nw_base_tower(h = 300, w = 30, seed = 1)
+{
+    gk_flatten()
+    {
+        we_m_steel(we_STEELD(), s = 8.0)
+        {
+            for (k = [0 : 3])
+                translate([0, 0, h * k / 4]) we_slab([w * (1 - 0.13 * k), w * (1 - 0.13 * k), h / 4 + 0.5]);
+            translate([0, 0, h]) we_slab([w * 0.2, w * 0.2, 24]);
+        }
+        we_m_emit(we_LAMP_WARM(), e = 6.0)
+        {
+            for (k = [0 : 3], z = [8 : 14 : h / 4 - 4])
+                translate([0, -w * (1 - 0.13 * k) * 0.5 - 0.05, h * k / 4 + z])
+                    we_boxc([w * (1 - 0.13 * k) * 0.7, 0.12, 0.8]);
+        }
+        we_m_emit(we_LAMP_RED(), e = 30.0)
+            translate([0, 0, h + 25]) sphere(r = 1.2, $fn = 8);
+    }
+}
+
 we_far_ice_horizon();
+
+// 碎石场：一片低模棱角碎矿块（约 40% 顶上压一层积雪），pts = [[x, y, z, 尺寸, seed], ...]。参考片里堆场与
+// 坑底满地黑白相间的碎石，是镜头倒飞拉高时"脚下飞速后退"的速度感来源。纯装饰、不生成碰撞体；
+// 每次调用一个 Model，调用方把点表切成每段 ≤ 2400 块（≈ 45k 三角）
+module nw_rubble_field(pts, cap = 0.55, collision = "none")
+{
+    gk_flatten()
+    {
+        we_m_frost([0.13, 0.14, 0.16], s = 2.0)
+            for (p = pts)
+                translate([p[0], p[1], p[2] + p[3] * 0.1])
+                    rotate([we_rndr(p[4], -25, 25), we_rndr(p[4] + 1, -25, 25), we_rnd(p[4] + 2, 360)])
+                        scale([p[3], p[3] * we_rndr(p[4] + 3, 0.55, 0.95), p[3] * we_rndr(p[4] + 4, 0.35, 0.7)])
+                            cube(center = true);
+        we_m_snow(we_SNOW(), s = 3.0)
+            for (p = pts)
+                if (we_rndf(p[4] + 5) < cap)
+                    translate([p[0], p[1], p[2] + p[3] * 0.3]) rotate([0, 0, we_rnd(p[4] + 2, 360) + 20])
+                        scale([p[3] * 0.7, p[3] * 0.5, p[3] * 0.2]) cube(center = true);
+    }
+}
+
+// 车辙：贴地的压实灰雪带，paths 为已贴地的 3D 折线（纯装饰，不生成碰撞体，车轮仍压在地形上）
+module nw_tracks(paths, w = 0.8, collision = "none")
+{
+    gk_flatten()
+        we_m_snow([0.40, 0.44, 0.50], s = 2.0)
+            for (P = paths)
+                for (i = [0 : len(P) - 2])
+                {
+                    d = P[i + 1] - P[i];
+                    L = norm(d);
+                    translate((P[i] + P[i + 1]) / 2) rotate([0, -asin(d[2] / L), atan2(d[1], d[0])])
+                        cube([L + 0.3, w, 0.14], center = true);
+                }
+}
 
 // ============================================================================
 // Layer 1a: 南侧矿卡堆场（Beat 1-2）
 // ============================================================================
 
-// 3 台 CN171-11 8x8 运载车沿 y = -292 车道向东（+X）以 8 m/s 驶过：镜头开场正对头车，头车从右侧擦过
+// 3 台 CN171-11 8x8 运载车沿 y = -292 车道向西（-X）以 8 m/s 驶过：镜头开场在车道北侧迎着头车，头车从右侧
+// （南）擦过；镜头随即转向南贴着头车侧面跟拍，3.5 s 起朝着来路倒飞拉高（参考片的"后退拉高"运镜）
 for (k = [0 : 2])
-    ter_place(TERR, -34 - k * 30, -292)
+    ter_place(TERR, 34 + k * 30, -292) rotate([0, 0, 180])
         we_veh_transport(id = str("cn171_", 373 + k), slot = k, speed = 8.0);
 
-// 北侧车道排队待装的矿用重卡与南侧停车列
-for (p = [[-95, -270, 1], [-70, -270, 2], [35, -269, 3], [62, -269, 4]])
-    ter_place(TERR, p[0], p[1]) we_veh_ore_hauler(seed = p[2]);
+// 北侧车道排队待装的矿用重卡（镜头倒飞时从画面下沿掠过）与南侧停车列
+YARD_HAULERS = [[-95, -270, 1], [-70, -270, 2], [35, -269, 3], [62, -269, 4], [-58, -257, 9], [-18, -258, 10],
+                [12, -256, 11], [40, -250, 12]];
+for (p = YARD_HAULERS)
+    ter_place(TERR, p[0], p[1]) rotate([0, 0, p[0] > 0 ? 180 : 0]) we_veh_ore_hauler(seed = p[2]);
 for (p = [[-112, -316, 5], [-86, -316, 6], [86, -316, 7], [112, -316, 8]])
     ter_place(TERR, p[0], p[1]) rotate([0, 0, 180]) we_veh_ore_hauler(seed = p[2], loaded = false);
 
@@ -230,14 +378,71 @@ for (p = [[16, -279, 1], [-40, -281, 1], [60, -281, 0], [-90, -303, 1], [100, -3
 for (mx = [-100, -60, -20, 20, 60, 100])
     ter_place(TERR, mx, -326) we_prop_light_mast();
 
-// 斜拉索堆取料机：S1 的长臂与白色拉索在镜头上升时从前景斜穿画面
-ter_place(TERR, -10, -262) rotate([0, 0, -40]) we_prop_stacker(boom = 46, pitch = 18, h = 11);
+// 斜拉索堆取料机：S1 的长臂朝东南横跨在镜头路线南侧上空，镜头倒飞拉高时（t≈4-7 s）它和白色拉管横在画面前景
+ter_place(TERR, -30, -268) rotate([0, 0, -20]) we_prop_stacker(boom = 46, pitch = 18, h = 11);
 ter_place(TERR, 88, -258) rotate([0, 0, 205]) we_prop_stacker(boom = 40, pitch = 14, h = 10);
 ter_place(TERR, -80, -248) rotate([0, 0, -25]) we_prop_stacker(boom = 44, pitch = 16, h = 11);
+YARD_STACKERS = [[62, -350, 150], [-58, -352, 28], [128, -296, 196], [-146, -338, -14], [8, -392, 95], [-100, -412, 60]];
+for (p = YARD_STACKERS)
+    ter_place(TERR, p[0], p[1]) rotate([0, 0, p[2]]) we_prop_stacker(boom = 44, pitch = 16, h = 11);
 
-// 覆雪矿堆
-for (p = [[-55, -236, 14, 8, 1], [5, -234, 11, 7, 2], [55, -238, 15, 9, 3], [108, -250, 10, 6, 4], [-118, -252, 12, 7, 5]])
+// 桅塔林：堆场全域的格构桅塔 + 粗白斜拉管 + 塔顶之间下垂的细缆（避开车道、镜头路线、停车列与堆取料机）
+function nw_near_stacker(x, y) = len([for (q = YARD_STACKERS) if (norm([q[0] - x, q[1] - y]) < 24) 1]) > 0;
+YARD_PYLONS = [for (j = [1 : 5]) for (i = [0 : 8])
+    let (x = -168 + i * 42 + we_rndr(i * 9 + j * 31, -9, 9), y = -232 - j * 44 + we_rndr(i * 13 + j * 7, -8, 8))
+    if (!(abs(y + 292) < 14) && !(abs(x) < 24 && y > -300) && !(abs(y + 270) < 12 && x > -110 && x < 75)
+        && !(abs(y + 316) < 10 && abs(x) > 70 && abs(x) < 125) && !nw_near_stacker(x, y))
+        [x, y, 24 + we_rndr(i * 5 + j * 11, 0, 12), i * 9 + j, gk_terrain_height(TERR, x, y)]];
+for (p = YARD_PYLONS)
+    translate([p[0], p[1], p[4]]) nw_yard_pylon(h = p[2], seed = p[3]);
+// 紧贴镜头路线两侧的两座高桅塔（拉索都朝外）：t≈5-8 s 镜头倒飞拉高时从画面两侧近距离掠过
+ter_place(TERR, 30, -242) nw_yard_pylon(h = 34, seed = 61, away = 0);
+ter_place(TERR, -36, -246) nw_yard_pylon(h = 32, seed = 62, away = 180);
+we_m_steel([0.10, 0.11, 0.12], s = 1.0)
+    for (a = YARD_PYLONS, b = YARD_PYLONS)
+        if (a[3] < b[3] && norm([b[0] - a[0], b[1] - a[1]]) < 50)
+        {
+            ta = [a[0], a[1], a[4] + a[2] - 1];
+            tb = [b[0], b[1], b[4] + b[2] - 1];
+            mid = (ta + tb) / 2 - [0, 0, 4];
+            we_link(ta, mid, 0.08, 4);
+            we_link(mid, tb, 0.08, 4);
+        }
+
+// 覆雪矿堆（t≈8-9 s 镜头从大矿堆上方倒飞掠过）
+for (p = [[-55, -236, 14, 8, 1], [-12, -226, 18, 12, 2], [55, -238, 15, 9, 3], [108, -250, 10, 6, 4], [-118, -252, 12, 7, 5]])
     ter_place(TERR, p[0], p[1]) we_prop_ore_heap(r = p[2], h = p[3], seed = p[4]);
+
+// 堆取料机下的碎矿料场（参考 t≈7-9.5 s 画面中部一大片黑白碎石，栈桥从中穿过）、全场零星碎石与车辙。
+// 避开车道、矿卡、桅塔、堆取料机底座、信号灯、栈桥与转运塔
+YARD_KEEP = concat([[30, -242, 5], [-36, -246, 5], [-30, -268, 7], [88, -258, 7], [-80, -248, 7], [16, -279, 2],
+                    [-40, -281, 2], [60, -281, 2], [20, -214, 10], [-125, -228, 4], [122, -222, 4]],
+                   [for (q = YARD_STACKERS) [q[0], q[1], 7]], [for (mx = [-100 : 40 : 100]) [mx, -326, 2]],
+                   [for (q = YARD_PYLONS) [q[0], q[1], 4.5]]);
+function nw_yard_clear(x, y) =
+    abs(y + 292) > 7.5 && !(x > 15.5 && x < 24.5 && y > -257 && y < -205)
+    && len([for (h = YARD_HAULERS) if (abs(x - h[0]) < 8.5 && abs(y - h[1]) < 4.5) 1]) == 0
+    && len([for (h = [[-112, -316], [-86, -316], [86, -316], [112, -316]]) if (abs(x - h[0]) < 8.5 && abs(y - h[1]) < 4.5) 1]) == 0
+    && len([for (q = YARD_KEEP) if (norm([x - q[0], y - q[1]]) < q[2]) 1]) == 0;
+function nw_slice(v, i0, i1) = [for (i = [i0 : min(i1, len(v)) - 1]) v[i]];
+YARD_BED = [for (k = [0 : 3599])
+    let (u = sqrt((k + 0.5) / 3600), a = k * 137.508, e = 0.8 + 0.2 * sin(a * 3 + 40) * cos(a * 2 + 10),
+         x = -5 + 105 * u * e * cos(a) + we_rndr(k * 3 + 1, -1.5, 1.5),
+         y = -262 + 26 * u * e * sin(a) + we_rndr(k * 3 + 2, -1.5, 1.5))
+    if (nw_yard_clear(x, y))
+        [x, y, gk_terrain_height(TERR, x, y), 0.3 + 1.1 * pow(we_rndf(k * 5 + 7), 2), k * 11 + 3]];
+nw_rubble_field(nw_slice(YARD_BED, 0, 1600));
+nw_rubble_field(nw_slice(YARD_BED, 1600, 3600));
+YARD_GRAVEL = [for (k = [0 : 899])
+    let (x = we_rndr(k * 7 + 1, -175, 175), y = we_rndr(k * 7 + 2, -430, -205))
+    if (nw_yard_clear(x, y))
+        [x, y, gk_terrain_height(TERR, x, y), 0.25 + 0.7 * pow(we_rndf(k * 7 + 3), 2), k * 17 + 9]];
+nw_rubble_field(YARD_GRAVEL, cap = 0.35);
+function nw_track(y0, x0, x1, amp, ph) =
+    [for (x = [x0 : 5 : x1]) let (y = y0 + amp * sin(x * 2.3 + ph)) [x, y, gk_terrain_height(TERR, x, y) + 0.04]];
+nw_tracks([for (l = [[-292, -170, 170, 0.6, 0], [-281, -150, 150, 1.4, 40], [-303, -160, 160, 1.2, 90],
+                     [-270, -120, 90, 1.0, 130], [-312, -140, 140, 1.6, 200]])
+               for (o = [-1.7, 1.7]) nw_track(l[0] + o, l[1], l[2], l[3], l[4])]);
 
 // 堆场塔吊
 ter_place(TERR, -125, -228) we_prop_crane(h = 46, jib = 34, yaw = 22);
@@ -261,41 +466,78 @@ for (a = [200, 225, 290, 315, 340])
 // ============================================================================
 
 we_mine_pit(r_floor = PIT_R0, r_rim = PIT_R1, depth = PIT_D, benches = PIT_N, face = 4.5, lift = PIT_LIFT, fn = 64);
+// 台阶上散落的碎矿堆：打碎同心台阶过于规整的白色条纹（参考 t≈10-21 s 坑壁是粗糙的覆雪碎石坡）
+PIT_RUBBLE = [for (k = [0 : 189])
+    let (a = k * 137.508 + we_rndr(k * 3 + 1, -5, 5), b = 1 + k % PIT_N,
+         r = PIT_R0 + (b - 1) * (PIT_R1 - PIT_R0) / PIT_N + 4.5 + we_rndr(k * 3 + 2, 0.15, 0.85) * ((PIT_R1 - PIT_R0) / PIT_N - 4.5))
+        [r * cos(a), r * sin(a), pit_top(r + 0.01), we_rndr(k * 5 + 1, 2.5, 6.5), we_rndr(k * 5 + 2, 1.2, 3.6)]];
+for (p = PIT_RUBBLE)
+    translate([p[0], p[1], p[2] - 0.3]) we_prop_ore_heap(r = p[3], h = p[4], seed = 60 + round(p[3] * 7));
+// 坑底与台阶满地的碎石（参考 t≈12-18 s 镜头贴着坑底倒飞，脚下是连成片的覆雪碎石）：坑底全铺，台阶只铺镜头
+// 看得到的南侧（下坑时回望）与北侧（爬坡时脚下），避开穹顶、坑底矿卡与三条斜坡传送带的落脚
+PIT_FLOOR_ROCKS = [for (k = [0 : 3399])
+    let (u = sqrt((k + 0.5) / 3400), a = k * 137.508,
+         x = 77 * u * cos(a) + we_rndr(k * 3 + 1, -1.2, 1.2), y = 77 * u * sin(a) + we_rndr(k * 3 + 2, -1.2, 1.2))
+    if (norm([x - 8, y + 68]) > 12.5
+        && len([for (h = [[70, 26], [-30, -72], [-24, 40], [44, -66]]) if (norm([x - h[0], y - h[1]]) < 8) 1]) == 0
+        && !(y > 42 && (abs(x + 6) < 4.5 || abs(x - 32) < 4.5 || abs(x - 58) < 4.5)))
+        [x, y, PIT_FLOOR, 0.35 + 1.4 * pow(we_rndf(k * 5 + 3), 2), k * 13 + 7]];
+nw_rubble_field(nw_slice(PIT_FLOOR_ROCKS, 0, 1700));
+nw_rubble_field(nw_slice(PIT_FLOOR_ROCKS, 1700, 3400));
+PIT_BENCH_ROCKS = [for (k = [0 : 2299])
+    let (b = 1 + k % PIT_N, w = (PIT_R1 - PIT_R0) / PIT_N,
+         a = we_rndf(k * 7 + 1) < 0.68 ? we_rndr(k * 7 + 2, 200, 340) : we_rndr(k * 7 + 2, 50, 130),
+         r = PIT_R0 + (b - 1) * w + 5.2 + we_rndf(k * 7 + 3) * (w - 5.6), x = r * cos(a), y = r * sin(a))
+    if (!(y > 40 && (abs(x + 6) < 5 || abs(x - 32) < 5 || abs(x - 58) < 5)))
+        [x, y, pit_top(r) + 0.35, 0.4 + 1.6 * pow(we_rndf(k * 7 + 4), 2), k * 19 + 11]];
+nw_rubble_field(PIT_BENCH_ROCKS);
 
-// 斗轮机 A：坑底主机，履带拱门沿 +Y（镜头 t≈14-16 s 贴地穿过），长臂朝西啃西坑壁
-translate([-40, 5, PIT_FLOOR]) rotate([0, 0, 90]) we_mega_bwe(scale_k = 1.6, boom_pitch = 10, slew = 90);
-// 斗轮机 B：长臂朝南伸向南坑壁（镜头 t≈10 s 从斗轮上方掠过）
-translate([45, -30, PIT_FLOOR]) we_mega_bwe(scale_k = 1.3, boom_pitch = 4, slew = -90);
+// 斗轮机 A：坑底主机，履带拱门沿 +Y（镜头 t≈14-16 s 贴地倒退穿过），长臂高扬朝西
+translate([22, 8, PIT_FLOOR]) rotate([0, 0, 90]) we_mega_bwe(scale_k = 1.6, boom_pitch = 20, slew = 90);
+// 斗轮机 B：坑底西南，长臂朝南伸向南坑壁。镜头沿它东侧倒退下坑，t≈12 s 斗轮正对镜头，
+// 之后长臂从画面右缘斜向左上的斗轮（参考 11.5-13.5 s）
+translate([-28, -40, PIT_FLOOR]) we_mega_bwe(scale_k = 1.3, boom_pitch = 10, slew = -75);
 
-// 坑底穹顶生活舱
-translate([-20, 58, PIT_FLOOR]) we_bldg_dome_habitat(r = 11);
+// 坑底穹顶生活舱（镜头下坑落到坑底时从它东侧掠过）
+translate([8, -68, PIT_FLOOR]) we_bldg_dome_habitat(r = 11);
 
 // 坑底与台阶上的矿卡、碎矿堆
-for (p = [[62, 30, 110, 9], [5, -50, 70, 10], [-4, 38, -10, 11]])
+for (p = [[70, 26, 110, 9], [-30, -72, 100, 10], [-24, 40, -10, 11], [44, -66, 160, 15]])
     translate([p[0], p[1], PIT_FLOOR]) rotate([0, 0, p[2]]) we_veh_ore_hauler(seed = p[3]);
 for (p = [[-99, -99, -45, 12], [106.8, 68, 122.5, 13], [117.9, -117.9, 45, 14]])
     translate([p[0], p[1], pit_top(norm([p[0], p[1]]))]) rotate([0, 0, p[2]]) we_veh_ore_hauler(seed = p[3]);
-translate([20, 25, PIT_FLOOR]) we_prop_ore_heap(r = 8, h = 6, seed = 7);
-translate([-8, -30, PIT_FLOOR]) we_prop_ore_heap(r = 7, h = 5, seed = 8);
+for (p = [[58, -6, 9, 6, 7], [-62, -16, 8, 5, 8], [52, -40, 7, 5, 16], [-56, 40, 8, 6, 17]])
+    translate([p[0], p[1], PIT_FLOOR]) we_prop_ore_heap(r = p[2], h = p[3], seed = p[4]);
 
 // 三条红光导引斜坡传送带：坑底 → 北坑口头部厂房（镜头 t≈18-19 s 越过坑口时从它们上方掠过）
-for (x = [6, 32, 58])
+for (x = [-6, 32, 58])
     translate([x, 48, PIT_FLOOR]) we_bldg_conveyor(length = 190, slope = 24);
-ter_place(TERR, 32, 230) nw_headhouse();
+ter_place(TERR, 26, 230) nw_headhouse(w = 96);
 
 // ============================================================================
 // Layer 1c: 北侧工业区（Beat 4 前半）
 // ============================================================================
 
 // 架空平段传送带北上直通选矿主厂房（离地 22 m，西线运输路从下方穿过）
-for (x = [6, 32, 58])
+for (x = [-6, 32, 58])
     translate([x, 238, 22]) we_bldg_conveyor(length = 170, slope = 0, pier = 36);
 ter_place(TERR, 32, 430) nw_process_hall();
 
-for (p = [[-120, 262, 1], [-70, 292, 2], [-150, 395, 3], [-85, 430, 4], [120, 265, 6], [140, 410, 7], [96, 300, 8]])
+for (p = [[-120, 262, 1], [-70, 292, 2], [-150, 395, 3], [-160, 440, 4], [120, 265, 6], [140, 410, 7], [96, 300, 8]])
     ter_place(TERR, p[0], p[1]) we_bldg_plant(seed = p[2]);
 ter_place(TERR, -160, 320) nw_pipe_rack(length = 140);
 ter_place(TERR, 80, 322) nw_pipe_rack(length = 96);
+// 沿北坑口的东西向地面管线（t≈19.5-20.5 s 镜头越过头部厂房后，它们横在画面下部、矿坑在其后）
+ter_place(TERR, -24, 238) rotate([0, 0, 90]) nw_pipe_run(length = 126, n = 6, seed = 6);
+ter_place(TERR, -24, 226) rotate([0, 0, 90]) nw_pipe_run(length = 110, n = 4, big = true, seed = 7);
+// 坑口北侧横跨镜头路线的东西向管廊（t≈19.5-20 s 从画面下沿横穿）
+ter_place(TERR, -40, 276) nw_pipe_rack(length = 190);
+// 南北向管线走廊：从工业区一直铺到发动机基座城
+for (p = [[-40, 292, 340, 7, false, 1], [-58, 314, 316, 5, true, 2], [-80, 320, 308, 8, false, 3],
+          [-104, 340, 290, 6, false, 4], [112, 330, 250, 6, false, 5]])
+    ter_place(TERR, p[0], p[1]) nw_pipe_run(length = p[2], n = p[3], big = p[4], seed = p[5]);
+for (p = [[-142, 486, 9], [-12, 520, 10], [-144, 590, 11], [8, 600, 12], [70, 520, 13]])
+    ter_place(TERR, p[0], p[1]) we_bldg_plant(seed = p[2]);
 
 // 东线：高压电塔、补给油罐车、冻岩（绞盘锚点）
 for (p = [[290, -150], [292, -40], [290, 70], [282, 180]])
@@ -323,6 +565,9 @@ translate([0, 1120, 0]) we_mega_engine_city(a0 = -178, a1 = -94, r0 = 480, r1 = 
 translate([0, 1120, 0]) we_mega_engine_city(a0 = -86, a1 = -2, r0 = 480, r1 = 700, seed = 2);
 translate([0, 1120, 0]) we_mega_engine_city(a0 = 2, a1 = 62, r0 = 500, r1 = 660, seed = 3);
 translate([0, 1120, 0]) we_mega_engine_city(a0 = 118, a1 = 178, r0 = 500, r1 = 660, seed = 4);
+// 南侧峡谷里的基座支撑塔楼：镜头 t≈23-24 s 沿南支撑臂外侧倒退上升时，它们在左侧雾里留下深色剪影
+for (p = [[18, 600, 300, 30, 1], [-8, 548, 250, 24, 2]])
+    ter_place(TERR, p[0], p[1], -2) nw_base_tower(h = p[2], w = p[3], seed = p[4]);
 translate([0, 1120, 520]) we_sky_cloud_ring();
 translate([0, 1120, 710]) we_mega_nozzle();
 
@@ -348,36 +593,45 @@ translate(STATION_C) rotate([-acos(0.55), 0, 0]) scale([3, 3, 3]) we_sky_station
 // 54 秒一镜到底轨道（全部 linear：只在两端缓入缓出，中段速度连续，节奏对齐参考片）
 // ============================================================================
 
-gk_camera_lookat_key(eye = [-14.0, -297.5, 1.4], target = [-40.0, -291.0, 2.4], path = "longtake", t = 0.00, fov = 40, ease = "linear");
-gk_camera_lookat_key(eye = [-11.6, -298.4, 1.7], target = [-21.0, -292.3, 2.6], path = "longtake", t = 1.40, fov = 40, ease = "linear");
-gk_camera_lookat_key(eye = [-8.4, -302.2, 2.9], target = [-10.5, -292.5, 2.4], path = "longtake", t = 2.80, fov = 41, ease = "linear");
-gk_camera_lookat_key(eye = [-3.0, -307.6, 7.6], target = [0.5, -292.0, 1.0], path = "longtake", t = 4.20, fov = 42, ease = "linear");
-gk_camera_lookat_key(eye = [4.6, -313.0, 18.0], target = [10.5, -291.0, 0.0], path = "longtake", t = 5.60, fov = 43, ease = "linear");
-gk_camera_lookat_key(eye = [13.0, -300.0, 34.0], target = [19.0, -255.0, -2.0], path = "longtake", t = 7.00, fov = 44, ease = "linear");
-gk_camera_lookat_key(eye = [19.0, -262.0, 42.0], target = [22.0, -190.0, -8.0], path = "longtake", t = 8.30, fov = 45, ease = "linear");
-gk_camera_lookat_key(eye = [24.0, -212.0, 31.0], target = [30.0, -140.0, -26.0], path = "longtake", t = 9.40, fov = 46, ease = "linear");
-gk_camera_lookat_key(eye = [29.0, -160.0, 14.0], target = [44.0, -100.0, -20.0], path = "longtake", t = 10.30, fov = 47, ease = "linear");
-gk_camera_lookat_key(eye = [24.0, -88.0, 22.0], target = [-40.0, 0.0, -32.0], path = "longtake", t = 11.30, fov = 48, ease = "linear");
-gk_camera_lookat_key(eye = [-20.0, -70.0, 0.0], target = [-70.0, 10.0, -14.0], path = "longtake", t = 12.30, fov = 50, ease = "linear");
-gk_camera_lookat_key(eye = [-56.0, -64.0, -24.0], target = [-78.0, 10.0, -14.0], path = "longtake", t = 13.20, fov = 52, ease = "linear");
-gk_camera_lookat_key(eye = [-47.0, -36.0, -39.0], target = [-40.0, 20.0, -40.0], path = "longtake", t = 14.10, fov = 54, ease = "linear");
-gk_camera_lookat_key(eye = [-40.5, -6.0, -42.0], target = [-38.0, 54.0, -40.0], path = "longtake", t = 15.00, fov = 55, ease = "linear");
-gk_camera_lookat_key(eye = [-40.0, 26.0, -42.0], target = [-36.0, 86.0, -36.0], path = "longtake", t = 15.90, fov = 55, ease = "linear");
-gk_camera_lookat_key(eye = [-37.0, 58.0, -34.0], target = [-32.0, 118.0, -22.0], path = "longtake", t = 16.80, fov = 54, ease = "linear");
-gk_camera_lookat_key(eye = [-31.0, 108.0, -21.0], target = [-20.0, 170.0, 0.0], path = "longtake", t = 17.70, fov = 52, ease = "linear");
-gk_camera_lookat_key(eye = [-18.0, 166.0, 0.0], target = [2.0, 232.0, 26.0], path = "longtake", t = 18.60, fov = 50, ease = "linear");
-gk_camera_lookat_key(eye = [0.0, 214.0, 62.0], target = [16.0, 300.0, 58.0], path = "longtake", t = 19.40, fov = 50, ease = "linear");
-gk_camera_lookat_key(eye = [14.0, 300.0, 72.0], target = [8.0, 400.0, 66.0], path = "longtake", t = 20.30, fov = 50, ease = "linear");
-gk_camera_lookat_key(eye = [10.0, 390.0, 150.0], target = [80.0, 700.0, 80.0], path = "longtake", t = 21.30, fov = 50, ease = "linear");
-gk_camera_lookat_key(eye = [30.0, 490.0, 225.0], target = [110.0, 800.0, 120.0], path = "longtake", t = 22.30, fov = 50, ease = "linear");
-gk_camera_lookat_key(eye = [55.0, 585.0, 310.0], target = [130.0, 860.0, 200.0], path = "longtake", t = 23.30, fov = 52, ease = "linear");
-gk_camera_lookat_key(eye = [85.0, 690.0, 420.0], target = [140.0, 900.0, 430.0], path = "longtake", t = 24.30, fov = 52, ease = "linear");
-gk_camera_lookat_key(eye = [100.0, 740.0, 620.0], target = [60.0, 920.0, 740.0], path = "longtake", t = 25.30, fov = 52, ease = "linear");
-gk_camera_lookat_key(eye = [105.0, 700.0, 900.0], target = [40.0, 1000.0, 800.0], path = "longtake", t = 26.30, fov = 50, ease = "linear");
-gk_camera_lookat_key(eye = [90.0, 690.0, 1250.0], target = [0.0, 1120.0, 710.0], path = "longtake", t = 27.30, fov = 48, ease = "linear");
-gk_camera_lookat_key(eye = [50.0, 900.0, 1200.0], target = [0.0, 1120.0, 700.0], path = "longtake", t = 28.30, fov = 46, ease = "linear");
-gk_camera_lookat_key(eye = [30.0, 1010.0, 1240.0], target = [0.0, 1120.0, 900.0], path = "longtake", t = 29.00, fov = 46, ease = "linear");
-gk_camera_lookat_key(eye = [15.0, 1080.0, 1380.0], target = [0.0, 1120.0, 1500.0], path = "longtake", t = 29.70, fov = 46, ease = "linear");
+gk_camera_lookat_key(eye = [14.0, -286.5, 1.4], target = [40.0, -293.0, 2.4], path = "longtake", t = 0.00, fov = 40, ease = "linear");
+gk_camera_lookat_key(eye = [11.6, -285.6, 1.7], target = [21.0, -291.7, 2.6], path = "longtake", t = 1.40, fov = 40, ease = "linear");
+gk_camera_lookat_key(eye = [8.4, -281.8, 2.9], target = [10.5, -291.5, 2.4], path = "longtake", t = 2.80, fov = 41, ease = "linear");
+gk_camera_lookat_key(eye = [8.5, -278.0, 5.0], target = [3.5, -292.0, 2.2], path = "longtake", t = 3.50, fov = 42, ease = "linear");
+gk_camera_lookat_key(eye = [2.5, -271.0, 9.5], target = [-1.5, -292.0, 1.8], path = "longtake", t = 4.25, fov = 43, roll = 2, ease = "linear");
+gk_camera_lookat_key(eye = [-3.5, -263.0, 15.5], target = [-8.0, -292.0, 1.5], path = "longtake", t = 5.00, fov = 44, roll = 4.5, ease = "linear");
+gk_camera_lookat_key(eye = [-7.0, -256.0, 23.0], target = [-16.6, -324.6, -17.0], path = "longtake", t = 5.75, fov = 45, roll = 5.5, ease = "linear");
+gk_camera_lookat_key(eye = [-8.0, -248.0, 31.0], target = [-14.8, -313.2, -14.9], path = "longtake", t = 6.50, fov = 45, roll = 6, ease = "linear");
+gk_camera_lookat_key(eye = [-6.0, -237.0, 39.0], target = [-10.5, -300.7, -9.1], path = "longtake", t = 7.50, fov = 46, roll = 5.5, ease = "linear");
+gk_camera_lookat_key(eye = [-2.0, -224.0, 42.0], target = [-4.2, -287.0, -7.3], path = "longtake", t = 8.50, fov = 46, roll = 5.5, ease = "linear");
+gk_camera_lookat_key(eye = [-2.0, -210.0, 40.0], target = [-4.4, -279.2, 0.0], path = "longtake", t = 9.20, fov = 46, roll = 5.5, ease = "linear");
+gk_camera_lookat_key(eye = [4.0, -184.0, 32.0], target = [-3.8, -257.8, 2.0], path = "longtake", t = 10.00, fov = 46, roll = 6, ease = "linear");
+gk_camera_lookat_key(eye = [10.0, -154.0, 22.0], target = [-6.3, -230.5, 5.4], path = "longtake", t = 10.70, fov = 47, roll = 7, ease = "linear");
+gk_camera_lookat_key(eye = [14.0, -122.0, 8.0], target = [-13.3, -197.0, 2.4], path = "longtake", t = 11.40, fov = 47, roll = 7.5, ease = "linear");
+gk_camera_lookat_key(eye = [16.0, -88.0, -14.0], target = [-30.9, -152.6, -8.4], path = "longtake", t = 12.20, fov = 48, roll = 8.5, ease = "linear");
+gk_camera_lookat_key(eye = [17.0, -60.0, -30.0], target = [-34.3, -121.1, -24.4], path = "longtake", t = 13.00, fov = 48, roll = 9.5, ease = "linear");
+gk_camera_lookat_key(eye = [18.0, -32.0, -39.0], target = [-26.6, -98.2, -33.4], path = "longtake", t = 13.70, fov = 49, roll = 10.5, ease = "linear");
+gk_camera_lookat_key(eye = [19.0, -10.0, -42.5], target = [-14.8, -82.5, -42.5], path = "longtake", t = 14.40, fov = 50, roll = 10.5, ease = "linear");
+gk_camera_lookat_key(eye = [19.0, 12.0, -43.0], target = [-1.7, -65.2, -45.8], path = "longtake", t = 15.20, fov = 50, roll = 8, ease = "linear");
+gk_camera_lookat_key(eye = [19.0, 34.0, -38.5], target = [7.9, -44.8, -46.9], path = "longtake", t = 16.00, fov = 50, roll = 5, ease = "linear");
+gk_camera_lookat_key(eye = [15.0, 62.0, -36.0], target = [9.5, -17.0, -47.1], path = "longtake", t = 16.83, fov = 50, roll = 4, ease = "linear");
+gk_camera_lookat_key(eye = [13.0, 98.0, -22.0], target = [8.9, 19.9, -38.6], path = "longtake", t = 17.59, fov = 49, roll = 4.5, ease = "linear");
+gk_camera_lookat_key(eye = [13.0, 144.0, 8.0], target = [9.0, 68.0, -16.7], path = "longtake", t = 18.42, fov = 48, roll = 4, ease = "linear");
+gk_camera_lookat_key(eye = [4.0, 192.0, 44.0], target = [-2.3, 120.4, 8.9], path = "longtake", t = 19.15, fov = 48, roll = 4, ease = "linear");
+gk_camera_lookat_key(eye = [-20.0, 236.0, 62.0], target = [-27.2, 167.1, 22.0], path = "longtake", t = 19.71, fov = 48, roll = 4, ease = "linear");
+gk_camera_lookat_key(eye = [-32.0, 290.0, 70.0], target = [-40.4, 221.9, 28.8], path = "longtake", t = 20.23, fov = 48, roll = 3.5, ease = "linear");
+gk_camera_lookat_key(eye = [-40.0, 350.0, 80.0], target = [-48.4, 281.9, 38.8], path = "longtake", t = 20.76, fov = 48, roll = 3, ease = "linear");
+gk_camera_lookat_key(eye = [-45.0, 425.0, 94.0], target = [-52.3, 355.4, 55.2], path = "longtake", t = 21.35, fov = 48, roll = 2, ease = "linear");
+gk_camera_lookat_key(eye = [-50.0, 510.0, 120.0], target = [-56.2, 439.0, 83.7], path = "longtake", t = 21.98, fov = 48, roll = 1.5, ease = "linear");
+gk_camera_lookat_key(eye = [-54.0, 600.0, 160.0], target = [-59.1, 527.1, 127.5], path = "longtake", t = 22.62, fov = 48, roll = 0.5, ease = "linear");
+gk_camera_lookat_key(eye = [-56.0, 700.0, 240.0], target = [-58.7, 624.0, 215.3], path = "longtake", t = 23.38, fov = 48, roll = -1.5, ease = "linear");
+gk_camera_lookat_key(eye = [-62.0, 790.0, 350.0], target = [-62.0, 712.4, 330.6], path = "longtake", t = 24.16, fov = 48, roll = -1, ease = "linear");
+gk_camera_lookat_key(eye = [-72.0, 830.0, 470.0], target = [-104.5, 760.3, 447.9], path = "longtake", t = 24.80, fov = 48, ease = "linear");
+gk_camera_lookat_key(eye = [290.0, 610.0, 1040.0], target = [252.9, 663.0, 993.0], path = "longtake", t = 25.50, fov = 46, ease = "linear");
+gk_camera_lookat_key(eye = [299.5, 601.3, 1144.0], target = [0.0, 1120.0, 705.0], path = "longtake", t = 26.30, fov = 46, ease = "linear");
+gk_camera_lookat_key(eye = [111.0, 490.7, 1157.0], target = [0.0, 1120.0, 705.0], path = "longtake", t = 27.30, fov = 46, ease = "linear");
+gk_camera_lookat_key(eye = [-122.1, 427.7, 1206.0], target = [0.0, 1120.0, 705.0], path = "longtake", t = 28.30, fov = 46, ease = "linear");
+gk_camera_lookat_key(eye = [-303.1, 369.9, 1264.0], target = [0.0, 1120.0, 705.0], path = "longtake", t = 29.00, fov = 46, ease = "linear");
+gk_camera_lookat_key(eye = [-210.0, 590.0, 1300.0], target = [-120.0, 830.0, 1360.0], path = "longtake", t = 29.70, fov = 46, ease = "linear");
 gk_camera_lookat_key(eye = [-55.0, 1000.0, 1532.0], target = [0.0, 1120.0, 1490.0], path = "longtake", t = 30.45, fov = 46, ease = "linear");
 gk_camera_lookat_key(eye = [-100.0, 790.0, 1810.0], target = [0.0, 1240.0, 1680.0], path = "longtake", t = 31.80, fov = 46, ease = "linear");
 gk_camera_lookat_key(eye = [-140.0, 480.0, 2090.0], target = [0.0, 1600.0, 1550.0], path = "longtake", t = 33.20, fov = 46, ease = "linear");

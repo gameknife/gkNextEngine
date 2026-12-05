@@ -1097,7 +1097,7 @@ module we_sky_cloud_ring(collision = "none")
 {
     gk_flatten()
     {
-        we_m_snow([0.54, 0.59, 0.68], s = 85.0)
+        gk_material([0.40, 0.41, 0.44], roughness = 1.0)
         {
             for (k = [0 : 17])
             {
@@ -1117,33 +1117,34 @@ module we_mega_nozzle(collision = "none")
 {
     gk_flatten()
     {
-        // 1. 外围重型深钢环形喷口壁（直径 540 m）
+        // 1. 外围重型深钢环形喷口壁（直径 548 m）。井口高出炉膛约 155 m：参考片里斜俯视时远侧的橙色内壁
+        //    与炉膛几乎一样高，喷口是一口深井而不是浅盘
         we_m_steel(we_STEELD(), s = 48.0)
         {
-            difference()
+            translate([0, 0, 35]) difference()
             {
-                cylinder(r = 274, h = 98, center = true, $fn = 36);
-                cylinder(r = 232, h = 114, center = true, $fn = 36);
+                cylinder(r = 274, h = 170, center = true, $fn = 36);
+                cylinder(r = 232, h = 186, center = true, $fn = 36);
             }
             // 内壁 36 条竖向深钢散热导流隔板（与炽橙壁面形成清晰明暗条纹！）
             for (k = [0 : 35])
                 rotate([0, 0, k * 10])
-                    translate([228, 0, 4]) we_boxc([10, 6.5, 86]);
+                    translate([228, 0, 40]) we_boxc([10, 6.5, 156]);
         }
         // 2. 内部深红熔融炉膛底盘（压低亮度避免过曝，突出 12 道辐射桁架剪影！）
         we_m_emit([0.92, 0.28, 0.08], e = 1.6)
             translate([0, 0, -34]) cylinder(r = 232, h = 14, $fn = 32);
-        // 3. 喷口内壁炙热橙红热辐射内衬（温和自发光，保留橙金饱和度）
-        we_m_emit([0.96, 0.44, 0.16], e = 2.8)
+        // 3. 喷口内壁炙热珊瑚橙热辐射内衬（参考片远侧内壁是偏红的橙，不是金黄）
+        we_m_emit([0.95, 0.40, 0.22], e = 2.0)
         {
-            difference()
+            translate([0, 0, 40]) difference()
             {
-                cylinder(r = 231, h = 76, center = true, $fn = 36);
-                cylinder(r = 226, h = 84, center = true, $fn = 36);
+                cylinder(r = 231, h = 150, center = true, $fn = 36);
+                cylinder(r = 226, h = 158, center = true, $fn = 36);
             }
         }
-        // 4. 12 根标志性炽橙金辐射承力桁架 + 双层同心导流环 + 深钢顶部结构翼缘
-        we_m_emit([1.0, 0.58, 0.22], e = 4.2)
+        // 4. 12 根标志性奶白金辐射承力桁架 + 双层同心导流环 + 深钢顶部结构翼缘
+        we_m_emit([1.0, 0.80, 0.60], e = 2.4)
         {
             for (k = [0 : 11])
                 rotate([0, 0, k * 30])
@@ -1168,38 +1169,73 @@ module we_mega_nozzle(collision = "none")
                 rotate([0, 0, k * 30])
                     translate([126, 0, -1]) we_boxc([200, 5.5, 5.5]);
         }
-        // 5. 翻滚环抱喷口外缘的浓密冷灰云团环（保持内径 > 265 m，完整露出整个炽橙圆形大坑！）
-        we_m_snow([0.48, 0.54, 0.64], s = 90.0)
-        {
-            for (k = [0 : 19])
-            {
-                ang = k * 18;
-                rad = 330 + (k % 3) * 48;
-                rotate([0, 0, ang])
-                    translate([rad, 0, 26 + (k % 3) * 18])
-                        scale([1.25, 1.15, 0.68]) sphere(r = 88 + (k % 2) * 24, $fn = 12);
-            }
-        }
         // 5b. 炉膛各处向上喷出的成簇细等离子光丝（参考帧 t≈26-29 s：俯视喷口时一根根淡紫白光柱迎面射来）
-        for (k = [0 : 41])
+        for (k = [0 : 79])
         {
             ang = k * 137.508;
-            rr = 40 + 185 * sqrt((k + 0.5) / 42);
+            rr = 40 + 185 * sqrt((k + 0.5) / 80);
             len = we_rndr(k * 13 + 3, 900, 2300);
-            rad = we_rndr(k * 13 + 5, 1.2, 3.2);
+            rad = we_rndr(k * 13 + 5, 0.6, 1.7);
             rotate([0, 0, ang]) translate([rr, 0, -20])
             {
-                we_m_emit([0.74, 0.70, 1.0], e = 3.2)
+                we_m_emit([0.95, 0.74, 0.92], e = 2.2)
                     cylinder(r1 = rad, r2 = rad * 0.25, h = len, $fn = 6);
                 we_m_emit([1.0, 0.86, 0.70], e = 16.0)
                     cylinder(r1 = rad * 1.8, r2 = rad * 0.9, h = 14, $fn = 6);
             }
         }
-        // 6. 喷口正中央纤细锐利的炽白蓝等离子主光柱（自 z = +24 升起，不遮挡下方 12 辐炉膛！）
-        we_m_emit([0.42, 0.78, 1.0], e = 10.5)
-            translate([0, 0, 20]) cylinder(r1 = 22, r2 = 13, h = 2500, $fn = 16);
-        we_m_emit(we_PLUME_IN(), e = 24.0)
+        // 6. 喷口正中央的淡紫白等离子主光柱：俯视喷口时（参考 t≈26-29 s）只是细光丝中较亮的一束，
+        //    真正的冲天白光柱由 28.8 s 起的等离子白场接管
+        we_m_emit([0.80, 0.78, 1.0], e = 1.6)
+            translate([0, 0, 20]) cylinder(r1 = 12, r2 = 6, h = 2500, $fn = 12);
+        we_m_emit(we_PLUME_IN(), e = 2.5)
             translate([0, 0, 24]) cylinder(r1 = 10, r2 = 5.5, h = 2600, $fn = 12);
+    }
+    // 5. 翻滚环抱井口的云海（与喷口主体一起装进同一个 Model，合计约 61k 三角，守住 65535 上限）。
+    //    参考片 t≈26-29 s：云团贴着井口外壁翻涌，
+    //    顶部高出井沿，把近侧钢壁整个盖住；受光顶面亮灰、背光处深灰；外圈连成铺到 r ≈ 650 m 的云海
+    // 5a. 内圈 48 团，每团一个主云球 + 3 个高低错落的副云球，球心压在钢壁外侧；受光面亮灰、背光深灰
+    gk_flatten()
+    {
+        gk_material([0.36, 0.365, 0.38], roughness = 1.0)
+        {
+            for (k = [0 : 47])
+            {
+                rad = 26 + we_rndr(k * 7 + 1, 0, 22);
+                rr = 268 + rad * 0.95 + we_rndr(k * 7 + 2, 0, 12);
+                ang = k * 7.5 + we_rndr(k * 7 + 4, -3, 3);
+                // 每 6 团里有一团翻成高耸的云塔（参考片井口两侧高出井沿的积云）
+                cz = 116 + we_rndr(k * 7 + 3, -6, 16) + (k % 6 == 2 ? 30 + we_rndr(k * 7 + 6, 0, 24) : 0);
+                rotate([0, 0, ang]) translate([rr, 0, cz]) rotate([0, 0, we_rnd(k * 7 + 5, 180)])
+                {
+                    scale([1.3, 1.15, 0.78]) sphere(r = rad, $fn = 12);
+                    for (j = [0 : 2])
+                        rotate([0, 0, j * 120 + we_rnd(k * 7 + j, 60)])
+                            translate([rad * 0.62, 0, rad * we_rndr(k * 11 + j, 0.15, 0.45)])
+                                scale([1.0, 0.95, 0.82]) sphere(r = rad * we_rndr(k * 13 + j, 0.45, 0.7), $fn = 12);
+                }
+            }
+        }
+    }
+    // 5b. 外圈 90 团扁平云堆，越往外越低，连成云海
+    gk_flatten()
+    {
+        gk_material([0.34, 0.345, 0.36], roughness = 1.0)
+        {
+            for (k = [0 : 89])
+            {
+                rad = 36 + we_rndr(k * 7 + 1, 0, 44);
+                rr = 330 + 320 * sqrt((k + 0.5) / 90) + we_rndr(k * 7 + 2, -20, 20);
+                cz = 62 + we_rndr(k * 7 + 3, 0, 64) - (rr - 330) * 0.06;
+                rotate([0, 0, k * 137.508]) translate([rr, 0, cz]) rotate([0, 0, we_rnd(k * 7 + 5, 180)])
+                {
+                    scale([1.4, 1.2, 0.62]) sphere(r = rad, $fn = 12);
+                    for (sy = [-1, 1])
+                        translate([rad * 0.2, sy * rad * 0.8, rad * 0.2]) scale([1.15, 1.05, 0.7])
+                            sphere(r = rad * 0.64, $fn = 12);
+                }
+            }
+        }
     }
 }
 
@@ -1831,7 +1867,7 @@ module we_bldg_belt_gallery(length = 120, pitch = 20, legs = 22, winch = true)
 }
 
 // 露天矿坑台阶（局部原点 = 坑口地面中心，坑底 z = -depth）：
-//   一圈圈岩壁台阶 + 台面积雪，坑底铺深色碎矿。配合 TERR 的 inline hmap 把地形挖成同尺寸的锥形坑，
+//   一圈圈岩壁台阶 + 台面积雪，坑底是压雪的灰白碎矿面。配合 TERR 的 inline hmap 把地形挖成同尺寸的锥形坑，
 //   台阶件每层顶面略高于锥面，完全盖住低分辨率地形，保证镜头贴近时台阶锐利清晰。
 module we_mine_pit(r_floor = 60, r_rim = 175, depth = 48, benches = 8, face = 4.5, lift = 2.6, fn = 56)
 {
@@ -1867,8 +1903,8 @@ module we_mine_pit(r_floor = 60, r_rim = 175, depth = 48, benches = 8, face = 4.
                     }
             }
         }
-        // 坑底：深色碎矿场
-        we_m_frost([0.13, 0.14, 0.16], s = 3.0)
+        // 坑底：被雪压住的灰白碎矿场（深色碎石块由场景另铺）
+        we_m_snow([0.42, 0.46, 0.53], s = 4.0)
             translate([0, 0, -depth + lift - 0.4]) cylinder(r = r_floor + 1.0, h = 0.6, $fn = fn);
         we_m_snow(we_SNOWD(), s = 4.0)
         {

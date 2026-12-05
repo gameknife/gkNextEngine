@@ -38,6 +38,7 @@ module gk_camera_key(path = "fly", t = 0, fov = 55, aperture = 0, focal = 0, eas
 // ---- lookat 便捷模块 ---------------------------------------------------------
 // eye/target 为 SCAD 世界坐标（米）。内部转成 translate + rotate 后调用标记。
 // 支持直接放在顶层或任何变换之内。
+// roll（度）：绕视线方向的滚转，正值 = 相机向右倾（顺时针），画面里的地平线随之逆时针转（右端抬高）。
 
 function _gk_cam_pitch(eye, target) =
     norm(target - eye) < 1e-6 ? 0 : asin((target.z - eye.z) / norm(target - eye));
@@ -46,16 +47,19 @@ function _gk_cam_yaw(eye, target) =
     norm([target.x - eye.x, target.y - eye.y]) < 1e-6 ? 0
         : atan2(-(target.x - eye.x), target.y - eye.y);
 
-module gk_camera_lookat(eye, target, name = "cam", fov = 55, aperture = 0, focal = 0)
+module gk_camera_lookat(eye, target, name = "cam", fov = 55, aperture = 0, focal = 0, roll = 0)
 {
     translate(eye)
         rotate([_gk_cam_pitch(eye, target), 0, _gk_cam_yaw(eye, target)])
-            gk_camera(name, fov, aperture, focal > 0 ? focal : norm(target - eye));
+            rotate([0, roll, 0])
+                gk_camera(name, fov, aperture, focal > 0 ? focal : norm(target - eye));
 }
 
-module gk_camera_lookat_key(eye, target, path = "fly", t = 0, fov = 55, aperture = 0, focal = 0, ease = "linear")
+module gk_camera_lookat_key(eye, target, path = "fly", t = 0, fov = 55, aperture = 0, focal = 0, ease = "linear",
+                            roll = 0)
 {
     translate(eye)
         rotate([_gk_cam_pitch(eye, target), 0, _gk_cam_yaw(eye, target)])
-            gk_camera_key(path, t, fov, aperture, focal > 0 ? focal : norm(target - eye), ease);
+            rotate([0, roll, 0])
+                gk_camera_key(path, t, fov, aperture, focal > 0 ? focal : norm(target - eye), ease);
 }

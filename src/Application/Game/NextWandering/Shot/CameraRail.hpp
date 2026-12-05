@@ -15,6 +15,9 @@ namespace Assets
 
 namespace NextWandering
 {
+    // Key easing only shapes the two ends of the whole rail: "in" on the first key starts the move
+    // from rest, "out" on the last key settles it to rest. Interior keys never stop the camera —
+    // a long take keeps flying through its keys with a continuous velocity.
     enum class EKeyEase : uint8_t
     {
         Linear,
@@ -43,8 +46,14 @@ namespace NextWandering
         float Aperture = 0.0f;
     };
 
-    // Centripetal Catmull-Rom + normalized cubic quaternion (Squad) camera spline
-    // with per-segment easing and FOV / focal interpolation.
+    // Long-take camera rail with the path shape and the pacing solved separately:
+    //   * shape    — centripetal Catmull-Rom through the key positions (no cusps, no loops);
+    //   * pacing   — distance travelled along that curve is a monotone cubic (PCHIP) of time
+    //                through the keys' cumulative arc length, so speed is C1-continuous, never
+    //                negative and never overshoots; the camera does not brake at every key;
+    //   * rotation — cubic quaternion Bezier whose control points come from a time-weighted
+    //                angular velocity at each key, so turning rate is continuous too;
+    //   * fov/focal/aperture — PCHIP over time.
     class FCameraRail
     {
     public:
@@ -60,9 +69,34 @@ namespace NextWandering
         const std::vector<FCameraKey>& Keys() const { return keys_; }
 
         FCameraSample Sample(float timeSeconds) const;
+        // Camera speed (m/s) along the rail at the given time; used by tests and HUD diagnostics.
+        float SpeedAt(float timeSeconds) const;
         static void FillEngineCamera(const FCameraSample& sample, Assets::Camera& outCamera);
 
     private:
+        static constexpr int kArcSamples = 48;
+
+        struct FSegment
+        {
+            float Length = 0.0f;
+            // Cumulative arc length at u = i / kArcSamples, i = 0..kArcSamples.
+            float ArcLut[kArcSamples + 1] = {};
+            glm::quat CtrlA{1.0f, 0.0f, 0.0f, 0.0f};
+            glm::quat CtrlB{1.0f, 0.0f, 0.0f, 0.0f};
+        };
+
+        void Rebuild();
+        size_t FindSegment(float timeSeconds) const;
+        glm::vec3 EvalShape(size_t seg, float u) const;
+        float ArcToU(size_t seg, float arc) const;
+        float EvalArc(size_t seg, float timeSeconds) const;
+
         std::vector<FCameraKey> keys_;
+        std::vector<FSegment> segments_;
+        std::vector<float> cumArc_;
+        std::vector<float> arcSlope_;
+        std::vector<float> fovSlope_;
+        std::vector<float> focalSlope_;
+        std::vector<float> apertureSlope_;
     };
 }

@@ -74,12 +74,71 @@ TEST_CASE("FCameraRail interpolates positions, orientations, fov and easing smoo
     const FCameraSample sMid = rail.Sample(2.5f);
     CHECK(sMid.Position.x > 3.5f);
     CHECK(sMid.Position.x < 6.5f);
-    CHECK(sMid.FovDeg == Catch::Approx(41.0f));
+    CHECK(sMid.FovDeg > 38.0f);
+    CHECK(sMid.FovDeg < 44.0f);
     CHECK(glm::length(sMid.Rotation) == Catch::Approx(1.0f).margin(1e-4f));
+
+    // Straight evenly-timed keys fly at constant speed: an interior key must not brake the camera
+    // (the old per-segment smoothstep stopped the long take dead at every key).
+    CHECK(rail.SpeedAt(5.0f) == Catch::Approx(rail.SpeedAt(2.5f)).epsilon(0.02));
+    CHECK(rail.SpeedAt(2.5f) == Catch::Approx(glm::length(glm::vec3(10.0f, 4.0f, -20.0f)) / 5.0f).epsilon(0.02));
+    // The last key asks to settle ("out"): the camera comes to rest exactly at the end.
+    CHECK(rail.SpeedAt(10.0f) == Catch::Approx(0.0f).margin(1e-3f));
 
     CHECK(FCameraRail::ParseEase("inout") == EKeyEase::EaseInOut);
     CHECK(FCameraRail::ApplyEase(0.5f, EKeyEase::EaseIn) == Catch::Approx(0.25f));
     CHECK(FCameraRail::ApplyEase(0.5f, EKeyEase::EaseOut) == Catch::Approx(0.75f));
+}
+
+TEST_CASE("FCameraRail keeps long-take velocity continuous across uneven keys", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    // Ground-to-sky style rail: spans grow from metres to hundreds of metres, key spacing uneven,
+    // heading turns in yaw then pitch.
+    const glm::quat qa = glm::angleAxis(glm::radians(0.0f), glm::vec3(0, 1, 0));
+    const glm::quat qb = glm::angleAxis(glm::radians(30.0f), glm::vec3(0, 1, 0));
+    const glm::quat qc = qb * glm::angleAxis(glm::radians(25.0f), glm::vec3(1, 0, 0));
+    const glm::quat qd = qc * glm::angleAxis(glm::radians(20.0f), glm::vec3(1, 0, 0));
+
+    FCameraRail rail;
+    rail.SetKeys({
+        {0.0f, {0.0f, 2.0f, 0.0f}, qa, 40.0f, 20.0f, 0.0f, EKeyEase::Linear},
+        {1.5f, {6.0f, 3.0f, -12.0f}, qb, 42.0f, 20.0f, 0.0f, EKeyEase::Linear},
+        {4.0f, {20.0f, 20.0f, -45.0f}, qc, 46.0f, 20.0f, 0.0f, EKeyEase::Linear},
+        {5.0f, {36.0f, 45.0f, -90.0f}, qd, 48.0f, 20.0f, 0.0f, EKeyEase::Linear},
+        {7.5f, {60.0f, 160.0f, -260.0f}, qd, 50.0f, 20.0f, 0.0f, EKeyEase::Linear},
+    });
+    REQUIRE(rail.KeyCount() == 5);
+
+    // Speed is continuous across every interior key and never collapses toward a stop there.
+    for (float tk : {1.5f, 4.0f, 5.0f})
+    {
+        const float before = rail.SpeedAt(tk - 1.0e-3f);
+        const float after = rail.SpeedAt(tk + 1.0e-3f);
+        CHECK(before > 0.5f);
+        CHECK(after == Catch::Approx(before).epsilon(0.03));
+    }
+
+    // The camera keeps flying for the whole rail (no mid-rail stop) and hits every key exactly.
+    for (int i = 1; i < 300; ++i)
+    {
+        const float t = 7.5f * static_cast<float>(i) / 300.0f;
+        CHECK(rail.SpeedAt(t) > 0.5f);
+        CHECK(glm::length(rail.Sample(t).Rotation) == Catch::Approx(1.0f).margin(1e-4f));
+    }
+    const FCameraSample atKey = rail.Sample(4.0f);
+    CHECK(glm::length(atKey.Position - glm::vec3(20.0f, 20.0f, -45.0f)) < 1.0e-2f);
+    CHECK(std::abs(glm::dot(atKey.Rotation, qc)) == Catch::Approx(1.0f).margin(1e-4f));
+
+    // Angular velocity is continuous across a key: equal small steps either side turn by the
+    // same amount.
+    const float dt = 0.02f;
+    const glm::quat r0 = rail.Sample(4.0f - dt).Rotation;
+    const glm::quat r1 = rail.Sample(4.0f).Rotation;
+    const glm::quat r2 = rail.Sample(4.0f + dt).Rotation;
+    const float turnBefore = glm::angle(glm::normalize(glm::conjugate(r0) * r1));
+    const float turnAfter = glm::angle(glm::normalize(glm::conjugate(r1) * r2));
+    CHECK(turnAfter == Catch::Approx(turnBefore).epsilon(0.08).margin(1e-4f));
 }
 
 TEST_CASE("FConvoySystem::EvaluateConvoyPose is pure and monotonic along authored heading", "[Unit][NextWandering]")
@@ -89,17 +148,26 @@ TEST_CASE("FConvoySystem::EvaluateConvoyPose is pure and monotonic along authore
     const glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f); // +X eastbound mining lane
     const std::vector<Runtime::TerrainComponent*> noTerrain;
 
-    const FConvoyPose p0 = FConvoySystem::EvaluateConvoyPose(start, rot, 0, 0.0f, noTerrain);
-    const FConvoyPose p10 = FConvoySystem::EvaluateConvoyPose(start, rot, 0, 10.0f, noTerrain);
-    const FConvoyPose p10Repeat = FConvoySystem::EvaluateConvoyPose(start, rot, 0, 10.0f, noTerrain);
-    const FConvoyPose pSlot1 = FConvoySystem::EvaluateConvoyPose(start, rot, 1, 10.0f, noTerrain);
+    constexpr float speed = 8.0f;
+    const FConvoyPose p0 = FConvoySystem::EvaluateConvoyPose(start, rot, speed, 0.0f, noTerrain);
+    const FConvoyPose p1 = FConvoySystem::EvaluateConvoyPose(start, rot, speed, 1.0f, noTerrain);
+    const FConvoyPose p10 = FConvoySystem::EvaluateConvoyPose(start, rot, speed, 10.0f, noTerrain);
+    const FConvoyPose p10Repeat = FConvoySystem::EvaluateConvoyPose(start, rot, speed, 10.0f, noTerrain);
+    const FConvoyPose pSlow = FConvoySystem::EvaluateConvoyPose(start, rot, 5.0f, 10.0f, noTerrain);
+    const FConvoyPose pParked = FConvoySystem::EvaluateConvoyPose(start, rot, 0.0f, 10.0f, noTerrain);
+    const FConvoyPose pLate = FConvoySystem::EvaluateConvoyPose(start, rot, speed, 120.0f, noTerrain);
 
+    // Already rolling when the shot opens: constant cruise speed from t = 0, no spin-up.
     CHECK(p0.DistanceTraveled == Catch::Approx(0.0f));
-    CHECK(p10.DistanceTraveled > 45.0f);
+    CHECK(p1.DistanceTraveled == Catch::Approx(speed));
+    CHECK(p10.DistanceTraveled == Catch::Approx(10.0f * speed));
     CHECK(p10.Position.x > p0.Position.x);
     CHECK(p10.Position.x == Catch::Approx(p10Repeat.Position.x));
     CHECK(p10.Position.z == Catch::Approx(p10Repeat.Position.z));
-    CHECK(pSlot1.DistanceTraveled < p10.DistanceTraveled);
+    CHECK(pSlow.DistanceTraveled < p10.DistanceTraveled);
+    CHECK(pParked.DistanceTraveled == Catch::Approx(0.0f));
+    CHECK(pParked.Position.x == Catch::Approx(p0.Position.x));
+    CHECK(pLate.DistanceTraveled == Catch::Approx(FConvoySystem::kMaxTravelMeters));
 }
 
 TEST_CASE("FDrivetrainState enforces SnowRunner DiffLock gear interlock (Low/Reverse only)", "[Unit][NextWandering]")

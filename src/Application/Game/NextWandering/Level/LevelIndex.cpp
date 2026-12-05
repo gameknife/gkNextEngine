@@ -121,6 +121,7 @@ namespace NextWandering
                 FTransporterNodeSet rig{};
                 rig.Id = Assets::Scad::MetadataString(meta, "id", fmt::format("convoy_{}", convoyCounter));
                 rig.ConvoyIndex = static_cast<int>(Assets::Scad::MetadataNumber(meta, "slot", convoyCounter));
+                rig.CruiseSpeed = std::max(0.0f, static_cast<float>(Assets::Scad::MetadataNumber(meta, "speed", 6.2)));
                 rig.Root = node;
                 rig.InitialPosition = node->WorldTranslation();
                 rig.InitialRotation = glm::normalize(node->WorldRotation());
@@ -173,9 +174,20 @@ namespace NextWandering
             {
                 idx.EarthArcNode = node;
             }
-            else if (name == "we_sky_earth_sun" && !idx.EarthSunNode)
+            else if (name == "we_sky_earth_limb" && !idx.EarthLimbNode)
             {
-                idx.EarthSunNode = node;
+                idx.EarthLimbNode = node;
+                idx.EarthRadius = static_cast<float>(Assets::Scad::MetadataNumber(meta, "R", idx.EarthRadius));
+                idx.EarthLimbBaseTranslation = node->Translation();
+                idx.EarthLimbBaseScale = node->Scale();
+            }
+            else if (name == "we_sky_sun" && !idx.SunNode)
+            {
+                idx.SunNode = node;
+            }
+            else if (name == "we_sky_stars" && !idx.StarsNode)
+            {
+                idx.StarsNode = node;
             }
             else if (name == "we_sky_station_hero" && !idx.StationHeroNode)
             {
@@ -202,6 +214,26 @@ namespace NextWandering
         std::sort(idx.CameraKeys.begin(), idx.CameraKeys.end(),
                   [](const FCameraKey& a, const FCameraKey& b) { return a.Time < b.Time; });
 
+        if (idx.SunNode && idx.EarthArcNode)
+        {
+            const glm::vec3 toSun = idx.SunNode->WorldTranslation() - idx.EarthArcNode->WorldTranslation();
+            if (glm::length(toSun) > 1.0f)
+            {
+                idx.HasSpaceSun = true;
+                idx.SpaceSunDirection = glm::normalize(toSun);
+            }
+        }
+        if (idx.StationHeroNode && idx.EarthArcNode)
+        {
+            const glm::vec3 toStation =
+                idx.StationHeroNode->WorldTranslation() - idx.EarthArcNode->WorldTranslation();
+            if (glm::length(toStation) > 1.0f)
+            {
+                idx.HasStationAxis = true;
+                idx.StationAxis = glm::normalize(toStation);
+            }
+        }
+
         // Collect every renderable node belonging to the ground mining pit / Planetary Engine layer
         // (excluding the layered orbital/deep-space stages and gameplay runtime rigs) so transitioning
         // into stratosphere / deep space hides the ground basin & horizon plane completely.
@@ -210,7 +242,8 @@ namespace NextWandering
             for (const Assets::Node* p = node; p != nullptr; p = p->GetParent())
             {
                 if (p == idx.CloudRingNode.get() || p == idx.NozzleNode.get() ||
-                    p == idx.EarthArcNode.get() || p == idx.EarthSunNode.get() ||
+                    p == idx.EarthArcNode.get() || p == idx.EarthLimbNode.get() ||
+                    p == idx.SunNode.get() || p == idx.StarsNode.get() ||
                     p == idx.StationHeroNode.get())
                 {
                     return true;

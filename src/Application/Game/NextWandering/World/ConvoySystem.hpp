@@ -23,8 +23,14 @@ namespace NextWandering
     class FConvoySystem
     {
     public:
+        // Furthest a transporter rolls along its authored heading before it parks.
+        static constexpr float kMaxTravelMeters = 200.0f;
+
+        // The convoy is already rolling when the shot opens: each transporter cruises at its
+        // own constant speed (SCAD `speed`, 0 = parked) from t = 0, so the camera can track it
+        // at a steady pace, and stops once it has covered kMaxTravelMeters.
         static FConvoyPose EvaluateConvoyPose(const glm::vec3& basePos, const glm::quat& baseRot,
-                                              int slotIndex, float shotTimeSeconds,
+                                              float cruiseSpeed, float shotTimeSeconds,
                                               const std::vector<Runtime::TerrainComponent*>& terrains);
 
         void Bind(const FLevelIndex& index, float wheelRadius);

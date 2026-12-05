@@ -381,6 +381,19 @@ glTF 相机完全相同的运行时结构：定点机位进 `EnvironmentSetting.
 
 变量采用调用链可见的动态作用域，定义使用局部 definition stack；它与 OpenSCAD 的所有边角语义不保证完全一致。遇到不支持语法应补最小 parser/evaluator test，而不是在资产中依赖偶然降级。
 
+## 大尺度场景与顶点精度
+
+GPU 顶点位置是半精度浮点（`GPUVertex` 的 `hdata posx/posy/posz`）：最大 65504，相对精度约 1/2048。
+几何按**节点局部坐标**存：每次调用 module 生成一个节点，调用处的变换进节点的 localTransform，module
+体在单位变换下求值。所以：
+
+- **局部坐标必须 < 65504**，超出就变成 inf，整块几何消失（不报错）。远处的大壳（星空、天幕）在 module
+  里按 < 60 km 建，再在调用处 `scale([k, k, k])` 放大到真实尺寸。
+- **细节要靠近节点原点**：离原点 4.6 km 的顶点精度只有约 2 m，小球会变成多边形、薄片会抖。
+  巨型球面上的细节（云团、光点）要分成若干 tile，每个 tile 一个子 module，并 `translate` 到 tile
+  中心再画，让细节落在局部原点附近。`kit_wandering.scad` 的 `we_sky_earth_tile` 是参考做法。
+- `gk_material(..., emission > 0)` 是纯发光体，不再受日光 / 天光照明；要被光照亮的面不要加 emission。
+
 ## 后端与降级
 
 - `GK_WITH_MANIFOLD`：真实 CSG。缺失时 difference/intersection 保留第一个 child 并 warning。

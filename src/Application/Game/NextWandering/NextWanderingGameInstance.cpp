@@ -1,10 +1,12 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/NextWanderingGameInstance.hpp"
 
+#include "Application/Game/NextWandering/Shot/ShotStages.hpp"
 #include "Application/Game/NextWandering/World/Atmosphere.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
+#include "Engine/Runtime/Components/RenderComponent.hpp"
 #include "Engine/Runtime/Config/CVarSystem.hpp"
 #include "Engine/Runtime/Engine.hpp"
 #include "Engine/Runtime/Interface/AgentQueries.hpp"
@@ -16,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fmt/format.h>
+#include <utility>
 #include <SDL3/SDL.h>
 
 std::unique_ptr<NextGameInstanceBase> CreateGameInstance(Vulkan::WindowConfig& config,
@@ -35,8 +38,42 @@ namespace
                name == "we_part_wheel" || name == "we_part_plume" || name == "we_mega_engine" ||
                name == "we_mega_engine_far" || name == "we_mega_bwe" || name == "we_mega_nozzle" ||
                name == "we_sky_jupiter" || name == "we_sky_station" || name == "we_sky_cloud_ring" ||
-               name == "we_sky_earth_arc" || name == "we_sky_earth_sun" || name == "we_sky_station_hero" ||
-               name == "we_far_ice_horizon";
+               name == "we_sky_earth_arc" || name == "we_sky_earth_clouds" || name == "we_sky_earth_limb" ||
+               name == "we_sky_sun" || name == "we_sky_stars" || name == "we_sky_station_hero" ||
+               name == "we_far_ice_horizon" || name == "we_far_mountain" || name == "we_mega_engine_city" ||
+               name == "we_mega_engine_facade";
+    }
+
+    // Layers seen from tens to hundreds of km whose detail is many tiny, far-apart pieces (star
+    // points, the Milky Way band, engine light dots and jets on the Earth). Automatic mesh LODs are
+    // built against the whole model's extent and simply erase such pieces at distance.
+    bool IsDeepSpaceLayer(const std::string& name)
+    {
+        return name == "we_sky_stars" || name == "we_sky_earth_arc" || name == "we_sky_earth_clouds" ||
+               name == "we_sky_earth_limb" || name == "we_sky_sun";
+    }
+
+    void DisableModelLodsRecursive(const Assets::Node& node, std::vector<Assets::Model>& models)
+    {
+        if (const auto render = node.GetComponent<Runtime::RenderComponent>())
+        {
+            uint32_t modelIndex = render->GetModelId();
+            if (modelIndex >= models.size())
+            {
+                modelIndex = Assets::Scene::DecodeModelIndex(modelIndex);
+            }
+            if (modelIndex < models.size())
+            {
+                models[modelIndex].SetGenerateLods(false);
+            }
+        }
+        for (const auto& child : node.Children())
+        {
+            if (child)
+            {
+                DisableModelLodsRecursive(*child, models);
+            }
+        }
     }
 }
 
@@ -54,7 +91,9 @@ NextWanderingGameInstance::NextWanderingGameInstance(Vulkan::WindowConfig& confi
 void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
 {
     std::string error;
-    cvars.SetDefaultFromString("r.camera.farPlane", "10000", &error);
+    // The pull-out ends ~165 km from the Earth with the sun and star shell up to ~880 km away;
+    // reverse-Z float depth keeps that range precise.
+    cvars.SetDefaultFromString("r.camera.farPlane", "2000000", &error);
     cvars.SetDefaultFromString("r.bloom", "true", &error);
     cvars.SetDefaultFromString("r.bloom.intensity", "0.26", &error);
     cvars.SetDefaultFromString("r.bloom.threshold", "1.05", &error);
@@ -78,6 +117,9 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("beat", [this]() { return static_cast<int64_t>(shotClock_.CurrentBeat()); });
     reg.Add("paused", [this]() { return shotClock_.IsPaused(); });
     reg.Add("camKeyCount", [this]() { return static_cast<int64_t>(cameraRail_.KeyCount()); });
+    reg.Add("camX", [this]() { return static_cast<double>(activeCamera_.Position.x); });
+    reg.Add("camY", [this]() { return static_cast<double>(activeCamera_.Position.y); });
+    reg.Add("camZ", [this]() { return static_cast<double>(activeCamera_.Position.z); });
     reg.Add("convoyCount", [this]() { return static_cast<int64_t>(convoy_.Count()); });
     reg.Add("liveRebuilds", [this]() { return static_cast<int64_t>(liveWatcher_.RebuildCount()); });
     reg.Add("nearTransporter", [this]() { return nearTransporterIdx_ >= 0; });
@@ -152,6 +194,10 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
         if (node && IsNoCollisionModule(node->GetName()))
         {
             Assets::NodeUtils::SetRayCastVisibleRecursive(node, false);
+        }
+        if (node && IsDeepSpaceLayer(node->GetName()))
+        {
+            DisableModelLodsRecursive(*node, models);
         }
     }
 }
@@ -355,21 +401,42 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float dec
     Assets::Scene& scene = GetEngine().GetScene();
     const bool inShot = (mode_ == EMode::Shot);
 
-    NextWandering::FAtmosphere::ApplyForShot(scene, config_.Atmosphere, shotTime, inShot);
+    NextWandering::FShotSkyInputs sky{};
+    sky.HasSpaceSun = levelIndex_.HasSpaceSun;
+    sky.SpaceSunDirection = levelIndex_.SpaceSunDirection;
+    if (levelIndex_.SunNode)
+    {
+        // Aim the deep-space light along the camera's line of sight to the visible sun sphere, not
+        // from the Earth's centre: the renderer adds an analytic sun disk to the sky in the light
+        // direction, which then sits on the sphere (hidden behind the Earth with it, emerging at
+        // the limb with it) instead of showing as a second sun a second early.
+        const glm::vec3 toSun = levelIndex_.SunNode->WorldTranslation() - activeCamera_.Position;
+        if (glm::length(toSun) > 1.0f)
+        {
+            sky.HasSpaceSun = true;
+            sky.SpaceSunDirection = glm::normalize(toSun);
+        }
+    }
+    sky.HasStationAxis = levelIndex_.HasStationAxis;
+    sky.StationAxis = levelIndex_.StationAxis;
+    NextWandering::FAtmosphere::ApplyForShot(scene, config_.Atmosphere, shotTime, inShot, sky);
 
-    // Pure f(shotTime) visibility layering across the 3 nested altitude domains:
-    //   Ground / Nozzle (t < 30.6s or gameplay roam/drive): mining basin + engine + cloud ring + fiery nozzle
-    //   Stratosphere / Earth Arc (30.6s <= t < 41.0s): curved planet + 65 planetary engine beams (ground hidden!)
-    //   Deep Space / Hero Station (t >= 41.0s): dark planet+sun + 4-ring hero space station in pure black cosmos
-    const bool showGround = !inShot || shotTime < 30.6f;
-    const bool showGroundPlumes = !inShot || shotTime < 25.0f;
-    const bool showCloudNozzle = !inShot || shotTime < 30.6f;
-    const bool showEarthArc = inShot && shotTime >= 30.4f && shotTime < 41.0f;
-    const bool showDeepSpace = inShot && shotTime >= 41.0f;
+    // Pure f(shotTime) layer visibility. One continuous camera: the ground layer (mine, industry,
+    // engine city, cloud ring, nozzle) gives way to the Earth layer inside the plasma white-out,
+    // and the Earth stays up to the end, shrinking behind the station like in the reference.
+    using namespace NextWandering::ShotStages;
+    const bool showGround = !inShot || shotTime < kEarthSwap;
+    const bool showGroundPlumes = !inShot || shotTime < kGroundPlumeEnd;
+    const bool showCloudNozzle = showGround;
+    const bool showEarth = inShot && shotTime >= kEarthSwap;
+    const bool showSun = inShot && shotTime >= kSunVisible;
+    const bool showStars = inShot && shotTime >= kStarsVisible;
+    const bool showLimb = inShot && shotTime >= kLimbVisible;
+    const bool showStation = inShot && shotTime >= kStationVisible;
 
-    const uint32_t stageMask = (showGround ? 1u : 0u) | (showCloudNozzle ? 2u : 0u) |
-                               (showEarthArc ? 4u : 0u) | (showDeepSpace ? 8u : 0u) |
-                               (showGroundPlumes ? 16u : 0u);
+    const uint32_t stageMask = (showGround ? 1u : 0u) | (showCloudNozzle ? 2u : 0u) | (showEarth ? 4u : 0u) |
+                               (showStation ? 8u : 0u) | (showGroundPlumes ? 16u : 0u) | (showSun ? 32u : 0u) |
+                               (showStars ? 64u : 0u) | (showLimb ? 128u : 0u);
     if (stageMask != lastStageMask_)
     {
         lastStageMask_ = stageMask;
@@ -397,24 +464,44 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float dec
         {
             Assets::NodeUtils::SetVisibleRecursive(levelIndex_.NozzleNode, showCloudNozzle);
         }
-        if (levelIndex_.EarthArcNode)
+        const std::pair<const std::shared_ptr<Assets::Node>*, bool> spaceLayers[] = {
+            {&levelIndex_.EarthArcNode, showEarth},   {&levelIndex_.EarthLimbNode, showLimb},
+            {&levelIndex_.SunNode, showSun},          {&levelIndex_.StarsNode, showStars},
+            {&levelIndex_.StationHeroNode, showStation},
+        };
+        for (const auto& [layerNode, visible] : spaceLayers)
         {
-            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.EarthArcNode, showEarthArc);
-        }
-        if (levelIndex_.EarthSunNode)
-        {
-            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.EarthSunNode, showDeepSpace);
-        }
-        if (levelIndex_.StationHeroNode)
-        {
-            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.StationHeroNode, showDeepSpace);
+            if (*layerNode)
+            {
+                Assets::NodeUtils::SetVisibleRecursive(*layerNode, visible);
+            }
         }
         scene.MarkDirty();
     }
-    if (levelIndex_.StationHeroNode && showDeepSpace)
+    if (levelIndex_.EarthLimbNode && showLimb && levelIndex_.EarthLimbNode->GetParent() == nullptr)
+    {
+        // The limb ring is a flat annulus through the Earth's centre, which only matches the
+        // planet's silhouette from far away. Slide it towards the camera onto the tangent circle
+        // and shrink it to that circle's radius, so the atmosphere rim hugs the visible edge at any
+        // distance (reference 38-40 s, when the camera is still only a few radii out).
+        const glm::vec3 centre = levelIndex_.EarthLimbBaseTranslation;
+        const glm::vec3 toCamera = activeCamera_.Position - centre;
+        const float distance = glm::length(toCamera);
+        const float radius = levelIndex_.EarthRadius;
+        if (distance > radius * 1.02f)
+        {
+            const float k = radius / distance;
+            levelIndex_.EarthLimbNode->SetTranslation(centre + (toCamera / distance) * (radius * k));
+            levelIndex_.EarthLimbNode->SetScale(levelIndex_.EarthLimbBaseScale * std::sqrt(1.0f - k * k));
+            levelIndex_.EarthLimbNode->RecalcTransform(true);
+        }
+    }
+    if (levelIndex_.StationHeroNode && showStation)
     {
         // Gentle centrifugal rotation around the station's axial spine (local +Z in engine space).
-        const float spinRad = decorTime * glm::radians(4.2f);
+        // In the shot the angle is a function of shot time, so the camera's lane between the spokes
+        // is the same on every run and after any scrub.
+        const float spinRad = (inShot ? shotTime : decorTime) * glm::radians(kStationSpinDegPerSec);
         const glm::quat spin = glm::angleAxis(spinRad, glm::vec3(0.0f, 0.0f, 1.0f));
         levelIndex_.StationHeroNode->SetRotation(glm::normalize(levelIndex_.StationHeroBaseRot * spin));
         levelIndex_.StationHeroNode->RecalcTransform(true);

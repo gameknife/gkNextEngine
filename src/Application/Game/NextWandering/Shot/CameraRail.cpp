@@ -47,6 +47,125 @@ namespace NextWandering
         {
             return glm::dot(ref, q) < 0.0f ? -q : q;
         }
+
+        // Rotation vector (axis * angle, radians) of a unit quaternion, shortest arc.
+        glm::vec3 ToRotVec(glm::quat q)
+        {
+            if (q.w < 0.0f)
+            {
+                q = -q;
+            }
+            const glm::vec3 v(q.x, q.y, q.z);
+            const float s = glm::length(v);
+            if (s < 1.0e-7f)
+            {
+                return 2.0f * v;
+            }
+            const float angle = 2.0f * std::atan2(s, q.w);
+            return v * (angle / s);
+        }
+
+        glm::quat FromRotVec(const glm::vec3& r)
+        {
+            const float angle = glm::length(r);
+            if (angle < 1.0e-7f)
+            {
+                return glm::normalize(glm::quat(1.0f, 0.5f * r.x, 0.5f * r.y, 0.5f * r.z));
+            }
+            const glm::vec3 axis = r / angle;
+            const float s = std::sin(0.5f * angle);
+            return glm::quat(std::cos(0.5f * angle), axis.x * s, axis.y * s, axis.z * s);
+        }
+
+        // Shape-preserving piecewise cubic Hermite slopes (Fritsch-Butland weighting, as scipy's
+        // PchipInterpolator): monotone data stays monotone, no overshoot, C1 everywhere.
+        std::vector<float> PchipSlopes(const std::vector<float>& t, const std::vector<float>& y,
+                                       bool flatStart, bool flatEnd)
+        {
+            const size_t n = t.size();
+            std::vector<float> d(n, 0.0f);
+            if (n < 2)
+            {
+                return d;
+            }
+            std::vector<float> h(n - 1), delta(n - 1);
+            for (size_t k = 0; k + 1 < n; ++k)
+            {
+                h[k] = std::max(t[k + 1] - t[k], 1.0e-5f);
+                delta[k] = (y[k + 1] - y[k]) / h[k];
+            }
+            if (n == 2)
+            {
+                d[0] = delta[0];
+                d[1] = delta[0];
+            }
+            else
+            {
+                for (size_t k = 1; k + 1 < n; ++k)
+                {
+                    const float a = delta[k - 1];
+                    const float b = delta[k];
+                    if (a * b <= 0.0f)
+                    {
+                        d[k] = 0.0f;
+                        continue;
+                    }
+                    const float w1 = 2.0f * h[k] + h[k - 1];
+                    const float w2 = h[k] + 2.0f * h[k - 1];
+                    d[k] = (w1 + w2) / (w1 / a + w2 / b);
+                }
+                auto edge = [](float h0, float h1, float m0, float m1)
+                {
+                    float dd = ((2.0f * h0 + h1) * m0 - h0 * m1) / (h0 + h1);
+                    if (dd * m0 <= 0.0f)
+                    {
+                        dd = 0.0f;
+                    }
+                    else if (m0 * m1 <= 0.0f && std::abs(dd) > 3.0f * std::abs(m0))
+                    {
+                        dd = 3.0f * m0;
+                    }
+                    return dd;
+                };
+                d[0] = edge(h[0], h[1], delta[0], delta[1]);
+                d[n - 1] = edge(h[n - 2], h[n - 3], delta[n - 2], delta[n - 3]);
+            }
+            if (flatStart)
+            {
+                d[0] = 0.0f;
+            }
+            if (flatEnd)
+            {
+                d[n - 1] = 0.0f;
+            }
+            return d;
+        }
+
+        float Hermite(float y0, float y1, float d0, float d1, float h, float s)
+        {
+            const float s2 = s * s;
+            const float s3 = s2 * s;
+            return (2.0f * s3 - 3.0f * s2 + 1.0f) * y0 + (s3 - 2.0f * s2 + s) * h * d0 +
+                   (-2.0f * s3 + 3.0f * s2) * y1 + (s3 - s2) * h * d1;
+        }
+
+        float HermiteDerivative(float y0, float y1, float d0, float d1, float h, float s)
+        {
+            const float s2 = s * s;
+            return ((6.0f * s2 - 6.0f * s) * y0 + (3.0f * s2 - 4.0f * s + 1.0f) * h * d0 +
+                    (-6.0f * s2 + 6.0f * s) * y1 + (3.0f * s2 - 2.0f * s) * h * d1) /
+                   std::max(h, 1.0e-5f);
+        }
+
+        bool StartsFromRest(EKeyEase e)
+        {
+            return e == EKeyEase::EaseIn || e == EKeyEase::EaseInOut;
+        }
+
+        bool EndsAtRest(EKeyEase e)
+        {
+            return e == EKeyEase::EaseOut || e == EKeyEase::EaseInOut;
+        }
     }
 
     EKeyEase FCameraRail::ParseEase(std::string_view text)
@@ -86,13 +205,24 @@ namespace NextWandering
     void FCameraRail::Clear()
     {
         keys_.clear();
+        segments_.clear();
+        cumArc_.clear();
+        arcSlope_.clear();
+        fovSlope_.clear();
+        focalSlope_.clear();
+        apertureSlope_.clear();
     }
 
     void FCameraRail::SetKeys(std::vector<FCameraKey> keys)
     {
         keys_ = std::move(keys);
-        std::sort(keys_.begin(), keys_.end(),
-                  [](const FCameraKey& a, const FCameraKey& b) { return a.Time < b.Time; });
+        std::stable_sort(keys_.begin(), keys_.end(),
+                         [](const FCameraKey& a, const FCameraKey& b) { return a.Time < b.Time; });
+        // Drop exact time duplicates: a zero-length span has no defined velocity.
+        keys_.erase(std::unique(keys_.begin(), keys_.end(),
+                                [](const FCameraKey& a, const FCameraKey& b)
+                                { return std::abs(a.Time - b.Time) < 1.0e-4f; }),
+                    keys_.end());
         for (size_t i = 0; i < keys_.size(); ++i)
         {
             keys_[i].Rotation = glm::normalize(keys_[i].Rotation);
@@ -101,6 +231,146 @@ namespace NextWandering
                 keys_[i].Rotation = AlignHemisphere(keys_[i - 1].Rotation, keys_[i].Rotation);
             }
         }
+        Rebuild();
+    }
+
+    glm::vec3 FCameraRail::EvalShape(size_t seg, float u) const
+    {
+        const size_t i1 = seg;
+        const size_t i2 = seg + 1;
+        const glm::vec3& p1 = keys_[i1].Position;
+        const glm::vec3& p2 = keys_[i2].Position;
+        // Extrapolate virtual endpoints so the start and end tangents stay smooth.
+        const glm::vec3 p0 = i1 > 0 ? keys_[i1 - 1].Position : p1 - (p2 - p1);
+        const glm::vec3 p3 = i2 + 1 < keys_.size() ? keys_[i2 + 1].Position : p2 + (p2 - p1);
+        return CentripetalCatmullRom(p0, p1, p2, p3, u);
+    }
+
+    void FCameraRail::Rebuild()
+    {
+        segments_.clear();
+        cumArc_.clear();
+        arcSlope_.clear();
+        fovSlope_.clear();
+        focalSlope_.clear();
+        apertureSlope_.clear();
+        const size_t n = keys_.size();
+        if (n < 2)
+        {
+            return;
+        }
+
+        // 1) Shape: per-segment arc-length tables.
+        segments_.resize(n - 1);
+        cumArc_.assign(n, 0.0f);
+        for (size_t s = 0; s + 1 < n; ++s)
+        {
+            FSegment& seg = segments_[s];
+            glm::vec3 prev = keys_[s].Position;
+            seg.ArcLut[0] = 0.0f;
+            for (int i = 1; i <= kArcSamples; ++i)
+            {
+                const glm::vec3 p = EvalShape(s, static_cast<float>(i) / static_cast<float>(kArcSamples));
+                seg.ArcLut[i] = seg.ArcLut[i - 1] + glm::length(p - prev);
+                prev = p;
+            }
+            seg.Length = seg.ArcLut[kArcSamples];
+            cumArc_[s + 1] = cumArc_[s] + seg.Length;
+        }
+
+        // 2) Pacing: monotone cubic of travelled distance over time, plus fov/focal/aperture.
+        std::vector<float> times(n), fov(n), focal(n), aperture(n);
+        for (size_t i = 0; i < n; ++i)
+        {
+            times[i] = keys_[i].Time;
+            fov[i] = keys_[i].FovDeg;
+            focal[i] = keys_[i].FocalDistance;
+            aperture[i] = keys_[i].Aperture;
+        }
+        const bool flatStart = StartsFromRest(keys_.front().Ease);
+        const bool flatEnd = EndsAtRest(keys_.back().Ease);
+        arcSlope_ = PchipSlopes(times, cumArc_, flatStart, flatEnd);
+        fovSlope_ = PchipSlopes(times, fov, false, false);
+        focalSlope_ = PchipSlopes(times, focal, false, false);
+        apertureSlope_ = PchipSlopes(times, aperture, false, false);
+
+        // 3) Rotation: body-frame angular rate per segment, time-weighted at each key, limited
+        //    so a Bezier handle never turns further than its own segment does (no overshoot).
+        std::vector<glm::vec3> segRate(n - 1);
+        std::vector<float> h(n - 1);
+        for (size_t s = 0; s + 1 < n; ++s)
+        {
+            h[s] = std::max(keys_[s + 1].Time - keys_[s].Time, 1.0e-4f);
+            segRate[s] = ToRotVec(glm::conjugate(keys_[s].Rotation) * keys_[s + 1].Rotation) / h[s];
+        }
+        std::vector<glm::vec3> omega(n, glm::vec3(0.0f));
+        for (size_t k = 0; k < n; ++k)
+        {
+            if (k == 0)
+            {
+                omega[k] = flatStart ? glm::vec3(0.0f) : segRate[0];
+                continue;
+            }
+            if (k == n - 1)
+            {
+                omega[k] = flatEnd ? glm::vec3(0.0f) : segRate[n - 2];
+                continue;
+            }
+            const glm::vec3& a = segRate[k - 1];
+            const glm::vec3& b = segRate[k];
+            glm::vec3 w = (h[k] * a + h[k - 1] * b) / (h[k - 1] + h[k]);
+            const float limit = 3.0f * std::min(glm::length(a), glm::length(b));
+            const float mag = glm::length(w);
+            if (mag > limit && mag > 1.0e-7f)
+            {
+                w *= limit / mag;
+            }
+            omega[k] = w;
+        }
+        for (size_t s = 0; s + 1 < n; ++s)
+        {
+            FSegment& seg = segments_[s];
+            seg.CtrlA = AlignHemisphere(keys_[s].Rotation,
+                                        keys_[s].Rotation * FromRotVec(omega[s] * (h[s] / 3.0f)));
+            seg.CtrlB = AlignHemisphere(seg.CtrlA,
+                                        keys_[s + 1].Rotation * FromRotVec(-omega[s + 1] * (h[s] / 3.0f)));
+        }
+    }
+
+    size_t FCameraRail::FindSegment(float timeSeconds) const
+    {
+        // keys_ sorted by time; returns s with keys_[s].Time <= t < keys_[s + 1].Time.
+        const auto it = std::upper_bound(keys_.begin(), keys_.end(), timeSeconds,
+                                         [](float t, const FCameraKey& k) { return t < k.Time; });
+        const size_t idx = static_cast<size_t>(std::distance(keys_.begin(), it));
+        return std::clamp<size_t>(idx == 0 ? 0 : idx - 1, 0, keys_.size() - 2);
+    }
+
+    float FCameraRail::EvalArc(size_t seg, float timeSeconds) const
+    {
+        const float t0 = keys_[seg].Time;
+        const float h = std::max(keys_[seg + 1].Time - t0, 1.0e-5f);
+        const float s = std::clamp((timeSeconds - t0) / h, 0.0f, 1.0f);
+        const float arc = Hermite(cumArc_[seg], cumArc_[seg + 1], arcSlope_[seg], arcSlope_[seg + 1], h, s);
+        return std::clamp(arc, cumArc_[seg], cumArc_[seg + 1]);
+    }
+
+    float FCameraRail::ArcToU(size_t seg, float arc) const
+    {
+        const FSegment& sg = segments_[seg];
+        if (sg.Length <= 1.0e-5f)
+        {
+            return 0.0f;
+        }
+        const float target = std::clamp(arc, 0.0f, sg.Length);
+        const float* begin = sg.ArcLut;
+        const float* end = sg.ArcLut + kArcSamples + 1;
+        const float* it = std::lower_bound(begin, end, target);
+        const int hi = std::clamp(static_cast<int>(it - begin), 1, kArcSamples);
+        const int lo = hi - 1;
+        const float span = std::max(sg.ArcLut[hi] - sg.ArcLut[lo], 1.0e-6f);
+        const float frac = std::clamp((target - sg.ArcLut[lo]) / span, 0.0f, 1.0f);
+        return (static_cast<float>(lo) + frac) / static_cast<float>(kArcSamples);
     }
 
     FCameraSample FCameraRail::Sample(float timeSeconds) const
@@ -110,7 +380,7 @@ namespace NextWandering
         {
             return out;
         }
-        if (keys_.size() == 1 || timeSeconds <= keys_.front().Time)
+        if (keys_.size() == 1 || segments_.empty() || timeSeconds <= keys_.front().Time)
         {
             const FCameraKey& k = keys_.front();
             return {k.Position, k.Rotation, k.FovDeg, k.FocalDistance, k.Aperture};
@@ -121,40 +391,41 @@ namespace NextWandering
             return {k.Position, k.Rotation, k.FovDeg, k.FocalDistance, k.Aperture};
         }
 
-        size_t i1 = 0;
-        while (i1 + 1 < keys_.size() && keys_[i1 + 1].Time < timeSeconds)
-        {
-            ++i1;
-        }
-        const size_t i2 = std::min(i1 + 1, keys_.size() - 1);
-        const size_t i0 = i1 > 0 ? i1 - 1 : i1;
-        const size_t i3 = std::min(i2 + 1, keys_.size() - 1);
+        const size_t seg = FindSegment(timeSeconds);
+        const FCameraKey& k1 = keys_[seg];
+        const FCameraKey& k2 = keys_[seg + 1];
+        const float h = std::max(k2.Time - k1.Time, 1.0e-5f);
+        const float s = std::clamp((timeSeconds - k1.Time) / h, 0.0f, 1.0f);
 
-        const FCameraKey& k0 = keys_[i0];
-        const FCameraKey& k1 = keys_[i1];
-        const FCameraKey& k2 = keys_[i2];
-        const FCameraKey& k3 = keys_[i3];
+        const float arc = EvalArc(seg, timeSeconds) - cumArc_[seg];
+        out.Position = EvalShape(seg, ArcToU(seg, arc));
 
-        const float span = std::max(k2.Time - k1.Time, 1.0e-5f);
-        const float rawU = std::clamp((timeSeconds - k1.Time) / span, 0.0f, 1.0f);
-        const float u = ApplyEase(rawU, k2.Ease);
+        const FSegment& sg = segments_[seg];
+        const glm::quat q01 = glm::slerp(k1.Rotation, sg.CtrlA, s);
+        const glm::quat q12 = glm::slerp(sg.CtrlA, sg.CtrlB, s);
+        const glm::quat q23 = glm::slerp(sg.CtrlB, k2.Rotation, s);
+        const glm::quat q012 = glm::slerp(q01, q12, s);
+        const glm::quat q123 = glm::slerp(q12, q23, s);
+        out.Rotation = glm::normalize(glm::slerp(q012, q123, s));
 
-        // Extrapolate virtual endpoints cleanly so start and end tangents are smooth.
-        const glm::vec3 p0 = (i0 == i1) ? (k1.Position - (k2.Position - k1.Position)) : k0.Position;
-        const glm::vec3 p3 = (i3 == i2) ? (k2.Position + (k2.Position - k1.Position)) : k3.Position;
-        out.Position = CentripetalCatmullRom(p0, k1.Position, k2.Position, p3, u);
-
-        const glm::quat q0 = AlignHemisphere(k1.Rotation, k0.Rotation);
-        const glm::quat q2 = AlignHemisphere(k1.Rotation, k2.Rotation);
-        const glm::quat q3 = AlignHemisphere(q2, k3.Rotation);
-        const glm::quat s1 = glm::intermediate(q0, k1.Rotation, q2);
-        const glm::quat s2 = glm::intermediate(k1.Rotation, q2, q3);
-        out.Rotation = glm::normalize(glm::squad(k1.Rotation, q2, s1, s2, u));
-
-        out.FovDeg = glm::mix(k1.FovDeg, k2.FovDeg, u);
-        out.FocalDistance = glm::mix(k1.FocalDistance, k2.FocalDistance, u);
-        out.Aperture = glm::mix(k1.Aperture, k2.Aperture, u);
+        out.FovDeg = Hermite(k1.FovDeg, k2.FovDeg, fovSlope_[seg], fovSlope_[seg + 1], h, s);
+        out.FocalDistance = Hermite(k1.FocalDistance, k2.FocalDistance, focalSlope_[seg], focalSlope_[seg + 1], h, s);
+        out.Aperture = Hermite(k1.Aperture, k2.Aperture, apertureSlope_[seg], apertureSlope_[seg + 1], h, s);
         return out;
+    }
+
+    float FCameraRail::SpeedAt(float timeSeconds) const
+    {
+        if (segments_.empty() || timeSeconds < keys_.front().Time || timeSeconds > keys_.back().Time)
+        {
+            return 0.0f;
+        }
+        const size_t seg = FindSegment(timeSeconds);
+        const float t0 = keys_[seg].Time;
+        const float h = std::max(keys_[seg + 1].Time - t0, 1.0e-5f);
+        const float s = std::clamp((timeSeconds - t0) / h, 0.0f, 1.0f);
+        return std::max(0.0f, HermiteDerivative(cumArc_[seg], cumArc_[seg + 1], arcSlope_[seg],
+                                                arcSlope_[seg + 1], h, s));
     }
 
     void FCameraRail::FillEngineCamera(const FCameraSample& sample, Assets::Camera& outCamera)

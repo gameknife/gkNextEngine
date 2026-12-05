@@ -28,6 +28,7 @@ namespace NextWandering
     {
         std::string Id;
         int ConvoyIndex = 0;
+        float CruiseSpeed = 6.2f; // m/s along the authored heading; 0 = parked
         std::shared_ptr<Assets::Node> Root;
         std::shared_ptr<Assets::Node> Chassis;
         std::shared_ptr<Assets::Node> FlintCore;
@@ -73,9 +74,24 @@ namespace NextWandering
         std::shared_ptr<Assets::Node> CloudRingNode;
         std::shared_ptr<Assets::Node> NozzleNode;
         std::shared_ptr<Assets::Node> EarthArcNode;
-        std::shared_ptr<Assets::Node> EarthSunNode;
+        std::shared_ptr<Assets::Node> EarthLimbNode;
+        // Earth radius (the limb module's R) and the limb ring's authored placement, which the game
+        // slides onto the planet's tangent circle as the camera approaches or leaves.
+        float EarthRadius = 4600.0f;
+        glm::vec3 EarthLimbBaseTranslation{0.0f};
+        glm::vec3 EarthLimbBaseScale{1.0f};
+        std::shared_ptr<Assets::Node> SunNode;
+        std::shared_ptr<Assets::Node> StarsNode;
         std::shared_ptr<Assets::Node> StationHeroNode;
         glm::quat StationHeroBaseRot{1.0f, 0.0f, 0.0f, 0.0f};
+
+        // Deep-space sun light direction (engine space, towards the sun): the visible sun node
+        // relative to the Earth centre, so the directional light always agrees with the sun disc.
+        bool HasSpaceSun = false;
+        glm::vec3 SpaceSunDirection{0.0f, 1.0f, 0.0f};
+        // Pull axis (engine space): Earth centre -> station centre.
+        bool HasStationAxis = false;
+        glm::vec3 StationAxis{0.0f, 0.0f, 1.0f};
 
         float SampleGroundHeight(float worldX, float worldZ, float fallbackY = 0.0f) const;
         static FLevelIndex Build(Assets::Scene& scene, const std::string& pathName);

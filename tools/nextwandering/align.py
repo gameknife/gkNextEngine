@@ -3,10 +3,12 @@
 Beat alignment capture tool for NextWandering.
 
 Drives NextWandering via `gnb validate` using native CVar `nw.shotTime` to capture
-deterministic screenshots for beats 1..9 into `out/nextwandering/align/`. If matching
-reference frames (`beat_1.jpg`..`beat_9.jpg` or `.png`) exist in
-`external/nextwandering_ref/` (gitignored), generates side-by-side and 50% overlay
-comparison sheets automatically.
+deterministic screenshots into `out/nextwandering/align/`, either at the beat starts
+(`--beats 1-10`) or at arbitrary shot times (`--times 0.25,3.25,12.75`). If matching
+reference frames exist in `external/nextwandering_ref/` (gitignored; `beat_<n>.jpg` for
+beats, `t_<shot seconds, 2 decimals>.jpg` such as `t_12.75.jpg` for times; shot time =
+reference video time - 2.75 s), it writes side-by-side + 50% overlay comparison sheets.
+Reference footage stays outside the repository and the paks.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-BEAT_TIMES = [0.0, 4.6, 7.4, 12.6, 15.8, 19.2, 27.8, 32.4, 37.8, 45.4, 52.5]
+BEAT_TIMES = [0.0, 5.0, 9.0, 16.8, 21.3, 26.3, 30.15, 34.3, 41.3, 48.3]
 
 
 def parse_beats(spec: str) -> list[int]:
@@ -35,9 +37,13 @@ def parse_beats(spec: str) -> list[int]:
     return sorted(set(b for b in beats if 1 <= b <= len(BEAT_TIMES)))
 
 
-def find_reference(ref_dir: Path, beat: int) -> Path | None:
+def parse_times(spec: str) -> list[float]:
+    return sorted(set(float(p) for p in spec.split(",") if p.strip()))
+
+
+def find_reference(ref_dir: Path, stem: str) -> Path | None:
     for ext in (".jpg", ".jpeg", ".png"):
-        candidate = ref_dir / f"beat_{beat}{ext}"
+        candidate = ref_dir / f"{stem}{ext}"
         if candidate.exists():
             return candidate
     return None
@@ -61,7 +67,8 @@ def make_comparison(shot_path: Path, ref_path: Path, out_path: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Capture NextWandering long-take beats for alignment.")
-    parser.add_argument("--beats", default="1-11", help="Beat list/range, e.g. 1-11 or 1,4,7,11")
+    parser.add_argument("--beats", default="1-10", help="Beat list/range, e.g. 1-10 or 1,4,7,10")
+    parser.add_argument("--times", default="", help="Comma-separated shot times; overrides --beats")
     parser.add_argument("--frames", type=int, default=45, help="Warm-up frames per beat")
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
@@ -73,8 +80,11 @@ def main() -> int:
     ref_dir = repo_root / "external" / "nextwandering_ref"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    beats = parse_beats(args.beats)
-    if not beats:
+    if args.times:
+        captures = [(f"t_{t:.2f}", t) for t in parse_times(args.times)]
+    else:
+        captures = [(f"beat_{b}", BEAT_TIMES[b - 1]) for b in parse_beats(args.beats)]
+    if not captures:
         print(f"No valid beats selected (1..{len(BEAT_TIMES)}).", file=sys.stderr)
         return 1
 
@@ -82,9 +92,8 @@ def main() -> int:
         {"type": "cvar", "name": "nw.plumeLockToShot", "set": True},
         {"type": "cvar", "name": "nw.letterbox", "set": bool(args.ui)},
     ]
-    for beat in beats:
-        t = BEAT_TIMES[beat - 1]
-        shot_step = {"type": "screenshot", "out": f"screenshots/nw_align_beat_{beat}"}
+    for stem, t in captures:
+        shot_step = {"type": "screenshot", "out": f"screenshots/nw_align_{stem}"}
         if args.ui:
             shot_step["ui"] = True
         steps.extend([
@@ -125,20 +134,20 @@ def main() -> int:
         if step.get("type") == "screenshot" and step.get("requestedOut") and step.get("out"):
             shot_map[step["requestedOut"]] = Path(step["out"])
 
-    for beat in beats:
-        req = f"screenshots/nw_align_beat_{beat}"
+    for stem, _ in captures:
+        req = f"screenshots/nw_align_{stem}"
         src = shot_map.get(req)
         if src is None or not src.exists():
-            print(f"[align] warning: missing captured image for beat {beat} ({req})", file=sys.stderr)
+            print(f"[align] warning: missing captured image for {stem} ({req})", file=sys.stderr)
             continue
-        dst = out_dir / f"beat_{beat}.jpg"
+        dst = out_dir / f"{stem}.jpg"
         dst.write_bytes(src.read_bytes())
-        ref = find_reference(ref_dir, beat)
+        ref = find_reference(ref_dir, stem)
         if ref is not None:
-            make_comparison(dst, ref, out_dir / f"beat_{beat}_compare.jpg")
-            print(f"[align] beat {beat} compared with {ref.name} -> {out_dir / f'beat_{beat}_compare.jpg'}")
+            make_comparison(dst, ref, out_dir / f"{stem}_compare.jpg")
+            print(f"[align] {stem} compared with {ref.name} -> {out_dir / f'{stem}_compare.jpg'}")
         else:
-            print(f"[align] beat {beat} captured -> {dst}")
+            print(f"[align] {stem} captured -> {dst}")
     return 0
 
 

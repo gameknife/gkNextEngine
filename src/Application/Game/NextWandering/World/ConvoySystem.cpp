@@ -30,28 +30,13 @@ namespace NextWandering
     }
 
     FConvoyPose FConvoySystem::EvaluateConvoyPose(const glm::vec3& basePos, const glm::quat& baseRot,
-                                                  int slotIndex, float shotTimeSeconds,
+                                                  float cruiseSpeed, float shotTimeSeconds,
                                                   const std::vector<Runtime::TerrainComponent*>& terrains)
     {
-        // Convoy rolls smoothly along each vehicle's authored heading (baseRot * +X) with gentle
-        // S-curve tracking so both eastbound mining lanes (video beat 1) and northbound lanes work.
-        constexpr float kCruiseSpeed = 6.2f; // Heavy ore hauler pace (~22 km/h)
-        const float startDelay = static_cast<float>(std::max(0, slotIndex)) * 0.6f;
-        const float activeTime = std::max(0.0f, shotTimeSeconds - startDelay);
-
-        // Smooth acceleration over the first 2 seconds.
-        const float accelSpan = 2.0f;
-        float distance = 0.0f;
-        if (activeTime < accelSpan)
-        {
-            const float u = activeTime / accelSpan;
-            distance = 0.5f * kCruiseSpeed * activeTime * u;
-        }
-        else
-        {
-            distance = 0.5f * kCruiseSpeed * accelSpan + kCruiseSpeed * (activeTime - accelSpan);
-        }
-        distance = std::min(distance, 180.0f);
+        // Rolls along the authored heading (baseRot * +X) with a gentle S-curve so the lane
+        // never reads as a rail.
+        const float distance =
+            std::min(std::max(0.0f, cruiseSpeed) * std::max(0.0f, shotTimeSeconds), kMaxTravelMeters);
 
         glm::vec3 baseForward = baseRot * glm::vec3(1.0f, 0.0f, 0.0f);
         baseForward.y = 0.0f;
@@ -65,7 +50,7 @@ namespace NextWandering
 
         auto sampleXZ = [&](float d) -> glm::vec2
         {
-            const float lateral = 2.8f * std::sin(d * 0.025f);
+            const float lateral = 1.2f * std::sin(d * 0.03f);
             const glm::vec3 p = basePos + baseForward * d + baseRight * lateral;
             return glm::vec2(p.x, p.z);
         };
@@ -76,7 +61,7 @@ namespace NextWandering
         const float y = SampleGroundHeight(terrains, x, z, basePos.y);
 
         // Finite-difference tangent for realistic yaw & gentle terrain pitch.
-        const float dAhead = std::min(distance + 2.5f, 180.0f);
+        const float dAhead = distance + 2.5f;
         const glm::vec2 xzAhead = sampleXZ(dAhead);
         const float xAhead = xzAhead.x;
         const float zAhead = xzAhead.y;
@@ -197,7 +182,7 @@ namespace NextWandering
             FConvoyEntry& entry = entries_[i];
             const FConvoyPose pose = EvaluateConvoyPose(
                 entry.Nodes.InitialPosition, entry.Nodes.InitialRotation,
-                entry.Nodes.ConvoyIndex, shotTimeSeconds, terrains_);
+                entry.Nodes.CruiseSpeed, shotTimeSeconds, terrains_);
             ApplyPoseToEntry(entry, pose);
         }
     }
@@ -211,7 +196,7 @@ namespace NextWandering
         FConvoyEntry& entry = entries_[static_cast<size_t>(index)];
         const FConvoyPose pose = EvaluateConvoyPose(
             entry.Nodes.InitialPosition, entry.Nodes.InitialRotation,
-            entry.Nodes.ConvoyIndex, shotTimeSeconds, terrains_);
+            entry.Nodes.CruiseSpeed, shotTimeSeconds, terrains_);
         ApplyPoseToEntry(entry, pose);
     }
 

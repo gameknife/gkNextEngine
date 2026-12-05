@@ -78,6 +78,7 @@ namespace NextWandering
                 Atmosphere.SunElevationDeg = a.value("sunElevationDeg", Atmosphere.SunElevationDeg);
                 Atmosphere.HeightFogEnabled = a.value("heightFogEnabled", Atmosphere.HeightFogEnabled);
                 Atmosphere.FogColor = ReadVec3(a, "fogColor", Atmosphere.FogColor);
+                Atmosphere.FogRadiance = a.value("fogRadiance", Atmosphere.FogRadiance);
                 Atmosphere.FogDensity = a.value("fogDensity", Atmosphere.FogDensity);
                 Atmosphere.FogHeightFalloff = a.value("fogHeightFalloff", Atmosphere.FogHeightFalloff);
                 Atmosphere.FogBaseHeight = a.value("fogBaseHeight", Atmosphere.FogBaseHeight);

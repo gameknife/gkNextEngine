@@ -4,7 +4,7 @@
   "shot": {
     "pathName": "longtake",
     "durationSeconds": 54.0,
-    "beatTimes": [0.0, 4.6, 9.6, 15.8, 22.2, 27.8, 32.4, 37.8, 45.2, 52.0],
+    "beatTimes": [0.0, 5.0, 9.0, 16.8, 21.3, 26.3, 30.15, 34.3, 41.3, 48.3],
     "handoffDurationSeconds": 0.75,
     "letterboxAspect": 2.39
   },
@@ -18,6 +18,7 @@
     "sunElevationDeg": 28.0,
     "heightFogEnabled": true,
     "fogColor": [0.72, 0.78, 0.86],
+    "fogRadiance": 64.0,
     "fogDensity": 0.00072,
     "fogHeightFalloff": 0.0040,
     "fogBaseHeight": -6.0,

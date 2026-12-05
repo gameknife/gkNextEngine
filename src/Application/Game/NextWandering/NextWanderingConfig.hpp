@@ -30,6 +30,9 @@ namespace NextWandering
         float SunElevationDeg = 12.0f;
         bool HeightFogEnabled = true;
         glm::vec3 FogColor{0.16f, 0.24f, 0.36f};
+        // Fog in-scattering is a radiance in the same units as sky/sun light, not a 0..1 colour:
+        // the engine composites FogColor * FogRadiance directly against the lit scene.
+        float FogRadiance = 60.0f;
         float FogDensity = 0.00055f;
         float FogHeightFalloff = 0.0055f;
         float FogBaseHeight = -8.0f;

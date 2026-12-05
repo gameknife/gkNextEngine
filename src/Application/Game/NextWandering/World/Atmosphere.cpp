@@ -1,10 +1,12 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/World/Atmosphere.hpp"
 
+#include "Application/Game/NextWandering/Shot/ShotStages.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
 
 #include <algorithm>
-#include <glm/glm.hpp>
+#include <cmath>
+#include <glm/gtc/constants.hpp>
 
 namespace NextWandering
 {
@@ -15,6 +17,83 @@ namespace NextWandering
             const float t = std::clamp((x - e0) / std::max(1.0e-4f, e1 - e0), 0.0f, 1.0f);
             return t * t * (3.0f - 2.0f * t);
         }
+
+        // 0 outside [in, out], 1 on the plateau, smooth ramps of `ramp` seconds on both sides.
+        float Bump(float in, float out, float ramp, float x)
+        {
+            return SmoothStep(in, in + ramp, x) * (1.0f - SmoothStep(out - ramp, out, x));
+        }
+
+        glm::vec3 DirectionFromAngles(float rotation, float elevationRad)
+        {
+            const float azimuth = rotation * glm::pi<float>();
+            const float h = std::cos(elevationRad);
+            return glm::normalize(glm::vec3(std::sin(azimuth) * h, std::sin(elevationRad), std::cos(azimuth) * h));
+        }
+
+        void AnglesFromDirection(const glm::vec3& dir, float& rotation, float& elevationRad)
+        {
+            const glm::vec3 d = glm::normalize(dir);
+            elevationRad = std::asin(std::clamp(d.y, -1.0f, 1.0f));
+            rotation = std::atan2(d.x, d.z) / glm::pi<float>();
+        }
+
+        glm::vec3 SlerpDirection(const glm::vec3& a, const glm::vec3& b, float t)
+        {
+            const float cosAngle = std::clamp(glm::dot(a, b), -1.0f, 1.0f);
+            const float angle = std::acos(cosAngle);
+            if (angle < 1.0e-3f)
+            {
+                return glm::normalize(glm::mix(a, b, t));
+            }
+            if (angle > glm::pi<float>() - 1.0e-3f)
+            {
+                // Antipodal: rotate through any perpendicular axis.
+                glm::vec3 axis = glm::cross(a, glm::vec3(0.0f, 1.0f, 0.0f));
+                if (glm::length(axis) < 1.0e-3f)
+                {
+                    axis = glm::cross(a, glm::vec3(1.0f, 0.0f, 0.0f));
+                }
+                axis = glm::normalize(axis);
+                const float phi = angle * t;
+                return glm::normalize(a * std::cos(phi) + glm::cross(axis, a) * std::sin(phi));
+            }
+            const float s = std::sin(angle);
+            return glm::normalize(a * (std::sin((1.0f - t) * angle) / s) + b * (std::sin(t * angle) / s));
+        }
+
+        void ApplyGround(Assets::EnvironmentSetting& env, const FAtmosphereConfig& config)
+        {
+            env.SkyIntensity = config.SkyIntensity;
+            env.SkyColor = config.SkyColor;
+            env.SunIntensity = config.SunIntensity;
+            env.SunColor = config.SunColor;
+            env.SunRotation = config.SunRotation;
+            env.SunElevation = glm::radians(config.SunElevationDeg);
+            env.HeightFogEnabled = config.HeightFogEnabled;
+            env.Atmosphere.FogInscatteringColor = config.FogColor * config.FogRadiance;
+            env.Atmosphere.FogDensity = config.FogDensity;
+            env.Atmosphere.FogHeightFalloff = config.FogHeightFalloff;
+            env.Atmosphere.FogBaseHeight = config.FogBaseHeight;
+            env.Atmosphere.FogStartDistance = config.FogStartDistance;
+            env.Atmosphere.FogMaxOpacity = config.FogMaxOpacity;
+        }
+
+        // Uniform (height-independent) fog that swallows sky and geometry alike. `radiance` is in
+        // scene light units (the sky here is ~100-150), not a 0..1 colour.
+        void BlendWhiteout(Assets::EnvironmentSetting& env, const glm::vec3& radiance, float density, float amount)
+        {
+            if (amount <= 0.0f)
+            {
+                return;
+            }
+            env.HeightFogEnabled = true;
+            env.Atmosphere.FogInscatteringColor = glm::mix(env.Atmosphere.FogInscatteringColor, radiance, amount);
+            env.Atmosphere.FogDensity = glm::mix(env.Atmosphere.FogDensity, density, amount);
+            env.Atmosphere.FogHeightFalloff = glm::mix(env.Atmosphere.FogHeightFalloff, 0.0f, amount);
+            env.Atmosphere.FogStartDistance = glm::mix(env.Atmosphere.FogStartDistance, 0.0f, amount);
+            env.Atmosphere.FogMaxOpacity = glm::mix(env.Atmosphere.FogMaxOpacity, 0.985f, amount);
+        }
     }
 
     void FAtmosphere::Apply(Assets::Scene& scene, const FAtmosphereConfig& config)
@@ -23,54 +102,90 @@ namespace NextWandering
     }
 
     void FAtmosphere::ApplyForShot(Assets::Scene& scene, const FAtmosphereConfig& config,
-                                   float shotTimeSeconds, bool spaceTransitionEnabled)
+                                   float shotTimeSeconds, bool spaceTransitionEnabled,
+                                   const FShotSkyInputs& sky)
     {
+        using namespace ShotStages;
         Assets::EnvironmentSetting& env = scene.GetEnvSettings();
         env.HasSky = true;
         env.HasSun = true;
         env.SkyIdx = config.SkyIdx;
-        env.SunRotation = config.SunRotation;
-        env.SunElevation = glm::radians(config.SunElevationDeg);
-
-        if (!spaceTransitionEnabled || shotTimeSeconds <= 24.0f)
+        ApplyGround(env, config);
+        if (!spaceTransitionEnabled)
         {
-            env.SkyIntensity = config.SkyIntensity;
-            env.SkyColor = config.SkyColor;
-            env.SunIntensity = config.SunIntensity;
-            env.SunColor = config.SunColor;
-            env.HeightFogEnabled = config.HeightFogEnabled;
-            env.Atmosphere.FogInscatteringColor = config.FogColor;
-            env.Atmosphere.FogDensity = config.FogDensity;
-            env.Atmosphere.FogHeightFalloff = config.FogHeightFalloff;
-            env.Atmosphere.FogBaseHeight = config.FogBaseHeight;
-            env.Atmosphere.FogStartDistance = config.FogStartDistance;
-            env.Atmosphere.FogMaxOpacity = config.FogMaxOpacity;
             return;
         }
+        const float t = shotTimeSeconds;
 
-        // Smooth climb from bright arctic blizzard (24s) -> deep cobalt stratosphere (31s) -> pitch-black space (40.5s+).
-        const float uStrato = SmoothStep(24.0f, 31.8f, shotTimeSeconds);
-        const float uSpace = SmoothStep(32.5f, 41.0f, shotTimeSeconds);
+        // Opening blizzard: the convoy emerges from a thick white wall (headlights, dark hulls and
+        // nothing else); it thins as the camera rises over the yard.
+        const float blizzard = 1.0f - SmoothStep(2.0f, 4.8f, t);
+        BlendWhiteout(env, glm::vec3(0.80f, 0.84f, 0.90f) * config.FogRadiance * 1.15f, 0.045f, 0.8f * blizzard);
 
-        const glm::vec3 stratoSky(0.03f, 0.13f, 0.40f);
+        // Haze over the industrial belt and the engine-base city (reference 19-24 s): the far
+        // structures and the engine's support arms read as pale silhouettes, not hard dark walls.
+        BlendWhiteout(env, config.FogColor * config.FogRadiance, 0.0024f,
+                      0.7f * Bump(kIndustryHazeIn, kIndustryHazeOut, 1.2f, t));
+
+        // Sky: ground overcast -> bright stratosphere blue over the Earth -> navy -> black space.
+        const float uStrato = SmoothStep(24.0f, kEarthSwap, t);
+        const float uDusk = SmoothStep(31.0f, kNightfallStart, t);
+        const float uSpace = SmoothStep(kNightfallStart - 0.5f, kStationVisible, t);
+        const glm::vec3 stratoSky(0.22f, 0.46f, 0.92f);
+        const glm::vec3 duskSky(0.03f, 0.08f, 0.24f);
         const glm::vec3 spaceSky(0.004f, 0.006f, 0.012f);
-        env.SkyColor = glm::mix(glm::mix(config.SkyColor, stratoSky, uStrato), spaceSky, uSpace);
-        env.SkyIntensity = glm::mix(glm::mix(config.SkyIntensity, 24.0f, uStrato), 0.14f, uSpace);
+        env.SkyColor = glm::mix(glm::mix(glm::mix(config.SkyColor, stratoSky, uStrato), duskSky, uDusk), spaceSky, uSpace);
+        env.SkyIntensity =
+            glm::mix(glm::mix(glm::mix(config.SkyIntensity, 90.0f, uStrato), 16.0f, uDusk), 0.14f, uSpace);
 
-        // Keep strong crisp front-3/4 directional sunlight in space so the hero space station's
-        // camera-facing metallic rings & ribs gleam sharply (azimuth = -0.18*pi hits station normal!).
-        env.SunIntensity = glm::mix(config.SunIntensity, 250.0f, uSpace);
-        env.SunColor = glm::mix(config.SunColor, glm::vec3(0.96f, 0.97f, 1.0f), uSpace);
-        env.SunRotation = glm::mix(config.SunRotation, -0.18f, uSpace);
-        env.SunElevation = glm::radians(glm::mix(config.SunElevationDeg, 26.0f, uSpace));
+        // Sun: ground daylight -> a high sun over the Earth's top cap (switched inside the
+        // white-out) -> swings behind the Earth so the planet falls into night as the camera leaves.
+        const glm::vec3 groundSun = DirectionFromAngles(config.SunRotation, glm::radians(config.SunElevationDeg));
+        // From the east and fairly high (engine +x, +y; SCAD +x, +z): the camera looks north over
+        // the cap, so the cumulus are side-lit from screen right with their shadowed flanks on the
+        // left, as in the reference, instead of front-lit flat discs.
+        const glm::vec3 earthDaySun = glm::normalize(glm::vec3(0.72f, 0.66f, -0.18f));
+        float stationKeyDim = 0.0f;
+        const glm::vec3 spaceSun = sky.HasSpaceSun ? glm::normalize(sky.SpaceSunDirection)
+                                                   : DirectionFromAngles(-0.18f, glm::radians(26.0f));
+        const float uDaySwap = SmoothStep(kEarthSwap - 0.6f, kEarthSwap, t);
+        const float uNight = SmoothStep(kNightfallStart, kNightfallEnd, t);
+        glm::vec3 sunDir = SlerpDirection(SlerpDirection(groundSun, earthDaySun, uDaySwap), spaceSun, uNight);
+        if (sky.HasStationAxis)
+        {
+            // The visible sun sits behind the Earth, so the station would only ever show its dark side.
+            // Cinematic cheat, as in the reference: once the Earth is a speck the key light comes from
+            // the departing camera's side. While the camera skims the lane right of and below the spine
+            // it lights the faces turned to the camera; for the final hold it swings to the upper left
+            // so the wheel's far face reads against the sun. +axis = towards the departing camera,
+            // +x = screen right and `up` = screen up when looking back at the Earth.
+            const glm::vec3 axis = glm::normalize(sky.StationAxis);
+            const glm::vec3 right(1.0f, 0.0f, 0.0f);
+            const glm::vec3 up = glm::normalize(glm::cross(axis, right));
+            const glm::vec3 laneKey = glm::normalize(0.55f * axis + 0.6f * right - 0.3f * up);
+            const glm::vec3 holdKey = glm::normalize(0.6f * axis - 0.5f * right + 0.6f * up);
+            const float uLane = SmoothStep(kStationKeyIn, kStationKeyIn + 1.5f, t);
+            sunDir = SlerpDirection(sunDir, laneKey, uLane);
+            sunDir = SlerpDirection(sunDir, holdKey, SmoothStep(kStationHoldKeyIn, kStationHoldKeyIn + 1.8f, t));
+            // Softer key on the station: its plain hull panels clip to white under the full sun.
+            stationKeyDim = uLane;
+        }
+        AnglesFromDirection(sunDir, env.SunRotation, env.SunElevation);
+        env.SunIntensity = glm::mix(glm::mix(config.SunIntensity, 270.0f, uDaySwap), 250.0f, uNight) *
+                           (1.0f - 0.35f * stationKeyDim);
+        env.SunColor = glm::mix(glm::mix(config.SunColor, glm::vec3(1.0f, 0.92f, 0.80f), uDaySwap),
+                                glm::vec3(0.98f, 0.97f, 0.95f), uNight);
 
-        const float fogFade = 1.0f - SmoothStep(24.5f, 30.4f, shotTimeSeconds);
-        env.HeightFogEnabled = config.HeightFogEnabled && fogFade > 0.02f;
-        env.Atmosphere.FogInscatteringColor = glm::mix(config.FogColor, glm::vec3(0.32f, 0.48f, 0.72f), uStrato);
-        env.Atmosphere.FogDensity = config.FogDensity * fogFade;
-        env.Atmosphere.FogHeightFalloff = config.FogHeightFalloff;
-        env.Atmosphere.FogBaseHeight = config.FogBaseHeight;
-        env.Atmosphere.FogStartDistance = config.FogStartDistance;
-        env.Atmosphere.FogMaxOpacity = config.FogMaxOpacity * fogFade;
+        // The ground haze thins out above the engine and is gone once the Earth layer is up.
+        const float hazeFade = 1.0f - SmoothStep(28.0f, kEarthSwap, t);
+        env.HeightFogEnabled = config.HeightFogEnabled && hazeFade > 0.02f;
+        env.Atmosphere.FogDensity *= hazeFade;
+        env.Atmosphere.FogMaxOpacity *= hazeFade;
+
+        // White-outs hide the cloud deck crossing and the ground -> Earth layer swap.
+        BlendWhiteout(env, glm::vec3(0.80f, 0.83f, 0.88f) * config.FogRadiance * 3.0f, 0.09f,
+                      Bump(kCloudWhiteoutIn, kCloudWhiteoutOut, 0.7f, t));
+        BlendWhiteout(env, glm::vec3(1.05f, 1.08f, 1.15f) * config.FogRadiance * 2.4f, 0.03f,
+                      Bump(kPlasmaWhiteoutIn, kPlasmaWhiteoutOut, 0.65f, t));
     }
 }

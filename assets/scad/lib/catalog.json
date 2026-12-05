@@ -42761,9 +42761,47 @@
       "scaleClass": "mid",
       "modules": [
         {
+          "name": "we_bldg_belt_gallery",
+          "category": "bldg",
+          "params": "length = 120, pitch = 20, legs = 22, winch = true",
+          "paramList": [
+            {
+              "name": "length",
+              "default": "120"
+            },
+            {
+              "name": "pitch",
+              "default": "20"
+            },
+            {
+              "name": "legs",
+              "default": "22"
+            },
+            {
+              "name": "winch",
+              "default": "true"
+            }
+          ],
+          "line": 1780,
+          "footprint": [
+            5.0,
+            114.21
+          ],
+          "height": 44.5,
+          "zMin": -22.0,
+          "center": [
+            0.0,
+            55.85
+          ],
+          "triangles": 2832,
+          "colors": 205,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_bldg_conveyor",
           "category": "bldg",
-          "params": "length = 240, slope = 12, winch = true",
+          "params": "length = 240, slope = 12, pier = 14, winch = true",
           "paramList": [
             {
               "name": "length",
@@ -42774,11 +42812,15 @@
               "default": "12"
             },
             {
+              "name": "pier",
+              "default": "14"
+            },
+            {
               "name": "winch",
               "default": "true"
             }
           ],
-          "line": 927,
+          "line": 1035,
           "footprint": [
             18.2,
             236.27
@@ -42791,6 +42833,32 @@
           ],
           "triangles": 1380,
           "colors": 115,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_bldg_dome_habitat",
+          "category": "bldg",
+          "params": "r = 14",
+          "paramList": [
+            {
+              "name": "r",
+              "default": "14"
+            }
+          ],
+          "line": 1884,
+          "footprint": [
+            28.35,
+            28.35
+          ],
+          "height": 16.6,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 2832,
+          "colors": 107,
           "warnings": 0,
           "ok": true
         },
@@ -42812,7 +42880,7 @@
               "default": "1"
             }
           ],
-          "line": 567,
+          "line": 635,
           "footprint": [
             50.15,
             23.0
@@ -42829,11 +42897,37 @@
           "ok": true
         },
         {
+          "name": "we_bldg_plant",
+          "category": "bldg",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 1934,
+          "footprint": [
+            71.62,
+            34.56
+          ],
+          "height": 49.59,
+          "zMin": 0.0,
+          "center": [
+            7.8,
+            -2.44
+          ],
+          "triangles": 564,
+          "colors": 24,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_bldg_portal",
           "category": "bldg",
           "params": "",
           "paramList": [],
-          "line": 475,
+          "line": 543,
           "footprint": [
             32.58,
             34.61
@@ -42854,7 +42948,7 @@
           "category": "bldg",
           "params": "",
           "paramList": [],
-          "line": 530,
+          "line": 598,
           "footprint": [
             35.0,
             35.0
@@ -42867,6 +42961,44 @@
           ],
           "triangles": 476,
           "colors": 21,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_far_mountain",
+          "category": "far",
+          "params": "h = 420, r = 700, seed = 1, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "h",
+              "default": "420"
+            },
+            {
+              "name": "r",
+              "default": "700"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 2027,
+          "footprint": [
+            1221.01,
+            871.06
+          ],
+          "height": 384.71,
+          "zMin": -20.0,
+          "center": [
+            0.48,
+            -31.79
+          ],
+          "triangles": 280,
+          "colors": 2,
           "warnings": 0,
           "ok": true
         },
@@ -43003,31 +43135,123 @@
         {
           "name": "we_mega_bwe",
           "category": "mega",
-          "params": "collision = \"none\"",
+          "params": "scale_k = 1.0, boom_pitch = 26, slew = 0, collision = \"none\"",
           "paramList": [
+            {
+              "name": "scale_k",
+              "default": "1.0"
+            },
+            {
+              "name": "boom_pitch",
+              "default": "26"
+            },
+            {
+              "name": "slew",
+              "default": "0"
+            },
             {
               "name": "collision",
               "default": "\"none\""
             }
           ],
-          "line": 814,
+          "line": 886,
           "footprint": [
-            127.19,
+            121.9,
             31.0
           ],
           "height": 65.35,
           "zMin": -0.02,
           "center": [
-            13.59,
+            10.95,
             0.0
           ],
-          "triangles": 2892,
-          "colors": 198,
+          "triangles": 4536,
+          "colors": 207,
           "warnings": 0,
           "ok": true
         },
         {
           "name": "we_mega_engine",
+          "category": "mega",
+          "params": "scale_k = 1.0, facade = true, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "scale_k",
+              "default": "1.0"
+            },
+            {
+              "name": "facade",
+              "default": "true"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 155,
+          "footprint": [
+            1120.0,
+            1091.92
+          ],
+          "height": 4164.0,
+          "zMin": -60.0,
+          "center": [
+            0.0,
+            -0.0
+          ],
+          "triangles": 12568,
+          "colors": 984,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_mega_engine_city",
+          "category": "mega",
+          "params": "a0 = -150, a1 = -30, r0 = 470, r1 = 760, seed = 1, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "a0",
+              "default": "-150"
+            },
+            {
+              "name": "a1",
+              "default": "-30"
+            },
+            {
+              "name": "r0",
+              "default": "470"
+            },
+            {
+              "name": "r1",
+              "default": "760"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1980,
+          "footprint": [
+            1318.86,
+            526.84
+          ],
+          "height": 194.66,
+          "zMin": -6.0,
+          "center": [
+            0.4,
+            -498.15
+          ],
+          "triangles": 23248,
+          "colors": 1658,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_mega_engine_facade",
           "category": "mega",
           "params": "scale_k = 1.0, collision = \"none\"",
           "paramList": [
@@ -43040,19 +43264,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 146,
+          "line": 232,
           "footprint": [
-            1120.0,
-            1091.92
+            507.9,
+            497.17
           ],
-          "height": 4164.0,
-          "zMin": -60.0,
+          "height": 679.37,
+          "zMin": 224.63,
           "center": [
             0.0,
-            -0.0
+            0.0
           ],
-          "triangles": 1360,
-          "colors": 50,
+          "triangles": 11208,
+          "colors": 934,
           "warnings": 0,
           "ok": true
         },
@@ -43070,7 +43294,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 216,
+          "line": 283,
           "footprint": [
             676.0,
             642.91
@@ -43096,7 +43320,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1008,
+          "line": 1116,
           "footprint": [
             1035.07,
             1077.39
@@ -43107,8 +43331,58 @@
             -22.83,
             27.31
           ],
-          "triangles": 4464,
-          "colors": 67,
+          "triangles": 6480,
+          "colors": 151,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_mine_pit",
+          "category": "mine",
+          "params": "r_floor = 60, r_rim = 175, depth = 48, benches = 8, face = 4.5, lift = 2.6, fn = 56",
+          "paramList": [
+            {
+              "name": "r_floor",
+              "default": "60"
+            },
+            {
+              "name": "r_rim",
+              "default": "175"
+            },
+            {
+              "name": "depth",
+              "default": "48"
+            },
+            {
+              "name": "benches",
+              "default": "8"
+            },
+            {
+              "name": "face",
+              "default": "4.5"
+            },
+            {
+              "name": "lift",
+              "default": "2.6"
+            },
+            {
+              "name": "fn",
+              "default": "56"
+            }
+          ],
+          "line": 1836,
+          "footprint": [
+            351.02,
+            351.02
+          ],
+          "height": 2.95,
+          "zMin": -51.4,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 8000,
+          "colors": 18,
           "warnings": 0,
           "ok": true
         },
@@ -43136,6 +43410,29 @@
           "colors": 1,
           "warnings": 0,
           "ok": true
+        },
+        {
+          "name": "we_link",
+          "category": "misc",
+          "params": "a, b, r = 0.3, fn = 6",
+          "paramList": [
+            {
+              "name": "a"
+            },
+            {
+              "name": "b"
+            },
+            {
+              "name": "r",
+              "default": "0.3"
+            },
+            {
+              "name": "fn",
+              "default": "6"
+            }
+          ],
+          "line": 124,
+          "ok": false
         },
         {
           "name": "we_slab",
@@ -43172,7 +43469,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 307,
+          "line": 374,
           "footprint": [
             11.92,
             3.82
@@ -43198,7 +43495,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 268,
+          "line": 335,
           "footprint": [
             5.99,
             3.85
@@ -43228,7 +43525,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 127,
+          "line": 136,
           "footprint": [
             224.0,
             224.0
@@ -43254,7 +43551,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 458,
+          "line": 526,
           "footprint": [
             14.2,
             1.53
@@ -43280,7 +43577,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 519,
+          "line": 587,
           "footprint": [
             2.83,
             2.76
@@ -43310,7 +43607,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 242,
+          "line": 309,
           "footprint": [
             1.69,
             0.63
@@ -43340,7 +43637,7 @@
               "default": "true"
             }
           ],
-          "line": 681,
+          "line": 749,
           "footprint": [
             4.11,
             3.68
@@ -43378,7 +43675,7 @@
               "default": "true"
             }
           ],
-          "line": 758,
+          "line": 826,
           "footprint": [
             51.84,
             4.85
@@ -43404,7 +43701,7 @@
               "default": "true"
             }
           ],
-          "line": 660,
+          "line": 728,
           "footprint": [
             2.6,
             1.4
@@ -43421,6 +43718,40 @@
           "ok": true
         },
         {
+          "name": "we_prop_ore_heap",
+          "category": "prop",
+          "params": "r = 12, h = 7, seed = 1",
+          "paramList": [
+            {
+              "name": "r",
+              "default": "12"
+            },
+            {
+              "name": "h",
+              "default": "7"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 1756,
+          "footprint": [
+            23.52,
+            19.55
+          ],
+          "height": 7.0,
+          "zMin": 0.0,
+          "center": [
+            0.09,
+            0.28
+          ],
+          "triangles": 252,
+          "colors": 2,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_prop_pylon",
           "category": "prop",
           "params": "winch = true",
@@ -43430,7 +43761,7 @@
               "default": "true"
             }
           ],
-          "line": 621,
+          "line": 689,
           "footprint": [
             10.4,
             7.95
@@ -43443,6 +43774,74 @@
           ],
           "triangles": 372,
           "colors": 28,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_prop_signal",
+          "category": "prop",
+          "params": "go = true, winch = true",
+          "paramList": [
+            {
+              "name": "go",
+              "default": "true"
+            },
+            {
+              "name": "winch",
+              "default": "true"
+            }
+          ],
+          "line": 1668,
+          "footprint": [
+            1.0,
+            1.0
+          ],
+          "height": 8.7,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 208,
+          "colors": 6,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_prop_stacker",
+          "category": "prop",
+          "params": "boom = 46, pitch = 18, h = 11, winch = true",
+          "paramList": [
+            {
+              "name": "boom",
+              "default": "46"
+            },
+            {
+              "name": "pitch",
+              "default": "18"
+            },
+            {
+              "name": "h",
+              "default": "11"
+            },
+            {
+              "name": "winch",
+              "default": "true"
+            }
+          ],
+          "line": 1692,
+          "footprint": [
+            63.75,
+            10.0
+          ],
+          "height": 32.3,
+          "zMin": 0.0,
+          "center": [
+            12.37,
+            0.0
+          ],
+          "triangles": 1252,
+          "colors": 81,
           "warnings": 0,
           "ok": true
         },
@@ -43464,7 +43863,7 @@
               "default": "true"
             }
           ],
-          "line": 594,
+          "line": 662,
           "footprint": [
             48.0,
             12.25
@@ -43490,7 +43889,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 988,
+          "line": 1096,
           "footprint": [
             1381.56,
             1436.64
@@ -43509,54 +43908,161 @@
         {
           "name": "we_sky_earth_arc",
           "category": "sky",
-          "params": "collision = \"none\"",
+          "params": "R = 4600, cap_deg = 58, jets = 300, dots = 900, puffs = 860, tile_n = 40, collision = \"none\"",
           "paramList": [
+            {
+              "name": "R",
+              "default": "4600"
+            },
+            {
+              "name": "cap_deg",
+              "default": "58"
+            },
+            {
+              "name": "jets",
+              "default": "300"
+            },
+            {
+              "name": "dots",
+              "default": "900"
+            },
+            {
+              "name": "puffs",
+              "default": "860"
+            },
+            {
+              "name": "tile_n",
+              "default": "40"
+            },
             {
               "name": "collision",
               "default": "\"none\""
             }
           ],
-          "line": 1084,
+          "line": 1226,
           "footprint": [
-            9626.0,
-            9450.0
+            9200.0,
+            9200.0
           ],
-          "height": 1200.0,
-          "zMin": -9200.0,
+          "height": 6598.0,
+          "zMin": -4606.74,
           "center": [
-            -57.0,
-            125.0
+            0.0,
+            0.0
           ],
-          "triangles": 22480,
-          "colors": 606,
+          "triangles": 256084,
+          "colors": 1843,
           "warnings": 0,
           "ok": true
         },
         {
-          "name": "we_sky_earth_sun",
+          "name": "we_sky_earth_clouds",
           "category": "sky",
-          "params": "collision = \"none\"",
+          "params": "R = 4600, collision = \"none\"",
           "paramList": [
+            {
+              "name": "R",
+              "default": "4600"
+            },
             {
               "name": "collision",
               "default": "\"none\""
             }
           ],
-          "line": 1152,
+          "line": 1318,
           "footprint": [
-            5415.85,
-            1590.19
+            9170.23,
+            9171.18
           ],
-          "height": 1861.99,
-          "zMin": -1801.05,
+          "height": 4614.42,
+          "zMin": -4606.74,
           "center": [
-            38.5,
-            -98.67
+            7.32,
+            -10.84
           ],
-          "triangles": 3624,
-          "colors": 7,
+          "triangles": 40704,
+          "colors": 3,
           "warnings": 0,
           "ok": true
+        },
+        {
+          "name": "we_sky_earth_limb",
+          "category": "sky",
+          "params": "R = 4600, view_dir = [0, -0.55, 0.835], collision = \"none\"",
+          "paramList": [
+            {
+              "name": "R",
+              "default": "4600"
+            },
+            {
+              "name": "view_dir",
+              "default": "[0, -0.55, 0.835]"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1359,
+          "footprint": [
+            9402.4,
+            7858.68
+          ],
+          "height": 2591.03,
+          "zMin": -2591.03,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 3016,
+          "colors": 2,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_sky_earth_tile",
+          "category": "sky",
+          "params": "R = 4600, tc = [0, 0], cap_deg = 58, jets = 300, puffs = 860, jet_ids = [], dot_ids = [], puff_ids = [], collision = \"none\"",
+          "paramList": [
+            {
+              "name": "R",
+              "default": "4600"
+            },
+            {
+              "name": "tc",
+              "default": "[0, 0]"
+            },
+            {
+              "name": "cap_deg",
+              "default": "58"
+            },
+            {
+              "name": "jets",
+              "default": "300"
+            },
+            {
+              "name": "puffs",
+              "default": "860"
+            },
+            {
+              "name": "jet_ids",
+              "default": "[]"
+            },
+            {
+              "name": "dot_ids",
+              "default": "[]"
+            },
+            {
+              "name": "puff_ids",
+              "default": "[]"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1260,
+          "ok": false
         },
         {
           "name": "we_sky_jupiter",
@@ -43568,7 +44074,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 706,
+          "line": 774,
           "footprint": [
             2960.0,
             2960.0
@@ -43585,6 +44091,40 @@
           "ok": true
         },
         {
+          "name": "we_sky_stars",
+          "category": "sky",
+          "params": "star_r = 52500, band_normal = [0.574, -0.41, 0.709], collision = \"none\"",
+          "paramList": [
+            {
+              "name": "star_r",
+              "default": "52500"
+            },
+            {
+              "name": "band_normal",
+              "default": "[0.574, -0.41, 0.709]"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1399,
+          "footprint": [
+            100586.86,
+            99878.82
+          ],
+          "height": 50133.73,
+          "zMin": -49862.14,
+          "center": [
+            -192.69,
+            -46.73
+          ],
+          "triangles": 38400,
+          "colors": 2370,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_sky_station",
           "category": "sky",
           "params": "collision = \"none\"",
@@ -43594,7 +44134,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 722,
+          "line": 790,
           "footprint": [
             274.0,
             196.0
@@ -43620,10 +44160,10 @@
               "default": "\"none\""
             }
           ],
-          "line": 1198,
+          "line": 1444,
           "footprint": [
             582.0,
-            496.4
+            491.2
           ],
           "height": 291.0,
           "zMin": -291.0,
@@ -43631,8 +44171,38 @@
             0.0,
             0.0
           ],
-          "triangles": 7968,
-          "colors": 419,
+          "triangles": 12068,
+          "colors": 626,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_sky_sun",
+          "category": "sky",
+          "params": "r = 1350, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "r",
+              "default": "1350"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1384,
+          "footprint": [
+            4590.0,
+            4590.0
+          ],
+          "height": 2295.0,
+          "zMin": -2295.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 448,
+          "colors": 2,
           "warnings": 0,
           "ok": true
         },
@@ -43646,7 +44216,7 @@
               "default": "true"
             }
           ],
-          "line": 420,
+          "line": 488,
           "footprint": [
             8.4,
             2.9
@@ -43663,9 +44233,39 @@
           "ok": true
         },
         {
+          "name": "we_veh_ore_hauler",
+          "category": "veh",
+          "params": "seed = 1, loaded = true",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            },
+            {
+              "name": "loaded",
+              "default": "true"
+            }
+          ],
+          "line": 1604,
+          "footprint": [
+            15.15,
+            4.2
+          ],
+          "height": 6.28,
+          "zMin": 0.0,
+          "center": [
+            0.05,
+            0.0
+          ],
+          "triangles": 1208,
+          "colors": 42,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_veh_transport",
           "category": "veh",
-          "params": "id = \"cn171_373\", slot = 0, collision = \"none\"",
+          "params": "id = \"cn171_373\", slot = 0, speed = 6.2, collision = \"none\"",
           "paramList": [
             {
               "name": "id",
@@ -43676,11 +44276,15 @@
               "default": "0"
             },
             {
+              "name": "speed",
+              "default": "6.2"
+            },
+            {
               "name": "collision",
               "default": "\"none\""
             }
           ],
-          "line": 404,
+          "line": 472,
           "footprint": [
             11.92,
             3.85

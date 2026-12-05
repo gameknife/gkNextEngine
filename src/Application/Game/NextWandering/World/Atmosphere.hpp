@@ -3,6 +3,8 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/NextWanderingConfig.hpp"
 
+#include <glm/glm.hpp>
+
 namespace Assets
 {
     class Scene;
@@ -10,13 +12,25 @@ namespace Assets
 
 namespace NextWandering
 {
-    // Drives bright arctic snowstorm daylight on the ground, smoothly transitioning through
-    // cobalt stratosphere into pitch-black deep space as the 54 s pull-out shot ascends.
+    struct FShotSkyInputs
+    {
+        // Engine-space direction towards the visible deep-space sun (from the level's sun node).
+        bool HasSpaceSun = false;
+        glm::vec3 SpaceSunDirection{0.0f, 1.0f, 0.0f};
+        // Engine-space pull axis (Earth centre -> station), along which the camera leaves the Earth.
+        bool HasStationAxis = false;
+        glm::vec3 StationAxis{0.0f, 0.0f, 1.0f};
+    };
+
+    // Drives the long take's light as a pure function of shot time: blizzard daylight on the
+    // ground, white-outs through the cloud deck and the plasma beam, a lit stratosphere over the
+    // Earth's top cap, then nightfall as the sun swings behind the Earth into black deep space.
     class FAtmosphere
     {
     public:
         static void Apply(Assets::Scene& scene, const FAtmosphereConfig& config);
         static void ApplyForShot(Assets::Scene& scene, const FAtmosphereConfig& config,
-                                 float shotTimeSeconds, bool spaceTransitionEnabled);
+                                 float shotTimeSeconds, bool spaceTransitionEnabled,
+                                 const FShotSkyInputs& sky = {});
     };
 }

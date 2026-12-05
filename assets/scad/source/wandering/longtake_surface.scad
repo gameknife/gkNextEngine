@@ -40,13 +40,15 @@ PIT_GRID = [for (j = [0 : 40]) for (i = [0 : 40]) pit_h(-500 + i * 25, -500 + j 
 
 // ---- 道路：南侧堆场分出东西两条运输线，绕开矿坑，汇合到北侧火石中继坪 ----
 EAST_ROAD = [[125, -292], [200, -270], [255, -205], [272, -80], [270, 60], [258, 190], [232, 285], [205, 322]];
-WEST_ROAD = [[-125, -292], [-205, -268], [-255, -200], [-262, -90], [-262, 95], [-252, 205], [-215, 290],
-             [-140, 340], [-20, 352], [110, 350], [178, 340]];
+// 西线在冰蚀沟两岸断开（y -38..22 没有路面，断桥 / 新钢桥跨过这一段）
+WEST_ROAD_S = [[-125, -292], [-205, -268], [-255, -200], [-262, -90], [-262, -38]];
+WEST_ROAD_N = [[-262, 22], [-262, 95], [-252, 205], [-215, 290], [-140, 340], [-20, 352], [110, 350], [178, 340]];
 // 货运任务地图（火石保障区 N-017，见 docs/projects/nextwandering/nextwandering-haul-design.md）
 GARAGE_SPUR = [[-168, -279], [-176, -296], [-182, -310]];
 WAREHOUSE_SPUR = [[-201, 301], [-208, 322], [-212, 338]];
 RIDGE_OBS = [-364, 296];
 RIDGE_TRAIL = [[-338, 150], [-350, 200], [-358, 250], [-363, 283]];
+BRIDGEHEAD_TRACK = [[-280, 19], [-244, 19]];
 
 TERR = [
     "gkterr1",
@@ -68,14 +70,17 @@ TERR = [
         ["mountain", [300, -420], 160, 38, 0.45],
         // 东线深雪槽谷（横穿东线运输路）
         ["river", [[330, -130], [272, -112], [214, -96]], 30, 2.4],
-        // 西线冰蚀沟（6.5 m 深，黑冰沟坡；西线断桥跨越处）
+        // 西线冰蚀沟（约 7 m 深的干沟：黑冰沟坡、深雪沟底；西线断桥跨越处）
         ["river", [[-320, -24], [-262, -8], [-205, 4]], 24, 6.5, "dry"],
         ["road", EAST_ROAD, 7.8],
-        ["road", WEST_ROAD, 6.8],
+        ["road", WEST_ROAD_S, 6.8],
+        ["road", WEST_ROAD_N, 6.8],
         // 货运任务地图：车库与仓库支路、西脊盘山路
         ["road", GARAGE_SPUR, 6.8],
         ["road", WAREHOUSE_SPUR, 6.8],
         ["road", RIDGE_TRAIL, 5.0],
+        // 北桥头工地便道：沿冰蚀沟北沿压实，连起两根绞盘桩（挂绞盘爬出沟后有能抓地的落脚处）
+        ["road", BRIDGEHEAD_TRACK, 6.0],
         // 南侧矿卡堆场与北侧中继坪（视觉为压实雪面，物理为 PackedRoad）
         ["pad", [0, -292], [250, 60], 0, 14, "snow"],
         ["pad", [200, 336], [48, 48], 0, 14, "snow"],
@@ -87,7 +92,9 @@ TERR = [
         ["paint", [[-510, -510], [510, -510], [510, 510], [-510, 510]], "snow"],
         ["paint", [[-510, -510], [-345, -510], [-345, 510], [-510, 510]], "rock_high"],
         ["paint", [[345, -510], [510, -510], [510, 510], [345, 510]], "rock_high"],
-        ["paint", [[-296, -110], [-228, -110], [-228, 95], [-296, 95]], "rock"]
+        ["paint", [[-296, -110], [-228, -110], [-228, 95], [-296, 95]], "rock"],
+        // 冰蚀沟沟底的风积深雪（沟中线两侧各约 7 m）
+        ["paint", [[-300, -25.5], [-262, -15], [-224, -7], [-224, 7], [-262, -1], [-300, -11.5]], "snow"]
     ]
 ];
 
@@ -952,7 +959,7 @@ module nw_ridge_lit()
 }
 
 // ---- 西线断桥：塌落的旧冰桥（南半跨斜插沟底，北半跨斜靠北岸）与新建钢桁梁桥；局部 +X = 北 ----
-module nw_bridge_wreck(length = 64, winch = true)
+module nw_bridge_wreck(length = 64)
 {
     gk_flatten()
     {
@@ -968,8 +975,9 @@ module nw_bridge_wreck(length = 64, winch = true)
             // 断裂的护栏残段与倒伏的桥墩
             translate([-length * 0.5, 0, 0]) rotate([0, 13, 0]) translate([10, 5.85, 0.55]) we_boxc([20, 0.5, 0.9]);
             translate([length * 0.5 - 2, 0, -0.6]) rotate([0, -19, 0]) translate([-9, -5.85, 0.5]) we_boxc([16, 0.5, 0.9]);
-            translate([-3, 3.5, -6.2]) rotate([0, 78, 20]) we_boxc([2.2, 2.2, 8]);
-            translate([4, -4, -6.4]) rotate([10, 84, -14]) we_boxc([2.2, 2.2, 7]);
+            // 倒在沟底两侧、桥宽之外：沿中线留出一条能蹚过深雪的通道
+            translate([-3, 10.5, -6.2]) rotate([0, 78, 20]) we_boxc([2.2, 2.2, 8]);
+            translate([4, -10.5, -6.4]) rotate([10, 84, -14]) we_boxc([2.2, 2.2, 7]);
             // 两岸桥台
             for (sx = [-1, 1]) translate([sx * (length * 0.5 + 1.5), 0, -4.5]) we_boxc([3.5, 13, 9]);
         }
@@ -1059,10 +1067,14 @@ ter_place(TERR, RIDGE_OBS[0], RIDGE_OBS[1]) nw_state(contract = "ridge_station",
 // 中继台加油岛（首班火石送到后开放）
 ter_place(TERR, 214, 318) nw_state(contract = "first_flint", when = "done") nw_fuel_station();
 
-// 西线断桥（桥面与两岸路面齐平：取两岸路面高度）
+// 西线断桥：两岸路面不等高（道路在沟两岸断开，各自压平），桥面按两端路面高度带一个很小的纵坡，
+// 两头都与路面齐平，不留台阶
 BRIDGE_Y = -8;
-BRIDGE_Z = max(gk_terrain_height(TERR, -262, BRIDGE_Y - 34), gk_terrain_height(TERR, -262, BRIDGE_Y + 34));
-translate([-262, BRIDGE_Y, BRIDGE_Z]) rotate([0, 0, 90])
+BRIDGE_HALF = 35;
+BRIDGE_ZS = gk_terrain_height(TERR, -262, BRIDGE_Y - BRIDGE_HALF);
+BRIDGE_ZN = gk_terrain_height(TERR, -262, BRIDGE_Y + BRIDGE_HALF);
+translate([-262, BRIDGE_Y, (BRIDGE_ZS + BRIDGE_ZN) / 2]) rotate([0, 0, 90])
+    rotate([0, asin((BRIDGE_ZS - BRIDGE_ZN) / (2 * BRIDGE_HALF)), 0])
 {
     nw_state(contract = "west_bridge", when = "pending")
     {
@@ -1071,9 +1083,10 @@ translate([-262, BRIDGE_Y, BRIDGE_Z]) rotate([0, 0, 90])
     }
     nw_state(contract = "west_bridge", when = "done") nw_steel_bridge(length = 64, deck = true);
 }
-// 北桥头绞盘桩（沿断桥爬出冰沟时挂这里）
-for (sx = [-9, 9])
-    ter_place(TERR, -262 + sx, 30) nw_winch_post();
+// 北桥头绞盘桩（沿断桥爬出冰沟时挂这里）：车困在沟底时仍在 32 m 绞盘射程内；
+// 又离沟沿足够远，收完缆时整台车已经停在工地便道上
+for (sx = [-8, 8])
+    ter_place(TERR, -262 + sx, 28) nw_winch_post();
 
 // E2 电塔：倒塔 → 立塔
 ter_place(TERR, 292, -40) nw_state(contract = "east_power", when = "pending") nw_pylon_down();

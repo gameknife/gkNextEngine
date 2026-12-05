@@ -419,6 +419,7 @@ namespace NextWandering
         float avgSlip = 0.0f;
         float maxFuelPenalty = 1.0f;
         int deepSnowWheelCount = 0;
+        int touchingWheels = 0;
 
         for (int i = 0; i < kWheelCount; ++i)
         {
@@ -428,12 +429,20 @@ namespace NextWandering
 
             const glm::vec3 wWorldPos = bodyPos_ + bodyRot_ * wLocalPos;
             const NextBodyID contactBody = physics->GetVehicleWheelContactBody(vehicleId_, i);
+            // A wheel off the ground keeps the surface it last touched and does not vote: sampling the
+            // terrain below it would read a gully floor through a bridge deck.
+            const bool touching = !contactBody.IsInvalid();
             const ESurfaceType surface =
-                FSurfaceQuery::SampleWheel(terrains, contactBody, wWorldPos, iceBridgeBodies_, &deckBodies_);
+                touching ? FSurfaceQuery::SampleWheel(terrains, contactBody, wWorldPos, iceBridgeBodies_, &deckBodies_)
+                         : wheelSurfaces_[i];
             const FArcticSurfaceSpec params = FSurfaceQuery::ParamsFor(surface);
 
             wheelSurfaces_[i] = surface;
-            ++surfaceCounts[static_cast<size_t>(surface)];
+            if (touching)
+            {
+                ++surfaceCounts[static_cast<size_t>(surface)];
+                ++touchingWheels;
+            }
 
             const bool inContact =
                 i < static_cast<int>(telemetry_.wheelContact.size()) ? telemetry_.wheelContact[static_cast<size_t>(i)] : true;
@@ -472,21 +481,25 @@ namespace NextWandering
         avgSlip /= static_cast<float>(kWheelCount);
 
         // Dominant surface priority: DeepSnow > BlackIce > ShallowSnow > PackedRoad when >=2 wheels are in it.
-        if (surfaceCounts[static_cast<size_t>(ESurfaceType::DeepSnow)] >= 2)
+        // Fully airborne keeps the last one.
+        if (touchingWheels > 0)
         {
-            dominantSurface_ = ESurfaceType::DeepSnow;
-        }
-        else if (surfaceCounts[static_cast<size_t>(ESurfaceType::BlackIce)] >= 2)
-        {
-            dominantSurface_ = ESurfaceType::BlackIce;
-        }
-        else if (surfaceCounts[static_cast<size_t>(ESurfaceType::ShallowSnow)] >= 3)
-        {
-            dominantSurface_ = ESurfaceType::ShallowSnow;
-        }
-        else
-        {
-            dominantSurface_ = ESurfaceType::PackedRoad;
+            if (surfaceCounts[static_cast<size_t>(ESurfaceType::DeepSnow)] >= 2)
+            {
+                dominantSurface_ = ESurfaceType::DeepSnow;
+            }
+            else if (surfaceCounts[static_cast<size_t>(ESurfaceType::BlackIce)] >= 2)
+            {
+                dominantSurface_ = ESurfaceType::BlackIce;
+            }
+            else if (surfaceCounts[static_cast<size_t>(ESurfaceType::ShallowSnow)] >= 3)
+            {
+                dominantSurface_ = ESurfaceType::ShallowSnow;
+            }
+            else
+            {
+                dominantSurface_ = ESurfaceType::PackedRoad;
+            }
         }
 
         // Apply snow viscous resistance opposing horizontal velocity; SnowRunner feel: Auto without

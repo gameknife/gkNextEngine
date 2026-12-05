@@ -30,19 +30,89 @@ namespace NextWandering
     // Minimap of the 1 km terrain sampled once per scene load: one byte per cell.
     struct FHaulMinimap
     {
+        // Drivability classes, matching FSurfaceQuery: packed road, black ice, deep snow (snow and
+        // river-bed biomes), shallow snow elsewhere; plus terrain that reads as an obstacle.
         enum ECell : uint8_t
         {
-            Snow = 0,
+            Shallow = 0,
             Road = 1,
             Ice = 2,
-            Shallow = 3,
-            Pit = 4,
-            High = 5,
+            Deep = 3,
+            Pit = 4,  // ravine floors and gullies
+            High = 5, // ridges and slopes above the basin
         };
         int Resolution = 0;
         glm::vec2 Min{-500.0f};
         glm::vec2 Max{500.0f};
         std::vector<uint8_t> Cells; // row-major, row = engine +Z
+    };
+
+    // What the HUD shows of the haul: built once per frame by FHaulWorld::BuildHud.
+    struct FHaulHudTask
+    {
+        std::string Text;
+        bool Done = false;
+    };
+
+    struct FHaulHudContract
+    {
+        std::string Id;
+        std::string Title;
+        std::string Brief;
+        std::string Reward;
+        EContractState State = EContractState::Locked;
+        bool Tracked = false;
+        std::vector<FHaulHudTask> Tasks;
+    };
+
+    struct FHaulHudSite
+    {
+        std::string Id;
+        std::string Name;
+        std::string Kind;
+        glm::vec3 Position{0.0f};
+        float Radius = 15.0f;
+        bool FuelOpen = false;
+        bool Target = false;
+    };
+
+    struct FHaulHudTruck
+    {
+        glm::vec3 Position{0.0f};
+        float Heading = 0.0f; // radians on the map: 0 = east, counter-clockwise towards north
+        bool Player = false;
+    };
+
+    struct FHaulHud
+    {
+        bool Roaming = false;
+        int ContractsDone = 0;
+        int ContractsTotal = 0;
+        std::vector<FHaulHudContract> Contracts;
+
+        int BayUsed = 0;
+        int BayCapacity = 4;
+        std::vector<std::string> BayItems;
+        bool HasFragile = false;
+        float FragileIntegrity = 100.0f;
+
+        // Site ring the player (or their truck) is in, and what T would do there.
+        std::string SiteName;
+        std::string Prompt;
+        bool PromptReady = false;
+
+        bool HasTarget = false;
+        bool TargetInRange = false; // already inside the target's ring
+        std::string TargetName;
+        glm::vec3 TargetPosition{0.0f};
+        float TargetDistance = 0.0f;
+
+        bool ShowMap = false;
+        const FHaulMinimap* Minimap = nullptr;
+        std::vector<FHaulHudSite> Sites;
+        std::vector<FHaulHudTruck> Trucks;
+        bool PlayerOnFoot = false;
+        glm::vec3 PlayerPosition{0.0f};
     };
 
     // Binds FHaulBook to the scene: cargo props, hopper ore loads, contract-driven structures (and their
@@ -64,6 +134,11 @@ namespace NextWandering
 
         // Garage parking spot: ground position and heading (local +X of the garage marker).
         bool GarageSpot(glm::vec3& outPos, glm::quat& outRot) const;
+
+        // HUD data for the player: truck = the truck they drive or left on foot (-1 none); driving
+        // asks for the T prompt of the site under the truck.
+        void BuildHud(FHaulHud& out, int truck, const glm::vec3& playerGround, bool driving, float speedMs,
+                      float maxHaulSpeedMs);
 
         // Driving tick for the active truck: fuel points and fragile-cargo shocks.
         FHaulTickResult TickDrive(float deltaSeconds, int truck, const glm::vec3& groundPos,

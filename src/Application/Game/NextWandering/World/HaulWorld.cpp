@@ -377,25 +377,103 @@ namespace NextWandering
         }
     }
 
-    void FHaulWorld::BuildMinimap()
+    void FHaulWorld::BuildHud(FHaulHud& out, int truck, const glm::vec3& playerGround, bool driving, float speedMs,
+                              float maxHaulSpeedMs)
     {
-        constexpr int kRes = 160;
-        minimap_ = {};
-        minimap_.Resolution = kRes;
-        minimap_.Cells.assign(static_cast<size_t>(kRes * kRes), FHaulMinimap::Snow);
-        const Runtime::TerrainComponent* terrain = nullptr;
-        for (const Runtime::TerrainComponent* t : terrains_)
+        out.Roaming = true;
+        out.ContractsDone = book_.DoneCount();
+        out.ContractsTotal = static_cast<int>(book_.Contracts().size());
+        out.Contracts.clear();
+        for (int c = 0; c < static_cast<int>(book_.Contracts().size()); ++c)
         {
-            if (t && t->HasData() && t->ContainsWorld(0.0f, 0.0f))
+            const FContractDef& def = book_.Contracts()[static_cast<size_t>(c)];
+            FHaulHudContract hc{};
+            hc.Id = def.Id;
+            hc.Title = def.Title;
+            hc.Brief = def.Brief;
+            hc.Reward = def.Reward;
+            hc.State = book_.State(c);
+            hc.Tracked = (c == book_.Tracked());
+            for (size_t t = 0; t < def.Tasks.size(); ++t)
             {
-                terrain = t;
-                break;
+                const FTaskDef& task = def.Tasks[t];
+                const int done = std::min(book_.Delivered(c, static_cast<int>(t)), task.Count);
+                hc.Tasks.push_back({fmt::format("{} {}/{}  {} 至 {}", book_.CargoName(task.Cargo), done, task.Count,
+                                                book_.SiteName(task.From), book_.SiteName(task.To)),
+                                    done >= task.Count});
+            }
+            out.Contracts.push_back(std::move(hc));
+        }
+
+        out.BayCapacity = book_.BayCapacity();
+        out.BayUsed = book_.BayUsedSlots(truck);
+        out.BayItems.clear();
+        for (const FBayItem& item : book_.Bay(truck))
+        {
+            out.BayItems.push_back(book_.CargoName(item.Type));
+        }
+        out.HasFragile = book_.HasFragile(truck);
+        out.FragileIntegrity = book_.FragileIntegrity(truck);
+
+        out.SiteName.clear();
+        out.Prompt.clear();
+        out.PromptReady = false;
+        if (const FSiteMarker* site = SiteAt(playerGround))
+        {
+            out.SiteName = book_.SiteName(site->Id);
+            if (driving && truck >= 0)
+            {
+                const FHaulResult preview = book_.Interact(truck, site->Id, true);
+                const bool stopped = std::abs(speedMs) <= maxHaulSpeedMs;
+                out.PromptReady = preview.Ok && stopped;
+                std::string message = preview.Message;
+                if (message.rfind(out.SiteName + " ", 0) == 0)
+                {
+                    message.erase(0, out.SiteName.size() + 1); // the banner already names the site
+                }
+                out.Prompt = preview.Ok ? fmt::format("{}[T] {}", stopped ? "" : "停稳后 ", message) : message;
             }
         }
-        if (!terrain)
+
+        out.HasTarget = false;
+        out.TargetInRange = false;
+        const std::string stop = book_.NextStop(truck);
+        if (const FSiteMarker* target = stop.empty() ? nullptr : FindSite(stop))
         {
-            return;
+            out.HasTarget = true;
+            out.TargetName = book_.SiteName(stop);
+            out.TargetPosition = target->Position;
+            out.TargetDistance = glm::length(glm::vec2(target->Position.x - playerGround.x, target->Position.z - playerGround.z));
+            out.TargetInRange = out.TargetDistance <= target->Radius;
         }
+
+        out.Sites.clear();
+        for (const FSiteMarker& s : sites_)
+        {
+            FHaulHudSite hs{};
+            hs.Id = s.Id;
+            hs.Name = book_.SiteName(s.Id);
+            hs.Kind = s.Kind;
+            hs.Position = s.Position;
+            hs.Radius = s.Radius;
+            hs.FuelOpen = book_.IsFuelOpen(s.Id);
+            hs.Target = (s.Id == stop);
+            out.Sites.push_back(std::move(hs));
+        }
+        out.Minimap = &minimap_;
+        out.PlayerPosition = playerGround;
+    }
+
+    void FHaulWorld::BuildMinimap()
+    {
+        constexpr int kRes = 200;
+        constexpr uint8_t kBiomeRock = 4;
+        constexpr uint8_t kBiomeSnow = 6;
+        constexpr uint8_t kBiomeBed = 7;
+        constexpr uint8_t kRoadOrPad = Runtime::TerrainComponent::kFlagRoad | Runtime::TerrainComponent::kFlagPad;
+        minimap_ = {};
+        minimap_.Resolution = kRes;
+        minimap_.Cells.assign(static_cast<size_t>(kRes * kRes), FHaulMinimap::Shallow);
         const glm::vec2 size = minimap_.Max - minimap_.Min;
         for (int r = 0; r < kRes; ++r)
         {
@@ -403,33 +481,43 @@ namespace NextWandering
             {
                 const float x = minimap_.Min.x + (static_cast<float>(c) + 0.5f) * size.x / kRes;
                 const float z = minimap_.Min.y + (static_cast<float>(r) + 0.5f) * size.y / kRes;
-                if (!terrain->ContainsWorld(x, z))
+                const Runtime::TerrainComponent* terrain = nullptr;
+                for (const Runtime::TerrainComponent* t : terrains_)
                 {
+                    if (t && t->HasData() && t->ContainsWorld(x, z))
+                    {
+                        terrain = t;
+                        break;
+                    }
+                }
+                if (!terrain)
+                {
+                    minimap_.Cells[static_cast<size_t>(r * kRes + c)] = FHaulMinimap::High;
                     continue;
                 }
                 const uint8_t flags = terrain->SurfaceFlags(x, z);
                 const uint8_t biome = terrain->BiomeId(x, z);
                 const float h = terrain->SampleHeight(x, z);
-                uint8_t cell = FHaulMinimap::Snow;
-                if ((flags & (Runtime::TerrainComponent::kFlagRoad | Runtime::TerrainComponent::kFlagPad)) != 0)
+                uint8_t cell = FHaulMinimap::Shallow;
+                if ((flags & kRoadOrPad) != 0)
                 {
                     cell = FHaulMinimap::Road;
                 }
-                else if (biome == 4)
+                else if (h < -5.0f)
+                {
+                    cell = FHaulMinimap::Pit;
+                }
+                else if (biome == kBiomeRock || (flags & Runtime::TerrainComponent::kFlagWater) != 0)
                 {
                     cell = FHaulMinimap::Ice;
                 }
-                else if (h < -6.0f)
+                else if (biome == kBiomeSnow || biome == kBiomeBed)
                 {
-                    cell = FHaulMinimap::Pit;
+                    cell = FHaulMinimap::Deep;
                 }
                 else if (h > 14.0f)
                 {
                     cell = FHaulMinimap::High;
-                }
-                else if (biome == 5)
-                {
-                    cell = FHaulMinimap::Shallow;
                 }
                 minimap_.Cells[static_cast<size_t>(r * kRes + c)] = cell;
             }

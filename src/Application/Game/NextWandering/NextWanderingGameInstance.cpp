@@ -121,6 +121,15 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                        [this]() { shotClock_.SetDecorLockToShot(plumeLockToShot_); });
     cvars.RegisterBool("nw.infiniteFuel", false, &infiniteFuel_, NextCVar::ECVarFlags::None,
                        "Disable diesel consumption while driving the 8x8 transporter");
+    // Only records the request: moving the truck mid-cvar-write would race the physics tick.
+    cvars.RegisterString("nw.debugWarp", "", &debugWarp_, NextCVar::ECVarFlags::None,
+                         "Debug: warp the truck (Drive) or the suit (Foot) to a haul site id; from the film, "
+                         "frame the site with the free camera",
+                         [this]()
+                         {
+                             pendingWarp_ = debugWarp_;
+                             hasPendingWarp_ = !debugWarp_.empty();
+                         });
 }
 
 void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQueryRegistry& reg)
@@ -146,8 +155,61 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("winchHook", [this]() -> std::string { return winch_.HookName(); });
     reg.Add("winchCandidates", [this]() { return static_cast<int64_t>(winch_.InRangeCandidates().size()); });
     reg.Add("flintIntegrity", [this]()
-            { return static_cast<double>(haul_.Book().FragileIntegrity(ActiveTruck())); });
+            { return static_cast<double>(haul_.Book().FragileIntegrity(HaulTruck())); });
     reg.Add("relayDelivered", [this]() { return haul_.Book().IsDone("first_flint"); });
+    reg.Add("contractsDone", [this]() { return static_cast<int64_t>(haul_.Book().DoneCount()); });
+    reg.Add("contractsTotal", [this]() { return static_cast<int64_t>(haul_.Book().Contracts().size()); });
+    reg.Add("completed", [this]() -> std::string
+            {
+                std::string ids;
+                for (const NextWandering::FContractDef& c : haul_.Book().Contracts())
+                {
+                    if (haul_.Book().IsDone(c.Id))
+                    {
+                        ids += (ids.empty() ? "" : ",") + c.Id;
+                    }
+                }
+                return ids;
+            });
+    reg.Add("tracked", [this]() -> std::string
+            {
+                const int t = haul_.Book().Tracked();
+                return t >= 0 ? haul_.Book().Contracts()[static_cast<size_t>(t)].Id : std::string();
+            });
+    reg.Add("nextStop", [this]() -> std::string { return haul_.Book().NextStop(HaulTruck()); });
+    reg.Add("activeTruck", [this]() { return static_cast<int64_t>(ActiveTruck()); });
+    reg.Add("bayUsed", [this]() { return static_cast<int64_t>(haul_.Book().BayUsedSlots(HaulTruck())); });
+    reg.Add("bayCargo", [this]() -> std::string
+            {
+                std::string types;
+                for (const NextWandering::FBayItem& item : haul_.Book().Bay(HaulTruck()))
+                {
+                    types += (types.empty() ? "" : ",") + item.Type;
+                }
+                return types;
+            });
+    reg.Add("nearSite", [this]() -> std::string
+            {
+                if (mode_ != EMode::Foot && mode_ != EMode::Drive)
+                {
+                    return {};
+                }
+                const NextWandering::FSiteMarker* site = haul_.SiteAt(PlayerGround());
+                return site ? site->Id : std::string();
+            });
+    reg.Add("fuelOpen", [this]() -> std::string
+            {
+                std::string ids;
+                for (const NextWandering::FSiteDef& s : haul_.Book().Sites())
+                {
+                    if (s.Fuel && haul_.Book().IsFuelOpen(s.Id))
+                    {
+                        ids += (ids.empty() ? "" : ",") + s.Id;
+                    }
+                }
+                return ids;
+            });
+    reg.Add("mapOpen", [this]() { return showMap_; });
     reg.Add("cameraView", [this]() -> std::string
             { return vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab ? "cab" : "orbit"; });
     reg.Add("playerX", [this]()
@@ -552,6 +614,84 @@ void NextWanderingGameInstance::CycleTrackedContract()
     PushToast(fmt::format("追踪合同：{}", def.Title));
 }
 
+int NextWanderingGameInstance::HaulTruck() const
+{
+    return ActiveTruck() >= 0 ? ActiveTruck() : playerTruckIdx_;
+}
+
+glm::vec3 NextWanderingGameInstance::PlayerGround() const
+{
+    return (mode_ == EMode::Drive && vehicle_.IsActive()) ? vehicle_.GroundPosition() : suitPlayer_.Position();
+}
+
+void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
+{
+    const bool driving = (mode_ == EMode::Drive && vehicle_.IsActive());
+    haul_.BuildHud(out, HaulTruck(), PlayerGround(), driving, driving ? vehicle_.ForwardSpeedMs() : 0.0f,
+                   kHaulMaxSpeedMs);
+    out.ShowMap = showMap_;
+    out.PlayerOnFoot = (mode_ == EMode::Foot);
+    out.Trucks.clear();
+    const int active = ActiveTruck();
+    for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
+    {
+        const bool live = (i == active);
+        const glm::vec3 pos = live ? vehicle_.GroundPosition() : convoy_.CurrentPose(i).Position;
+        const glm::quat rot = live ? vehicle_.BodyRotation() : convoy_.CurrentPose(i).Rotation;
+        const glm::vec3 fwd = rot * glm::vec3(1.0f, 0.0f, 0.0f);
+        out.Trucks.push_back({pos, std::atan2(-fwd.z, fwd.x), i == HaulTruck()});
+    }
+}
+
+void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
+{
+    const NextWandering::FSiteMarker* site = haul_.FindSite(siteId);
+    if (!site)
+    {
+        SPDLOG_WARN("[NextWandering] nw.debugWarp: no site '{}'", siteId);
+        PushToast(fmt::format("[debug] 没有站点 '{}'", siteId));
+        return;
+    }
+    const std::string name = haul_.Book().SiteName(siteId);
+    const glm::vec3 fwd = site->Rotation * glm::vec3(1.0f, 0.0f, 0.0f);
+    const glm::vec3 right = site->Rotation * glm::vec3(0.0f, 0.0f, 1.0f);
+    NextPhysics* physics = GetEngine().GetPhysicsEngine();
+    if (mode_ == EMode::Drive && vehicle_.IsActive())
+    {
+        glm::vec3 pos = site->Position;
+        pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
+        winch_.Detach();
+        vehicle_.Recover(physics, pos, site->Rotation);
+        haul_.ResetShockTracking();
+        vehicleCamera_.Reset(vehicle_);
+        cameraHandoff_.Cancel();
+    }
+    else if (mode_ == EMode::Foot)
+    {
+        glm::vec3 pos = site->Position - right * (site->Radius * 0.5f);
+        pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
+        suitPlayer_.Despawn();
+        suitPlayer_.Spawn(physics, pos, std::atan2(-fwd.x, -fwd.z));
+        cameraHandoff_.Cancel();
+    }
+    else
+    {
+        // From the film: a high view from the site's local north, looking across it to the south
+        // (towards the gully at the west bridge), for screenshots.
+        NextWandering::FCameraSample cam = activeCamera_;
+        const glm::vec3 focus = site->Position + right * (site->Radius * 1.2f) + glm::vec3(0.0f, 2.0f, 0.0f);
+        cam.Position = site->Position - right * (site->Radius * 2.4f) - fwd * (site->Radius * 0.7f) +
+                       glm::vec3(0.0f, site->Radius * 1.9f, 0.0f);
+        cam.Rotation = glm::quatLookAtRH(glm::normalize(focus - cam.Position), glm::vec3(0.0f, 1.0f, 0.0f));
+        cam.FovDeg = 55.0f;
+        freeCam_.SyncFromSample(cam);
+        cameraHandoff_.Cancel();
+        activeCamera_ = cam;
+        mode_ = EMode::FreeCam;
+    }
+    PushToast(fmt::format("[debug] 传送到 {}", name));
+}
+
 void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float decorTime)
 {
     Assets::Scene& scene = GetEngine().GetScene();
@@ -687,6 +827,11 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     if (!sceneReady_)
     {
         return;
+    }
+    if (hasPendingWarp_)
+    {
+        hasPendingWarp_ = false;
+        ApplyDebugWarp(pendingWarp_);
     }
 
     const bool frozen = (mode_ != EMode::Shot);
@@ -856,18 +1001,15 @@ bool NextWanderingGameInstance::OnRenderUI()
         snap.WinchLength = winch_.CableLength();
         snap.WinchCandidates = winch_.InRangeCandidates();
 
-        const NextWandering::FHaulBook& book = haul_.Book();
-        snap.FlintIntegrity = book.FragileIntegrity(ActiveTruck());
-        snap.RelayDelivered = book.IsDone("first_flint");
         snap.RefuelingNow = refuelingNow_;
-        if (const NextWandering::FSiteMarker* relay = haul_.FindSite("relay3"))
-        {
-            snap.DistanceToRelay = glm::length(relay->Position - vehicle_.GroundPosition());
-            snap.RelayMarkerWorldPos = relay->Position + glm::vec3(0.0f, 16.0f, 0.0f);
-        }
+    }
 
+    if (sceneReady_ && (mode_ == EMode::Foot || mode_ == EMode::Drive))
+    {
+        FillHaulHud(snap.Haul);
         Assets::Camera tmpCam{};
         NextWandering::FCameraRail::FillEngineCamera(activeCamera_, tmpCam);
+        snap.HasCamera = true;
         snap.CameraView = tmpCam.ModelView;
         snap.CameraFovDeg = tmpCam.FieldOfView;
     }
@@ -997,6 +1139,11 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             CycleTrackedContract();
             return true;
         }
+        if (key == SDLK_M)
+        {
+            showMap_ = !showMap_;
+            return true;
+        }
         return false;
     }
 
@@ -1021,6 +1168,11 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         if (key == SDLK_J)
         {
             CycleTrackedContract();
+            return true;
+        }
+        if (key == SDLK_M)
+        {
+            showMap_ = !showMap_;
             return true;
         }
         if (key == SDLK_Q)

@@ -2,6 +2,7 @@
 
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
+#include "Application/Game/NextWandering/World/HaulWorld.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 
 #include <array>
@@ -51,7 +52,7 @@ namespace NextWandering
         std::array<float, 8> WheelSinks{};
         std::array<ESurfaceType, 8> WheelSurfaces{};
 
-        // Multi-point Winch & Flint Mission
+        // Multi-point winch
         bool WinchAttached = false;
         bool WinchReeling = false;
         std::string WinchHookName = "车头前绞盘";
@@ -59,14 +60,13 @@ namespace NextWandering
         float WinchLength = 0.0f;
         std::vector<FWinchAnchorCandidate> WinchCandidates;
 
-        float FlintIntegrity = 100.0f;
-        bool RelayDelivered = false;
         bool RefuelingNow = false;
-        float DistanceToRelay = 0.0f;
-        float MissionElapsedSeconds = 0.0f;
-        glm::vec3 RelayMarkerWorldPos{0.0f, 12.0f, -320.0f};
+
+        // Contracts, bay, site prompt, objective marker and the full map (roaming only).
+        FHaulHud Haul;
 
         // Camera projection for world-space anchor & objective rings
+        bool HasCamera = false;
         glm::mat4 CameraView{1.0f};
         float CameraFovDeg = 54.0f;
     };

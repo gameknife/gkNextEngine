@@ -132,6 +132,10 @@ namespace NextWandering
         int Tracked() const { return tracked_; }
         void CycleTracked();
         void SetTracked(int contract);
+        // Where the tracked contract sends this truck next: the drop site of cargo it already carries
+        // for the contract, else the pickup site of the first task still short. Empty when nothing
+        // is tracked.
+        std::string NextStop(int truck) const;
 
         // ---- cargo ----
         const std::vector<FCargoInstance>& Instances() const { return instances_; }

@@ -76,6 +76,13 @@ private:
     void RecoverToGarage();
     void CycleTrackedContract();
     void SyncCargoLoad();
+    // Truck whose bay the HUD and queries show: the one in play, else the one driven last.
+    int HaulTruck() const;
+    // Ground position of the player: the truck while driving, the suit on foot.
+    glm::vec3 PlayerGround() const;
+    void FillHaulHud(NextWandering::FHaulHud& out);
+    // nw.debugWarp: truck (Drive) or suit (Foot) to a site; from the film, an overview camera.
+    void ApplyDebugWarp(const std::string& siteId);
 
     NextWandering::FConfig config_{};
     NextWandering::FLiveScadWatcher liveWatcher_;
@@ -104,6 +111,10 @@ private:
     int playerTruckIdx_ = -1;            // last truck the player drove (spawn point when roaming starts)
     std::vector<float> truckFuel_;       // litres per convoy truck; < 0 = full tank
     bool refuelingNow_ = false;
+    bool showMap_ = false;
+    std::string debugWarp_;
+    std::string pendingWarp_;
+    bool hasPendingWarp_ = false;
 
     // CVars
     float forcedShotTime_ = -1.0f;

@@ -418,6 +418,24 @@ TEST_CASE("FHaulBook loads what active contracts need, within bay capacity and d
     CHECK(book.IsDone("power"));
 }
 
+TEST_CASE("FHaulBook points the tracked contract at its next pickup or drop", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FHaulBook book = MakeHaulBook();
+    book.SetTracked(book.FindContract("power"));
+    CHECK(book.NextStop(2) == "warehouse"); // empty bay: go and pick up
+    CHECK(book.NextStop(-1) == "warehouse"); // on foot, no truck
+
+    REQUIRE(book.Interact(2, "warehouse").Ok); // cable aboard
+    CHECK(book.NextStop(2) == "pylon");       // carry it over before fetching the rest
+    REQUIRE(book.Interact(2, "pylon").Ok);
+    CHECK(book.NextStop(2) == "warehouse");   // insulator still short
+    REQUIRE(book.Interact(2, "warehouse").Ok);
+    REQUIRE(book.Interact(2, "pylon").Ok);
+    CHECK(book.IsDone("power"));
+    CHECK(book.NextStop(2) != "pylon");       // tracking moved on to another active contract
+}
+
 TEST_CASE("FHaulBook returns cargo home, and recovery empties the bay", "[Unit][NextWandering]")
 {
     using namespace NextWandering;

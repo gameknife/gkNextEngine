@@ -284,6 +284,32 @@ namespace NextWandering
         }
     }
 
+    std::string FHaulBook::NextStop(int truck) const
+    {
+        if (State(tracked_) != EContractState::Active)
+        {
+            return {};
+        }
+        const FContractDef& def = contracts_[static_cast<size_t>(tracked_)];
+        for (size_t t = 0; t < def.Tasks.size(); ++t)
+        {
+            const FTaskDef& task = def.Tasks[t];
+            if (Delivered(tracked_, static_cast<int>(t)) < task.Count && CountInBay(truck, task.Cargo) > 0)
+            {
+                return task.To;
+            }
+        }
+        for (size_t t = 0; t < def.Tasks.size(); ++t)
+        {
+            const FTaskDef& task = def.Tasks[t];
+            if (Delivered(tracked_, static_cast<int>(t)) < task.Count)
+            {
+                return task.From;
+            }
+        }
+        return {};
+    }
+
     const std::vector<FBayItem>& FHaulBook::Bay(int truck) const
     {
         return (truck >= 0 && static_cast<size_t>(truck) < bays_.size()) ? bays_[static_cast<size_t>(truck)] : kEmptyBay;
@@ -509,7 +535,7 @@ namespace NextWandering
         {
             list += (list.empty() ? "" : "、") + n;
         }
-        res.Message = fmt::format("卸货：{} → {}", list, SiteName(siteId));
+        res.Message = fmt::format("卸货：{}，交付{}", list, SiteName(siteId));
         if (!dryRun)
         {
             progress_ = std::move(progress);
@@ -605,7 +631,7 @@ namespace NextWandering
                     }
                 }
                 res.Ok = true;
-                res.Message = fmt::format("装货：{}（{} → {}）", type->Name, def.Title, SiteName(task.To));
+                res.Message = fmt::format("装货：{}（{}，送往{}）", type->Name, def.Title, SiteName(task.To));
                 if (!dryRun)
                 {
                     MutableBay(truck).push_back({task.Cargo, instance, siteId});

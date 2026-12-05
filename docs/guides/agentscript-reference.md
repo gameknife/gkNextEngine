@@ -171,6 +171,7 @@ Windows 上显示缩放不是 100% 时两者不同（125% 下 1280×720 的窗�
   （`Starting`/`Running`/`Loading`/`AsyncPreparing`）、`engine.rendererType`、
   `engine.checkerboardActive`、`engine.sparseCheckerboardActive`、`engine.windowWidth`、`engine.windowHeight`
   （窗口坐标尺寸，`norm` 换算用的就是它）
+- **动态模糊**：`engine.motionBlur.active` 表示最近一帧是否执行了动态模糊，`engine.motionBlur.gpuMs` 返回最近一次读回的帧中该 Pass 的 GPU 毫秒数。该帧没有耗时样本时返回 `-1`。
 - **场景**：`scene.ready`、`scene.nodeCount`、`scene.selectedId`、`scene.selectedCount`、`scene.sunElevation`、
   `scene.atmosphereEnabled`、`scene.aerialPerspectiveEnabled`、`scene.heightFogEnabled`
 - **GPU-driven 统计**：`scene.renderProxyCount`、`scene.maxVisibleProxyIndex`、

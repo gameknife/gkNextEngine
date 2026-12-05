@@ -334,6 +334,12 @@ namespace
             if (query == "engine.rendererType") return static_cast<int64_t>(renderer.CurrentLogicRendererType());
             if (query == "engine.checkerboardActive") return renderer.IsCheckerboardRenderingActive();
             if (query == "engine.sparseCheckerboardActive") return renderer.IsSparseCheckerboardLightingActive();
+            if (query == "engine.motionBlur.active") return renderer.WasMotionBlurApplied();
+            if (query == "engine.motionBlur.gpuMs")
+            {
+                const auto timing = renderer.GetMotionBlurGpuTiming();
+                return timing.valid ? timing.milliseconds : -1.0;
+            }
             if (query == "scene.nodeCount") return static_cast<int64_t>(scene.Nodes().size());
             if (query == "scene.renderProxyCount") return static_cast<int64_t>(scene.GetIndirectDrawBatchCount());
             if (query == "scene.maxVisibleProxyIndex")

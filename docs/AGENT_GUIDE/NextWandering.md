@@ -42,6 +42,7 @@
 ## 4. CVar、Agent Queries 与验证命令
 
 - **CVar**：`nw.shotTime`（`>=0` 锁定时间轴）、`nw.letterbox`（2.39:1 宽银幕开关）、`nw.plumeLockToShot`、`nw.infiniteFuel`，另默认启用 `r.camera.farPlane = 2000000` 与线性 HDR Bloom (`r.bloom = true`)。
+- **动态模糊**：播放长镜头时默认开启 `r.motionBlur`，`r.motionBlur.shutterMs` 默认 40 ms，空间站收尾从 49.8 秒起平滑收至 26 ms。`r.motionBlur.maxPixels` 默认将拖影全长限制在 1080p 下 96 px，并按输出高度缩放。暂停、锁定时间轴与切换首帧会跳过运动模糊。
 - **Agent Queries**（`game.*`）：`mode`、`shotTime`、`beat`、`paused`、`camKeyCount`、`convoyCount`、`nearTransporter`、`gearMode`、`awd`、`diffLock`、`surface`、`speedKmh`、`fuel`、`winchAttached`、`winchHook`、`winchCandidates`、`flintIntegrity`、`relayDelivered`、`cameraView`、`playerX`、`playerZ`，以及当前相机世界坐标 `camX`、`camY`、`camZ`（对位时确认机位）。
 - **常用构建与验收**：
 

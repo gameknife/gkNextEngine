@@ -42,6 +42,9 @@ namespace Vulkan
         constexpr uint32_t kGpuFrameStartQuery = 0u;
         constexpr uint32_t kGpuFrameEndQuery = 1u;
         constexpr uint32_t kGpuFrameTimestampQueryCount = 2u;
+        constexpr uint32_t kGpuMotionBlurStartQuery = 2u;
+        constexpr uint32_t kGpuMotionBlurEndQuery = 3u;
+        constexpr uint32_t kGpuTimestampQueryCount = 4u;
 
         bool TryGetElapsedMilliseconds(uint64_t startTimestamp, uint64_t endTimestamp,
                                        const double timestampPeriodNanoseconds, const uint32_t validBits,
@@ -87,7 +90,7 @@ namespace Vulkan
 
             VkQueryPoolCreateInfo createInfo{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
             createInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
-            createInfo.queryCount = kGpuFrameTimestampQueryCount;
+            createInfo.queryCount = kGpuTimestampQueryCount;
             if (vkCreateQueryPool(ctx_.device->Handle(), &createInfo, nullptr, &gpuFrameTiming_.queryPool) != VK_SUCCESS)
             {
                 SPDLOG_WARN("GPU frame timing disabled: failed to create timestamp query pool");
@@ -115,6 +118,17 @@ namespace Vulkan
                 {
                     gpuFrameTiming_.lastMilliseconds = milliseconds;
                 }
+                gpuFrameTiming_.motionBlur = {};
+                if (gpuFrameTiming_.motionBlurRecorded)
+                {
+                    std::array<uint64_t, 2> timestamps{};
+                    const VkResult blurResult = vkGetQueryPoolResults(
+                        ctx_.device->Handle(), gpuFrameTiming_.queryPool, kGpuMotionBlurStartQuery, 2u,
+                        sizeof(timestamps), timestamps.data(), sizeof(uint64_t), VK_QUERY_RESULT_64_BIT);
+                    gpuFrameTiming_.motionBlur.valid = blurResult == VK_SUCCESS && TryGetElapsedMilliseconds(
+                        timestamps[0], timestamps[1], gpuFrameTiming_.timestampPeriodNanoseconds,
+                        gpuFrameTiming_.timestampValidBits, gpuFrameTiming_.motionBlur.milliseconds);
+                }
                 gpuFrameTiming_.pending = false;
             }
             else if (result != VK_NOT_READY)
@@ -129,10 +143,21 @@ namespace Vulkan
             }
         }
 
-        vkCmdResetQueryPool(commandBuffer, gpuFrameTiming_.queryPool, 0u, kGpuFrameTimestampQueryCount);
+        vkCmdResetQueryPool(commandBuffer, gpuFrameTiming_.queryPool, 0u, kGpuTimestampQueryCount);
         vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, gpuFrameTiming_.queryPool,
                             kGpuFrameStartQuery);
         gpuFrameTiming_.frameActive = true;
+        gpuFrameTiming_.motionBlurRecorded = false;
+    }
+
+    void VulkanBaseRenderer::WriteMotionBlurTimestamp(VkCommandBuffer commandBuffer, bool end)
+    {
+        if (gpuFrameTiming_.frameActive)
+        {
+            vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, gpuFrameTiming_.queryPool,
+                                end ? kGpuMotionBlurEndQuery : kGpuMotionBlurStartQuery);
+            gpuFrameTiming_.motionBlurRecorded = end;
+        }
     }
 
     void VulkanBaseRenderer::EndGpuFrameTiming(const VkCommandBuffer commandBuffer)
@@ -513,6 +538,11 @@ namespace Vulkan
             .milliseconds = gpuFrameTiming_.lastMilliseconds,
             .valid = gpuFrameTiming_.lastMilliseconds > 0.0,
         };
+    }
+
+    FGpuFrameTiming VulkanBaseRenderer::GetMotionBlurGpuTiming() const
+    {
+        return gpuFrameTiming_.motionBlur;
     }
 
 }

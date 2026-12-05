@@ -140,6 +140,9 @@ struct UserSettings final
     bool BloomEnable = false;
     float BloomIntensity = 0.18f;
     float BloomThreshold = 1.15f;
+    bool MotionBlurEnable = false;
+    float MotionBlurShutterMs = 8.3f;
+    float MotionBlurMaxPixels = 24.0f;
 
     bool TickPhysics = true;
     bool TickAnimation = true;

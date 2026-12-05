@@ -84,6 +84,7 @@ private:
 
     EMode mode_ = EMode::Shot;
     NextWandering::FCameraSample activeCamera_{};
+    float previousShotTime_ = 0.0f;
     bool sceneReady_ = false;
     bool showHud_ = true;
     int nearTransporterIdx_ = -1;

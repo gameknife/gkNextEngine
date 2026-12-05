@@ -93,6 +93,7 @@ namespace Vulkan
 
         // Camera jumped / view resized / scene swapped -> drop temporal history next frame.
         mutable bool resetHistory = true;
+        mutable bool hasTemporalHistory = false;
         mutable uint64_t historyGeneration = 1;
         mutable EHistoryInvalidationReason historyInvalidationReason = EHistoryInvalidationReason::Initial;
 
@@ -199,6 +200,8 @@ namespace Vulkan
         FrameBuffer*          VisibilityFramebuffer() const { return visibilityFramebuffer_; }
         Assets::Scene*        SceneOverride() const { return sceneOverride_; }
         bool                  CopyObjectIdHistory() const { return copyObjectIdHistory_; }
+        bool                  AllowsMotionBlur() const { return allowMotionBlur_; }
+        float                 MotionBlurShutterScale() const { return motionBlurShutterScale_; }
         bool                  PrevDepthValid() const { return prevDepthValid_; }
         Assets::UniformBuffer* CameraUbo(uint32_t imageIndex = 0)
         {
@@ -235,6 +238,8 @@ namespace Vulkan
         }
         void SetSceneOverride(Assets::Scene* scene) { sceneOverride_ = scene; }
         void SetCopyObjectIdHistory(bool copyHistory) { copyObjectIdHistory_ = copyHistory; }
+        void SetAllowMotionBlur(bool allow) { allowMotionBlur_ = allow; }
+        void SetMotionBlurShutterScale(float scale) { motionBlurShutterScale_ = scale; }
         void SetPrevDepthValid(bool valid) { prevDepthValid_ = valid; }
         Assets::UniformBuffer& EnsureCameraUbo(const Device& device, uint32_t imageIndex, uint32_t imageCount)
         {
@@ -265,6 +270,7 @@ namespace Vulkan
             EHistoryInvalidationReason reason = EHistoryInvalidationReason::CameraCut)
         {
             state_.resetHistory = true;
+            state_.hasTemporalHistory = false;
             state_.progressiveFrame = 0;
             ++state_.historyGeneration;
             state_.historyInvalidationReason = reason;
@@ -290,7 +296,9 @@ namespace Vulkan
         FrameBuffer*     visibilityFramebuffer_ = nullptr;
         Assets::Scene*   sceneOverride_ = nullptr;
         bool             copyObjectIdHistory_ = true;
+        bool             allowMotionBlur_ = true;
         bool             prevDepthValid_ = false;
+        float            motionBlurShutterScale_ = 1.0f;
         FViewRenderState state_{};
         std::vector<Assets::UniformBuffer> cameraUboRing_;
         PipelineCommon::FResourceStateTracker resourceStates_;

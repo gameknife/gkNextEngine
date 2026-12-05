@@ -133,13 +133,6 @@ Assets::UniformBufferObject NextEngine::GetUniformBufferObject(const VkOffset2D 
     ubo.ProjectionUnJit = projectionUnJit;
     ubo.ProjectionInverseUnJit = glm::inverse(projectionUnJit);
 
-    ubo.PrevViewProjection = viewState.previousUniformBuffer.TotalFrames != 0
-                                  ? viewState.previousUniformBuffer.ViewProjection
-                                  : ubo.ViewProjection;
-    ubo.PrevViewProjectionUnJit = viewState.previousUniformBuffer.TotalFrames != 0
-                                      ? viewState.previousUniformBuffer.ViewProjectionUnJit
-                                      : ubo.ViewProjectionUnJit;
-
     ubo.ViewportRect =
         glm::vec4(renderer_->SwapChain().RenderOffset().x, renderer_->SwapChain().RenderOffset().y,
                   renderer_->SwapChain().RenderExtent().width, renderer_->SwapChain().RenderExtent().height);
@@ -366,8 +359,7 @@ Assets::UniformBufferObject NextEngine::GetUniformBufferObject(const VkOffset2D 
 
     // Other Setup
     renderer_->SetVisualDebugEnabled(config_.showFlags.ShowVisualDebug);
-    // UBO Backup, for motion vector calc
-    viewState.previousUniformBuffer = ubo;
+    renderer_->FinalizeTemporalUbo(renderer_->PrimaryView(), ubo);
 
     return ubo;
 }

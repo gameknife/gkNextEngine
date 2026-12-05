@@ -6,6 +6,7 @@
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
+#include "Engine/Rendering/VulkanBaseRenderer.hpp"
 #include "Engine/Runtime/Components/RenderComponent.hpp"
 #include "Engine/Runtime/Config/CVarSystem.hpp"
 #include "Engine/Runtime/Engine.hpp"
@@ -102,6 +103,9 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     cvars.SetDefaultFromString("r.bloom", "true", &error);
     cvars.SetDefaultFromString("r.bloom.intensity", "0.26", &error);
     cvars.SetDefaultFromString("r.bloom.threshold", "1.05", &error);
+    cvars.SetDefaultFromString("r.motionBlur", "true", &error);
+    cvars.SetDefaultFromString("r.motionBlur.shutterMs", "40", &error);
+    cvars.SetDefaultFromString("r.motionBlur.maxPixels", "96", &error);
 
     cvars.RegisterFloat("nw.shotTime", -1.0f, &forcedShotTime_, NextCVar::ECVarFlags::None,
                         "Lock long-take timeline to a fixed second (< 0 resumes normal clock)",
@@ -230,7 +234,8 @@ void NextWanderingGameInstance::OnSceneLoaded()
     convoy_.Update(shotClock_.ShotTime());
     plume_.Update(shotClock_.DecorTime());
     UpdateShotStageVisuals(shotClock_.ShotTime(), shotClock_.DecorTime());
-    activeCamera_ = cameraRail_.Sample(shotClock_.ShotTime());
+    previousShotTime_ = shotClock_.ShotTime();
+    activeCamera_ = cameraRail_.Sample(previousShotTime_);
     scene.MarkTransformDirty();
     sceneReady_ = true;
 
@@ -539,15 +544,28 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     }
 
     const bool frozen = (mode_ != EMode::Shot);
+    const float timeBeforeTick = shotClock_.ShotTime();
     shotClock_.Tick(dt, frozen);
+    const float shotTime = shotClock_.ShotTime();
+    auto& view = GetEngine().GetRenderer().PrimaryView();
+    view.SetAllowMotionBlur(!frozen && cameraRail_.HasKeys() && !shotClock_.IsPaused() && !shotClock_.HasForcedTime());
+    using namespace NextWandering::ShotStages;
+    const float shutterSettle = glm::smoothstep(kStationShutterSettleStart, kStationShutterSettleEnd, shotTime);
+    view.SetMotionBlurShutterScale(glm::mix(1.0f, 0.65f, shutterSettle));
+    const bool swappedEarth = (previousShotTime_ < kEarthSwap) != (shotTime < kEarthSwap);
+    if (!frozen && (timeBeforeTick != previousShotTime_ || shotTime < timeBeforeTick || swappedEarth))
+    {
+        view.InvalidateTemporalHistory();
+    }
+    previousShotTime_ = shotTime;
 
     const float targetLetterbox = (mode_ == EMode::Shot && letterboxEnabled_) ? 1.0f : 0.0f;
     letterboxAlpha_ = glm::mix(letterboxAlpha_, targetLetterbox, std::min(1.0f, dt * 8.0f));
 
     const int detachedIdx = (mode_ == EMode::Drive && vehicle_.IsActive()) ? vehicle_.TransporterIndex() : -1;
-    convoy_.Update(shotClock_.ShotTime(), detachedIdx);
+    convoy_.Update(shotTime, detachedIdx);
     plume_.Update(shotClock_.DecorTime());
-    UpdateShotStageVisuals(shotClock_.ShotTime(), shotClock_.DecorTime());
+    UpdateShotStageVisuals(shotTime, shotClock_.DecorTime());
 
     NextWandering::FCameraSample desiredCam = activeCamera_;
     nearTransporterIdx_ = -1;
@@ -614,7 +632,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     }
     else if (cameraRail_.HasKeys())
     {
-        desiredCam = cameraRail_.Sample(shotClock_.ShotTime());
+        desiredCam = cameraRail_.Sample(shotTime);
     }
 
     activeCamera_ = cameraHandoff_.Update(dt, desiredCam);

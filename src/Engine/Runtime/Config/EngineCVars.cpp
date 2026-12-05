@@ -163,6 +163,9 @@ namespace NextCVar
         GK_CVAR_BOOL("r.bloom", settings, BloomEnable, false, ECVarFlags::Archive, "Enable linear HDR dual-filter bloom before tone mapping");
         GK_CVAR_FLOAT_RANGE("r.bloom.intensity", settings, BloomIntensity, 0.18f, ECVarFlags::Archive, "Linear HDR bloom blend intensity", 0.0, 2.0);
         GK_CVAR_FLOAT_RANGE("r.bloom.threshold", settings, BloomThreshold, 1.15f, ECVarFlags::Archive, "Bloom luminance threshold relative to display white", 0.0, 50.0);
+        GK_CVAR_BOOL("r.motionBlur", settings, MotionBlurEnable, false, ECVarFlags::Archive, "Enable motion blur in the realtime PathTracing main view");
+        GK_CVAR_FLOAT_RANGE("r.motionBlur.shutterMs", settings, MotionBlurShutterMs, 8.3f, ECVarFlags::Archive, "Motion blur shutter duration in milliseconds", 0.0, 50.0);
+        GK_CVAR_FLOAT_RANGE("r.motionBlur.maxPixels", settings, MotionBlurMaxPixels, 24.0f, ECVarFlags::Archive, "Maximum motion blur span in output pixels at 1080p", 0.0, 128.0);
         GK_CVAR_BOOL("ui.showOverlay", settings, ShowOverlay, true, ECVarFlags::Archive, "Show overlay");
         GK_CVAR_BOOL("sys.tickPhysics", settings, TickPhysics, true, ECVarFlags::Archive, "Tick physics system");
         GK_CVAR_BOOL("sys.tickAnimation", settings, TickAnimation, true, ECVarFlags::Archive, "Tick animation system");

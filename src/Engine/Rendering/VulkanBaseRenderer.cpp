@@ -40,6 +40,7 @@
 #include "Engine/Runtime/Profiling/ProfilerMacros.hpp"
 #include "Engine/Runtime/Profiling/TracyIntegration.hpp"
 #include "Engine/Rendering/PipelineCommon/CommonComputePipeline.hpp"
+#include "Engine/Rendering/PipelineCommon/MotionBlurPass.hpp"
 #include "Engine/Rendering/PipelineCommon/VisibilityBufferLayout.hpp"
 #include "Engine/Rendering/PipelineCommon/RestirDI.hpp"
 #include "Engine/Rendering/Shadow/ShadowMapPass.hpp"
@@ -2057,6 +2058,7 @@ namespace Vulkan
         {
             bloom_->DestroyPipeline();
         }
+        motionBlur_.reset();
 
         if (upscaler_)
         {
@@ -2396,8 +2398,8 @@ namespace Vulkan
     void VulkanBaseRenderer::FinalizeTemporalUbo(RenderView& view, Assets::UniformBufferObject& ubo)
     {
         FViewRenderState& state = view.State();
-        const bool hasPrevious = state.previousUniformBuffer.TotalFrames != 0;
-        if (!hasPrevious || state.resetHistory)
+        state.hasTemporalHistory = state.previousUniformBuffer.TotalFrames != 0 && !state.resetHistory;
+        if (!state.hasTemporalHistory)
         {
             ubo.PrevViewProjection = ubo.ViewProjection;
             ubo.PrevViewProjectionUnJit = ubo.ViewProjectionUnJit;
@@ -2543,6 +2545,7 @@ namespace Vulkan
 #endif
         BeginGpuFrameTiming(commandBuffer);
         BeginAmbientBakeFrameTiming(commandBuffer);
+        frame_.motionBlurApplied = false;
 
         {
             SCOPED_GPU_TIMER("[gpu]");
@@ -3101,7 +3104,7 @@ namespace Vulkan
 
         SCOPED_GPU_TIMER("tone mapping after upscaler");
         constexpr VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-        uint32_t inputIndex = Assets::Bindless::RT_SCENE_COLOR;
+        uint32_t inputIndex = sourceViewBankBase + Assets::Bindless::RT_SCENE_COLOR;
         VkExtent2D inputExtent = sourceExtent;
         if (sourceIsUpscaled)
         {
@@ -3129,23 +3132,51 @@ namespace Vulkan
                 break;
             }
         }
-        const bool exposureEnabled = frameSettings_.userSettings.AutoExposure &&
+        const auto& settings = frameSettings_.userSettings;
+        const float deltaSeconds = static_cast<float>(NextEngine::GetInstance()->GetDeltaSeconds());
+        const bool exposureEnabled = settings.AutoExposure &&
             !frameSettings_.offlineProgressivePathTracing && !outputUbo.ShowHeatmap &&
             outputUbo.GTAODebugMode == 0 &&
             outputUbo.BackgroundMode != static_cast<uint32_t>(Assets::EBackgroundMode::Studio);
-        const uint32_t absoluteInputIndex = sourceIsUpscaled ? inputIndex : sourceViewBankBase + inputIndex;
         const VkDeviceAddress exposureAddress = autoExposure_ ? autoExposure_->Update(
             commandBuffer, exposureView->Handle(), SceneGeneration(),
-            absoluteInputIndex, inputExtent,
+            inputIndex, inputExtent,
             outputUbo.PaperWhiteNit, outputUbo.HDR != 0,
-            static_cast<float>(NextEngine::GetInstance()->GetDeltaSeconds()),
-            frameSettings_.userSettings, exposureEnabled) : 0;
+            deltaSeconds, settings, exposureEnabled) : 0;
 
-        const bool bloomAllowed = !outputUbo.ShowHeatmap && outputUbo.GTAODebugMode == 0 && ctx_.globalTexturePool != nullptr;
-        const FBloomResult bloomResult = bloom_ && bloomAllowed
-            ? bloom_->Execute(commandBuffer, *ctx_.globalTexturePool, absoluteInputIndex, inputExtent,
+        const bool effectsAllowed = !outputUbo.ShowHeatmap && outputUbo.GTAODebugMode == 0 && ctx_.globalTexturePool != nullptr;
+        const float shutterMs = settings.MotionBlurShutterMs * exposureView->MotionBlurShutterScale();
+        if (effectsAllowed && exposureView->IsPrimary() && exposureView->AllowsMotionBlur() &&
+            exposureView->State().hasTemporalHistory && logicRenderers_.current == ERT_PathTracing &&
+            settings.MotionBlurEnable && shutterMs > 0.0f && settings.MotionBlurMaxPixels > 0.0f &&
+            !frameSettings_.progressiveRendering && !frameSettings_.offlineProgressivePathTracing &&
+            !GOption->ReferenceMode && deltaSeconds > 0.0f)
+        {
+            if (!motionBlur_)
+            {
+                motionBlur_ = std::make_unique<MotionBlurPass>(SwapChain(), *ctx_.globalTexturePool);
+            }
+            TransitionViewImages(commandBuffer, *exposureView, {
+                {Assets::Bindless::RT_PREV_DEPTHBUFFER, PipelineCommon::ERenderStage::Compute,
+                 PipelineCommon::EResourceAccess::ShaderRead},
+                {Assets::Bindless::RT_MOTIONVECTOR, PipelineCommon::ERenderStage::Compute,
+                 PipelineCommon::EResourceAccess::ShaderRead},
+            }, "motion blur guides");
+            const float shutterScale = shutterMs / (1000.0f * std::max(deltaSeconds, 0.001f));
+            const float maxPixels = settings.MotionBlurMaxPixels * (static_cast<float>(outputExtent.height) / 1080.0f);
+            WriteMotionBlurTimestamp(commandBuffer, false);
+            motionBlur_->Execute(commandBuffer, inputIndex, inputExtent, outputUbo, sourceIsUpscaled,
+                                 shutterScale, maxPixels);
+            WriteMotionBlurTimestamp(commandBuffer, true);
+            frame_.motionBlurApplied = true;
+            inputIndex = Assets::Bindless::RT_MOTION_BLUR_OUTPUT;
+            inputExtent = outputExtent;
+        }
+
+        const FBloomResult bloomResult = bloom_ && effectsAllowed
+            ? bloom_->Execute(commandBuffer, *ctx_.globalTexturePool, inputIndex, inputExtent,
                               exposureAddress, outputUbo.PaperWhiteNit, outputUbo.HDR != 0,
-                              frameSettings_.userSettings, bloomAllowed)
+                              settings, effectsAllowed)
             : FBloomResult{};
 
         constexpr uint32_t outputIndex = Assets::Bindless::RT_TONEMAP_OUTPUT;
@@ -3181,7 +3212,7 @@ namespace Vulkan
             int32_t outputOffsetX;
             int32_t outputOffsetY;
             uint32_t outputIndex;
-            uint32_t sourceIsUpscaled;
+            uint32_t sourceIsAbsolute;
             float paperWhiteNit;
             uint32_t hdrOutputMode;
             uint32_t hdr;
@@ -3204,7 +3235,7 @@ namespace Vulkan
             outputOffset.x,
             outputOffset.y,
             outputIndex,
-            sourceIsUpscaled ? 1u : 0u,
+            1u, // inputIndex has already been resolved to an absolute bindless slot.
             outputUbo.PaperWhiteNit,
             outputUbo.HDROutputMode,
             outputUbo.HDR,

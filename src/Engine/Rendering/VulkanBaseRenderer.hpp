@@ -55,6 +55,7 @@ namespace Vulkan
 {
     class AutoExposurePass;
     class BloomPass;
+    class MotionBlurPass;
 
     struct FFrameRenderSettings
     {
@@ -366,6 +367,8 @@ namespace Vulkan
         bool ShouldSkipAmbientCubeUpdates() const;
         FAmbientBakeProgress GetAmbientBakeProgress();
         FGpuFrameTiming GetGpuFrameTiming() const;
+        FGpuFrameTiming GetMotionBlurGpuTiming() const;
+        bool WasMotionBlurApplied() const { return frame_.motionBlurApplied; }
         // Drop the baked cube radiance. The scene calls this whenever the probe grid moves under it,
         // because radiance baked for the previous grid would otherwise persist at the new positions.
         void RequestClearAmbientCubeCache() { ambient_.requestClearCache = true; }
@@ -610,8 +613,10 @@ namespace Vulkan
             uint32_t timestampValidBits = 0;
             double timestampPeriodNanoseconds = 0.0;
             double lastMilliseconds = 0.0;
+            FGpuFrameTiming motionBlur{};
             bool frameActive = false;
             bool pending = false;
+            bool motionBlurRecorded = false;
         };
 
         struct SkinnedMeshResources
@@ -642,6 +647,7 @@ namespace Vulkan
             std::vector<class Fence> inFlightFences;
             std::vector<Assets::UniformBuffer> uniformBuffers;
             uint32_t currentImageIndex = 0;
+            bool motionBlurApplied = false;
             size_t currentFrame = 0;
             Fence* currentFence = nullptr;
             uint64_t currentFenceSerial = 0;
@@ -780,6 +786,7 @@ namespace Vulkan
         LateToneMappingResources lateToneMapping_;
         std::unique_ptr<AutoExposurePass> autoExposure_;
         std::unique_ptr<BloomPass> bloom_;
+        std::unique_ptr<MotionBlurPass> motionBlur_;
         AmbientCubePipelines ambient_;
         OverlayPipelines overlay_;
         ShadowCameraFamilyCache shadowCameraFamilyCache_;
@@ -922,6 +929,7 @@ namespace Vulkan
         void HandleAmbientCubeCacheInvalidation(VkCommandBuffer commandBuffer, uint32_t imageIndex);
         void BeginGpuFrameTiming(VkCommandBuffer commandBuffer);
         void EndGpuFrameTiming(VkCommandBuffer commandBuffer);
+        void WriteMotionBlurTimestamp(VkCommandBuffer commandBuffer, bool end);
         void DeleteGpuFrameTiming();
         void BeginAmbientBakeFrameTiming(VkCommandBuffer commandBuffer);
         void EndAmbientBakeFrameTiming(VkCommandBuffer commandBuffer);

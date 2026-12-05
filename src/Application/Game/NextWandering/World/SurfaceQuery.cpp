@@ -10,6 +10,7 @@ namespace NextWandering
         // Mirrors Assets::Scad::ETerrainBiome in FScadTerrain.h
         constexpr uint8_t kBiomeRock = 4;
         constexpr uint8_t kBiomeSnow = 6;
+        constexpr uint8_t kBiomeBed = 7;
     }
 
     ESurfaceType FSurfaceQuery::ClassifyTerrain(uint8_t surfaceFlags, uint8_t biomeId, bool onIceBridgeBody)
@@ -26,7 +27,7 @@ namespace NextWandering
         {
             return ESurfaceType::BlackIce;
         }
-        if (biomeId == kBiomeSnow)
+        if (biomeId == kBiomeSnow || biomeId == kBiomeBed)
         {
             return ESurfaceType::DeepSnow;
         }

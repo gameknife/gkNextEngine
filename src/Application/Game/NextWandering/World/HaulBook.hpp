@@ -1,0 +1,193 @@
+#pragma once
+
+#include "Engine/Common/CoreMinimal.hpp"
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace NextWandering
+{
+    struct FCargoTypeDef
+    {
+        std::string Id;
+        std::string Name;
+        int Slots = 1;
+        bool Fragile = false;
+        // Bulk cargo has no scene prop: unlimited at its source, shown as the hopper ore load.
+        bool Bulk = false;
+    };
+
+    struct FSiteDef
+    {
+        std::string Id;
+        std::string Name;
+        bool Fuel = false;
+        // Contract that must be done before the fuel point opens (empty = always open).
+        std::string FuelRequires;
+    };
+
+    struct FTaskDef
+    {
+        std::string Cargo;
+        int Count = 1;
+        std::string From;
+        std::string To;
+    };
+
+    struct FContractDef
+    {
+        std::string Id;
+        std::string Title;
+        std::string Brief;
+        std::string Reward;
+        std::vector<std::string> Requires;
+        std::vector<FTaskDef> Tasks;
+    };
+
+    enum class EContractState : uint8_t
+    {
+        Locked,
+        Active,
+        Done,
+    };
+
+    enum class ECargoLocation : uint8_t
+    {
+        Depot,
+        Truck,
+        Delivered,
+    };
+
+    // One cargo prop placed in the scene (nw_cargo). Bulk cargo has none.
+    struct FCargoInstance
+    {
+        std::string Type;
+        std::string Home;
+        int Index = 0;
+        ECargoLocation Where = ECargoLocation::Depot;
+        int Truck = -1;
+        std::string Site;
+        int DropIndex = 0;
+        float Integrity = 100.0f;
+    };
+
+    struct FBayItem
+    {
+        std::string Type;
+        int Instance = -1; // index into Instances(); -1 for bulk
+        std::string From;
+    };
+
+    enum class EHaulAction : uint8_t
+    {
+        None,
+        Load,
+        Unload,
+        Return,
+    };
+
+    struct FHaulResult
+    {
+        bool Ok = false;
+        EHaulAction Action = EHaulAction::None;
+        std::string Message;
+        std::vector<std::string> Completed; // contract ids completed by this action
+    };
+
+    // Contract, cargo and truck-bay bookkeeping for the N-017 haul map. Pure logic (no engine types)
+    // so the rules are unit tested directly; FHaulWorld binds it to scene nodes.
+    class FHaulBook
+    {
+    public:
+        bool LoadJson(std::string_view text, std::string* error = nullptr);
+
+        int AddCargoInstance(const std::string& type, const std::string& home, int index);
+        // Contracts back to their initial state, every prop home, every bay empty.
+        void ResetProgress();
+        void LoadBulk(int truck, const std::string& type, const std::string& from);
+
+        // ---- definitions ----
+        int BayCapacity() const { return bayCapacity_; }
+        const std::string& GarageSite() const { return garageSite_; }
+        const std::string& ConvoyCargo() const { return convoyCargo_; }
+        const std::string& ConvoyCargoFrom() const { return convoyCargoFrom_; }
+        const std::vector<std::string>& BeaconContracts() const { return beaconContracts_; }
+        const std::vector<FContractDef>& Contracts() const { return contracts_; }
+        const std::vector<FSiteDef>& Sites() const { return sites_; }
+        const FCargoTypeDef* CargoType(std::string_view id) const;
+        const FSiteDef* Site(std::string_view id) const;
+        std::string SiteName(std::string_view id) const;
+        std::string CargoName(std::string_view id) const;
+        int FindContract(std::string_view id) const;
+
+        // ---- contract state ----
+        EContractState State(int contract) const;
+        int Delivered(int contract, int task) const;
+        bool IsDone(std::string_view id) const;
+        int DoneCount() const;
+        bool IsFuelOpen(std::string_view siteId) const;
+
+        int Tracked() const { return tracked_; }
+        void CycleTracked();
+        void SetTracked(int contract);
+
+        // ---- cargo ----
+        const std::vector<FCargoInstance>& Instances() const { return instances_; }
+        const std::vector<FBayItem>& Bay(int truck) const;
+        int BayUsedSlots(int truck) const;
+        float BayLoadFactor(int truck) const;
+        bool BayHas(int truck, std::string_view type) const;
+        // Lowest integrity of the fragile cargo on the truck; 100 when it carries none.
+        float FragileIntegrity(int truck) const;
+        bool HasFragile(int truck) const;
+
+        // The T key: deliver what this site takes, else load one item this site hands out, else give the
+        // truck's cargo from this depot back.
+        // dryRun only describes what would happen (HUD prompt).
+        FHaulResult Interact(int truck, const std::string& siteId, bool dryRun = false);
+        // Recovery to the garage: props go back to their depots, bulk is dumped.
+        int ReturnTruckCargo(int truck);
+        // Hard impact on the truck: chips fragile cargo; a destroyed item goes back to its depot.
+        FHaulResult ApplyShock(int truck, float damage);
+        // Integrity damage of one frame's velocity change: only hard knocks (> 28 m/s^2 and > 3.5 m/s) count.
+        static float ShockDamage(float deltaV, float deltaSeconds);
+
+        // Bumped on every state change so the scene only re-applies visibility when needed.
+        uint64_t Revision() const { return revision_; }
+
+    private:
+        struct FContractProgress
+        {
+            EContractState State = EContractState::Locked;
+            std::vector<int> Delivered;
+        };
+
+        std::vector<FBayItem>& MutableBay(int truck);
+        void RefreshStates(std::vector<std::string>* newlyDone);
+        bool IsComplete(int contract) const;
+        int CountInBay(int truck, std::string_view type) const;
+        std::vector<int> ContractOrder() const;
+        FHaulResult TryUnload(int truck, const std::string& siteId, bool dryRun);
+        FHaulResult TryReturn(int truck, const std::string& siteId, bool dryRun);
+        FHaulResult TryLoad(int truck, const std::string& siteId, bool dryRun, bool* outFull);
+        void SendHome(FCargoInstance& inst);
+
+        int bayCapacity_ = 4;
+        std::string garageSite_ = "garage";
+        std::string convoyCargo_;
+        std::string convoyCargoFrom_;
+        std::vector<std::string> beaconContracts_;
+        std::vector<FCargoTypeDef> cargoTypes_;
+        std::vector<FSiteDef> sites_;
+        std::vector<FContractDef> contracts_;
+
+        std::vector<FContractProgress> progress_;
+        std::vector<FCargoInstance> instances_;
+        std::vector<std::vector<FBayItem>> bays_;
+        std::vector<int> siteDrops_; // delivered-prop count per site (parallel to sites_)
+        int tracked_ = -1;
+        uint64_t revision_ = 1;
+    };
+}

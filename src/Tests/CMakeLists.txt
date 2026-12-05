@@ -126,7 +126,7 @@ set(unitTestSources
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/Shot/CameraRail.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/World/ConvoySystem.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/World/SurfaceQuery.cpp
-    ${GK_SOURCE_ROOT}/Application/Game/NextWandering/World/FlintMission.cpp
+    ${GK_SOURCE_ROOT}/Application/Game/NextWandering/World/HaulBook.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/Vehicle/TransporterVehicle.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/Vehicle/WinchSystem.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextRaiden/NextRaidenTypes.cpp

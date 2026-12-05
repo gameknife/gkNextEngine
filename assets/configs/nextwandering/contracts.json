@@ -1,0 +1,87 @@
+{
+  "bayCapacity": 4,
+  "garage": "garage",
+  "convoyCargo": { "type": "flint_bulk", "from": "loader" },
+  "beaconContracts": ["first_flint", "stranded_core"],
+  "cargo": [
+    { "id": "flint_bulk", "name": "散装火石矿", "slots": 4, "bulk": true },
+    { "id": "flint_core", "name": "火石点火芯", "slots": 1, "fragile": true },
+    { "id": "girder", "name": "钢桁梁段", "slots": 2 },
+    { "id": "pipe", "name": "保温管段", "slots": 2 },
+    { "id": "cable", "name": "高压电缆盘", "slots": 1 },
+    { "id": "insulator", "name": "绝缘子组", "slots": 1 },
+    { "id": "cell", "name": "聚变电池组", "slots": 1 },
+    { "id": "supply", "name": "防寒给养", "slots": 1 }
+  ],
+  "sites": [
+    { "id": "garage", "name": "3号升降井地表站", "fuel": true },
+    { "id": "loader", "name": "南堆场1号装车站" },
+    { "id": "warehouse", "name": "工业区综合仓库" },
+    { "id": "relay3", "name": "3号火石中继台", "fuel": true, "fuelRequires": "first_flint" },
+    { "id": "pylon_e2", "name": "东线E2电塔抢修点" },
+    { "id": "bridge_w", "name": "西线断桥工地" },
+    { "id": "stranded", "name": "抛锚运载车" },
+    { "id": "ridge_obs", "name": "西脊观测站", "fuel": true, "fuelRequires": "ridge_station" },
+    { "id": "tanker", "name": "东线补给油罐车", "fuel": true }
+  ],
+  "contracts": [
+    {
+      "id": "first_flint",
+      "title": "首班火石",
+      "brief": "N-017 满负荷前的第一批火石。车队出发时已装满，开到3号中继台卸货。",
+      "reward": "中继台信标点亮，开放加油",
+      "tasks": [ { "cargo": "flint_bulk", "count": 1, "from": "loader", "to": "relay3" } ]
+    },
+    {
+      "id": "east_power",
+      "title": "东线复电",
+      "brief": "暴风刮倒了东线E2电塔。从仓库运电缆盘和绝缘子过去抢修。",
+      "reward": "E2电塔立起，东线恢复供电",
+      "tasks": [
+        { "cargo": "cable", "count": 1, "from": "warehouse", "to": "pylon_e2" },
+        { "cargo": "insulator", "count": 1, "from": "warehouse", "to": "pylon_e2" }
+      ]
+    },
+    {
+      "id": "west_bridge",
+      "title": "西线架桥",
+      "brief": "西线冰桥塌进了冰蚀沟。把两段钢桁梁运到北桥头，工程队架新桥。",
+      "reward": "新钢桥通车，西线不必再下沟",
+      "tasks": [ { "cargo": "girder", "count": 2, "from": "warehouse", "to": "bridge_w" } ]
+    },
+    {
+      "id": "shaft_heat",
+      "title": "升降井供暖",
+      "brief": "3号升降井地表站的供暖管冻裂了。从仓库运两段保温管回站。",
+      "reward": "地表站供暖恢复",
+      "tasks": [ { "cargo": "pipe", "count": 2, "from": "warehouse", "to": "garage" } ]
+    },
+    {
+      "id": "stranded_core",
+      "title": "抛锚车点火芯",
+      "brief": "东线深雪槽里抛锚的运载车卸下了点火芯。把它完好送到中继台，路上别磕碰。",
+      "reward": "中继台信标再次加强",
+      "requires": ["first_flint"],
+      "tasks": [ { "cargo": "flint_core", "count": 1, "from": "stranded", "to": "relay3" } ]
+    },
+    {
+      "id": "ridge_station",
+      "title": "西脊观测站",
+      "brief": "西脊观测站断电失联。从地表站带一组聚变电池和防寒给养上山。",
+      "reward": "观测站恢复值守，开放加油",
+      "requires": ["west_bridge"],
+      "tasks": [
+        { "cargo": "cell", "count": 1, "from": "garage", "to": "ridge_obs" },
+        { "cargo": "supply", "count": 1, "from": "garage", "to": "ridge_obs" }
+      ]
+    },
+    {
+      "id": "flint_quota",
+      "title": "火石配额",
+      "brief": "发动机点火前还差两车火石。去1号装车站装满，送到中继台。",
+      "reward": "N-017 火石配额完成",
+      "requires": ["first_flint"],
+      "tasks": [ { "cargo": "flint_bulk", "count": 2, "from": "loader", "to": "relay3" } ]
+    }
+  ]
+}

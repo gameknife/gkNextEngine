@@ -5,7 +5,7 @@
 #include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
-#include "Application/Game/NextWandering/World/FlintMission.hpp"
+#include "Application/Game/NextWandering/World/HaulBook.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 #include "Engine/Runtime/Components/TerrainComponent.hpp"
 
@@ -220,6 +220,8 @@ TEST_CASE("FSurfaceQuery classifies 4 arctic surface states and physical paramet
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 4, false) == ESurfaceType::BlackIce);
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 5, false) == ESurfaceType::ShallowSnow);
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 6, false) == ESurfaceType::DeepSnow);
+    // River beds (wind-filled troughs and the west ravine floor) are deep snow too.
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 7, false) == ESurfaceType::DeepSnow);
 
     const FArcticSurfaceSpec road = FSurfaceQuery::ParamsFor(ESurfaceType::PackedRoad);
     const FArcticSurfaceSpec ice = FSurfaceQuery::ParamsFor(ESurfaceType::BlackIce);
@@ -287,34 +289,208 @@ TEST_CASE("FWinchSystem clamps pull force to <= 1.4*m*g and holds taut arrestor 
     CHECK(glm::length(taut) <= safetyCap + 1.0f);
 }
 
-TEST_CASE("FFlintMission tracks shock integrity, tanker refuel zone and relay delivery", "[Unit][NextWandering]")
+
+namespace
+{
+    constexpr const char* kHaulJson = R"({
+      "bayCapacity": 4,
+      "garage": "garage",
+      "convoyCargo": { "type": "flint_bulk", "from": "loader" },
+      "cargo": [
+        { "id": "flint_bulk", "name": "Flint", "slots": 4, "bulk": true },
+        { "id": "flint_core", "name": "Core", "slots": 1, "fragile": true },
+        { "id": "girder", "name": "Girder", "slots": 2 },
+        { "id": "cable", "name": "Cable", "slots": 1 },
+        { "id": "insulator", "name": "Insulator", "slots": 1 }
+      ],
+      "sites": [
+        { "id": "garage", "name": "Garage", "fuel": true },
+        { "id": "loader", "name": "Loader" },
+        { "id": "warehouse", "name": "Warehouse" },
+        { "id": "relay3", "name": "Relay", "fuel": true, "fuelRequires": "first_flint" },
+        { "id": "pylon", "name": "Pylon" },
+        { "id": "bridge", "name": "Bridge" },
+        { "id": "stranded", "name": "Stranded" }
+      ],
+      "contracts": [
+        { "id": "first_flint", "title": "First", "tasks": [ { "cargo": "flint_bulk", "count": 1, "from": "loader", "to": "relay3" } ] },
+        { "id": "power", "title": "Power", "tasks": [
+            { "cargo": "cable", "count": 1, "from": "warehouse", "to": "pylon" },
+            { "cargo": "insulator", "count": 1, "from": "warehouse", "to": "pylon" } ] },
+        { "id": "bridge", "title": "Bridge", "tasks": [ { "cargo": "girder", "count": 2, "from": "warehouse", "to": "bridge" } ] },
+        { "id": "core", "title": "Core", "requires": ["first_flint"],
+          "tasks": [ { "cargo": "flint_core", "count": 1, "from": "stranded", "to": "relay3" } ] }
+      ]
+    })";
+
+    NextWandering::FHaulBook MakeHaulBook()
+    {
+        NextWandering::FHaulBook book;
+        std::string error;
+        REQUIRE(book.LoadJson(kHaulJson, &error));
+        book.AddCargoInstance("girder", "warehouse", 0);
+        book.AddCargoInstance("girder", "warehouse", 1);
+        book.AddCargoInstance("cable", "warehouse", 0);
+        book.AddCargoInstance("insulator", "warehouse", 0);
+        book.AddCargoInstance("flint_core", "stranded", 0);
+        return book;
+    }
+}
+
+TEST_CASE("FHaulBook gates contracts on prerequisites and unlocks them on completion", "[Unit][NextWandering]")
 {
     using namespace NextWandering;
+    FHaulBook book = MakeHaulBook();
+    const int first = book.FindContract("first_flint");
+    const int core = book.FindContract("core");
+    CHECK(book.State(first) == EContractState::Active);
+    CHECK(book.State(core) == EContractState::Locked);
+    CHECK_FALSE(book.IsFuelOpen("relay3"));
+    CHECK(book.IsFuelOpen("garage"));
 
-    FLevelIndex idx{};
-    idx.HasRelayPad = true;
-    idx.RelayPadPos = {0.0f, 0.0f, -320.0f};
-    idx.HasFuelTanker = true;
-    idx.FuelTankerPos = {82.0f, 0.0f, -58.0f};
+    // The convoy starts loaded with bulk flint; unloading it at the relay finishes the first contract.
+    book.LoadBulk(0, "flint_bulk", "loader");
+    CHECK(book.BayUsedSlots(0) == 4);
+    CHECK(book.BayHas(0, "flint_bulk"));
+    const FHaulResult preview = book.Interact(0, "relay3", true);
+    CHECK(preview.Ok);
+    CHECK(preview.Action == EHaulAction::Unload);
+    CHECK(book.BayUsedSlots(0) == 4); // dry run changes nothing
 
-    FFlintMission mission;
-    mission.Bind(idx);
-    CHECK(mission.Integrity() == Catch::Approx(100.0f));
-    CHECK_FALSE(mission.Delivered());
+    const FHaulResult res = book.Interact(0, "relay3");
+    REQUIRE(res.Ok);
+    REQUIRE(res.Completed.size() == 1);
+    CHECK(res.Completed[0] == "first_flint");
+    CHECK(book.State(first) == EContractState::Done);
+    CHECK(book.State(core) == EContractState::Active);
+    CHECK(book.IsFuelOpen("relay3"));
+    CHECK(book.BayUsedSlots(0) == 0);
+    CHECK(book.DoneCount() == 1);
 
-    // Prime velocity then simulate hard shock (> 16 m/s^2).
-    mission.Update(0.05f, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, -10.0f}, 10.0f, 0.8f);
-    const auto shock = mission.Update(0.05f, {0.0f, 0.0f, -0.5f}, {0.0f, 0.0f, 0.0f}, 0.0f, 0.8f);
-    CHECK(shock.TookShockDamage);
-    CHECK(mission.Integrity() < 100.0f);
+    // Wrong site: nothing to unload, nothing to load.
+    CHECK_FALSE(book.Interact(0, "pylon").Ok);
+}
 
-    // Park near South-route fuel tanker -> refuels.
-    const auto refuel = mission.Update(0.1f, {80.0f, 0.0f, -56.0f}, {0.0f, 0.0f, 0.0f}, 0.2f, 0.5f);
-    CHECK(refuel.Refueling);
-    CHECK(refuel.RefuelLiters > 0.0f);
+TEST_CASE("FHaulBook loads what active contracts need, within bay capacity and depot stock", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FHaulBook book = MakeHaulBook();
 
-    // Arrive at Forward Relay Pad #3 -> completes delivery.
-    const auto deliver = mission.Update(0.1f, {2.0f, 0.0f, -318.0f}, {0.0f, 0.0f, 0.0f}, 0.5f, 0.7f);
-    CHECK(deliver.JustDelivered);
-    CHECK(mission.Delivered());
+    // Tracked contract is preferred: track the bridge, the warehouse hands out girders first.
+    book.SetTracked(book.FindContract("bridge"));
+    FHaulResult r = book.Interact(1, "warehouse");
+    REQUIRE(r.Ok);
+    CHECK(r.Action == EHaulAction::Load);
+    CHECK(book.BayHas(1, "girder"));
+    CHECK(book.Interact(1, "warehouse").Ok); // second girder
+    CHECK(book.BayUsedSlots(1) == 4);
+    CHECK(book.BayLoadFactor(1) == Catch::Approx(1.0f));
+
+    // Full: the power contract's cable does not fit, and a full bay is reported, not emptied.
+    r = book.Interact(1, "warehouse");
+    CHECK_FALSE(r.Ok);
+    CHECK(r.Action == EHaulAction::Load);
+    CHECK(book.BayUsedSlots(1) == 4);
+
+    // Both girders delivered complete the bridge; the props are recorded at the site.
+    r = book.Interact(1, "bridge");
+    REQUIRE(r.Ok);
+    CHECK(book.IsDone("bridge"));
+    int delivered = 0;
+    for (const FCargoInstance& inst : book.Instances())
+    {
+        if (inst.Type == "girder")
+        {
+            CHECK(inst.Where == ECargoLocation::Delivered);
+            CHECK(inst.Site == "bridge");
+            ++delivered;
+        }
+    }
+    CHECK(delivered == 2);
+
+    // Stock is finite: no third girder exists, and the bridge needs none anyway.
+    book.SetTracked(book.FindContract("power"));
+    CHECK(book.Interact(1, "warehouse").Ok); // cable
+    CHECK(book.Interact(1, "warehouse").Ok); // insulator
+    r = book.Interact(1, "warehouse", true);
+    CHECK(r.Action == EHaulAction::Return); // nothing left to load: T at the depot would return
+    CHECK(book.Interact(1, "pylon").Ok);
+    CHECK(book.IsDone("power"));
+}
+
+TEST_CASE("FHaulBook returns cargo home, and recovery empties the bay", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FHaulBook book = MakeHaulBook();
+    book.LoadBulk(0, "flint_bulk", "loader");
+    REQUIRE(book.Interact(0, "relay3").Ok); // unlocks the core contract
+
+    // Once the depot has nothing more to hand out, T gives the cargo back.
+    REQUIRE(book.Interact(2, "stranded").Ok);
+    CHECK(book.Instances()[4].Where == ECargoLocation::Truck);
+    CHECK(book.Instances()[4].Truck == 2);
+    const FHaulResult back = book.Interact(2, "stranded");
+    CHECK(back.Ok);
+    CHECK(back.Action == EHaulAction::Return);
+    CHECK(book.BayUsedSlots(2) == 0);
+    CHECK(book.Instances()[4].Where == ECargoLocation::Depot);
+
+    book.SetTracked(book.FindContract("bridge"));
+    REQUIRE(book.Interact(2, "warehouse").Ok);
+    book.LoadBulk(2, "flint_bulk", "loader"); // does not fit beside a girder
+    CHECK(book.BayUsedSlots(2) == 2);
+    CHECK(book.ReturnTruckCargo(2) == 1);
+    CHECK(book.BayUsedSlots(2) == 0);
+    for (const FCargoInstance& inst : book.Instances())
+    {
+        CHECK(inst.Where == ECargoLocation::Depot);
+    }
+}
+
+TEST_CASE("FHaulBook chips fragile cargo on hard knocks and re-stocks it when destroyed", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    CHECK(FHaulBook::ShockDamage(2.0f, 0.016f) == Catch::Approx(0.0f));  // gentle
+    CHECK(FHaulBook::ShockDamage(4.0f, 1.0f) == Catch::Approx(0.0f));    // slow change
+    CHECK(FHaulBook::ShockDamage(4.0f, 0.05f) == Catch::Approx(12.0f));  // hard knock, capped
+    CHECK(FHaulBook::ShockDamage(4.0f, 0.12f) > 0.0f);
+
+    FHaulBook book = MakeHaulBook();
+    book.LoadBulk(0, "flint_bulk", "loader");
+    REQUIRE(book.Interact(0, "relay3").Ok); // unlocks the core contract
+
+    REQUIRE(book.Interact(0, "stranded").Ok);
+    CHECK(book.HasFragile(0));
+    CHECK(book.FragileIntegrity(0) == Catch::Approx(100.0f));
+
+    FHaulResult hit = book.ApplyShock(0, 30.0f);
+    CHECK(hit.Ok);
+    CHECK(book.FragileIntegrity(0) == Catch::Approx(70.0f));
+    CHECK(book.HasFragile(0));
+
+    hit = book.ApplyShock(0, 80.0f);
+    CHECK(hit.Ok);
+    CHECK_FALSE(hit.Message.empty());
+    CHECK_FALSE(book.HasFragile(0));
+    CHECK(book.FragileIntegrity(0) == Catch::Approx(100.0f));
+    const FCargoInstance& core = book.Instances()[4];
+    CHECK(core.Where == ECargoLocation::Depot);
+    CHECK(core.Integrity == Catch::Approx(100.0f));
+
+    // Shocks on a truck without fragile cargo do nothing.
+    CHECK_FALSE(book.ApplyShock(3, 50.0f).Ok);
+}
+
+TEST_CASE("FHaulBook rejects contracts that reference unknown cargo, sites or prerequisites", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FHaulBook book;
+    std::string error;
+    CHECK_FALSE(book.LoadJson(R"({"cargo":[{"id":"a"}],"sites":[{"id":"s"}],
+        "contracts":[{"id":"c","tasks":[{"cargo":"b","from":"s","to":"s"}]}]})", &error));
+    CHECK(error.find("unknown cargo") != std::string::npos);
+    CHECK_FALSE(book.LoadJson(R"({"cargo":[{"id":"a"}],"sites":[{"id":"s"}],
+        "contracts":[{"id":"c","requires":["x"],"tasks":[{"cargo":"a","from":"s","to":"s"}]}]})", &error));
+    CHECK(error.find("unknown contract") != std::string::npos);
+    CHECK_FALSE(book.LoadJson("{ not json", &error));
 }

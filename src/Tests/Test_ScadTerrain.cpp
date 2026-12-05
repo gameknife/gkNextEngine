@@ -806,6 +806,40 @@ TEST_CASE("ScadTerrain river: carves below a downstream-monotonic water line", "
     }
 }
 
+TEST_CASE("ScadTerrain river: \"dry\" carves the same channel without water", "[Unit][Scad][ScadTerrain]")
+{
+    const FTerrainSpec wetSpec = MakeTestSpec();
+    FTerrainSpec drySpec = wetSpec;
+    int rivers = 0;
+    for (FTerrainFeature& f : drySpec.features)
+    {
+        if (f.type == FTerrainFeature::EType::River)
+        {
+            f.dry = true;
+            ++rivers;
+        }
+    }
+    REQUIRE(rivers == 1);
+    const auto wet = ScadTerrain::Build(wetSpec);
+    const auto dry = ScadTerrain::Build(drySpec);
+
+    const std::vector<glm::dvec2> path = {{-30.0, 25.0}, {-10.0, 5.0}, {0.0, -10.0}, {5.0, -48.0}};
+    for (size_t seg = 0; seg + 1 < path.size(); ++seg)
+    {
+        for (int k = 0; k < 8; ++k)
+        {
+            const double t = static_cast<double>(k) / 8.0;
+            const glm::dvec2 p = path[seg] * (1.0 - t) + path[seg + 1] * t;
+            const int cell = dry->CellIndexAt(p.x, p.y);
+            REQUIRE(cell >= 0);
+            CHECK((dry->cellFlags[cell] & FTerrainData::kFlagWater) == 0);
+            CHECK(dry->HeightAt(p.x, p.y) == Catch::Approx(wet->HeightAt(p.x, p.y)).margin(1.0e-6));
+        }
+    }
+    // The lake still holds water; only the river's surface is gone.
+    CHECK(dry->waterGeom.size() <= wet->waterGeom.size());
+}
+
 TEST_CASE("ScadTerrain palette: bounded color bucket count", "[Unit][Scad][ScadTerrain]")
 {
     const auto data = ScadTerrain::Build(MakeTestSpec());

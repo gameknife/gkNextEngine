@@ -60,7 +60,7 @@ TERR = ["gkterr1", [sizeX, sizeY], [cellsX, cellsY], seed,
           ["ridge",    [[x,y],...], width, height],
           ["plateau",  [x,y], radius, height],
           ["lake",     [x,y], radius, depth],
-          ["river",    [[x,y],...], width, depth],     // 上游→下游
+          ["river",    [[x,y],...], width, depth(, "dry")], // 上游→下游；"dry" = 只下切不放水（干沟）
           ["road",     [[x,y],...], width],            // 填方>0.9 的深沟留空给桥
           ["pad",      [x,y], [w,d], rotDeg(, apron)(, "surface")],  // 建筑基座压平
           ["hmap",     path|[cols,rows][,grid], mode, zScale, zBias],      // 采样高度场
@@ -68,6 +68,9 @@ TERR = ["gkterr1", [sizeX, sizeY], [cellsX, cellsY], seed,
 ```
 
 - features **按序作用**：hmap→山→河（下切+水面）→路（压平）→pad（最后压平）。
+- `river` 的水面是半透明、不挡射线也不碰撞的子节点：车会穿过去落到河床。要一道看得见沟底、
+  只能架桥或下沟绕行的冲沟（冰蚀沟、干河道），给 river 加 `"dry"`：下切和河床形状不变，不生成水面，
+  沟底也不算水（`kFlagWater` / `bed` 地表都没有），按自然地表上色。
 - 全部 seed 确定性；同 TERR 逐字节同网格。cells 上限 256（评估器 clamp + warn）。
 - `paletteSpan`（可选第 4 项）：调色板色带覆盖的起伏（米，从 baseHeight 起算）。省略时用本块
   地形自己的最高点 —— 单块地形正确，**一片由多块地形拼成的区域就不行**：每块各按自己的最高

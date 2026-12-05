@@ -106,6 +106,7 @@ namespace Assets::Scad
         double height = 0.0;       // mountain/ridge/plateau
         double depth = 0.0;        // lake/river
         double width = 0.0;        // ridge/river/road
+        bool dry = false;          // river: carve the channel and bed, but no water surface (a dry gully)
         double rugged = 0.0;       // mountain noise perturbation [0..1]
         double apron = -1.0;       // pad blend width override (<0 => derived from size)
         int biome = -1;            // paint biome / pad rendered surface (<0 => default)

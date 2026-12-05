@@ -432,7 +432,7 @@ namespace Assets::Scad
                     const FTerrainFeature& f = *c.src;
                     if (f.type == FTerrainFeature::EType::River)
                     {
-                        if (c.Rejects(p) || c.pts.size() < 2) continue;
+                        if (f.dry || c.Rejects(p) || c.pts.size() < 2) continue;
                         const PolylineHit hit = ClosestOnPolyline(c.pts, p);
                         if (hit.dist > f.width * 0.55) continue;
                         const double wl = InterpAlong(c.level, hit);
@@ -1335,6 +1335,12 @@ namespace Assets::Scad
                 f.width = num(2, 0.0);
                 f.depth = num(3, 0.0);
                 ok = ok && f.width > 0.0 && f.depth > 0.0;
+                // Optional "dry": the same channel, no water in it.
+                if (ok && fv.vec.size() >= 5 && fv.vec[4].type == Value::Type::Str)
+                {
+                    f.dry = fv.vec[4].str == "dry";
+                    if (!f.dry) outWarnings.push_back("river option '" + fv.vec[4].str + "' unknown (expected \"dry\")");
+                }
             }
             else if (kind == "road")
             {
@@ -1517,6 +1523,10 @@ namespace Assets::Scad
             AppendKeyNumber(key, f.width);
             AppendKeyNumber(key, f.rugged);
             // Appended only when set, so existing TERR literals keep their keys.
+            if (f.dry)
+            {
+                key += 'd';
+            }
             if (f.apron >= 0.0 || f.biome >= 0)
             {
                 key += 'o';

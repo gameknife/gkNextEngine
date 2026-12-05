@@ -121,7 +121,8 @@
   [剩余计划](projects/nextra/economy-build-plan.md)
 - NextTotalwar：[行军/地图约束](projects/nexttotalwar/nexttotalwar-mvp-design.md) ·
   [基础战斗循环](projects/nexttotalwar/nexttotalwar-productization-design.md)
-- NextWandering：[《流浪地球》长镜头可玩复刻 × SnowRunner 极地重卡设计](projects/nextwandering/nextwandering-mvp-design.md)（已实施；
+- NextWandering：[《流浪地球》长镜头可玩复刻 × SnowRunner 极地重卡设计](projects/nextwandering/nextwandering-mvp-design.md) ·
+  [货运任务地图（火石保障区 N-017 合同运输）](projects/nextwandering/nextwandering-haul-design.md)（均已实施；
   现行架构、资产契约、键位与验证见 [AGENT_GUIDE/NextWandering.md](AGENT_GUIDE/NextWandering.md)）
 - [ScadStudio](projects/scad-studio/architecture.md) ·
   [ScadLibrary AI 实现](projects/scadlibrary/ai-authoring.md) ·

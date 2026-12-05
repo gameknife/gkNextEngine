@@ -1,19 +1,20 @@
 # NextWandering — 极地长镜头交互复刻 × SnowRunner 8×8 越野指南
 
-`NextWandering` 是基于 `gkNextEngine` 纯原生 C++ 与 SCAD 工作流打造的极地科幻交互式 Demo：将 54 秒"暴雪露天矿场 8×8 运矿重卡车队 → 堆取料机与塔吊 → 巨型斗轮挖掘机与履带拱门 → 红光斜坡传送带与北侧工业区 → 行星发动机基座巨构城、贴装甲塔身穿云 → 12 辐炽橙喷口与主光柱白屏 → 地球顶冠云海与成片发动机光针 → 整颗地球转入背阳面、太阳从边缘升起、星海银河 → 穿过四环领航员国际空间站并定格"一镜到底实时光追长镜头（逐秒对照参考片排布），与 ***SnowRunner* 风格 8×8 重型极地卡车越野（分动箱 `L/A/H/R` + `AWD` + `DiffLock` 互锁 + 多挂点物理绞盘 + 四态冰雪路况 + 火石转运）** 融为一体，并支持任意时刻 `Tab` 定格下车探索与一键无损回轨。
+`NextWandering` 是基于 `gkNextEngine` 纯原生 C++ 与 SCAD 工作流打造的极地科幻交互式 Demo：将 54 秒"暴雪露天矿场 8×8 运矿重卡车队 → 堆取料机与塔吊 → 巨型斗轮挖掘机与履带拱门 → 红光斜坡传送带与北侧工业区 → 行星发动机基座巨构城、贴装甲塔身穿云 → 12 辐炽橙喷口与主光柱白屏 → 地球顶冠云海与成片发动机光针 → 整颗地球转入背阳面、太阳从边缘升起、星海银河 → 穿过四环领航员国际空间站并定格"一镜到底实时光追长镜头（逐秒对照参考片排布），与 ***SnowRunner* 风格 8×8 重型极地卡车越野（分动箱 `L/A/H/R` + `AWD` + `DiffLock` 互锁 + 多挂点物理绞盘 + 四态冰雪路况）与火石保障区 N-017 的合同运输地图** 融为一体，并支持任意时刻 `Tab` 定格下车探索与一键无损回轨。
 
-相关设计文档：[NextWandering 设计与 MVP](../projects/nextwandering/nextwandering-mvp-design.md)。
+相关设计文档：[NextWandering 设计与 MVP](../projects/nextwandering/nextwandering-mvp-design.md)、
+[货运任务地图（SnowRunner 式合同运输）](../projects/nextwandering/nextwandering-haul-design.md)。
 
 ## 1. 架构与目录
 
 - **纯原生 C++ 子应用**：`src/Application/Game/NextWandering/`（`gk_add_application` 链接 `ScadLoader` 与 `NextGameplay`，不依赖任何 C# / `.NET` 运行时）。
-  - `NextWanderingGameInstance.{hpp,cpp}`：主状态机（`Shot` / `FreeCam` / `Foot` / `Drive`）、CVar 注册、`RegisterAgentQueries` 与输入分发。
+  - `NextWanderingGameInstance.{hpp,cpp}`：主状态机（`Shot` / `FreeCam` / `Foot` / `Drive`）、CVar 注册、`RegisterAgentQueries` 与输入分发；下车留车、换车停车、每车油量与货运按键（`T`/`B`/`J`/`M`）。
   - `Shot/`：`FShotClock`（`shotTime` 与 `decorTime` 双时钟分离，定格时尾焰持续脉动）、`FCameraRail`（路径形状与节奏分离求解：向心 Catmull-Rom 定形状，弧长对时间做 PCHIP 单调插值定节奏，速度 C1 连续、中途 key 不刹车；朝向用按时间加权角速度的四元数 Bezier）、`FCameraHandoff`（模式间平滑飞镜）、`FFreeCam`（`F9` 自由调镜 + `K` 追加关键帧至 `.scad`）。
-  - `Level/`：`FLevelIndex`（扫描 `camkey_*`、`we_veh_transport`、`we_part_portal_gate`、`we_part_plume`、`we_road_ice_bridge` 物理体、`we_bldg_relay_pad`、`we_veh_fuel_tanker`、宇宙阶段节点 `we_sky_cloud_ring`/`we_mega_nozzle`/`we_sky_earth_arc`/`we_sky_earth_limb`/`we_sky_sun`/`we_sky_stars`/`we_sky_station_hero`、地面层可见性隔离集合 `GroundStageNodes` 与全部 `winch = true` 锚点）、`FLiveScadWatcher`（0.25 s 轮询源码改动并经 `FindSceneSourceCheck` 预检后热重建）。
-  - `World/`：`FAtmosphere`（`ApplyForShot` 按 `Shot/ShotStages.hpp` 的阶段时间做暴雪白屏、工业区浓雾、穿云白屏、等离子白屏、地球侧光、入夜与空间站补光的平滑过渡）、`FEnginePlume`、`FConvoySystem`（按载具编排朝向 `baseRot * +X` 驱动车队/闸门/8 轮与 `RestoreTransporter` 无损复原）、`FSurfaceQuery`（四态极地路况逐轮分类）、`FFlintMission`（火石抗震完好度、东线油罐车补油区、3 号中继台交付与灯塔点亮）。
+  - `Level/`：`FLevelIndex`（扫描 `camkey_*`、`we_veh_transport`、`we_part_portal_gate`、`we_part_plume`、`we_road_ice_bridge` 物理体、`we_bldg_relay_pad`、`we_veh_fuel_tanker`、宇宙阶段节点 `we_sky_cloud_ring`/`we_mega_nozzle`/`we_sky_earth_arc`/`we_sky_earth_limb`/`we_sky_sun`/`we_sky_stars`/`we_sky_station_hero`、地面层可见性隔离集合 `GroundStageNodes`、全部 `winch = true` 锚点，以及货运地图的 `nw_site` / `nw_cargo` / `nw_state` / `deck` 节点与 `nw_bridge_wreck` 冰体）、`FLiveScadWatcher`（0.25 s 轮询源码改动并经 `FindSceneSourceCheck` 预检后热重建）。
+  - `World/`：`FAtmosphere`（`ApplyForShot` 按 `Shot/ShotStages.hpp` 的阶段时间做暴雪白屏、工业区浓雾、穿云白屏、等离子白屏、地球侧光、入夜与空间站补光的平滑过渡）、`FEnginePlume`、`FConvoySystem`（按载具编排朝向 `baseRot * +X` 驱动车队/闸门/8 轮与 `RestoreTransporter` 无损复原）、`FSurfaceQuery`（四态极地路况逐轮分类）、`FHaulBook`（纯逻辑合同簿：合同前置与状态、各车货舱、装卸 / 退回 / 救援规则、易碎货物抗震，读 `contracts.json`，单测直接覆盖）、`FHaulWorld`（把合同簿绑到场景：判定圈、货物道具随车与交付后摆放、`nw_state` 结构切换并停放其静态碰撞体、加油点、中继台信标、小地图）。
   - `Player/`：`FSuitPlayer`（`BeforeSceneRebuild` 注入 `we_suit.scad` 防寒服 Rig + `NextCharacterController` 步行勘路 + 1 km 边界提示）。
   - `Vehicle/`：`FTransporterVehicle`（16.5 t 8×8 双前桥阿克曼转向、8 轮空间最近邻映射、分动箱 `R/N/L/A/H` 与 `DiffLock` 互锁、深雪 `-0.22 m` 车轮视觉下陷与雪阻）、`FVehicleCamera`（SnowRunner 低角度看胎视角 + `C` 键通透驾驶室球形方向盘视角）、`FWinchSystem`（4 车身挂点、射程锚点评分、`AddForceAtPosition` 受控偏心拉拔 `<= 1.4*m*g` + 绷紧防溜索 + 3D 拉伸钢缆渲染）。
-  - `UI/WanderingHud.{hpp,cpp}`：2.39:1 宽银幕遮幅、第 10 节拍（`t = 49..54s`）左下角红条"领航员国际空间站"中英双语标题牌、SnowRunner 双底角仪表集群（油耗/火石完好度/挡位盘/AWD/DIFF/8 轮实时状态）以及世界空间 3D 锚点圆标与中继台航标。
+  - `UI/WanderingHud.{hpp,cpp}`：2.39:1 宽银幕遮幅、第 10 节拍（`t = 49..54s`）左下角红条"领航员国际空间站"中英双语标题牌、SnowRunner 双底角仪表集群（油耗 / 货舱与易碎货物完好度 / 挡位盘 / AWD / DIFF / 8 轮实时状态）、右上合同面板、站点装卸提示、追踪目标的世界标记（出屏时贴边箭头）、`M` 全图（地形分类小地图 + 站点 + 车 + 全部合同）以及绞盘锚点圆标。
 
 ## 2. SCAD 资产与地形契约
 
@@ -23,7 +24,14 @@
   - **节点命名契约**：`we_part_portal_gate`、`we_part_plume`、`we_part_relay_beacon`、`we_road_ice_bridge`、`we_veh_fuel_tanker`、三层宇宙阶段节点与 `winch = true` 锚点供 `FLevelIndex` 自动绑定。
 - **角色 Rig**：`assets/scad/characters/we_suit.scad`（复用了 `kit_char.scad` 标准骨架与步态 + 自发光头灯与呼吸灯）。
 - **主场景**：`assets/scad/source/wandering/longtake_surface.scad`（1 km 露天矿场 `gk_terrain` + `y = 1120` 的行星发动机与基座巨构城 + 沿拉远轴 `PULL_DIR` 共线排布的地球（`EARTH_R = 4600`，顶冠正对主光柱）、太阳、星壳与空间站（离地心 144 km）。游戏把 `r.camera.farPlane` 默认设为 `2,000,000 m`；运行期由 `UpdateShotStageVisuals` 按纯函数 `f(shotTime)` 切换各层可见性，地面层在等离子白屏中换成地球层，深空不会穿帮）。
-  - **四态地表编码**：`kFlagRoad | kFlagPad` → `PackedRoad`（含纯白雪面压实作业坪）；`we_road_ice_bridge` 物理体或 `Rock (4)` → `BlackIce`（侧向摩擦 `0.22`）；`RockHigh (5)` → `ShallowSnow`；`Snow (6)` → `DeepSnow`（高阻 + `-0.22 m` 车轮下陷）。
+  - **四态地表编码**：`kFlagRoad | kFlagPad` → `PackedRoad`（含纯白雪面压实作业坪）；`we_road_ice_bridge` / `nw_bridge_wreck` 物理体或 `Rock (4)` → `BlackIce`（侧向摩擦 `0.22`）；`deck = true` 结构的物理体 → `PackedRoad`；`RockHigh (5)` → `ShallowSnow`；`Snow (6)` → `DeepSnow`（高阻 + `-0.22 m` 车轮下陷）。悬空车轮沿用上次接触的路况、不参与整车路况投票（否则桥面一颠就读到桥下地形）。
+- **货运地图节点契约**（都在 `longtake_surface.scad`，`FLevelIndex` / `FHaulWorld` 按名字和 metadata 绑定）：
+  - `nw_site(id, kind, r)`：站点判定圈，地上画发光圈桩和站牌，玩家看到的圈就是判定圈；`id` 对应 `contracts.json` 的 `sites`。
+  - `nw_cargo(type, home, idx)`：一件非散装货物的道具。开局在 `home` 仓库，装车后跟车，交付后摆在交付点。散装火石没有道具，显示为料斗里的 `we_part_ore_load`。
+  - `nw_state(contract, when = "pending" | "done")`：随合同状态切换的结构（断桥 / 新桥、倒塔 / 立塔、供暖塔、观测站灯、加油岛）。不该存在的一侧整棵子树隐藏，静态碰撞体移到地下 400 m。
+  - `deck = true` 元数据：结构表面按压实路面算（新钢桥）。
+  - `nw_winch_post` 与 `winch = true`：绞盘锚点，取节点包围盒中心，所以大件残骸不要标 `winch`。
+- **加一份合同不用改代码**：在 `assets/configs/nextwandering/contracts.json` 里加货物、站点和合同（`requires` 是前置合同，`fuelRequires` 让站点在某合同完成后才开放加油，`beaconContracts` 控制中继台信标加强），再在场景里放对应的 `nw_site` / `nw_cargo` / `nw_state`。
 - **配置与对位工具**：`assets/configs/nextwandering/gameplay.json`（`beatTimes` 10 个节拍、`fogRadiance`）、`tools/nextwandering/align.py`（按节拍或任意时间点抓图，与参考帧拼成"参考 | 实机 | 50% 叠图"对比图）。
 
 ## 3. 键位速查
@@ -34,16 +42,22 @@
 | 全局 | `H` | 显隐 HUD |
 | `Shot` | `Space` / `Left`/`Right` / `1`–`9` | 暂停 / 步进 ±1 s / 跳至第 1–9 节拍 |
 | `Shot` | `F9` → `WASD/QE` + `K` | 进入自由调镜相机，按 `K` 将当前机位以 `gk_camera_lookat_key` 追加到 `.scad` |
-| `Foot` | `WASD` / `Shift` / `Space` / 右键 / `E` | 防寒服步行勘路 / 急行 / 跳跃 / 视角 / 靠近运载车 12 m 内登车 |
-| `Drive` | `WASD` / `Space` / `C` / `E` / `R` | 8×8 驾驶 / 手刹 / 切换看胎轨道与球形方向盘驾驶室视角 / 下车 / 原地扶正 |
+| `Foot` | `WASD` / `Shift` / `Space` / 右键 / `E` | 防寒服步行勘路 / 急行 / 跳跃 / 视角 / 靠近运载车 12 m 内登车（每台车各自记油量和货舱） |
+| `Drive` | `WASD` / `Space` / `C` / `E` / `R` | 8×8 驾驶 / 手刹 / 切换看胎轨道与球形方向盘驾驶室视角 / 下车（车拉着手刹留在原地） / 原地扶正 |
 | `Drive` | `1`–`5` 或 `Up`/`Down` / `Q` / `X` | 分动箱 `L/A/H/R/N` / `AWD` 全轮驱动 / `DiffLock` 差速锁（严格限 `L/R` 挡） |
 | `Drive` | `F` / `V` / `G` | 挂钩并按住绞收（松开即绷紧防溜） / 轮换车身前/后/左/右 4 挂点 / 脱钩 |
+| `Drive` | `T` | 停稳（≤ 2 m/s）在站点圈内：装货 / 卸货交付 / 在来源仓库退回货物 |
+| `Drive` | `B` | 呼叫救援：车上的货退回各自仓库，车送回车库停车位 |
+| `Foot` / `Drive` | `J` / `M` | 切换追踪的合同 / 打开或关闭全图 |
 
 ## 4. CVar、Agent Queries 与验证命令
 
-- **CVar**：`nw.shotTime`（`>=0` 锁定时间轴）、`nw.letterbox`（2.39:1 宽银幕开关）、`nw.plumeLockToShot`、`nw.infiniteFuel`，另默认启用 `r.camera.farPlane = 2000000` 与线性 HDR Bloom (`r.bloom = true`)。
+- **CVar**：`nw.shotTime`（`>=0` 锁定时间轴）、`nw.letterbox`（2.39:1 宽银幕开关）、`nw.plumeLockToShot`、`nw.infiniteFuel`、
+  `nw.debugWarp`（调试传送：站点 id —— 驾驶时把车放到站点、步行时把人放到站点旁、其余模式切到自由相机俯拍该站点；
+  `@x,y[,heading]` —— 驾驶时把车放到 SCAD 坐标点，heading 为从正东逆时针的角度），另默认启用 `r.camera.farPlane = 2000000` 与线性 HDR Bloom (`r.bloom = true`)。
 - **动态模糊**：播放长镜头时默认开启 `r.motionBlur`，`r.motionBlur.shutterMs` 默认 40 ms，空间站收尾从 49.8 秒起平滑收至 26 ms。`r.motionBlur.maxPixels` 默认将拖影全长限制在 1080p 下 96 px，并按输出高度缩放。暂停、锁定时间轴与切换首帧会跳过运动模糊。
-- **Agent Queries**（`game.*`）：`mode`、`shotTime`、`beat`、`paused`、`camKeyCount`、`convoyCount`、`nearTransporter`、`gearMode`、`awd`、`diffLock`、`surface`、`speedKmh`、`fuel`、`winchAttached`、`winchHook`、`winchCandidates`、`flintIntegrity`、`relayDelivered`、`cameraView`、`playerX`、`playerZ`，以及当前相机世界坐标 `camX`、`camY`、`camZ`（对位时确认机位）。
+- **Agent Queries**（`game.*`）：`mode`、`shotTime`、`beat`、`paused`、`camKeyCount`、`convoyCount`、`liveRebuilds`、`nearTransporter`、`gearMode`、`awd`、`diffLock`、`surface`、`speedKmh`、`fuel`、`winchAttached`、`winchHook`、`winchCandidates`、`cameraView`、`playerX`、`playerZ`、`groundY`（脚下地面高度），以及当前相机世界坐标 `camX`、`camY`、`camZ`（对位时确认机位）。
+- **货运查询**：`contractsDone` / `contractsTotal`、`completed`（已完成合同 id，逗号分隔）、`tracked`（追踪中的合同）、`nextStop`（追踪合同的下一站：车上有它要的货就是交付点，否则是取货点）、`activeTruck`、`bayUsed`、`bayCargo`（货物 id 列表）、`nearSite`（所在判定圈）、`fuelOpen`（已开放的加油站点）、`mapOpen`、`flintIntegrity`（易碎货物完好度）、`relayDelivered`（`first_flint` 是否完成）。
 - **常用构建与验收**：
 
 ```powershell
@@ -51,6 +65,7 @@
 .\out\build\windows\bin\gkNextUnitTests.exe "[NextWandering]"
 .\gnb.bat validate --lint
 .\gnb.bat validate --script assets/agentscripts/nextwandering-smoke.agentscript.json
+.\gnb.bat validate --script assets/agentscripts/nextwandering-haul.agentscript.json
 $env:PYTHONUTF8=1; python tools/nextwandering/align.py --beats 1-10 --frames 40 --ui
 $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "21.25,34.25,43.25" --frames 40 --ui
 .\gnb.bat shot --target NextWandering --frames 120 --ui
@@ -91,3 +106,15 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "21.25,34.25,43.2
   第二个太阳。深空阶段每帧用"相机 → 太阳节点"作为光照方向。
 - **地球边缘光环跟随相机**：`we_sky_earth_limb` 是一个平面光环，镜头靠近时会被地球挡住。游戏每帧把它移到相机看到的
   切点圆上并按 `sqrt(1 - (R/d)^2)` 缩放（`R` 读自 module 参数）。
+
+## 6. 货运地图踩过的坑
+
+- **静态网格碰撞体不挂 `PhysicsComponent`**：按节点找碰撞体用 `Scene::FindNodePhysicsBody`（先查 Scene 的静态体表，
+  再查组件）。只看组件会一个也找不到：冰体、`deck` 体、`nw_state` 碰撞体全是静态网格。
+- **沟里不要有路**：`road` 跨过干沟（`river ... "dry"`）时，填方超过 0.9 m 的一段不压平，但路面标记照样铺进沟底，
+  车会按压实路开下去再开上来。要一道真正的沟，就把道路在两岸断开。断开后两岸各自压平、不再等高，
+  跨沟结构按两端路面高度带坡（`BRIDGE_ZS` / `BRIDGE_ZN`），否则桥头留台阶，车在黑冰上爬不上去。
+- **过沟要能走通**：改西沟时跑 `nextwandering-haul` 第 8 段（南岸下沟 → 深雪 → 绞盘出沟 → 脱钩不滑回）。
+  沟底中线不能横着放障碍，北桥头绞盘桩要在沟底车头 32 m 射程内，又要远到收完缆时整车停在便道上。
+- **路况断言看整车投票**：`game.surface` 是 8 个车轮里接触地面的那些投出来的（深雪 / 黑冰 ≥ 2 轮即算），
+  路面只有 6.8 m 宽、地形格约 5.7 m，轮子压到路边岩面就会报 `black_ice`，断言路况要选整车都在同一种表面上的位置。

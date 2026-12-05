@@ -4,7 +4,7 @@ category: project
 status: 已实施
 owner: NextWandering
 created: 2026-12-04
-last_updated: 2026-12-04
+last_updated: 2026-12-05
 ---
 
 # NextWandering：把《流浪地球》长镜头做成能下场开重卡拉火石的 SnowRunner 极地世界
@@ -51,7 +51,7 @@ last_updated: 2026-12-04
 1. **镜头模式（默认，`EMode::Shot`）**：实时播放 54 s 长镜头（附 2.39:1 电影宽银幕黑边）。空格暂停，`←`/`→` 步进 1 s，数字键 `1`–`9` 跳节拍。车队与升降梯完全按 `f(shotTime)` 驱动。
 2. **定格漫游：步行态 `EMode::Foot` ↔ 重卡越野态 `EMode::Drive`（`Tab` 进入）**：
    - 按 `Tab` 冻结 `FShotClock`（发动机喷流翻涌继续运行），黑边收起，防寒服角色落地；走近任意 **CN171-11 型 8×8 重型运载车**（`< 4.8 m`）按 `E` 即可登车启动重型柴油/聚变底盘。
-   - 上车后自动激活 **「火石紧急转运（Flint Relay）」可选挑战**：将背负发光火石舱的重卡从地下城井口区域开往远方行星发动机基座前的 **3 号前哨中继台**（直线约 550 m），途中直面真实的冰雪地形博弈（§3.2、§3.3）。低速下再按 `E` 可随时下车步行勘路（真正的 *SnowRunner* 老司机习惯：下车看一眼前面雪坑有多深、冰桥哪边能挂绞盘！）。
+   - （已由 [货运任务地图](nextwandering-haul-design.md) 的七份合同取代，下面是 MVP 时的单一挑战）上车后自动激活 **「火石紧急转运（Flint Relay）」可选挑战**：将背负发光火石舱的重卡从地下城井口区域开往远方行星发动机基座前的 **3 号前哨中继台**（直线约 550 m），途中直面真实的冰雪地形博弈（§3.2、§3.3）。低速下再按 `E` 可随时下车步行勘路（真正的 *SnowRunner* 老司机习惯：下车看一眼前面雪坑有多深、冰桥哪边能挂绞盘！）。
 3. **回到镜头（再按 `Tab`）**：无论把重卡开进了深雪沟还是已经送达中继台，再按 `Tab` 立即回收临时角色、Jolt 8×8 车辆与绞盘钢缆，将运载车底盘、火石舱与 8 个车轮精确还原到暂停帧的 `f(shotTime)` 位姿，相机平滑飞回轨道继续播放。
 
 ### 3.2 *SnowRunner* 核心驾驶机制四件套
@@ -146,14 +146,15 @@ src/Application/Game/NextWandering/
 ├── Shot/FreeCam.{hpp,cpp}               F9 自由调镜相机；K 将当前机位写成 gk_camera_lookat_key 追加至关卡末尾
 ├── World/ConvoySystem.{hpp,cpp}         运载车队与升降井 f(shotTime) 运动学驱动，及单车接管/无损复原编排
 ├── World/SurfaceQuery.{hpp,cpp}         FSurfaceQuery：结合 TerrainComponent 与碰撞体前缀解析四态冰雪摩擦、阻力与陷深
-├── World/FlintMission.{hpp,cpp}         火石转运微循环：货舱抗震完好度、废弃油罐车补给、前哨中继台交付点亮
+├── World/HaulBook.{hpp,cpp}             合同簿（纯逻辑）：合同前置与状态、各车货舱、装卸/退回/救援、易碎货物抗震
+├── World/HaulWorld.{hpp,cpp}            合同簿绑到场景：判定圈、货物道具、nw_state 结构切换、加油点、信标、小地图
 ├── World/EnginePlume.{hpp,cpp}          行星发动机喷流动态翻涌（独立装饰时钟）
 ├── World/Atmosphere.{hpp,cpp}           极寒天空、低矮暗太阳、冷色高度雾预设
 ├── Vehicle/TransporterVehicle.{hpp,cpp} 8×8 Jolt 重卡封装：双前桥转向、分动箱(L/A/H/R)、AWD/DiffLock 互锁、油耗与陷轮视觉
-├── Vehicle/WinchSystem.{hpp,cpp}        FWinchSystem：18m 锚点搜索评分、车身 4 挂点偏心拉力（AddForceAtPosition）与钢缆节点渲染
+├── Vehicle/WinchSystem.{hpp,cpp}        FWinchSystem：32 m 射程锚点搜索评分、车身 4 挂点偏心拉力（AddForceAtPosition）与钢缆节点渲染
 ├── Vehicle/VehicleCamera.{hpp,cpp}      SnowRunner 风格偏置低角度看胎轨道相机 + 驾驶室球形方向盘第一视角（C 键）
 ├── Player/SuitPlayer.{hpp,cpp}          防寒服步行控制器（可下车勘路）+ ScadRig + 越肩弹簧臂相机
-└── UI/WanderingHud.{hpp,cpp}            宽银幕黑边、左下燃油/实时油耗/火石耐久、右下 R-N-L-A-H 挡位盘 + AWD/DIFF + 8轮状态 + 绞盘锚标
+└── UI/WanderingHud.{hpp,cpp}            宽银幕黑边、左下燃油/实时油耗/货舱、右下 R-N-L-A-H 挡位盘 + AWD/DIFF + 8轮状态 + 绞盘锚标、合同面板与全图
 ```
 
 ### 5.3 8×8 运载车节点与防自碰撞契约
@@ -170,7 +171,7 @@ src/Application/Game/NextWandering/
 ### 5.5 参考帧对齐闭环与原生 CVar / AgentQueries
 
 - **CVar**：`nw.shotTime`（强制锁定镜头秒数）、`nw.letterbox`、`nw.infiniteFuel`（验证脚本可选）。
-- **AgentQueries**（`game.*`）：`game.mode`（`"shot"` / `"foot"` / `"drive"`）、`game.shotTime`、`game.gearMode`（`"R"`/`"N"`/`"L"`/`"A"`/`"H"`）、`game.awd`、`game.diffLock`、`game.winchAttached`、`game.surface`、`game.speedKmh`、`game.fuel`、`game.flintIntegrity`、`game.relayDelivered`。
+- **AgentQueries**（`game.*`）：`game.mode`（`"shot"` / `"foot"` / `"drive"`）、`game.shotTime`、`game.gearMode`（`"R"`/`"N"`/`"L"`/`"A"`/`"H"`）、`game.awd`、`game.diffLock`、`game.winchAttached`、`game.surface`、`game.speedKmh`、`game.fuel`、`game.flintIntegrity`、`game.relayDelivered`；货运合同的查询见 [AGENT_GUIDE/NextWandering.md](../../AGENT_GUIDE/NextWandering.md) §4。
 - 对齐工具 `tools/nextwandering/align.py` 通过 `cvar nw.shotTime` 按节拍（`--beats`）或任意时间点（`--times`）截图，生成"参考 | 实机 | 50% 叠图"对比图；`game.camX/camY/camZ` 查询当前机位。
 
 ### 5.6 渲染与环境

@@ -42782,7 +42782,7 @@
               "default": "true"
             }
           ],
-          "line": 1816,
+          "line": 1825,
           "footprint": [
             5.0,
             114.21
@@ -42820,7 +42820,7 @@
               "default": "true"
             }
           ],
-          "line": 1035,
+          "line": 1044,
           "footprint": [
             18.2,
             236.27
@@ -42846,7 +42846,7 @@
               "default": "14"
             }
           ],
-          "line": 1920,
+          "line": 1929,
           "footprint": [
             28.35,
             28.35
@@ -42880,7 +42880,7 @@
               "default": "1"
             }
           ],
-          "line": 635,
+          "line": 644,
           "footprint": [
             50.15,
             23.0
@@ -42906,7 +42906,7 @@
               "default": "1"
             }
           ],
-          "line": 1970,
+          "line": 1979,
           "footprint": [
             71.62,
             34.56
@@ -42927,7 +42927,7 @@
           "category": "bldg",
           "params": "",
           "paramList": [],
-          "line": 543,
+          "line": 552,
           "footprint": [
             32.58,
             34.61
@@ -42948,7 +42948,7 @@
           "category": "bldg",
           "params": "",
           "paramList": [],
-          "line": 598,
+          "line": 607,
           "footprint": [
             35.0,
             35.0
@@ -42986,7 +42986,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2063,
+          "line": 2072,
           "footprint": [
             1221.01,
             871.06
@@ -43154,7 +43154,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 886,
+          "line": 895,
           "footprint": [
             121.9,
             31.0
@@ -43234,7 +43234,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2016,
+          "line": 2025,
           "footprint": [
             1318.86,
             526.84
@@ -43320,7 +43320,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1116,
+          "line": 1125,
           "footprint": [
             1416.31,
             1479.21
@@ -43370,7 +43370,7 @@
               "default": "56"
             }
           ],
-          "line": 1872,
+          "line": 1881,
           "footprint": [
             351.02,
             351.02
@@ -43469,7 +43469,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 374,
+          "line": 383,
           "footprint": [
             11.92,
             3.82
@@ -43508,6 +43508,32 @@
           ],
           "triangles": 484,
           "colors": 21,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_part_ore_load",
+          "category": "part",
+          "params": "collision = \"none\"",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 365,
+          "footprint": [
+            5.26,
+            2.75
+          ],
+          "height": 4.08,
+          "zMin": 2.06,
+          "center": [
+            -2.05,
+            0.0
+          ],
+          "triangles": 248,
+          "colors": 3,
           "warnings": 0,
           "ok": true
         },
@@ -43551,7 +43577,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 526,
+          "line": 535,
           "footprint": [
             14.2,
             1.53
@@ -43577,7 +43603,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 587,
+          "line": 596,
           "footprint": [
             2.83,
             2.76
@@ -43637,7 +43663,7 @@
               "default": "true"
             }
           ],
-          "line": 749,
+          "line": 758,
           "footprint": [
             4.11,
             3.68
@@ -43675,7 +43701,7 @@
               "default": "true"
             }
           ],
-          "line": 826,
+          "line": 835,
           "footprint": [
             51.84,
             4.85
@@ -43701,7 +43727,7 @@
               "default": "true"
             }
           ],
-          "line": 728,
+          "line": 737,
           "footprint": [
             2.6,
             1.4
@@ -43735,7 +43761,7 @@
               "default": "1"
             }
           ],
-          "line": 1792,
+          "line": 1801,
           "footprint": [
             23.52,
             19.55
@@ -43761,7 +43787,7 @@
               "default": "true"
             }
           ],
-          "line": 689,
+          "line": 698,
           "footprint": [
             10.4,
             7.95
@@ -43791,7 +43817,7 @@
               "default": "true"
             }
           ],
-          "line": 1704,
+          "line": 1713,
           "footprint": [
             1.0,
             1.0
@@ -43829,7 +43855,7 @@
               "default": "true"
             }
           ],
-          "line": 1728,
+          "line": 1737,
           "footprint": [
             63.75,
             10.0
@@ -43863,7 +43889,7 @@
               "default": "true"
             }
           ],
-          "line": 662,
+          "line": 671,
           "footprint": [
             48.0,
             12.25
@@ -43889,7 +43915,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1096,
+          "line": 1105,
           "footprint": [
             1381.56,
             1436.64
@@ -43939,7 +43965,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1262,
+          "line": 1271,
           "footprint": [
             9200.0,
             9200.0
@@ -43969,7 +43995,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1354,
+          "line": 1363,
           "footprint": [
             9170.23,
             9171.18
@@ -44003,7 +44029,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1395,
+          "line": 1404,
           "footprint": [
             9402.4,
             7858.68
@@ -44061,7 +44087,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1296,
+          "line": 1305,
           "ok": false
         },
         {
@@ -44074,7 +44100,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 774,
+          "line": 783,
           "footprint": [
             2960.0,
             2960.0
@@ -44108,7 +44134,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1435,
+          "line": 1444,
           "footprint": [
             100586.86,
             99878.82
@@ -44134,7 +44160,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 790,
+          "line": 799,
           "footprint": [
             274.0,
             196.0
@@ -44160,7 +44186,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1480,
+          "line": 1489,
           "footprint": [
             582.0,
             491.2
@@ -44190,7 +44216,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1420,
+          "line": 1429,
           "footprint": [
             4590.0,
             4590.0
@@ -44216,7 +44242,7 @@
               "default": "true"
             }
           ],
-          "line": 488,
+          "line": 497,
           "footprint": [
             8.4,
             2.9
@@ -44246,7 +44272,7 @@
               "default": "true"
             }
           ],
-          "line": 1640,
+          "line": 1649,
           "footprint": [
             15.15,
             4.2
@@ -44284,7 +44310,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 472,
+          "line": 481,
           "footprint": [
             11.92,
             3.85

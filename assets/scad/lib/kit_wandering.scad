@@ -350,6 +350,22 @@ module we_part_flint_core(collision = "none")
             translate([-4.85, 0, 2.52]) rotate([0, -14, 0]) we_boxc([0.22, 3.30, 1.72]);
             translate([0.72, 0, 2.52]) we_boxc([0.22, 3.15, 1.72]);
         }
+        // 货厢两侧与尾部暖橙示廓警示灯
+        we_m_emit(we_LAMP_WARM(), e = 16.0)
+        {
+            translate([-4.92, -1.48, 3.32]) we_boxc([0.12, 0.22, 0.16]);
+            translate([-4.92, 1.48, 3.32]) we_boxc([0.12, 0.22, 0.16]);
+            translate([0.65, 0, 3.54]) cylinder(r = 0.12, h = 0.16, $fn = 8);
+        }
+    }
+    // 矿石装载单独成节点：游戏按货舱状态显隐（空车 / 装了别的货时料斗是空的）
+    we_part_ore_load(collision = "none");
+}
+
+module we_part_ore_load(collision = "none")
+{
+    gk_flatten()
+    {
         // 堆满斗厢的深黑块状高能重元素矿石
         we_m_frost([0.11, 0.12, 0.14], s = 1.6)
         {
@@ -361,13 +377,6 @@ module we_part_flint_core(collision = "none")
         // 嵌入料斗中央的标志性冰蓝火石核心反应堆（顶部透出冷蓝光芒）
         we_m_emit(we_FLINT_GLW(), e = 22.0)
             translate([-2.05, 0, 3.45]) rotate([0, 90, 0]) cylinder(r = 0.36, h = 2.35, center = true, $fn = 10);
-        // 货厢两侧与尾部暖橙示廓警示灯
-        we_m_emit(we_LAMP_WARM(), e = 16.0)
-        {
-            translate([-4.92, -1.48, 3.32]) we_boxc([0.12, 0.22, 0.16]);
-            translate([-4.92, 1.48, 3.32]) we_boxc([0.12, 0.22, 0.16]);
-            translate([0.65, 0, 3.54]) cylinder(r = 0.12, h = 0.16, $fn = 8);
-        }
     }
 }
 

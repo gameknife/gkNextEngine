@@ -17,7 +17,7 @@
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
 #include "Application/Game/NextWandering/World/EnginePlume.hpp"
-#include "Application/Game/NextWandering/World/FlintMission.hpp"
+#include "Application/Game/NextWandering/World/HaulWorld.hpp"
 
 #include <string>
 
@@ -66,6 +66,17 @@ private:
     void ReturnToShotLossless();
     void UpdateShotStageVisuals(float shotTime, float decorTime);
 
+    // Haul play: the truck the player drove last stays physical (handbrake on) while they walk;
+    // switching trucks parks the old one where it stands.
+    int ActiveTruck() const { return vehicle_.IsActive() ? vehicle_.TransporterIndex() : -1; }
+    int FindNearestTruck(const glm::vec3& worldPos, float maxDistance, float& outDistance) const;
+    bool BoardTruck(int index);
+    void ParkActiveTruck();
+    void HaulInteract();
+    void RecoverToGarage();
+    void CycleTrackedContract();
+    void SyncCargoLoad();
+
     NextWandering::FConfig config_{};
     NextWandering::FLiveScadWatcher liveWatcher_;
     NextWandering::FLevelIndex levelIndex_{};
@@ -79,7 +90,7 @@ private:
     NextWandering::FTransporterVehicle vehicle_;
     NextWandering::FVehicleCamera vehicleCamera_;
     NextWandering::FWinchSystem winch_;
-    NextWandering::FFlintMission flintMission_;
+    NextWandering::FHaulWorld haul_;
     NextWandering::FWanderingHud hud_;
 
     EMode mode_ = EMode::Shot;
@@ -90,6 +101,9 @@ private:
     int nearTransporterIdx_ = -1;
     float nearTransporterDist_ = 999.0f;
     uint32_t lastStageMask_ = 0xFFFFFFFFu;
+    int playerTruckIdx_ = -1;            // last truck the player drove (spawn point when roaming starts)
+    std::vector<float> truckFuel_;       // litres per convoy truck; < 0 = full tank
+    bool refuelingNow_ = false;
 
     // CVars
     float forcedShotTime_ = -1.0f;

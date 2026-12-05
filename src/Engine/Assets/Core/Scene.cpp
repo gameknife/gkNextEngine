@@ -557,6 +557,19 @@ namespace Assets
         return true;
     }
 
+    NextBodyID Scene::FindNodePhysicsBody(const Node& node) const
+    {
+        if (const auto it = staticPhysicsBodies_.find(const_cast<Node*>(&node)); it != staticPhysicsBodies_.end())
+        {
+            return it->second;
+        }
+        if (const auto* phys = node.GetComponent<Runtime::PhysicsComponent>())
+        {
+            return phys->GetPhysicsBody();
+        }
+        return {};
+    }
+
     void Scene::EnsureNodePhysicsBody(Node* node)
     {
         if (!enablePhysics_ || !node)

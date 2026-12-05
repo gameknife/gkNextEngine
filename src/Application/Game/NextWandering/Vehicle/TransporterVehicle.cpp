@@ -197,9 +197,11 @@ namespace NextWandering
 
     bool FTransporterVehicle::Enter(NextPhysics* physics, int transporterIndex, const FTransporterNodeSet& rig,
                                     const FConvoyPose& pose, const FVehicleConfig& cfg,
-                                    const std::unordered_set<uint32_t>& iceBridgeBodies)
+                                    const std::unordered_set<uint32_t>& iceBridgeBodies,
+                                    const std::unordered_set<uint32_t>& deckBodies)
     {
         Exit(physics);
+        deckBodies_ = deckBodies;
         if (!physics || !rig.Root)
         {
             return false;
@@ -381,6 +383,11 @@ namespace NextWandering
         fuelLiters_ = std::clamp(fuelLiters_ + liters, 0.0f, fuelCapacity_);
     }
 
+    void FTransporterVehicle::SetFuel(float liters)
+    {
+        fuelLiters_ = std::clamp(liters, 0.0f, fuelCapacity_);
+    }
+
     void FTransporterVehicle::Tick(float deltaSeconds, NextPhysics* physics,
                                    const std::vector<Runtime::TerrainComponent*>& terrains,
                                    const FDriveInput& input, bool infiniteFuel)
@@ -422,7 +429,7 @@ namespace NextWandering
             const glm::vec3 wWorldPos = bodyPos_ + bodyRot_ * wLocalPos;
             const NextBodyID contactBody = physics->GetVehicleWheelContactBody(vehicleId_, i);
             const ESurfaceType surface =
-                FSurfaceQuery::SampleWheel(terrains, contactBody, wWorldPos, iceBridgeBodies_);
+                FSurfaceQuery::SampleWheel(terrains, contactBody, wWorldPos, iceBridgeBodies_, &deckBodies_);
             const FArcticSurfaceSpec params = FSurfaceQuery::ParamsFor(surface);
 
             wheelSurfaces_[i] = surface;
@@ -505,7 +512,9 @@ namespace NextWandering
                         }
                     }
                     const float speedFactor = std::clamp(speed / 4.5f, 0.15f, 2.2f);
-                    const glm::vec3 drag = -glm::normalize(horizVel) * (totalDragForce * gearRelief * speedFactor);
+                    const float loadFactor = 1.0f + 0.3f * std::clamp(cargoLoad_, 0.0f, 1.0f);
+                    const glm::vec3 drag =
+                        -glm::normalize(horizVel) * (totalDragForce * gearRelief * speedFactor * loadFactor);
                     physics->AddForceToBody(bid, drag);
                 }
             }
@@ -516,8 +525,9 @@ namespace NextWandering
         const float awdMult = drivetrain_.Awd ? 1.45f : 1.0f;
         const float diffMult = drivetrain_.DiffLock ? 1.15f : 1.0f;
         const float slipMult = 1.0f + std::clamp(avgSlip, 0.0f, 2.0f) * 0.45f * maxFuelPenalty;
+        const float loadMult = 1.0f + 0.35f * std::clamp(cargoLoad_, 0.0f, 1.0f);
         const float burnPerSec =
-            (0.035f + 0.18f * throttleMag) * awdMult * diffMult * slipMult; // ~2..24 L/min
+            (0.035f + 0.18f * throttleMag) * awdMult * diffMult * slipMult * loadMult; // ~2..32 L/min
         fuelBurnLPerMin_ = hasFuel ? burnPerSec * 60.0f : 0.0f;
         if (!infiniteFuel)
         {

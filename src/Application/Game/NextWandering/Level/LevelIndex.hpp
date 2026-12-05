@@ -32,6 +32,8 @@ namespace NextWandering
         std::shared_ptr<Assets::Node> Root;
         std::shared_ptr<Assets::Node> Chassis;
         std::shared_ptr<Assets::Node> FlintCore;
+        // Hopper ore + flint glow (child of FlintCore): shown while the bay carries bulk flint.
+        std::shared_ptr<Assets::Node> OreLoad;
         std::vector<std::shared_ptr<Assets::Node>> Wheels;
         glm::vec3 InitialPosition{0.0f};
         glm::quat InitialRotation{1.0f, 0.0f, 0.0f, 0.0f};
@@ -52,6 +54,33 @@ namespace NextWandering
         float Phase = 0.0f;
     };
 
+    // Haul map markers (longtake_surface.scad Layer 1e).
+    struct FSiteMarker
+    {
+        std::string Id;
+        std::string Kind;
+        float Radius = 15.0f;
+        glm::vec3 Position{0.0f};
+        glm::quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    };
+
+    struct FCargoNode
+    {
+        std::string Type;
+        std::string Home;
+        int Index = 0;
+        std::shared_ptr<Assets::Node> Node;
+        glm::vec3 Position{0.0f};
+        glm::quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    };
+
+    struct FStateNode
+    {
+        std::string Contract;
+        bool WhenDone = true;
+        std::shared_ptr<Assets::Node> Node;
+    };
+
     struct FLevelIndex
     {
         std::vector<FCameraKey> CameraKeys;
@@ -60,6 +89,11 @@ namespace NextWandering
         std::vector<FPlumeNode> Plumes;
         std::vector<Runtime::TerrainComponent*> Terrains;
         std::unordered_set<uint32_t> IceBridgeBodyIds;
+        // Structure surfaces that drive like packed road (metadata deck = true, e.g. the new steel bridge).
+        std::unordered_set<uint32_t> DeckBodyIds;
+        std::vector<FSiteMarker> Sites;
+        std::vector<FCargoNode> Cargo;
+        std::vector<FStateNode> States;
 
         std::shared_ptr<Assets::Node> PortalGateNode;
         glm::vec3 PortalGateBasePos{0.0f};

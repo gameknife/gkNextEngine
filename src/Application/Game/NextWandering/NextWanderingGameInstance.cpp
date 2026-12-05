@@ -32,6 +32,9 @@ std::unique_ptr<NextGameInstanceBase> CreateGameInstance(Vulkan::WindowConfig& c
 namespace
 {
     constexpr const char* kConfigPath = "assets/configs/nextwandering/gameplay.json";
+    constexpr const char* kContractsPath = "assets/configs/nextwandering/contracts.json";
+    // Load / unload only with the truck (nearly) stopped inside the site ring.
+    constexpr float kHaulMaxSpeedMs = 2.0f;
 
     bool IsNoCollisionModule(const std::string& name)
     {
@@ -42,7 +45,8 @@ namespace
                name == "we_sky_earth_arc" || name == "we_sky_earth_clouds" || name == "we_sky_earth_limb" ||
                name == "we_sky_sun" || name == "we_sky_stars" || name == "we_sky_station_hero" ||
                name == "we_far_ice_horizon" || name == "we_far_mountain" || name == "we_mega_engine_city" ||
-               name == "we_mega_engine_facade";
+               name == "we_mega_engine_facade" || name == "we_part_ore_load" || name == "nw_cargo" ||
+               name == "nw_site";
     }
 
     // Layers seen from tens to hundreds of km whose detail is many tiny, far-apart pieces (star
@@ -141,8 +145,9 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("winchAttached", [this]() { return winch_.IsAttached(); });
     reg.Add("winchHook", [this]() -> std::string { return winch_.HookName(); });
     reg.Add("winchCandidates", [this]() { return static_cast<int64_t>(winch_.InRangeCandidates().size()); });
-    reg.Add("flintIntegrity", [this]() { return static_cast<double>(flintMission_.Integrity()); });
-    reg.Add("relayDelivered", [this]() { return flintMission_.Delivered(); });
+    reg.Add("flintIntegrity", [this]()
+            { return static_cast<double>(haul_.Book().FragileIntegrity(ActiveTruck())); });
+    reg.Add("relayDelivered", [this]() { return haul_.Book().IsDone("first_flint"); });
     reg.Add("cameraView", [this]() -> std::string
             { return vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab ? "cab" : "orbit"; });
     reg.Add("playerX", [this]()
@@ -155,6 +160,7 @@ void NextWanderingGameInstance::OnInit()
 {
     GOption->KeepCPUMeshData = true;
     config_.Load(kConfigPath);
+    haul_.LoadContracts(kContractsPath);
     shotClock_.Configure(config_.Shot.DurationSeconds, config_.Shot.BeatTimes);
     shotClock_.SetForcedTime(forcedShotTime_);
     shotClock_.SetDecorLockToShot(plumeLockToShot_);
@@ -180,6 +186,7 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
     vehicle_.Exit(GetEngine().GetPhysicsEngine());
     suitPlayer_.Despawn();
     convoy_.Clear();
+    haul_.Clear();
     plume_.Clear();
     cameraRail_.Clear();
     cameraHandoff_.Cancel();
@@ -228,20 +235,26 @@ void NextWanderingGameInstance::OnSceneLoaded()
     suitPlayer_.OnSceneLoaded(scene);
     winch_.OnSceneLoaded(scene);
     winch_.BindAnchors(levelIndex_.WinchAnchors, config_.Winch);
-    flintMission_.Bind(levelIndex_);
+    // A rebuilt scene starts the haul over: fresh contracts, every prop at its depot, full tanks.
+    haul_.Bind(scene, levelIndex_, GetEngine().GetPhysicsEngine());
+    truckFuel_.assign(convoy_.Count(), -1.0f);
+    playerTruckIdx_ = -1;
+    refuelingNow_ = false;
     lastStageMask_ = 0xFFFFFFFFu;
 
     convoy_.Update(shotClock_.ShotTime());
     plume_.Update(shotClock_.DecorTime());
     UpdateShotStageVisuals(shotClock_.ShotTime(), shotClock_.DecorTime());
+    haul_.UpdateVisuals(scene, GetEngine().GetPhysicsEngine(), true, true, true, 0.0f);
     previousShotTime_ = shotClock_.ShotTime();
     activeCamera_ = cameraRail_.Sample(previousShotTime_);
     scene.MarkTransformDirty();
     sceneReady_ = true;
 
-    SPDLOG_INFO("[NextWandering] bound {} camkeys, {} transporters, {} plumes, {} winch anchors, {} ice bodies",
+    SPDLOG_INFO("[NextWandering] bound {} camkeys, {} transporters, {} plumes, {} winch anchors, {} ice bodies, "
+                "{} deck bodies",
                 cameraRail_.KeyCount(), convoy_.Count(), levelIndex_.Plumes.size(), levelIndex_.WinchAnchors.size(),
-                levelIndex_.IceBridgeBodyIds.size());
+                levelIndex_.IceBridgeBodyIds.size(), levelIndex_.DeckBodyIds.size());
     if (liveWatcher_.RebuildCount() > 0)
     {
         PushToast(fmt::format("SCAD 热重建 #{} 完成", liveWatcher_.RebuildCount()));
@@ -255,6 +268,7 @@ void NextWanderingGameInstance::OnSceneUnloaded()
     vehicle_.Exit(GetEngine().GetPhysicsEngine());
     suitPlayer_.OnSceneUnloaded();
     convoy_.Clear();
+    haul_.Clear();
     plume_.Clear();
     cameraRail_.Clear();
     cameraHandoff_.Cancel();
@@ -289,14 +303,17 @@ void NextWanderingGameInstance::EnterFootRoam()
         return;
     }
     ClearInputState();
+    // Trucks the player parked earlier go back to where they were left.
+    convoy_.Update(shotClock_.ShotTime(), -1, true);
 
-    // Place the winter-suit scout safely beside the lead transporter so the player immediately sees
-    // the 8x8 CN171-11 rig, frozen basin, dual routes, and towering Planetary Engine.
+    // Place the winter-suit scout beside the truck they drove last (the lead transporter the first
+    // time) so the 8x8 CN171-11 rig and the towering Planetary Engine are in view at once.
     glm::vec3 spawnPos(0.0f, 0.0f, 180.0f);
     float spawnYaw = 0.0f;
+    const int spawnTruck = (playerTruckIdx_ >= 0 && static_cast<size_t>(playerTruckIdx_) < convoy_.Count()) ? playerTruckIdx_ : 0;
     if (convoy_.Count() > 0)
     {
-        const NextWandering::FConvoyPose lead = convoy_.CurrentPose(0);
+        const NextWandering::FConvoyPose lead = convoy_.CurrentPose(spawnTruck);
         const glm::vec3 rigForward = lead.Rotation * glm::vec3(1.0f, 0.0f, 0.0f);
         const glm::vec3 rigRight = lead.Rotation * glm::vec3(0.0f, 0.0f, 1.0f);
         spawnPos = lead.Position - rigRight * 6.5f - rigForward * 2.5f;
@@ -313,7 +330,89 @@ void NextWanderingGameInstance::EnterFootRoam()
     cameraHandoff_.Begin(activeCamera_, 0.65f);
     suitPlayer_.Spawn(GetEngine().GetPhysicsEngine(), spawnPos, spawnYaw);
     mode_ = EMode::Foot;
-    PushToast("镜头已定格 —— 防寒服着陆勘路，靠近运载车按 [E] 驾驶 / [Tab] 返回长镜头");
+    PushToast("镜头已定格 —— 防寒服着陆勘路，靠近运载车按 [E] 驾驶 / [J] 切换合同 / [Tab] 返回长镜头");
+}
+
+int NextWanderingGameInstance::FindNearestTruck(const glm::vec3& worldPos, float maxDistance, float& outDistance) const
+{
+    // The convoy only knows the pose a truck had before the player took it; the live one is the
+    // vehicle's own.
+    const int active = ActiveTruck();
+    int best = -1;
+    float bestDist = maxDistance;
+    for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
+    {
+        const glm::vec3 p = (i == active) ? vehicle_.GroundPosition() : convoy_.CurrentPose(i).Position;
+        const float d = glm::length(p - worldPos);
+        if (d <= bestDist)
+        {
+            bestDist = d;
+            best = i;
+        }
+    }
+    outDistance = bestDist;
+    return best;
+}
+
+void NextWanderingGameInstance::ParkActiveTruck()
+{
+    const int idx = ActiveTruck();
+    if (idx < 0)
+    {
+        return;
+    }
+    winch_.Detach();
+    if (static_cast<size_t>(idx) < truckFuel_.size())
+    {
+        truckFuel_[static_cast<size_t>(idx)] = vehicle_.FuelLiters();
+    }
+    NextWandering::FConvoyPose pose{};
+    pose.Position = vehicle_.GroundPosition();
+    pose.Rotation = vehicle_.BodyRotation();
+    vehicle_.Exit(GetEngine().GetPhysicsEngine());
+    convoy_.Park(idx, pose);
+}
+
+void NextWanderingGameInstance::SyncCargoLoad()
+{
+    if (const int idx = ActiveTruck(); idx >= 0)
+    {
+        vehicle_.SetCargoLoad(haul_.Book().BayLoadFactor(idx));
+    }
+}
+
+bool NextWanderingGameInstance::BoardTruck(int idx)
+{
+    const NextWandering::FTransporterNodeSet* rig = convoy_.GetTransporter(idx);
+    if (!rig)
+    {
+        return false;
+    }
+    if (idx != ActiveTruck())
+    {
+        // The truck left on foot stays where it stands.
+        ParkActiveTruck();
+        const NextWandering::FConvoyPose pose = convoy_.CurrentPose(idx);
+        NextPhysics* physics = GetEngine().GetPhysicsEngine();
+        if (!vehicle_.Enter(physics, idx, *rig, pose, config_.Vehicle, levelIndex_.IceBridgeBodyIds,
+                            levelIndex_.DeckBodyIds))
+        {
+            PushToast("无法启动运载车物理底盘");
+            return false;
+        }
+        const float fuel = static_cast<size_t>(idx) < truckFuel_.size() ? truckFuel_[static_cast<size_t>(idx)] : -1.0f;
+        vehicle_.SetFuel(fuel < 0.0f ? vehicle_.FuelCapacity() : fuel);
+        winch_.Reset();
+        vehicleCamera_.Reset(vehicle_);
+    }
+    playerTruckIdx_ = idx;
+    SyncCargoLoad();
+    haul_.ResetShockTracking();
+    suitPlayer_.Despawn();
+    ClearInputState();
+    cameraHandoff_.Begin(activeCamera_, 0.9f);
+    mode_ = EMode::Drive;
+    return true;
 }
 
 void NextWanderingGameInstance::TryBoardNearestTransporter()
@@ -323,33 +422,18 @@ void NextWanderingGameInstance::TryBoardNearestTransporter()
         return;
     }
     float dist = 0.0f;
-    const int idx = convoy_.FindNearestTransporter(suitPlayer_.Position(), 12.0f, dist);
+    const int idx = FindNearestTruck(suitPlayer_.Position(), 12.0f, dist);
     if (idx < 0)
     {
         PushToast("附近没有 CN171-11 运载车（靠近车体 12 m 内按 [E]）");
         return;
     }
-    const NextWandering::FTransporterNodeSet* rig = convoy_.GetTransporter(idx);
-    if (!rig)
+    if (BoardTruck(idx))
     {
-        return;
+        const NextWandering::FTransporterNodeSet* rig = convoy_.GetTransporter(idx);
+        PushToast(fmt::format("已接管 CN171-11 ({}) —— [T] 装卸货 [B] 呼叫救援 [1-4] 分动箱 [Q] AWD [X] 差速锁 [F/V/G] 绞盘",
+                              rig ? rig->Id : std::string("?")));
     }
-    const NextWandering::FConvoyPose pose = convoy_.CurrentPose(idx);
-    NextPhysics* physics = GetEngine().GetPhysicsEngine();
-    if (!vehicle_.Enter(physics, idx, *rig, pose, config_.Vehicle, levelIndex_.IceBridgeBodyIds))
-    {
-        PushToast("无法启动运载车物理底盘");
-        return;
-    }
-
-    suitPlayer_.Despawn();
-    ClearInputState();
-    winch_.Reset();
-    flintMission_.Reset();
-    vehicleCamera_.Reset(vehicle_);
-    cameraHandoff_.Begin(activeCamera_, 0.9f);
-    mode_ = EMode::Drive;
-    PushToast(fmt::format("已接管 CN171-11 ({}) —— [1-4] 分动箱 [Q] AWD [X] 差速锁 [F/V/G] 绞盘 [C] 视角", rig->Id));
 }
 
 void NextWanderingGameInstance::ExitVehicleToFoot()
@@ -360,25 +444,19 @@ void NextWanderingGameInstance::ExitVehicleToFoot()
     }
     const glm::vec3 vehGround = vehicle_.GroundPosition();
     const glm::quat vehRot = vehicle_.BodyRotation();
-    const int idx = vehicle_.TransporterIndex();
 
     const glm::vec3 right = vehRot * glm::vec3(0.0f, 0.0f, 1.0f);
     glm::vec3 footPos = vehGround - right * 5.2f;
     footPos.y = levelIndex_.SampleGroundHeight(footPos.x, footPos.z, vehGround.y);
 
+    // The truck stays a live physics vehicle with the handbrake on: cargo, fuel and gear wait for
+    // the driver to come back.
     winch_.Detach();
-    vehicle_.Exit(GetEngine().GetPhysicsEngine());
-    // Keep the convoy transporter parked cleanly at its timeline pose when stepping out on foot.
-    if (idx >= 0)
-    {
-        convoy_.RestoreTransporter(idx, shotClock_.ShotTime());
-    }
-
     ClearInputState();
     cameraHandoff_.Begin(activeCamera_, 0.8f);
     suitPlayer_.Spawn(GetEngine().GetPhysicsEngine(), footPos, 0.0f);
     mode_ = EMode::Foot;
-    PushToast("已下车步行勘路 —— [E] 重新上车 / [Tab] 无损返回长镜头");
+    PushToast("已下车步行勘路，车辆拉手刹原地待命 —— [E] 上车 / [Tab] 无损返回长镜头");
 }
 
 void NextWanderingGameInstance::ReturnToShotLossless()
@@ -387,23 +465,91 @@ void NextWanderingGameInstance::ReturnToShotLossless()
     {
         return;
     }
-    const int detachedIdx = vehicle_.IsActive() ? vehicle_.TransporterIndex() : -1;
-    winch_.Detach();
-    flintMission_.Reset();
-    vehicle_.Exit(GetEngine().GetPhysicsEngine());
+    // The truck in play stays where it was left for the next roam; the film moves every truck as
+    // a pure function of shotTime again.
+    ParkActiveTruck();
     suitPlayer_.Despawn();
-
-    // Losslessly snap the driven transporter and all 8 wheels back to pure f(shotTime).
-    if (detachedIdx >= 0)
-    {
-        convoy_.RestoreTransporter(detachedIdx, shotClock_.ShotTime());
-    }
-    convoy_.Update(shotClock_.ShotTime(), -1);
+    convoy_.Update(shotClock_.ShotTime(), -1, false);
 
     ClearInputState();
     cameraHandoff_.Begin(activeCamera_, 0.65f);
     mode_ = EMode::Shot;
     PushToast(fmt::format("无损回归长镜头轨道 (t={:.2f}s)", shotClock_.ShotTime()));
+}
+
+void NextWanderingGameInstance::HaulInteract()
+{
+    const int truck = ActiveTruck();
+    if (truck < 0)
+    {
+        return;
+    }
+    const NextWandering::FSiteMarker* site = haul_.SiteAt(vehicle_.GroundPosition());
+    if (!site)
+    {
+        PushToast("不在任何站点的作业圈内（开进地上的发光圈再按 [T]）");
+        return;
+    }
+    if (std::abs(vehicle_.ForwardSpeedMs()) > kHaulMaxSpeedMs)
+    {
+        PushToast("请先停稳再装卸");
+        return;
+    }
+    NextWandering::FHaulBook& book = haul_.Book();
+    const NextWandering::FHaulResult res = book.Interact(truck, site->Id);
+    SyncCargoLoad();
+    if (!res.Completed.empty())
+    {
+        std::string text;
+        for (const std::string& id : res.Completed)
+        {
+            const int c = book.FindContract(id);
+            if (c < 0)
+            {
+                continue;
+            }
+            const NextWandering::FContractDef& def = book.Contracts()[static_cast<size_t>(c)];
+            text += fmt::format("{}合同完成：{}{}{}", text.empty() ? "" : "\n", def.Title,
+                                def.Reward.empty() ? "" : " —— ", def.Reward);
+        }
+        PushToast(text, 6.0f);
+        return;
+    }
+    PushToast(res.Message, res.Ok ? 3.0f : 2.6f);
+}
+
+void NextWanderingGameInstance::RecoverToGarage()
+{
+    const int truck = ActiveTruck();
+    glm::vec3 pos(0.0f);
+    glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f);
+    if (truck < 0 || !haul_.GarageSpot(pos, rot))
+    {
+        return;
+    }
+    winch_.Detach();
+    const int returned = haul_.Book().ReturnTruckCargo(truck);
+    pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
+    vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos, rot);
+    haul_.ResetShockTracking();
+    SyncCargoLoad();
+    PushToast(returned > 0 ? fmt::format("救援车已把 CN171 拖回车库，车上 {} 件货物退回原仓库", returned)
+                           : std::string("救援车已把 CN171 拖回车库"),
+              3.6f);
+}
+
+void NextWanderingGameInstance::CycleTrackedContract()
+{
+    NextWandering::FHaulBook& book = haul_.Book();
+    book.CycleTracked();
+    const int tracked = book.Tracked();
+    if (tracked < 0)
+    {
+        PushToast("没有可追踪的合同");
+        return;
+    }
+    const NextWandering::FContractDef& def = book.Contracts()[static_cast<size_t>(tracked)];
+    PushToast(fmt::format("追踪合同：{}", def.Title));
 }
 
 void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float decorTime)
@@ -562,10 +708,16 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     const float targetLetterbox = (mode_ == EMode::Shot && letterboxEnabled_) ? 1.0f : 0.0f;
     letterboxAlpha_ = glm::mix(letterboxAlpha_, targetLetterbox, std::min(1.0f, dt * 8.0f));
 
-    const int detachedIdx = (mode_ == EMode::Drive && vehicle_.IsActive()) ? vehicle_.TransporterIndex() : -1;
-    convoy_.Update(shotTime, detachedIdx);
+    // While roaming, the truck in play is a physics vehicle (also when the player walks away from
+    // it) and every truck they parked keeps its parking spot.
+    const bool roaming = (mode_ == EMode::Foot || mode_ == EMode::Drive);
+    convoy_.Update(shotTime, ActiveTruck(), roaming);
     plume_.Update(shotClock_.DecorTime());
+    const uint32_t stageMaskBefore = lastStageMask_;
     UpdateShotStageVisuals(shotTime, shotClock_.DecorTime());
+    haul_.UpdateVisuals(GetEngine().GetScene(), GetEngine().GetPhysicsEngine(), !roaming,
+                        (lastStageMask_ & 1u) != 0u, lastStageMask_ != stageMaskBefore, dt);
+    refuelingNow_ = false;
 
     NextWandering::FCameraSample desiredCam = activeCamera_;
     nearTransporterIdx_ = -1;
@@ -586,8 +738,16 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         jumpQueued_ = false;
 
         suitPlayer_.Update(dt, footIn, levelIndex_.Terrains, 460.0f);
-        nearTransporterIdx_ = convoy_.FindNearestTransporter(suitPlayer_.Position(), 12.0f, nearTransporterDist_);
+        nearTransporterIdx_ = FindNearestTruck(suitPlayer_.Position(), 12.0f, nearTransporterDist_);
         desiredCam = suitPlayer_.BuildCameraSample();
+
+        // The truck left behind keeps simulating, handbrake on, without burning fuel.
+        if (vehicle_.IsActive())
+        {
+            NextWandering::FDriveInput parkedIn{};
+            parkedIn.Handbrake = true;
+            vehicle_.Tick(dt, GetEngine().GetPhysicsEngine(), levelIndex_.Terrains, parkedIn, true);
+        }
     }
     else if (mode_ == EMode::Drive)
     {
@@ -613,19 +773,17 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
             }
         }
         const float fuelFrac = vehicle_.FuelLiters() / std::max(1.0f, vehicle_.FuelCapacity());
-        const NextWandering::FFlintMissionTickResult missionRes =
-            flintMission_.Update(dt, vehicle_.GroundPosition(), bodyVel, vehicle_.ForwardSpeedMs(), fuelFrac);
-        if (missionRes.Refueling)
+        const NextWandering::FHaulTickResult haulRes = haul_.TickDrive(
+            dt, ActiveTruck(), vehicle_.GroundPosition(), bodyVel, vehicle_.ForwardSpeedMs(), fuelFrac);
+        if (haulRes.Refueling)
         {
-            vehicle_.Refuel(missionRes.RefuelLiters);
+            vehicle_.Refuel(haulRes.RefuelLiters);
+            refuelingNow_ = true;
         }
-        if (missionRes.JustDelivered)
+        if (!haulRes.Toast.empty())
         {
-            PushToast("火石核心已成功送达 3 号中继台！信标灯塔已点亮！", 5.0f);
-        }
-        else if (missionRes.TookShockDamage)
-        {
-            PushToast(fmt::format("警告：剧烈撞击！火石抗震完好度降至 {:.0f}%", flintMission_.Integrity()), 2.0f);
+            PushToast(haulRes.Toast, 2.4f);
+            SyncCargoLoad(); // a destroyed fragile item leaves the bay
         }
 
         desiredCam = vehicleCamera_.Update(dt, vehicle_);
@@ -698,12 +856,15 @@ bool NextWanderingGameInstance::OnRenderUI()
         snap.WinchLength = winch_.CableLength();
         snap.WinchCandidates = winch_.InRangeCandidates();
 
-        snap.FlintIntegrity = flintMission_.Integrity();
-        snap.RelayDelivered = flintMission_.Delivered();
-        snap.RefuelingNow = flintMission_.RefuelingNow();
-        snap.DistanceToRelay = flintMission_.DistanceToRelay();
-        snap.MissionElapsedSeconds = flintMission_.ElapsedDriveSeconds();
-        snap.RelayMarkerWorldPos = flintMission_.RelayPadPos() + glm::vec3(0.0f, 16.0f, 0.0f);
+        const NextWandering::FHaulBook& book = haul_.Book();
+        snap.FlintIntegrity = book.FragileIntegrity(ActiveTruck());
+        snap.RelayDelivered = book.IsDone("first_flint");
+        snap.RefuelingNow = refuelingNow_;
+        if (const NextWandering::FSiteMarker* relay = haul_.FindSite("relay3"))
+        {
+            snap.DistanceToRelay = glm::length(relay->Position - vehicle_.GroundPosition());
+            snap.RelayMarkerWorldPos = relay->Position + glm::vec3(0.0f, 16.0f, 0.0f);
+        }
 
         Assets::Camera tmpCam{};
         NextWandering::FCameraRail::FillEngineCamera(activeCamera_, tmpCam);
@@ -831,6 +992,11 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             TryBoardNearestTransporter();
             return true;
         }
+        if (key == SDLK_J)
+        {
+            CycleTrackedContract();
+            return true;
+        }
         return false;
     }
 
@@ -840,6 +1006,21 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         if (key == SDLK_E)
         {
             ExitVehicleToFoot();
+            return true;
+        }
+        if (key == SDLK_T)
+        {
+            HaulInteract();
+            return true;
+        }
+        if (key == SDLK_B)
+        {
+            RecoverToGarage();
+            return true;
+        }
+        if (key == SDLK_J)
+        {
+            CycleTrackedContract();
             return true;
         }
         if (key == SDLK_Q)

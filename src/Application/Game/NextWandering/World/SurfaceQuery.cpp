@@ -58,12 +58,17 @@ namespace NextWandering
     ESurfaceType FSurfaceQuery::SampleWheel(const std::vector<Runtime::TerrainComponent*>& terrains,
                                             NextBodyID contactBody,
                                             const glm::vec3& wheelWorldPos,
-                                            const std::unordered_set<uint32_t>& iceBridgeBodies)
+                                            const std::unordered_set<uint32_t>& iceBridgeBodies,
+                                            const std::unordered_set<uint32_t>* deckBodies)
     {
         const bool onIceBridge = !contactBody.IsInvalid() && iceBridgeBodies.count(contactBody.Value()) != 0;
         if (onIceBridge)
         {
             return ESurfaceType::BlackIce;
+        }
+        if (deckBodies && !contactBody.IsInvalid() && deckBodies->count(contactBody.Value()) != 0)
+        {
+            return ESurfaceType::PackedRoad;
         }
 
         for (const Runtime::TerrainComponent* terrain : terrains)

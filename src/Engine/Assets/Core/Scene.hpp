@@ -248,6 +248,10 @@ namespace Assets
         /// previously created for the node is removed first. This is also valid for a detached
         /// build-time node, before AddNode binds it to the scene.
         bool BindPhysicsBody(Node& node, NextBodyID bodyId, Runtime::ENodeMobility mobility);
+        /// The collider of a node: the implicit static mesh body the scene build created for it, else
+        /// the body its PhysicsComponent owns. Invalid when the node has none (hidden from rays,
+        /// no mesh, dynamic, or physics disabled).
+        NextBodyID FindNodePhysicsBody(const Node& node) const;
         std::shared_ptr<Node> RemoveNodeByInstanceId(uint32_t id);
         std::vector<std::shared_ptr<Node>> RemoveNodesByInstanceId(std::span<const uint32_t> ids);
         std::shared_ptr<Node> GetNodeSharedByInstanceId(uint32_t id) const;

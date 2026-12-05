@@ -160,7 +160,24 @@ namespace NextWandering
         entry.Nodes.Root->RecalcTransform(true);
     }
 
-    void FConvoySystem::Update(float shotTimeSeconds, int detachedIndex)
+    void FConvoySystem::Park(int index, const FConvoyPose& pose)
+    {
+        if (index < 0 || static_cast<size_t>(index) >= entries_.size())
+        {
+            return;
+        }
+        FConvoyEntry& entry = entries_[static_cast<size_t>(index)];
+        entry.Parked = true;
+        entry.ParkedPose = pose;
+        ApplyPoseToEntry(entry, pose);
+    }
+
+    bool FConvoySystem::IsParked(int index) const
+    {
+        return index >= 0 && static_cast<size_t>(index) < entries_.size() && entries_[static_cast<size_t>(index)].Parked;
+    }
+
+    void FConvoySystem::Update(float shotTimeSeconds, int detachedIndex, bool useParked)
     {
         // Blast gate starts partially cracked (3.2 m) so beat 1 already reveals arctic daylight
         // under the heavy steel shutter, then rises smoothly to full clearance over 0..4.5 s.
@@ -180,6 +197,11 @@ namespace NextWandering
                 continue;
             }
             FConvoyEntry& entry = entries_[i];
+            if (useParked && entry.Parked)
+            {
+                ApplyPoseToEntry(entry, entry.ParkedPose);
+                continue;
+            }
             const FConvoyPose pose = EvaluateConvoyPose(
                 entry.Nodes.InitialPosition, entry.Nodes.InitialRotation,
                 entry.Nodes.CruiseSpeed, shotTimeSeconds, terrains_);

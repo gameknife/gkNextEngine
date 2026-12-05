@@ -45,9 +45,12 @@ namespace NextWandering
         static FArcticSurfaceSpec ParamsFor(ESurfaceType surface);
         static const char* SurfaceCode(ESurfaceType surface);
 
+        // Contact with an ice-bridge body reads as black ice, with a deck body (metadata deck = true) as
+        // packed road; anything else falls through to the terrain under the wheel.
         static ESurfaceType SampleWheel(const std::vector<Runtime::TerrainComponent*>& terrains,
                                         NextBodyID contactBody,
                                         const glm::vec3& wheelWorldPos,
-                                        const std::unordered_set<uint32_t>& iceBridgeBodies);
+                                        const std::unordered_set<uint32_t>& iceBridgeBodies,
+                                        const std::unordered_set<uint32_t>* deckBodies = nullptr);
     };
 }

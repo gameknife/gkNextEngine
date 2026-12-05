@@ -3,7 +3,6 @@
 
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
-#include "Engine/Runtime/Components/PhysicsComponent.hpp"
 #include "Engine/Runtime/Components/RenderComponent.hpp"
 #include "Engine/Runtime/Components/TerrainComponent.hpp"
 #include "Engine/Runtime/Scene/NodeUtils.hpp"
@@ -36,6 +35,10 @@ namespace NextWandering
             {
                 out.FlintCore = node;
             }
+            else if (name == "we_part_ore_load" && !out.OreLoad)
+            {
+                out.OreLoad = node;
+            }
             else if (name == "we_part_wheel")
             {
                 out.Wheels.push_back(node);
@@ -46,24 +49,21 @@ namespace NextWandering
             }
         }
 
-        void CollectPhysicsBodyIdsRecursive(const std::shared_ptr<Assets::Node>& node,
+        // Static scene colliders are owned by the scene (no PhysicsComponent), so ask it.
+        void CollectPhysicsBodyIdsRecursive(const Assets::Scene& scene, const std::shared_ptr<Assets::Node>& node,
                                             std::unordered_set<uint32_t>& outIds)
         {
             if (!node)
             {
                 return;
             }
-            if (auto* phys = node->GetComponent<Runtime::PhysicsComponent>())
+            if (const NextBodyID bid = scene.FindNodePhysicsBody(*node); !bid.IsInvalid())
             {
-                const NextBodyID bid = phys->GetPhysicsBody();
-                if (!bid.IsInvalid())
-                {
-                    outIds.insert(bid.Value());
-                }
+                outIds.insert(bid.Value());
             }
             for (const std::shared_ptr<Assets::Node>& child : node->Children())
             {
-                CollectPhysicsBodyIdsRecursive(child, outIds);
+                CollectPhysicsBodyIdsRecursive(scene, child, outIds);
             }
         }
     }
@@ -158,10 +158,43 @@ namespace NextWandering
                 idx.FuelTankerPos = node->WorldTranslation();
                 idx.WinchAnchors.push_back({"补给油罐车", node->WorldTranslation() + glm::vec3(0.0f, 1.8f, 0.0f), node});
             }
-            else if (name == "we_road_ice_bridge")
+            else if (name == "we_road_ice_bridge" || name == "nw_bridge_wreck")
             {
-                CollectPhysicsBodyIdsRecursive(node, idx.IceBridgeBodyIds);
+                CollectPhysicsBodyIdsRecursive(scene, node, idx.IceBridgeBodyIds);
             }
+            else if (name == "nw_site")
+            {
+                FSiteMarker site{};
+                site.Id = Assets::Scad::MetadataString(meta, "id", "");
+                site.Kind = Assets::Scad::MetadataString(meta, "kind", "load");
+                site.Radius = static_cast<float>(Assets::Scad::MetadataNumber(meta, "r", 15.0));
+                site.Position = node->WorldTranslation();
+                site.Rotation = glm::normalize(node->WorldRotation());
+                if (!site.Id.empty())
+                {
+                    idx.Sites.push_back(std::move(site));
+                }
+            }
+            else if (name == "nw_cargo")
+            {
+                FCargoNode cargo{};
+                cargo.Type = Assets::Scad::MetadataString(meta, "type", "");
+                cargo.Home = Assets::Scad::MetadataString(meta, "home", "");
+                cargo.Index = static_cast<int>(Assets::Scad::MetadataNumber(meta, "idx", 0.0));
+                cargo.Node = node;
+                cargo.Position = node->WorldTranslation();
+                cargo.Rotation = glm::normalize(node->WorldRotation());
+                idx.Cargo.push_back(std::move(cargo));
+            }
+            else if (name == "nw_state")
+            {
+                FStateNode state{};
+                state.Contract = Assets::Scad::MetadataString(meta, "contract", "");
+                state.WhenDone = Assets::Scad::MetadataString(meta, "when", "done") != "pending";
+                state.Node = node;
+                idx.States.push_back(std::move(state));
+            }
+
             else if (name == "we_sky_cloud_ring" && !idx.CloudRingNode)
             {
                 idx.CloudRingNode = node;
@@ -195,9 +228,13 @@ namespace NextWandering
                 idx.StationHeroBaseRot = glm::normalize(node->Rotation());
             }
 
+            if (Assets::Scad::MetadataBool(meta, "deck", false))
+            {
+                CollectPhysicsBodyIdsRecursive(scene, node, idx.DeckBodyIds);
+            }
             if (Assets::Scad::MetadataBool(meta, "winch", false) ||
                 name == "we_prop_pylon" || name == "we_prop_light_mast" || name == "we_prop_boulder" ||
-                name == "we_prop_crane" || name == "we_bldg_conveyor")
+                name == "we_prop_crane" || name == "we_bldg_conveyor" || name == "nw_winch_post")
             {
                 glm::vec3 anchorPos = node->WorldTranslation() + glm::vec3(0.0f, 2.2f, 0.0f);
                 glm::vec3 bmin(0.0f), bmax(0.0f);

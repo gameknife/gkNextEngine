@@ -67,7 +67,8 @@ namespace NextWandering
 
         bool Enter(NextPhysics* physics, int transporterIndex, const FTransporterNodeSet& rig,
                    const FConvoyPose& pose, const FVehicleConfig& cfg,
-                   const std::unordered_set<uint32_t>& iceBridgeBodies);
+                   const std::unordered_set<uint32_t>& iceBridgeBodies,
+                   const std::unordered_set<uint32_t>& deckBodies = {});
         void Exit(NextPhysics* physics);
 
         void Tick(float deltaSeconds, NextPhysics* physics, const std::vector<Runtime::TerrainComponent*>& terrains,
@@ -75,6 +76,10 @@ namespace NextWandering
 
         void Recover(NextPhysics* physics, const glm::vec3& groundPos, const glm::quat& rot);
         void Refuel(float liters);
+        void SetFuel(float liters);
+        // Bay occupancy 0..1: a loaded truck burns more fuel and ploughs deeper snow.
+        void SetCargoLoad(float load) { cargoLoad_ = load; }
+        float CargoLoad() const { return cargoLoad_; }
 
         void SetGear(EGearMode gear);
         void ShiftUp();
@@ -119,6 +124,8 @@ namespace NextWandering
         FTransporterNodeSet nodes_{};
         std::array<std::shared_ptr<Assets::Node>, kWheelCount> orderedWheels_{};
         std::unordered_set<uint32_t> iceBridgeBodies_;
+        std::unordered_set<uint32_t> deckBodies_;
+        float cargoLoad_ = 0.0f;
         FVehicleConfig config_{};
 
         FDrivetrainState drivetrain_{};

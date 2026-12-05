@@ -36,8 +36,13 @@ namespace NextWandering
         void Bind(const FLevelIndex& index, float wheelRadius);
         void Clear();
 
-        // Update all non-detached transporters and portal gate as pure functions of shotTime.
-        void Update(float shotTimeSeconds, int detachedIndex = -1);
+        // Update all non-detached transporters and portal gate as pure functions of shotTime. With
+        // useParked (roaming), trucks the player has parked stay where they were left instead.
+        void Update(float shotTimeSeconds, int detachedIndex = -1, bool useParked = false);
+
+        // Leave a transporter at a play pose; it keeps that pose while roaming, the film ignores it.
+        void Park(int index, const FConvoyPose& pose);
+        bool IsParked(int index) const;
 
         // Snap a specific transporter (and its 8 wheels) cleanly back to f(shotTime).
         void RestoreTransporter(int index, float shotTimeSeconds);
@@ -60,6 +65,8 @@ namespace NextWandering
             FTransporterNodeSet Nodes;
             std::vector<FWheelBind> Wheels;
             FConvoyPose Pose{};
+            bool Parked = false;
+            FConvoyPose ParkedPose{};
         };
 
         void ApplyPoseToEntry(FConvoyEntry& entry, const FConvoyPose& pose) const;

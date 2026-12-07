@@ -1343,6 +1343,7 @@ NextVehicleID FJoltPhysicsBackend::CreateWheeledVehicle(const FNextVehicleSettin
     controller->mEngine.mMinRPM = settings.engine.minRPM;
     controller->mEngine.mMaxRPM = settings.engine.maxRPM;
     controller->mEngine.mInertia = settings.engine.inertia;
+    controller->mEngine.mAngularDamping = std::max(0.0f, settings.engine.angularDamping);
     controller->mEngine.mNormalizedTorque.Clear();
     for (const glm::vec2& point : settings.engine.normalizedTorque)
         controller->mEngine.mNormalizedTorque.AddPoint(point.x, point.y);
@@ -1354,6 +1355,9 @@ NextVehicleID FJoltPhysicsBackend::CreateWheeledVehicle(const FNextVehicleSettin
     controller->mTransmission.mShiftUpRPM = settings.transmission.shiftUpRPM;
     controller->mTransmission.mShiftDownRPM = settings.transmission.shiftDownRPM;
     controller->mTransmission.mClutchStrength = settings.transmission.clutchStrength;
+    controller->mTransmission.mSwitchTime = std::max(0.0f, settings.transmission.switchTime);
+    controller->mTransmission.mClutchReleaseTime = std::max(0.0f, settings.transmission.clutchReleaseTime);
+    controller->mTransmission.mSwitchLatency = std::max(0.0f, settings.transmission.switchLatency);
     for (const auto& source : settings.wheels)
     {
         WheelSettingsWV* wheel = new WheelSettingsWV();
@@ -1371,15 +1375,43 @@ NextVehicleID FJoltPhysicsBackend::CreateWheeledVehicle(const FNextVehicleSettin
                                                   source.suspensionFrequency, source.suspensionDamping);
         wheel->mMaxSteerAngle =
             source.steered ? DegreesToRadians(settings.maxSteerAngleDeg * source.steerAngleScale) : 0.0f;
-        wheel->mMaxHandBrakeTorque = source.steered ? 0.0f : 5000.0f;
+        if (source.inertia > 0.0f)
+        {
+            wheel->mInertia = source.inertia;
+        }
+        wheel->mAngularDamping = std::max(0.0f, source.angularDamping);
+        wheel->mMaxBrakeTorque = std::max(0.0f, source.maxBrakeTorque);
+        wheel->mMaxHandBrakeTorque = source.maxHandBrakeTorque >= 0.0f
+            ? source.maxHandBrakeTorque
+            : (source.steered ? 0.0f : 5000.0f);
+        if (!source.longitudinalFriction.empty())
+        {
+            wheel->mLongitudinalFriction.Clear();
+            for (const glm::vec2& pt : source.longitudinalFriction)
+            {
+                wheel->mLongitudinalFriction.AddPoint(pt.x, pt.y);
+            }
+            wheel->mLongitudinalFriction.Sort();
+        }
+        if (!source.lateralFriction.empty())
+        {
+            wheel->mLateralFriction.Clear();
+            for (const glm::vec2& pt : source.lateralFriction)
+            {
+                wheel->mLateralFriction.AddPoint(pt.x, pt.y);
+            }
+            wheel->mLateralFriction.Sort();
+        }
         vehicleSettings.mWheels.push_back(Ref<WheelSettings>(wheel));
     }
+    const float diffRatio = std::max(0.5f, settings.transmission.differentialRatio);
     std::vector<bool> differentialDriven;
     for (size_t i = 0; i + 1 < settings.wheels.size(); i += 2)
     {
         VehicleDifferentialSettings diff;
         diff.mLeftWheel = static_cast<int>(i);
         diff.mRightWheel = static_cast<int>(i + 1);
+        diff.mDifferentialRatio = diffRatio;
         const bool driven = settings.wheels[i].driven || settings.wheels[i + 1].driven;
         differentialDriven.push_back(driven);
         diff.mEngineTorqueRatio = driven ? 1.0f : 0.0f;
@@ -1410,6 +1442,33 @@ NextVehicleID FJoltPhysicsBackend::CreateWheeledVehicle(const FNextVehicleSettin
         {
             longitudinal *= raw->frictionScales[index].first;
             lateral *= raw->frictionScales[index].second;
+        }
+    });
+    // Disengage the automatic transmission clutch when coasting/braking to a halt with zero
+    // throttle, so idle RPM does not fight the brakes or keep spinning wheels while stationary.
+    constraint->SetPreStepCallback([](VehicleConstraint& vehicleConstraint, const PhysicsStepListenerContext&)
+    {
+        auto* ctrl = static_cast<WheeledVehicleController*>(vehicleConstraint.GetController());
+        if (!ctrl)
+        {
+            return;
+        }
+        VehicleTransmission& trans = ctrl->GetTransmission();
+        if (trans.mMode != ETransmissionMode::Auto || trans.GetCurrentGear() == 0)
+        {
+            return;
+        }
+        if (std::abs(ctrl->GetForwardInput()) >= 1.0e-3f)
+        {
+            return;
+        }
+        const bool braking = ctrl->GetBrakeInput() > 0.05f || ctrl->GetHandBrakeInput() > 0.05f;
+        const Body* vehicleBody = vehicleConstraint.GetVehicleBody();
+        const Vec3 forward = vehicleBody->GetRotation() * vehicleConstraint.GetLocalForward();
+        const float fwdSpeed = std::abs(vehicleBody->GetLinearVelocity().Dot(forward));
+        if ((braking && fwdSpeed < 0.85f) || fwdSpeed < 0.30f)
+        {
+            trans.Set(0, 0.0f);
         }
     });
     context_->physicsSystem.AddConstraint(constraint);
@@ -1478,12 +1537,17 @@ bool FJoltPhysicsBackend::GetVehicleTelemetry(NextVehicleID id, FNextVehicleTele
     const Vec3 velocity = bi.GetLinearVelocity(bodyID);
     const Vec3 forward = bi.GetRotation(bodyID) * Vec3::sAxisX();
     telemetry.forwardSpeed = velocity.Dot(forward);
-    telemetry.wheelSlip.clear(); telemetry.wheelContact.clear();
+    telemetry.wheelSlip.clear();
+    telemetry.wheelContact.clear();
+    telemetry.wheelAngularVelocity.clear();
+    telemetry.wheelSteerAngle.clear();
     for (const Wheel* wheel : it->second->constraint->GetWheels())
     {
         const auto* wheeled = static_cast<const WheelWV*>(wheel);
         telemetry.wheelSlip.push_back(wheeled->mLongitudinalSlip);
         telemetry.wheelContact.push_back(wheel->HasContact());
+        telemetry.wheelAngularVelocity.push_back(wheel->GetAngularVelocity());
+        telemetry.wheelSteerAngle.push_back(wheel->GetSteerAngle());
     }
     return true;
 }
@@ -1522,7 +1586,22 @@ void FJoltPhysicsBackend::SetVehicleWheelFrictionScale(NextVehicleID id, int whe
 }
 
 void FJoltPhysicsBackend::SetVehicleBodyTransform(NextVehicleID id, const glm::vec3& p, const glm::quat& q)
-{ auto it = vehicles_.find(id); if (it != vehicles_.end()) SetBodyTransform(it->second->bodyID, p, q, true); }
+{
+    auto it = vehicles_.find(id);
+    if (it != vehicles_.end())
+    {
+        SetBodyTransform(it->second->bodyID, p, q, true);
+        if (auto* ctrl = static_cast<WheeledVehicleController*>(it->second->constraint->GetController()))
+        {
+            ctrl->GetTransmission().Set(0, 0.0f);
+            ctrl->GetEngine().SetCurrentRPM(ctrl->GetEngine().mMinRPM);
+        }
+        for (Wheel* wheel : it->second->constraint->GetWheels())
+        {
+            wheel->SetAngularVelocity(0.0f);
+        }
+    }
+}
 
 NextBodyID FJoltPhysicsBackend::GetVehicleBodyID(NextVehicleID id) const
 { auto it = vehicles_.find(id); return it == vehicles_.end() ? NextBodyID{} : it->second->bodyID; }

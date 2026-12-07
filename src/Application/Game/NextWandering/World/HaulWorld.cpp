@@ -1,5 +1,6 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/World/HaulWorld.hpp"
+#include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
@@ -467,10 +468,6 @@ namespace NextWandering
     void FHaulWorld::BuildMinimap()
     {
         constexpr int kRes = 200;
-        constexpr uint8_t kBiomeRock = 4;
-        constexpr uint8_t kBiomeSnow = 6;
-        constexpr uint8_t kBiomeBed = 7;
-        constexpr uint8_t kRoadOrPad = Runtime::TerrainComponent::kFlagRoad | Runtime::TerrainComponent::kFlagPad;
         minimap_ = {};
         minimap_.Resolution = kRes;
         minimap_.Cells.assign(static_cast<size_t>(kRes * kRes), FHaulMinimap::Shallow);
@@ -495,23 +492,22 @@ namespace NextWandering
                     minimap_.Cells[static_cast<size_t>(r * kRes + c)] = FHaulMinimap::High;
                     continue;
                 }
-                const uint8_t flags = terrain->SurfaceFlags(x, z);
-                const uint8_t biome = terrain->BiomeId(x, z);
                 const float h = terrain->SampleHeight(x, z);
+                const ESurfaceType surface = FSurfaceQuery::SampleTerrain(*terrain, x, z);
                 uint8_t cell = FHaulMinimap::Shallow;
-                if ((flags & kRoadOrPad) != 0)
+                if (surface == ESurfaceType::PackedRoad)
                 {
                     cell = FHaulMinimap::Road;
                 }
-                else if (h < -5.0f)
+                else if (h < -5.0f && (x * x + z * z) < 215.0f * 215.0f)
                 {
                     cell = FHaulMinimap::Pit;
                 }
-                else if (biome == kBiomeRock || (flags & Runtime::TerrainComponent::kFlagWater) != 0)
+                else if (surface == ESurfaceType::BlackIce)
                 {
                     cell = FHaulMinimap::Ice;
                 }
-                else if (biome == kBiomeSnow || biome == kBiomeBed)
+                else if (surface == ESurfaceType::DeepSnow)
                 {
                     cell = FHaulMinimap::Deep;
                 }

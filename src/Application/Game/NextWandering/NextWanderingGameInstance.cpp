@@ -1247,7 +1247,8 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         driveIn.Handbrake = keySpace_;
 
         NextPhysics* physics = GetEngine().GetPhysicsEngine();
-        vehicle_.Tick(dt, physics, levelIndex_.Terrains, driveIn, infiniteFuel_);
+        vehicle_.Tick(dt, physics, levelIndex_.Terrains, driveIn, infiniteFuel_,
+                      keyWinchReel_ && winch_.IsAttached());
         winch_.Tick(dt, physics, vehicle_, keyWinchReel_);
 
         glm::vec3 bodyVel(0.0f);

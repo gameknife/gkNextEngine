@@ -52,39 +52,46 @@ namespace NextWandering
 
     struct FSurfacesConfig
     {
-        FSurfaceParams PackedRoad{0.95f, 0.85f, 0.0f, 0.0f};
-        FSurfaceParams BlackIce{0.45f, 0.22f, 40.0f, 0.0f};
-        FSurfaceParams ShallowSnow{0.68f, 0.62f, 900.0f, 0.06f};
-        FSurfaceParams DeepSnow{0.38f, 0.48f, 3400.0f, 0.22f};
+        FSurfaceParams PackedRoad{1.20f, 1.25f, 35.0f, 0.0f};
+        FSurfaceParams BlackIce{0.30f, 0.22f, 30.0f, 0.0f};
+        FSurfaceParams ShallowSnow{0.95f, 0.94f, 260.0f, 0.05f};
+        FSurfaceParams DeepSnow{0.46f, 0.54f, 2800.0f, 0.22f};
     };
 
     struct FVehicleConfig
     {
         float MassKg = 16500.0f;
         glm::vec3 ChassisHalfExtent{5.85f, 0.95f, 1.65f};
-        glm::vec3 CenterOfMassOffset{0.0f, -0.45f, 0.0f};
+        glm::vec3 CenterOfMassOffset{0.0f, -0.52f, 0.0f};
         float MaxSteerAngleDeg = 30.0f;
         float SecondAxleSteerScale = 0.58f;
-        std::array<float, 4> AxleX{4.25f, 1.85f, -1.85f, -4.25f};
-        float TrackHalfWidth = 1.82f;
-        float WheelMountY = -0.35f;
-        float WheelRadius = 0.80f;
-        float WheelWidth = 0.62f;
-        float SuspensionMin = 0.20f;
-        float SuspensionMax = 0.72f;
-        float FrontSuspensionFrequency = 1.15f;
-        float RearSuspensionFrequency = 1.35f;
-        float SuspensionDamping = 0.45f;
-        float FrontAntiRoll = 18000.0f;
-        float RearAntiRoll = 24000.0f;
-        float MaxTorqueNm = 5600.0f;
-        float LowGearMaxSpeedMps = 4.2f;
-        float HighGearTargetSpeedMps = 14.5f;
+        float SteerRate = 2.0f;
+        float SteerReturnRate = 1.7f;
+        std::array<float, 4> AxleX{3.80f, 1.55f, -1.55f, -3.80f};
+        float TrackHalfWidth = 1.55f;
+        float WheelMountY = -0.15f;
+        float WheelRadius = 0.85f;
+        float WheelWidth = 0.58f;
+        float WheelInertia = 32.0f;
+        float WheelAngularDamping = 1.2f;
+        float MaxBrakeTorqueNm = 24000.0f;
+        float MaxHandBrakeTorqueNm = 26000.0f;
+        float SuspensionMin = 0.18f;
+        float SuspensionMax = 0.68f;
+        float FrontSuspensionFrequency = 0.92f;
+        float RearSuspensionFrequency = 0.92f;
+        float SuspensionDamping = 0.72f;
+        float FrontAntiRoll = 100.0f;
+        float RearAntiRoll = 140.0f;
+        float MaxTorqueNm = 3650.0f;
+        float DifferentialRatio = 5.8f;
+        float LowGearMaxSpeedMps = 6.2f;
+        float HighGearTargetSpeedMps = 22.0f;
         float HighGearStallSpeedMps = 3.2f;
         float FuelCapacityL = 360.0f;
         float FuelIdleRateLps = 0.06f;
         float FuelThrottleRateLps = 0.85f;
-        float FuelAwdMultiplier = 1.35f;
+        float FuelAwdMultiplier = 1.45f;
         float FuelSlipPenaltyLps = 0.95f;
     };
 

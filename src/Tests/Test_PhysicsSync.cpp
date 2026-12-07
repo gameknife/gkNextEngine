@@ -5,6 +5,8 @@
 #include "Engine/Runtime/Components/PhysicsComponent.hpp"
 #include "Engine/Runtime/Components/RenderComponent.hpp"
 #include "Gameplay/Character/NextCharacterController.h"
+#include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
+#include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 #include <glm/gtc/epsilon.hpp>
 #include <glm/gtc/quaternion.hpp>
 
@@ -591,5 +593,137 @@ TEST_CASE_METHOD(EngineTestFixture, "Off-center force generates torque and 8x8 v
     CHECK(steer1 == Catch::Approx(glm::radians(30.0f * 0.58f)).margin(glm::radians(1.5f)));
 
     physics->RemoveVehicle(rig);
+    physics->RemoveBody(floor);
+}
+
+TEST_CASE_METHOD(EngineTestFixture, "NextWandering 8x8 heavy truck grips road/shallow snow, stops wheels cleanly, and ramps steering",
+                 "[GPU][Integration][Physics][Vehicle][Wandering]")
+{
+    using namespace NextWandering;
+    auto* physics = engine_->GetPhysicsEngine();
+    REQUIRE(physics != nullptr);
+    physics->OnSceneStarted();
+
+    const NextBodyID floor =
+        physics->CreateBoxBody({0.0f, -0.5f, 0.0f}, {600.0f, 0.5f, 600.0f}, NextMotionType::Static);
+
+    const FVehicleConfig cfg{};
+    const FNextVehicleSettings settings = FTransporterVehicle::BuildVehicleSettings(
+        {0.0f, FTransporterVehicle::kChassisOriginHeight + 0.18f, 0.0f},
+        glm::quat(1.0f, 0.0f, 0.0f, 0.0f), cfg);
+    const NextVehicleID truck = physics->CreateWheeledVehicle(settings);
+    REQUIRE(truck != invalidNextVehicleId);
+    physics->SetVehicleAllWheelDrive(truck, true);
+
+    auto applySurface = [&](ESurfaceType surface)
+    {
+        const FArcticSurfaceSpec spec = FSurfaceQuery::ParamsFor(surface);
+        for (int w = 0; w < 8; ++w)
+        {
+            physics->SetVehicleWheelFrictionScale(truck, w, spec.LongitudinalFriction, spec.LateralFriction);
+        }
+    };
+
+    // Settle suspension on packed road.
+    applySurface(ESurfaceType::PackedRoad);
+    physics->SetVehicleInput(truck, {0.0f, 0.0f, 0.0f, 1.0f});
+    for (int step = 0; step < 30; ++step)
+    {
+        physics->Tick(1.0 / 60.0);
+    }
+
+    // 1. Packed road acceleration: brisk, wheels roll in sync with ground speed (no runaway spin).
+    physics->SetVehicleInput(truck, {1.0f, 0.0f, 0.0f, 0.0f});
+    for (int step = 0; step < 120; ++step)
+    {
+        physics->Tick(1.0 / 60.0);
+    }
+    FNextVehicleTelemetry tel{};
+    REQUIRE(physics->GetVehicleTelemetry(truck, tel));
+    REQUIRE(tel.wheelAngularVelocity.size() == 8);
+    CHECK(tel.forwardSpeed > 4.5f);
+    for (int w = 0; w < 8; ++w)
+    {
+        const float rimSpeed = tel.wheelAngularVelocity[static_cast<size_t>(w)] * cfg.WheelRadius;
+        INFO("packed road wheel " << w << " rimSpeed=" << rimSpeed << " fwd=" << tel.forwardSpeed);
+        CHECK(std::abs(rimSpeed - tel.forwardSpeed) < 0.75f);
+    }
+
+    // 2. Service braking to a full stop, then releasing brake: all 8 wheels must stay stopped.
+    physics->SetVehicleInput(truck, {0.0f, 0.0f, 1.0f, 0.0f});
+    for (int step = 0; step < 120; ++step)
+    {
+        physics->Tick(1.0 / 60.0);
+    }
+    REQUIRE(physics->GetVehicleTelemetry(truck, tel));
+    CHECK(std::abs(tel.forwardSpeed) < 0.15f);
+    for (int w = 0; w < 8; ++w)
+    {
+        INFO("braked wheel " << w << " omega=" << tel.wheelAngularVelocity[static_cast<size_t>(w)]);
+        CHECK(std::abs(tel.wheelAngularVelocity[static_cast<size_t>(w)]) < 0.08f);
+    }
+
+    // Release service brake with zero throttle: idle must NOT spin up any wheel.
+    physics->SetVehicleInput(truck, {0.0f, 0.0f, 0.0f, 0.0f});
+    for (int step = 0; step < 60; ++step)
+    {
+        physics->Tick(1.0 / 60.0);
+    }
+    REQUIRE(physics->GetVehicleTelemetry(truck, tel));
+    CHECK(std::abs(tel.forwardSpeed) < 0.15f);
+    for (int w = 0; w < 8; ++w)
+    {
+        INFO("idle-at-rest wheel " << w << " omega=" << tel.wheelAngularVelocity[static_cast<size_t>(w)]);
+        CHECK(std::abs(tel.wheelAngularVelocity[static_cast<size_t>(w)]) < 0.08f);
+    }
+
+    // 3. Normal off-road shallow snow: ample traction, accelerates cleanly without slipping wildly.
+    applySurface(ESurfaceType::ShallowSnow);
+    physics->SetVehicleInput(truck, {1.0f, 0.0f, 0.0f, 0.0f});
+    for (int step = 0; step < 120; ++step)
+    {
+        physics->Tick(1.0 / 60.0);
+    }
+    REQUIRE(physics->GetVehicleTelemetry(truck, tel));
+    CHECK(tel.forwardSpeed > 4.5f);
+    for (int w = 0; w < 8; ++w)
+    {
+        const float rimSpeed = tel.wheelAngularVelocity[static_cast<size_t>(w)] * cfg.WheelRadius;
+        INFO("shallow snow wheel " << w << " rimSpeed=" << rimSpeed << " fwd=" << tel.forwardSpeed);
+        CHECK(std::abs(rimSpeed - tel.forwardSpeed) < 0.90f);
+    }
+
+    // 4. Handbrake arrest from speed: all 8 wheels (including steered front axles) clamp to zero spin.
+    physics->SetVehicleInput(truck, {0.0f, 0.0f, 0.0f, 1.0f});
+    for (int step = 0; step < 120; ++step)
+    {
+        physics->Tick(1.0 / 60.0);
+    }
+    REQUIRE(physics->GetVehicleTelemetry(truck, tel));
+    CHECK(std::abs(tel.forwardSpeed) < 0.15f);
+    for (int w = 0; w < 8; ++w)
+    {
+        INFO("handbrake wheel " << w << " omega=" << tel.wheelAngularVelocity[static_cast<size_t>(w)]);
+        CHECK(std::abs(tel.wheelAngularVelocity[static_cast<size_t>(w)]) < 0.08f);
+    }
+
+    // 5. Progressive hydraulic steering ramp: 1 frame barely turns; full lock takes ~0.5 s.
+    float steerState = 0.0f;
+    steerState = FTransporterVehicle::StepSteering(steerState, 1.0f, 0.0f, 1.0f / 60.0f);
+    physics->SetVehicleInput(truck, {0.0f, steerState, 0.0f, 1.0f});
+    physics->Tick(1.0 / 60.0);
+    REQUIRE(physics->GetVehicleTelemetry(truck, tel));
+    REQUIRE(tel.wheelSteerAngle.size() == 8);
+    CHECK(std::abs(tel.wheelSteerAngle[0]) < glm::radians(3.0f));
+    for (int step = 0; step < 34; ++step)
+    {
+        steerState = FTransporterVehicle::StepSteering(steerState, 1.0f, 0.0f, 1.0f / 60.0f);
+        physics->SetVehicleInput(truck, {0.0f, steerState, 0.0f, 1.0f});
+        physics->Tick(1.0 / 60.0);
+    }
+    REQUIRE(physics->GetVehicleTelemetry(truck, tel));
+    CHECK(std::abs(tel.wheelSteerAngle[0]) == Catch::Approx(glm::radians(30.0f)).margin(glm::radians(1.5f)));
+
+    physics->RemoveVehicle(truck);
     physics->RemoveBody(floor);
 }

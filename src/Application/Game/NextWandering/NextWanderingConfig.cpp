@@ -96,6 +96,8 @@ namespace NextWandering
                 Vehicle.CenterOfMassOffset = ReadVec3(v, "centerOfMassOffset", Vehicle.CenterOfMassOffset);
                 Vehicle.MaxSteerAngleDeg = v.value("maxSteerAngleDeg", Vehicle.MaxSteerAngleDeg);
                 Vehicle.SecondAxleSteerScale = v.value("secondAxleSteerScale", Vehicle.SecondAxleSteerScale);
+                Vehicle.SteerRate = v.value("steerRate", Vehicle.SteerRate);
+                Vehicle.SteerReturnRate = v.value("steerReturnRate", Vehicle.SteerReturnRate);
                 if (v.contains("axleX") && v["axleX"].is_array() && v["axleX"].size() == 4)
                 {
                     for (size_t i = 0; i < 4; ++i)
@@ -107,6 +109,10 @@ namespace NextWandering
                 Vehicle.WheelMountY = v.value("wheelMountY", Vehicle.WheelMountY);
                 Vehicle.WheelRadius = v.value("wheelRadius", Vehicle.WheelRadius);
                 Vehicle.WheelWidth = v.value("wheelWidth", Vehicle.WheelWidth);
+                Vehicle.WheelInertia = v.value("wheelInertia", Vehicle.WheelInertia);
+                Vehicle.WheelAngularDamping = v.value("wheelAngularDamping", Vehicle.WheelAngularDamping);
+                Vehicle.MaxBrakeTorqueNm = v.value("maxBrakeTorqueNm", Vehicle.MaxBrakeTorqueNm);
+                Vehicle.MaxHandBrakeTorqueNm = v.value("maxHandBrakeTorqueNm", Vehicle.MaxHandBrakeTorqueNm);
                 Vehicle.SuspensionMin = v.value("suspensionMin", Vehicle.SuspensionMin);
                 Vehicle.SuspensionMax = v.value("suspensionMax", Vehicle.SuspensionMax);
                 Vehicle.FrontSuspensionFrequency = v.value("frontSuspensionFrequency", Vehicle.FrontSuspensionFrequency);
@@ -115,6 +121,7 @@ namespace NextWandering
                 Vehicle.FrontAntiRoll = v.value("frontAntiRoll", Vehicle.FrontAntiRoll);
                 Vehicle.RearAntiRoll = v.value("rearAntiRoll", Vehicle.RearAntiRoll);
                 Vehicle.MaxTorqueNm = v.value("maxTorqueNm", Vehicle.MaxTorqueNm);
+                Vehicle.DifferentialRatio = v.value("differentialRatio", Vehicle.DifferentialRatio);
                 Vehicle.LowGearMaxSpeedMps = v.value("lowGearMaxSpeedMps", Vehicle.LowGearMaxSpeedMps);
                 Vehicle.HighGearTargetSpeedMps = v.value("highGearTargetSpeedMps", Vehicle.HighGearTargetSpeedMps);
                 Vehicle.HighGearStallSpeedMps = v.value("highGearStallSpeedMps", Vehicle.HighGearStallSpeedMps);

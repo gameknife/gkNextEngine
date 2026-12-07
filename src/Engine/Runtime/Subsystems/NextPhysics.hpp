@@ -65,6 +65,14 @@ struct FNextWheelSettings
     float suspensionFrequency = 1.5f;
     float suspensionDamping = 0.5f;
     float suspensionPreload = 0.0f;
+    // Heavy vehicles need wheel inertia and brake torques scaled to their mass/radius;
+    // <= 0 (or < 0 for handbrake) preserves the backend's legacy passenger-car defaults.
+    float inertia = 0.0f;
+    float angularDamping = 0.2f;
+    float maxBrakeTorque = 1500.0f;
+    float maxHandBrakeTorque = -1.0f;
+    std::vector<glm::vec2> longitudinalFriction;
+    std::vector<glm::vec2> lateralFriction;
 };
 
 struct FNextVehicleEngineSettings
@@ -73,6 +81,7 @@ struct FNextVehicleEngineSettings
     float minRPM = 700.0f;
     float maxRPM = 3000.0f;
     float inertia = 1.0f;
+    float angularDamping = 0.2f;
     std::vector<glm::vec2> normalizedTorque{{0.0f, 0.72f}, {0.4f, 1.0f}, {0.72f, 0.82f}, {1.0f, 0.35f}};
 };
 
@@ -84,6 +93,10 @@ struct FNextVehicleTransmissionSettings
     float shiftUpRPM = 2600.0f;
     float shiftDownRPM = 1300.0f;
     float clutchStrength = 18.0f;
+    float switchTime = 0.5f;
+    float clutchReleaseTime = 0.3f;
+    float switchLatency = 0.5f;
+    float differentialRatio = 3.42f;
 };
 
 struct FNextVehicleSettings
@@ -119,6 +132,8 @@ struct FNextVehicleTelemetry
     float forwardSpeed = 0.0f;
     std::vector<float> wheelSlip;
     std::vector<bool> wheelContact;
+    std::vector<float> wheelAngularVelocity;
+    std::vector<float> wheelSteerAngle;
 };
 
 class NextPhysics

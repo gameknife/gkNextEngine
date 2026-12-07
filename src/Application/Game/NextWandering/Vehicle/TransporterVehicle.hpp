@@ -52,7 +52,8 @@ namespace NextWandering
         const char* GearCode() const;
 
         FNextVehicleInput BuildPhysicsInput(const FDriveInput& input, float forwardSpeed,
-                                            bool hasFuel, bool& outEffectiveReverse) const;
+                                            bool hasFuel, bool& outEffectiveReverse,
+                                            bool holdBrakeToStop = false) const;
     };
 
     class FTransporterVehicle final
@@ -65,6 +66,14 @@ namespace NextWandering
         // (4 axles front->rear, left (-Z) then right (+Z) per axle).
         static std::array<int, kWheelCount> MapWheelNodesToSlots(const std::vector<glm::vec3>& localPositions);
 
+        // Rate-limited hydraulic steering step with speed-dependent max-angle taper and self-centering.
+        static float StepSteering(float currentSteer, float targetSteer, float forwardSpeedMs, float deltaSeconds,
+                                  float steerRate = 2.0f, float returnRate = 1.7f);
+
+        // Builds the Jolt 8x8 heavy-transporter settings from config (exposed for physics integration tests).
+        static FNextVehicleSettings BuildVehicleSettings(const glm::vec3& bodyPos, const glm::quat& bodyRot,
+                                                         const FVehicleConfig& cfg);
+
         bool Enter(NextPhysics* physics, int transporterIndex, const FTransporterNodeSet& rig,
                    const FConvoyPose& pose, const FVehicleConfig& cfg,
                    const std::unordered_set<uint32_t>& iceBridgeBodies,
@@ -72,7 +81,7 @@ namespace NextWandering
         void Exit(NextPhysics* physics);
 
         void Tick(float deltaSeconds, NextPhysics* physics, const std::vector<Runtime::TerrainComponent*>& terrains,
-                  const FDriveInput& input, bool infiniteFuel);
+                  const FDriveInput& input, bool infiniteFuel, bool winchReeling = false);
 
         void Recover(NextPhysics* physics, const glm::vec3& groundPos, const glm::quat& rot);
         void Refuel(float liters);
@@ -97,6 +106,7 @@ namespace NextWandering
         glm::vec3 GroundPosition() const { return bodyPos_ - bodyRot_ * glm::vec3(0.0f, kChassisOriginHeight, 0.0f); }
         float ForwardSpeedMs() const { return forwardSpeed_; }
         float SpeedKmh() const { return std::abs(forwardSpeed_) * 3.6f; }
+        float CurrentSteer() const { return currentSteer_; }
         float Rpm() const { return telemetry_.rpm; }
         float FuelLiters() const { return fuelLiters_; }
         float FuelCapacity() const { return fuelCapacity_; }
@@ -133,6 +143,9 @@ namespace NextWandering
         glm::vec3 bodyPos_{0.0f};
         glm::quat bodyRot_{1.0f, 0.0f, 0.0f, 0.0f};
         float forwardSpeed_ = 0.0f;
+        float currentSteer_ = 0.0f;
+        float currentThrottle_ = 0.0f;
+        bool brakeHoldUntilRelease_ = false;
         bool handbrakeActive_ = false;
 
         float fuelLiters_ = 320.0f;

@@ -17,6 +17,16 @@ namespace NextWandering
     {
         constexpr float kAxleX[4] = {3.80f, 1.55f, -1.55f, -3.80f};
         constexpr float kHalfTrackZ = 1.55f;
+
+        float MoveTowards(float current, float target, float maxDelta)
+        {
+            const float delta = target - current;
+            if (std::abs(delta) <= maxDelta)
+            {
+                return target;
+            }
+            return current + std::copysign(maxDelta, delta);
+        }
     }
 
     // ---- FDrivetrainState ----
@@ -86,7 +96,8 @@ namespace NextWandering
     }
 
     FNextVehicleInput FDrivetrainState::BuildPhysicsInput(const FDriveInput& input, float forwardSpeed,
-                                                          bool hasFuel, bool& outEffectiveReverse) const
+                                                          bool hasFuel, bool& outEffectiveReverse,
+                                                          bool holdBrakeToStop) const
     {
         FNextVehicleInput out{};
         out.steer = std::clamp(input.Steer, -1.0f, 1.0f);
@@ -107,16 +118,19 @@ namespace NextWandering
         {
         case EGearMode::Low:
         {
-            // Crawling gear: rich low-end torque capped gently at 6.8 m/s (~24 km/h).
-            const float cap = 6.8f;
+            // Crawling gear: metered low-end torque to grip mud/snow without spinning out, capped at ~22 km/h,
+            // with progressive downhill engine braking when overspeeding on steep slopes.
+            const float cap = 6.2f;
             const float limitScale = forwardSpeed > cap ? 0.0f : std::clamp((cap - forwardSpeed) / 1.5f, 0.25f, 1.0f);
-            out.throttle = thr * limitScale;
-            out.brake = brk;
+            out.throttle = thr * 0.78f * limitScale;
+            const float overspeed = std::max(0.0f, forwardSpeed - cap);
+            const float engineBrake = std::clamp(overspeed * 0.28f, 0.0f, 0.65f);
+            out.brake = std::max(brk, engineBrake);
             break;
         }
         case EGearMode::High:
         {
-            // High range: strong cruising torque up to 22 m/s, sluggish from standstill.
+            // High range: strong cruising torque up to 22 m/s, softer from standstill.
             const float stallScale = std::clamp(0.45f + std::abs(forwardSpeed) * 0.12f, 0.45f, 1.0f);
             const float cap = 22.0f;
             out.throttle = forwardSpeed > cap ? 0.0f : thr * stallScale;
@@ -127,24 +141,46 @@ namespace NextWandering
         {
             outEffectiveReverse = true;
             const float cap = -6.0f;
-            // In Jolt WheeledVehicle, negative throttle engages reverse gear.
             const float revInput = std::max(thr, brk);
-            out.throttle = forwardSpeed < cap ? 0.0f : -revInput * 0.85f;
-            out.brake = (forwardSpeed > 0.6f) ? revInput : 0.0f;
+            if (forwardSpeed > 0.5f)
+            {
+                out.throttle = 0.0f;
+                out.brake = revInput;
+            }
+            else
+            {
+                out.throttle = forwardSpeed < cap ? 0.0f : -revInput * 0.72f;
+                out.brake = 0.0f;
+            }
             break;
         }
         case EGearMode::Auto:
         default:
         {
-            if (brk > 0.05f && forwardSpeed <= 0.35f && thr < 0.05f)
+            if (thr > 0.05f && forwardSpeed < -0.35f)
             {
-                outEffectiveReverse = true;
-                out.throttle = forwardSpeed < -7.0f ? 0.0f : -brk * 0.75f;
-                out.brake = 0.0f;
+                // Braking out of reverse before accelerating forward.
+                out.throttle = 0.0f;
+                out.brake = thr;
+            }
+            else if (brk > 0.05f && thr < 0.05f)
+            {
+                if (!holdBrakeToStop && forwardSpeed <= 0.35f)
+                {
+                    outEffectiveReverse = true;
+                    out.throttle = forwardSpeed < -6.5f ? 0.0f : -brk * 0.72f;
+                    out.brake = 0.0f;
+                }
+                else
+                {
+                    // Pure service braking until stopped and S is released.
+                    out.throttle = 0.0f;
+                    out.brake = brk;
+                }
             }
             else
             {
-                const float cap = 16.5f;
+                const float cap = 17.5f;
                 out.throttle = forwardSpeed > cap ? 0.0f : thr;
                 out.brake = brk;
             }
@@ -152,6 +188,117 @@ namespace NextWandering
         }
         }
         return out;
+    }
+
+    float FTransporterVehicle::StepSteering(float currentSteer, float targetSteer, float forwardSpeedMs,
+                                            float deltaSeconds, float steerRate, float returnRate)
+    {
+        const float dt = std::max(0.0f, deltaSeconds);
+        const float clampedCurrent = std::clamp(currentSteer, -1.0f, 1.0f);
+        const float clampedTarget = std::clamp(targetSteer, -1.0f, 1.0f);
+        const float speedAbs = std::abs(forwardSpeedMs);
+
+        // Full lock at off-road speeds (<= 6 m/s); gently taper max angle at highway speeds for stability.
+        const float highSpeedScale = std::clamp(1.0f - std::max(0.0f, speedAbs - 6.0f) * 0.03f, 0.58f, 1.0f);
+        const float effectiveTarget = clampedTarget * highSpeedScale;
+
+        float rate = std::max(0.2f, steerRate);
+        if (std::abs(effectiveTarget) > 0.01f)
+        {
+            // Counter-steering across center is slightly brisker than cranking into full lock.
+            if (effectiveTarget * clampedCurrent < -0.01f)
+            {
+                rate *= 1.5f;
+            }
+        }
+        else
+        {
+            // Heavy hydraulic steering centers gently at standstill and quicker with caster torque at speed.
+            const float baseReturn = std::max(0.2f, returnRate);
+            rate = glm::mix(baseReturn, baseReturn + 1.5f, std::clamp(speedAbs / 10.0f, 0.0f, 1.0f));
+        }
+
+        return std::clamp(MoveTowards(clampedCurrent, effectiveTarget, rate * dt), -1.0f, 1.0f);
+    }
+
+    FNextVehicleSettings FTransporterVehicle::BuildVehicleSettings(const glm::vec3& bodyPos, const glm::quat& bodyRot,
+                                                                   const FVehicleConfig& cfg)
+    {
+        FNextVehicleSettings settings{};
+        settings.initialPosition = bodyPos;
+        settings.initialRotation = glm::normalize(bodyRot);
+        settings.chassisHalfExtent = {5.20f, 0.72f, 1.42f};
+        const float torqueNm = std::max(cfg.MaxTorqueNm, 1200.0f);
+        settings.mass = std::max(cfg.MassKg, 4000.0f);
+        settings.maxEngineTorque = torqueNm;
+        settings.maxSteerAngleDeg = cfg.MaxSteerAngleDeg;
+        settings.centerOfMassOffset = cfg.CenterOfMassOffset;
+        settings.frontAntiRollStiffness = cfg.FrontAntiRoll;
+        settings.rearAntiRollStiffness = cfg.RearAntiRoll;
+
+        settings.engine.maxTorque = torqueNm;
+        settings.engine.minRPM = 650.0f;
+        settings.engine.maxRPM = 2600.0f;
+        settings.engine.inertia = 2.4f;
+        settings.engine.angularDamping = 2.2f;
+        settings.engine.normalizedTorque = {{0.0f, 0.82f}, {0.22f, 0.96f}, {0.48f, 1.0f},
+                                            {0.78f, 0.90f}, {1.0f, 0.55f}};
+
+        settings.transmission.automatic = true;
+        settings.transmission.gearRatios = {4.20f, 2.75f, 1.85f, 1.30f, 0.95f};
+        settings.transmission.reverseRatio = -4.00f;
+        settings.transmission.shiftUpRPM = 2150.0f;
+        settings.transmission.shiftDownRPM = 1050.0f;
+        settings.transmission.clutchStrength = 55.0f;
+        settings.transmission.switchTime = 0.22f;
+        settings.transmission.clutchReleaseTime = 0.16f;
+        settings.transmission.switchLatency = 0.25f;
+        settings.transmission.differentialRatio = std::max(1.0f, cfg.DifferentialRatio);
+
+        // Coulomb static-grip curves: non-zero grip at 0 slip/angle prevents alternating-frame wheelspin,
+        // standing slope creep, and soap-like low-speed handling, while still falling off past peak traction.
+        const std::vector<glm::vec2> longCurve = {
+            {0.0f, 1.12f}, {0.08f, 1.22f}, {0.25f, 1.04f}, {0.75f, 0.90f}, {1.50f, 0.82f},
+        };
+        const std::vector<glm::vec2> latCurve = {
+            {0.0f, 1.10f}, {4.0f, 1.20f}, {16.0f, 1.02f}, {35.0f, 0.88f},
+        };
+
+        const float secondSteerScale = cfg.SecondAxleSteerScale;
+        const float wheelRadius = cfg.WheelRadius > 0.2f ? cfg.WheelRadius : 0.85f;
+        const float wheelWidth = cfg.WheelWidth > 0.1f ? cfg.WheelWidth : 0.58f;
+        const float wheelInertia = cfg.WheelInertia > 0.5f ? cfg.WheelInertia : 32.0f;
+        const float wheelDamping = std::max(0.2f, cfg.WheelAngularDamping);
+        const float brakeTorque = cfg.MaxBrakeTorqueNm > 1000.0f ? cfg.MaxBrakeTorqueNm : 24000.0f;
+        const float handBrakeTorque = cfg.MaxHandBrakeTorqueNm > 1000.0f ? cfg.MaxHandBrakeTorqueNm : 26000.0f;
+
+        for (int axle = 0; axle < 4; ++axle)
+        {
+            for (int side = 0; side < 2; ++side)
+            {
+                FNextWheelSettings w{};
+                w.position = {kAxleX[axle], cfg.WheelMountY, side == 0 ? -kHalfTrackZ : kHalfTrackZ};
+                w.radius = wheelRadius;
+                w.width = wheelWidth;
+                w.suspensionMin = cfg.SuspensionMin;
+                w.suspensionMax = cfg.SuspensionMax;
+                w.suspensionPreload = 0.0f;
+                w.suspensionFrequency = axle < 2 ? cfg.FrontSuspensionFrequency : cfg.RearSuspensionFrequency;
+                w.suspensionDamping = cfg.SuspensionDamping;
+                w.steered = (axle == 0 || axle == 1);
+                w.steerAngleScale = (axle == 1) ? secondSteerScale : 1.0f;
+                w.driven = (axle >= 2); // Rear 4 wheels driven by default; AWD enables all 8
+                w.inertia = wheelInertia;
+                w.angularDamping = wheelDamping;
+                w.maxBrakeTorque = brakeTorque;
+                // Heavy 8x8 air-spring parking brakes clamp all 8 wheels so AWD idle never spins front axles.
+                w.maxHandBrakeTorque = handBrakeTorque;
+                w.longitudinalFriction = longCurve;
+                w.lateralFriction = latCurve;
+                settings.wheels.push_back(std::move(w));
+            }
+        }
+        return settings;
     }
 
     // ---- FTransporterVehicle ----
@@ -240,53 +387,7 @@ namespace NextWandering
         bodyPos_ = pose.Position + up * (kChassisOriginHeight + 0.18f);
         bodyRot_ = glm::normalize(pose.Rotation);
 
-        FNextVehicleSettings settings{};
-        settings.initialPosition = bodyPos_;
-        settings.initialRotation = bodyRot_;
-        settings.chassisHalfExtent = {5.20f, 0.72f, 1.42f};
-        const float torqueNm = std::max(cfg.MaxTorqueNm, 11800.0f);
-        settings.mass = cfg.MassKg;
-        settings.maxEngineTorque = torqueNm;
-        settings.maxSteerAngleDeg = cfg.MaxSteerAngleDeg;
-        settings.centerOfMassOffset = {0.0f, -0.48f, 0.0f};
-        settings.frontAntiRollStiffness = 2800.0f;
-        settings.rearAntiRollStiffness = 3200.0f;
-
-        settings.engine.maxTorque = torqueNm;
-        settings.engine.minRPM = 650.0f;
-        settings.engine.maxRPM = 2600.0f;
-        settings.engine.inertia = 1.6f;
-        settings.engine.normalizedTorque = {{0.0f, 0.85f}, {0.20f, 0.96f}, {0.42f, 1.0f},
-                                            {0.72f, 0.88f}, {1.0f, 0.45f}};
-
-        settings.transmission.automatic = true;
-        settings.transmission.gearRatios = {4.60f, 2.95f, 1.95f, 1.30f, 0.90f};
-        settings.transmission.reverseRatio = -4.20f;
-        settings.transmission.shiftUpRPM = 2250.0f;
-        settings.transmission.shiftDownRPM = 1100.0f;
-        settings.transmission.clutchStrength = 26.0f;
-
-        const float secondSteerScale = cfg.SecondAxleSteerScale;
-        for (int axle = 0; axle < 4; ++axle)
-        {
-            for (int side = 0; side < 2; ++side)
-            {
-                FNextWheelSettings w{};
-                w.position = {kAxleX[axle], -0.15f, side == 0 ? -kHalfTrackZ : kHalfTrackZ};
-                w.radius = 0.85f;
-                w.width = 0.58f;
-                w.suspensionMin = 0.20f;
-                w.suspensionMax = 0.88f;
-                w.suspensionPreload = 0.14f;
-                w.suspensionFrequency = 1.25f;
-                w.suspensionDamping = 0.65f;
-                w.steered = (axle == 0 || axle == 1);
-                w.steerAngleScale = (axle == 1) ? secondSteerScale : 1.0f;
-                w.driven = (axle >= 2); // Rear 4 wheels driven by default; AWD enables all 8
-                settings.wheels.push_back(w);
-            }
-        }
-
+        const FNextVehicleSettings settings = BuildVehicleSettings(bodyPos_, bodyRot_, cfg);
         vehicleId_ = physics->CreateWheeledVehicle(settings);
         if (vehicleId_ == invalidNextVehicleId)
         {
@@ -301,6 +402,9 @@ namespace NextWandering
         physics->SetVehicleAllWheelDrive(vehicleId_, drivetrain_.Awd);
         physics->SetVehicleDiffLock(vehicleId_, drivetrain_.DiffLock);
 
+        currentSteer_ = 0.0f;
+        currentThrottle_ = 0.0f;
+        brakeHoldUntilRelease_ = false;
         wheelSurfaces_.fill(ESurfaceType::PackedRoad);
         wheelSlips_.fill(0.0f);
         wheelSinks_.fill(0.0f);
@@ -322,6 +426,9 @@ namespace NextWandering
         active_ = false;
         transporterIndex_ = -1;
         forwardSpeed_ = 0.0f;
+        currentSteer_ = 0.0f;
+        currentThrottle_ = 0.0f;
+        brakeHoldUntilRelease_ = false;
         fuelBurnLPerMin_ = 0.0f;
     }
 
@@ -375,6 +482,9 @@ namespace NextWandering
         }
         bodyPos_ = lifted;
         bodyRot_ = glm::normalize(rot);
+        currentSteer_ = 0.0f;
+        currentThrottle_ = 0.0f;
+        brakeHoldUntilRelease_ = false;
         ApplyVisuals(physics);
     }
 
@@ -390,7 +500,7 @@ namespace NextWandering
 
     void FTransporterVehicle::Tick(float deltaSeconds, NextPhysics* physics,
                                    const std::vector<Runtime::TerrainComponent*>& terrains,
-                                   const FDriveInput& input, bool infiniteFuel)
+                                   const FDriveInput& input, bool infiniteFuel, bool winchReeling)
     {
         if (!active_ || !physics || vehicleId_ == invalidNextVehicleId)
         {
@@ -406,11 +516,55 @@ namespace NextWandering
         physics->SetVehicleAllWheelDrive(vehicleId_, drivetrain_.Awd);
         physics->SetVehicleDiffLock(vehicleId_, drivetrain_.DiffLock);
 
+        // Lock out instant Auto-reverse while the player is holding S to brake from forward travel.
+        if (drivetrain_.Gear == EGearMode::Auto)
+        {
+            if (input.Brake <= 0.05f)
+            {
+                brakeHoldUntilRelease_ = false;
+            }
+            else if (forwardSpeed_ > 0.35f)
+            {
+                brakeHoldUntilRelease_ = true;
+            }
+        }
+        else
+        {
+            brakeHoldUntilRelease_ = false;
+        }
+
+        currentSteer_ = StepSteering(currentSteer_, input.Steer, forwardSpeed_, dt,
+                                     config_.SteerRate, config_.SteerReturnRate);
+
         bool effectiveReverse = false;
         const bool hasFuel = infiniteFuel || fuelLiters_ > 0.01f;
-        const FNextVehicleInput physInput =
-            drivetrain_.BuildPhysicsInput(input, forwardSpeed_, hasFuel, effectiveReverse);
+        FNextVehicleInput physInput =
+            drivetrain_.BuildPhysicsInput(input, forwardSpeed_, hasFuel, effectiveReverse, brakeHoldUntilRelease_);
         (void)effectiveReverse;
+        physInput.steer = currentSteer_;
+
+        // Smooth diesel throttle ramp on press, immediate cut on release or brake.
+        if (physInput.brake > 0.05f || physInput.handbrake > 0.05f || std::abs(physInput.throttle) < 1.0e-3f)
+        {
+            currentThrottle_ = 0.0f;
+        }
+        else
+        {
+            if (currentThrottle_ * physInput.throttle < 0.0f)
+            {
+                currentThrottle_ = 0.0f;
+            }
+            currentThrottle_ = MoveTowards(currentThrottle_, physInput.throttle, 3.5f * dt);
+        }
+        physInput.throttle = currentThrottle_;
+
+        // Gentle stationary auto-hold once coasted to a stop with no throttle (not on black ice, not while winching).
+        if (std::abs(physInput.throttle) < 1.0e-3f && physInput.brake < 0.05f && physInput.handbrake < 0.05f &&
+            !winchReeling && std::abs(forwardSpeed_) < 0.25f && dominantSurface_ != ESurfaceType::BlackIce)
+        {
+            physInput.brake = 0.35f;
+        }
+
         physics->SetVehicleInput(vehicleId_, physInput);
 
         // Per-wheel 4-state arctic surface sampling, friction scaling, snow drag & visual wheel sink.
@@ -447,8 +601,19 @@ namespace NextWandering
             const bool inContact =
                 i < static_cast<int>(telemetry_.wheelContact.size()) ? telemetry_.wheelContact[static_cast<size_t>(i)] : true;
             wheelContacts_[i] = inContact;
-            const float slip =
+            float slip =
                 i < static_cast<int>(telemetry_.wheelSlip.size()) ? std::abs(telemetry_.wheelSlip[static_cast<size_t>(i)]) : 0.0f;
+            if (i < static_cast<int>(telemetry_.wheelAngularVelocity.size()))
+            {
+                const float wheelRadius = config_.WheelRadius > 0.2f ? config_.WheelRadius : 0.85f;
+                const float rimSpeed = telemetry_.wheelAngularVelocity[static_cast<size_t>(i)] * wheelRadius;
+                const float speedDiff = std::abs(rimSpeed - forwardSpeed_);
+                if (speedDiff < 0.45f)
+                {
+                    // Suppress low-speed denominator spikes in Jolt's ratio when rim and ground speeds match.
+                    slip = std::min(slip, (speedDiff / 0.45f) * 0.4f);
+                }
+            }
             wheelSlips_[i] = slip;
             avgSlip += slip;
             maxFuelPenalty = std::max(maxFuelPenalty, params.FuelSlipPenalty);
@@ -517,14 +682,14 @@ namespace NextWandering
                     {
                         if (drivetrain_.Gear == EGearMode::Low && drivetrain_.Awd && drivetrain_.DiffLock)
                         {
-                            gearRelief = 0.42f;
+                            gearRelief = 0.38f;
                         }
                         else if (drivetrain_.Gear == EGearMode::Auto || drivetrain_.Gear == EGearMode::High)
                         {
-                            gearRelief = 1.35f;
+                            gearRelief = 1.25f;
                         }
                     }
-                    const float speedFactor = std::clamp(speed / 4.5f, 0.15f, 2.2f);
+                    const float speedFactor = std::clamp(speed / 4.5f, 0.0f, 2.2f);
                     const float loadFactor = 1.0f + 0.3f * std::clamp(cargoLoad_, 0.0f, 1.0f);
                     const glm::vec3 drag =
                         -glm::normalize(horizVel) * (totalDragForce * gearRelief * speedFactor * loadFactor);

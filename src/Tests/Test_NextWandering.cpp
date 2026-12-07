@@ -227,16 +227,89 @@ TEST_CASE("FDrivetrainState enforces SnowRunner DiffLock gear interlock (Low/Rev
     CHECK(neutralOut.throttle == Catch::Approx(0.0f));
 }
 
+TEST_CASE("FDrivetrainState holds service brake to a stop in Auto before allowing reverse", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FDrivetrainState dt{};
+    dt.SetGear(EGearMode::Auto);
+    bool rev = false;
+
+    // While holding S from forward travel down to 0 m/s, brake stays engaged instead of snapping into reverse.
+    const FNextVehicleInput heldStop = dt.BuildPhysicsInput({0.0f, 1.0f, 0.0f, false}, 0.0f, true, rev, true);
+    CHECK_FALSE(rev);
+    CHECK(heldStop.throttle == Catch::Approx(0.0f));
+    CHECK(heldStop.brake == Catch::Approx(1.0f));
+
+    // Once S is released and pressed again at rest, reverse engages smoothly.
+    const FNextVehicleInput freshReverse = dt.BuildPhysicsInput({0.0f, 1.0f, 0.0f, false}, 0.0f, true, rev, false);
+    CHECK(rev);
+    CHECK(freshReverse.throttle < -0.5f);
+    CHECK(freshReverse.brake == Catch::Approx(0.0f));
+
+    // Pressing W while reversing brakes first instead of spinning tires forward immediately.
+    const FNextVehicleInput brakeFromRev = dt.BuildPhysicsInput({1.0f, 0.0f, 0.0f, false}, -2.0f, true, rev, false);
+    CHECK_FALSE(rev);
+    CHECK(brakeFromRev.throttle == Catch::Approx(0.0f));
+    CHECK(brakeFromRev.brake == Catch::Approx(1.0f));
+}
+
+TEST_CASE("FTransporterVehicle::StepSteering ramps progressively and centers smoothly", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    // A single frame of full right steer moves only a small fraction of full lock (no instant snap).
+    const float afterOneFrame = FTransporterVehicle::StepSteering(0.0f, 1.0f, 0.0f, 1.0f / 60.0f);
+    CHECK(afterOneFrame > 0.01f);
+    CHECK(afterOneFrame < 0.06f);
+
+    // Holding full lock ramps linearly over ~0.5 s.
+    float steer = 0.0f;
+    for (int i = 0; i < 15; ++i) // 0.25 s
+    {
+        steer = FTransporterVehicle::StepSteering(steer, 1.0f, 0.0f, 1.0f / 60.0f);
+    }
+    CHECK(steer == Catch::Approx(0.5f).margin(0.05f));
+    for (int i = 0; i < 20; ++i) // reach full lock by ~0.58 s
+    {
+        steer = FTransporterVehicle::StepSteering(steer, 1.0f, 0.0f, 1.0f / 60.0f);
+    }
+    CHECK(steer == Catch::Approx(1.0f).margin(1e-3f));
+
+    // Counter-steering across center is brisker than cranking from neutral.
+    const float counterStep = FTransporterVehicle::StepSteering(1.0f, -1.0f, 0.0f, 0.1f);
+    const float normalStep = FTransporterVehicle::StepSteering(0.0f, 1.0f, 0.0f, 0.1f);
+    CHECK(std::abs(counterStep - 1.0f) > normalStep);
+
+    // Releasing steer returns smoothly to zero, faster at road speed than at standstill.
+    const float returnStandstill = FTransporterVehicle::StepSteering(1.0f, 0.0f, 0.0f, 0.1f);
+    const float returnAtSpeed = FTransporterVehicle::StepSteering(1.0f, 0.0f, 12.0f, 0.1f);
+    CHECK(returnStandstill < 1.0f);
+    CHECK(returnStandstill > 0.0f);
+    CHECK(returnAtSpeed < returnStandstill);
+
+    // High-speed steering softly limits max lock for stability.
+    float hiSpeedSteer = 0.0f;
+    for (int i = 0; i < 60; ++i)
+    {
+        hiSpeedSteer = FTransporterVehicle::StepSteering(hiSpeedSteer, 1.0f, 20.0f, 1.0f / 60.0f);
+    }
+    CHECK(hiSpeedSteer < 0.70f);
+    CHECK(hiSpeedSteer >= 0.57f);
+}
+
 TEST_CASE("FSurfaceQuery classifies 4 arctic surface states and physical parameters", "[Unit][NextWandering]")
 {
     using namespace NextWandering;
     CHECK(FSurfaceQuery::ClassifyTerrain(Runtime::TerrainComponent::kFlagRoad, 6, false) == ESurfaceType::PackedRoad);
     CHECK(FSurfaceQuery::ClassifyTerrain(Runtime::TerrainComponent::kFlagPad, 5, false) == ESurfaceType::PackedRoad);
+    // Wet snow troughs bog down even where a road polyline crosses the channel.
+    CHECK(FSurfaceQuery::ClassifyTerrain(Runtime::TerrainComponent::kFlagRoad | Runtime::TerrainComponent::kFlagWater, 6, false) == ESurfaceType::DeepSnow);
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 6, true) == ESurfaceType::BlackIce);
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 4, false) == ESurfaceType::BlackIce);
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 5, false) == ESurfaceType::ShallowSnow);
-    CHECK(FSurfaceQuery::ClassifyTerrain(0, 6, false) == ESurfaceType::DeepSnow);
-    // River beds (wind-filled troughs and the west ravine floor) are deep snow too.
+    // Open snowfields default to driveable shallow snow; localized hollows/dips become deep snow.
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 6, false, false) == ESurfaceType::ShallowSnow);
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 6, false, true) == ESurfaceType::DeepSnow);
+    // River beds (wind-filled troughs and wet channels) are always deep snow.
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 7, false) == ESurfaceType::DeepSnow);
 
     const FArcticSurfaceSpec road = FSurfaceQuery::ParamsFor(ESurfaceType::PackedRoad);
@@ -244,7 +317,10 @@ TEST_CASE("FSurfaceQuery classifies 4 arctic surface states and physical paramet
     const FArcticSurfaceSpec shallow = FSurfaceQuery::ParamsFor(ESurfaceType::ShallowSnow);
     const FArcticSurfaceSpec deep = FSurfaceQuery::ParamsFor(ESurfaceType::DeepSnow);
 
-    // Black ice has the lowest lateral traction; deep snow has the highest drag & -0.22 m wheel sink.
+    // Packed road & normal shallow snow have ample traction; only local deep snow & black ice slip/bog down.
+    CHECK(road.LongitudinalFriction > shallow.LongitudinalFriction);
+    CHECK(shallow.LongitudinalFriction >= 0.90f);
+    CHECK(deep.LongitudinalFriction < 0.60f);
     CHECK(ice.LateralFriction < deep.LateralFriction);
     CHECK(ice.LateralFriction < 0.30f);
     CHECK(deep.ViscousDragPerWheel > shallow.ViscousDragPerWheel);

@@ -15,10 +15,12 @@
 #include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
 #include "Application/Game/NextWandering/Vehicle/VehicleCamera.hpp"
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
+#include "Application/Game/NextWandering/World/Atmosphere.hpp"
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
 #include "Application/Game/NextWandering/World/EnginePlume.hpp"
 #include "Application/Game/NextWandering/World/HaulWorld.hpp"
 #include "Application/Game/NextWandering/World/SceneMotion.hpp"
+#include "Application/Game/NextWandering/World/Snowfall.hpp"
 
 #include <string>
 
@@ -35,6 +37,7 @@ public:
     void OnDestroy() override;
     uint32_t GetFrameRateLimit() const override;
     const NextWandering::FShotPlasma& ShotPlasma() const { return shotPlasma_; }
+    const NextWandering::FSnowfall& Snowfall() const { return snowfall_; }
 
     void BeforeSceneRebuild(std::vector<std::shared_ptr<Assets::Node>>& nodes, std::vector<Assets::Model>& models,
                             std::vector<Assets::FMaterial>& materials, std::vector<Assets::LightObject>& lights,
@@ -68,7 +71,8 @@ private:
     void ExitVehicleToFoot();
     void ReturnToShotLossless();
     bool IsShotPlaying() const;
-    void UpdateShotStageVisuals(float shotTime);
+    void UpdateShotStageVisuals(float shotTime, float dt);
+    void UpdateSnowfall(float shotTime, float dt, bool resetMotion);
     void UpdateShotMusic(bool playing);
 
     // Haul play: the truck the player drove last stays physical (handbrake on) while they walk;
@@ -100,6 +104,11 @@ private:
     NextWandering::FConvoySystem convoy_;
     NextWandering::FEnginePlume plume_;
     NextWandering::FShotPlasma shotPlasma_{};
+    NextWandering::FSnowfall snowfall_{};
+    NextWandering::FHeightFog handoffFog_{};
+    float weatherHandoffSeconds_ = 0.0f;
+    float handoffSnowStrength_ = 0.0f;
+    bool weatherWasInShot_ = true;
     NextWandering::FSuitPlayer suitPlayer_;
     NextWandering::FTransporterVehicle vehicle_;
     NextWandering::FVehicleCamera vehicleCamera_;
@@ -134,6 +143,7 @@ private:
     bool letterboxEnabled_ = true;
     bool plumeLockToShot_ = false;
     bool volumetricClouds_ = true;
+    bool snowEnabled_ = true;
     bool infiniteFuel_ = false;
     float letterboxAlpha_ = 1.0f;
 

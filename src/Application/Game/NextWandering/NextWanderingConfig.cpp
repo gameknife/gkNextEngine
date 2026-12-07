@@ -84,6 +84,8 @@ namespace NextWandering
                 Atmosphere.FogBaseHeight = a.value("fogBaseHeight", Atmosphere.FogBaseHeight);
                 Atmosphere.FogStartDistance = a.value("fogStartDistance", Atmosphere.FogStartDistance);
                 Atmosphere.FogMaxOpacity = a.value("fogMaxOpacity", Atmosphere.FogMaxOpacity);
+                Atmosphere.GameplayFogDensity = std::max(0.0f, a.value("gameplayFogDensity", Atmosphere.GameplayFogDensity));
+                Atmosphere.GameplayFogStartDistance = std::max(0.0f, a.value("gameplayFogStartDistance", Atmosphere.GameplayFogStartDistance));
                 Atmosphere.BloomIntensity = a.value("bloomIntensity", Atmosphere.BloomIntensity);
                 Atmosphere.BloomThreshold = a.value("bloomThreshold", Atmosphere.BloomThreshold);
             }

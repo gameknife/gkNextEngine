@@ -9,6 +9,7 @@ namespace Assets
 {
     class Node;
     class Scene;
+    struct EnvironmentSetting;
 }
 
 namespace NextWandering
@@ -29,6 +30,19 @@ namespace NextWandering
         float CloudTime = 0.0f;
     };
 
+    struct FHeightFog
+    {
+        glm::vec3 Radiance{};
+        float Density = 0.0f;
+        float Falloff = 0.0f;
+        float BaseHeight = 0.0f;
+        float StartDistance = 0.0f;
+        float MaxOpacity = 0.0f;
+
+        static FHeightFog Read(const Assets::EnvironmentSetting& env);
+        void BlendInto(Assets::EnvironmentSetting& env, float targetWeight) const;
+    };
+
     // Drives the long take's light as a pure function of shot time: blizzard daylight on the
     // ground, white-outs through the cloud deck and the plasma beam, a lit stratosphere over the
     // Earth's top cap, then nightfall as the sun swings behind the Earth into black deep space.
@@ -38,6 +52,6 @@ namespace NextWandering
         static void Apply(Assets::Scene& scene, const FAtmosphereConfig& config);
         static void ApplyForShot(Assets::Scene& scene, const FAtmosphereConfig& config,
                                  float shotTimeSeconds, bool spaceTransitionEnabled,
-                                 const FShotSkyInputs& sky = {});
+                                 const FShotSkyInputs& sky = {}, bool gameplay = false);
     };
 }

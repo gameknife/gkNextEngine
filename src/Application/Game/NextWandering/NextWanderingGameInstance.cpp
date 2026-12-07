@@ -33,6 +33,7 @@ std::unique_ptr<NextGameInstanceBase> CreateGameInstance(Vulkan::WindowConfig& c
 {
     Modules::Scad::Register();
     NextWandering::RegisterShotPlasmaPass();
+    NextWandering::RegisterSnowfallPass();
     return std::make_unique<NextWanderingGameInstance>(config, options, engine);
 }
 
@@ -200,6 +201,8 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                        [this]() { shotClock_.SetDecorLockToShot(plumeLockToShot_); });
     cvars.RegisterBool("nw.volumetricClouds", true, &volumetricClouds_, NextCVar::ECVarFlags::None,
                        "Render the engine and Earth clouds as local volumes");
+    cvars.RegisterBool("nw.snow", true, &snowEnabled_, NextCVar::ECVarFlags::None,
+                       "Render windblown snow in the ground-level views");
     cvars.RegisterBool("nw.infiniteFuel", false, &infiniteFuel_, NextCVar::ECVarFlags::None,
                        "Disable diesel consumption while driving the 8x8 transporter");
     // Only records the request: moving the truck mid-cvar-write would race the physics tick.
@@ -220,6 +223,11 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
 {
     reg.Add("mode", [this]() -> std::string { return ModeName(); });
     reg.Add("shotTime", [this]() { return static_cast<double>(shotClock_.ShotTime()); });
+    reg.Add("snowIntensity", [this]() { return static_cast<double>(snowfall_.Strength); });
+    reg.Add("fogDensity", [this]()
+    {
+        return sceneReady_ ? static_cast<double>(NextWandering::FHeightFog::Read(GetEngine().GetScene().GetEnvSettings()).Density) : 0.0;
+    });
     reg.Add("beat", [this]() { return static_cast<int64_t>(shotClock_.CurrentBeat()); });
     reg.Add("paused", [this]() { return shotClock_.IsPaused(); });
     reg.Add("shotMusicPlaying", [this]()
@@ -450,7 +458,10 @@ void NextWanderingGameInstance::OnSceneLoaded()
     plume_.Update(shotClock_.DecorTime());
     previousShotTime_ = shotClock_.ShotTime();
     activeCamera_ = cameraRail_.Sample(previousShotTime_);
-    UpdateShotStageVisuals(previousShotTime_);
+    weatherWasInShot_ = true;
+    weatherHandoffSeconds_ = 0.0f;
+    UpdateShotStageVisuals(previousShotTime_, 0.0f);
+    UpdateSnowfall(previousShotTime_, 0.0f, true);
     haul_.UpdateVisuals(scene, GetEngine().GetPhysicsEngine(), true, true, true, 0.0f);
     scene.MarkTransformDirty();
     sceneReady_ = true;
@@ -469,6 +480,7 @@ void NextWanderingGameInstance::OnSceneLoaded()
 void NextWanderingGameInstance::OnSceneUnloaded()
 {
     shotPlasma_ = {};
+    snowfall_ = {};
     sceneReady_ = false;
     UpdateShotMusic(false);
     winch_.OnSceneUnloaded();
@@ -893,11 +905,19 @@ void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
     PushToast(fmt::format("[debug] 传送到 {}", name));
 }
 
-void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime)
+void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float dt)
 {
     Assets::Scene& scene = GetEngine().GetScene();
     const bool inShot = (mode_ == EMode::Shot);
     using namespace NextWandering::ShotStages;
+    if (inShot != weatherWasInShot_)
+    {
+        handoffFog_ = NextWandering::FHeightFog::Read(scene.GetEnvSettings());
+        handoffSnowStrength_ = snowfall_.Strength;
+        weatherHandoffSeconds_ = kWeatherHandoffSeconds;
+        weatherWasInShot_ = inShot;
+    }
+    weatherHandoffSeconds_ = std::max(0.0f, weatherHandoffSeconds_ - dt);
     const bool showGround = !inShot || shotTime < kEarthSwap;
     const bool showEarth = inShot && shotTime >= kEarthSwap;
     const bool showStation = inShot && shotTime >= kStationVisible;
@@ -969,7 +989,13 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime)
     }
     sky.HasStationAxis = levelIndex_.HasStationAxis;
     sky.StationAxis = levelIndex_.StationAxis;
-    NextWandering::FAtmosphere::ApplyForShot(scene, config_.Atmosphere, shotTime, inShot, sky);
+    const bool gameplay = mode_ == EMode::Foot || mode_ == EMode::Drive;
+    NextWandering::FAtmosphere::ApplyForShot(scene, config_.Atmosphere, shotTime, inShot, sky, gameplay);
+    if (weatherHandoffSeconds_ > 0.0f)
+    {
+        const float weight = 1.0f - glm::smoothstep(0.0f, kWeatherHandoffSeconds, weatherHandoffSeconds_);
+        handoffFog_.BlendInto(scene.GetEnvSettings(), weight);
+    }
 
     // Pure f(shotTime) layer visibility. One continuous camera: the ground layer (mine, industry,
     // engine city, cloud ring, nozzle) gives way to the Earth layer inside the plasma white-out,
@@ -1062,6 +1088,53 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime)
     }
 }
 
+void NextWanderingGameInstance::UpdateSnowfall(float shotTime, float dt, bool resetMotion)
+{
+    using namespace NextWandering::ShotStages;
+    const bool inShot = mode_ == EMode::Shot;
+    const bool driving = mode_ == EMode::Drive && vehicle_.IsActive();
+    const bool inCab = driving && vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab;
+    const glm::vec3 eye = activeCamera_.Position;
+    const float ground = levelIndex_.SampleGroundHeight(eye.x, eye.z);
+    const float lowAltitude = 1.0f - glm::smoothstep(70.0f, 160.0f, eye.y - ground);
+    const float opening = 1.0f - glm::smoothstep(2.4f, 4.6f, shotTime);
+    const float pit = glm::smoothstep(9.5f, 13.0f, shotTime) *
+        (1.0f - glm::smoothstep(16.0f, kIndustryHazeIn, shotTime));
+    const float shotFade = 1.0f - glm::smoothstep(kIndustryHazeIn, kCloudWhiteoutIn, shotTime);
+    const float target = inShot ? (0.63f + 0.37f * std::max(opening, pit)) * shotFade : 0.78f;
+    const float handoff = glm::smoothstep(0.0f, kWeatherHandoffSeconds, weatherHandoffSeconds_);
+    snowfall_.Strength = snowEnabled_ ? glm::mix(target * lowAltitude, handoffSnowStrength_, handoff) *
+        (lowAltitude > 0.0f && (!inShot || shotTime < kCloudWhiteoutIn) ? 1.0f : 0.0f) : 0.0f;
+
+    const float nextTime = inShot ? shotTime : snowfall_.Time + dt;
+    const float elapsed = nextTime - snowfall_.Time;
+    const bool continuous = !resetMotion && elapsed > 0.0f && elapsed <= dt + 0.001f;
+    const float shutter = inShot ? GetEngine().GetUserSettings().MotionBlurShutterMs * 0.001f :
+        (inCab ? 0.009f : 0.015f);
+    snowfall_.Time = nextTime;
+    snowfall_.FrameSeconds = continuous ? elapsed : 0.0f;
+    snowfall_.ShutterScale = continuous ? std::min(3.0f, shutter / elapsed) : 0.0f;
+
+    snowfall_.HasTruck = driving;
+    if (driving)
+    {
+        snowfall_.TruckGround = vehicle_.GroundPosition();
+        snowfall_.TruckRotation = vehicle_.BodyRotation();
+    }
+    else if (snowfall_.Strength > 0.0f)
+    {
+        float distance = 0.0f;
+        const int truck = convoy_.FindNearestTransporter(eye, 42.0f, distance);
+        if (truck >= 0)
+        {
+            const auto pose = convoy_.CurrentPose(truck);
+            snowfall_.HasTruck = true;
+            snowfall_.TruckGround = pose.Position;
+            snowfall_.TruckRotation = pose.Rotation;
+        }
+    }
+}
+
 void NextWanderingGameInstance::UpdateShotMusic(bool playing)
 {
     NextAudio* audio = GetEngine().GetAudio();
@@ -1118,7 +1191,8 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     {
         return;
     }
-    if (hasPendingWarp_)
+    const bool warped = hasPendingWarp_;
+    if (warped)
     {
         hasPendingWarp_ = false;
         ApplyDebugWarp(pendingWarp_);
@@ -1136,7 +1210,8 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     const float shutterSettle = glm::smoothstep(kStationShutterSettleStart, kStationShutterSettleEnd, shotTime);
     view.SetMotionBlurShutterScale(glm::mix(1.0f, 0.65f, shutterSettle));
     const bool swappedEarth = (previousShotTime_ < kEarthSwap) != (shotTime < kEarthSwap);
-    if (!frozen && (timeBeforeTick != previousShotTime_ || shotTime < timeBeforeTick || swappedEarth))
+    const bool shotCut = !frozen && (timeBeforeTick != previousShotTime_ || shotTime < timeBeforeTick || swappedEarth);
+    if (shotCut)
     {
         view.InvalidateTemporalHistory();
     }
@@ -1167,7 +1242,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     }
     plume_.Update(shotClock_.DecorTime());
     const uint32_t stageMaskBefore = lastStageMask_;
-    UpdateShotStageVisuals(shotTime);
+    UpdateShotStageVisuals(shotTime, dt);
     haul_.UpdateVisuals(GetEngine().GetScene(), GetEngine().GetPhysicsEngine(), !roaming,
                         (lastStageMask_ & 1u) != 0u, lastStageMask_ != stageMaskBefore, dt);
     refuelingNow_ = false;
@@ -1284,6 +1359,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     }
 
     activeCamera_ = cameraHandoff_.Update(dt, desiredCam);
+    UpdateSnowfall(shotTime, dt, warped || shotCut || (!frozen && !playingShot));
     GetEngine().GetScene().MarkTransformDirty();
 }
 

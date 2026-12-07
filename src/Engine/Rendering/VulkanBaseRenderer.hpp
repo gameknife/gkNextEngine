@@ -885,6 +885,8 @@ namespace Vulkan
             VkCommandBuffer commandBuffer,
             uint32_t imageIndex,
             const Rendering::Upscaler::FFrameInputs& inputs);
+        void DrawLateHdrExternalPasses(VkCommandBuffer commandBuffer, uint32_t imageIndex,
+                                       uint32_t colorIndex, VkExtent2D extent, bool resolved);
         void ApplyToneMappingAfterUpscaler(
             VkCommandBuffer commandBuffer,
             uint32_t imageIndex,

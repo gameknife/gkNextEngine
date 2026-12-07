@@ -75,11 +75,13 @@
 
 - **CVar**：`nw.shotTime`（`>=0` 锁定时间轴）、`nw.letterbox`（2.39:1 宽银幕开关）、`nw.plumeLockToShot`、`nw.infiniteFuel`、
   `nw.volumetricClouds`（默认开启，关闭后显示塔身、喷口和地球的网格云，可在同一机位对照）、
+  `nw.snow`（默认开启，关闭可单独对照雾效）、
   `nw.debugWarp`（调试传送：站点 id —— 驾驶时把车放到站点、步行时把人放到站点旁、其余模式切到自由相机俯拍该站点；
   `@x,y[,heading]` —— 驾驶时把车放到 SCAD 坐标点，heading 为从正东逆时针的角度；
   `#x,y,z>tx,ty,tz` —— 从长镜头或自由相机把自由相机放到 SCAD 坐标点并看向目标点，用来俯拍检查排布）、
   `nw.suitColor`（防寒服主色 `red` / `white`，默认 `red`，立即换色不重建场景），另默认启用 `r.camera.farPlane = 2000000` 与线性 HDR Bloom (`r.bloom = true`)。
 - **动态模糊**：播放长镜头时默认开启 `r.motionBlur`，`r.motionBlur.shutterMs` 默认 40 ms，空间站收尾从 49.8 秒起平滑收至 26 ms。`r.motionBlur.maxPixels` 默认将拖影全长限制在 1080p 下 96 px，并按输出高度缩放。暂停、锁定时间轴与切换首帧会跳过运动模糊。
+- **雪与雾**：雪花以世界坐标生成，在升采样和场景动态模糊之后、Bloom 之前绘入 HDR，按场景深度遮挡并随镜头运动拉出拖影。开场和坑底雪势最强，贴塔爬升时逐渐退出。`Tab` 切换玩法时，雾从当前密度过渡到 `gameplayFogDensity`，`gameplayFogStartDistance` 给路面近处留出视距。`game.snowIntensity` / `game.fogDensity` 可用于验证。
 - **Agent Queries**（`game.*`）：`mode`、`shotTime`、`beat`、`paused`、`camKeyCount`、`convoyCount`、`liveRebuilds`、`nearTransporter`、`gearMode`、`awd`、`diffLock`、`surface`、`speedKmh`、`fuel`、`winchAttached`、`winchHook`、`winchCandidates`、`cameraView`、`playerX`、`playerZ`、`groundY`（脚下地面高度），以及当前相机世界坐标 `camX`、`camY`、`camZ`（对位时确认机位）；场景动态有 `motionParts`（会动的部件数）、
   `motionVehicles`（沿路线行驶的车数）、`vehicle0Travel`（第一辆车的里程，长镜头里等于 `anim_phase + anim_speed × shotTime`）。
 - **步行查询**：`footGait`（`idle` / `walk` / `jog` / `sprint`，按输入）、`footSpeed`（实测水平速度 m/s）、`footAnim`
@@ -93,6 +95,7 @@
 .\out\build\windows\bin\gkNextUnitTests.exe "[NextWandering]"
 .\gnb.bat validate --lint
 .\gnb.bat validate --script assets/agentscripts/nextwandering-smoke.agentscript.json
+.\gnb.bat validate --script assets/agentscripts/nextwandering-snow.agentscript.json
 .\gnb.bat validate --script assets/agentscripts/nextwandering-haul.agentscript.json
 $env:PYTHONUTF8=1; python tools/nextwandering/align.py --beats 1-10 --frames 40 --ui
 $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "21.25,34.25,43.25" --frames 40 --ui

@@ -23,6 +23,8 @@ namespace Vulkan
         VULKAN_NON_COPIABLE(RenderPass)
 
         RenderPass(const SwapChain& swapChain, VkAttachmentLoadOp colorBufferLoadOp);
+        RenderPass(const SwapChain& swapChain, VkFormat format, VkAttachmentLoadOp colorBufferLoadOp,
+                   VkImageLayout colorInitialLayout, VkImageLayout colorFinalLayout);
         RenderPass(const SwapChain& swapChain, const class DepthBuffer& depthBuffer, VkAttachmentLoadOp colorBufferLoadOp);
         RenderPass(const SwapChain& swapChain, const DepthBuffer& depthBuffer, VkAttachmentLoadOp colorBufferLoadOp, VkAttachmentLoadOp depthBufferLoadOp);
         RenderPass(const SwapChain& swapChain, VkFormat format, const DepthBuffer& depthBuffer,

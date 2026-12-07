@@ -146,6 +146,26 @@ namespace NextWandering
         }
     }
 
+    FHeightFog FHeightFog::Read(const Assets::EnvironmentSetting& env)
+    {
+        const auto& fog = env.Atmosphere;
+        return {fog.FogInscatteringColor, env.HeightFogEnabled ? fog.FogDensity : 0.0f,
+                fog.FogHeightFalloff, fog.FogBaseHeight, fog.FogStartDistance, fog.FogMaxOpacity};
+    }
+
+    void FHeightFog::BlendInto(Assets::EnvironmentSetting& env, float targetWeight) const
+    {
+        const FHeightFog target = Read(env);
+        auto& fog = env.Atmosphere;
+        fog.FogInscatteringColor = glm::mix(Radiance, target.Radiance, targetWeight);
+        fog.FogDensity = glm::mix(Density, target.Density, targetWeight);
+        fog.FogHeightFalloff = glm::mix(Falloff, target.Falloff, targetWeight);
+        fog.FogBaseHeight = glm::mix(BaseHeight, target.BaseHeight, targetWeight);
+        fog.FogStartDistance = glm::mix(StartDistance, target.StartDistance, targetWeight);
+        fog.FogMaxOpacity = glm::mix(MaxOpacity, target.MaxOpacity, targetWeight);
+        env.HeightFogEnabled = fog.FogDensity > 0.0f;
+    }
+
     void FAtmosphere::Apply(Assets::Scene& scene, const FAtmosphereConfig& config)
     {
         ApplyForShot(scene, config, 0.0f, false);
@@ -153,7 +173,7 @@ namespace NextWandering
 
     void FAtmosphere::ApplyForShot(Assets::Scene& scene, const FAtmosphereConfig& config,
                                    float shotTimeSeconds, bool spaceTransitionEnabled,
-                                   const FShotSkyInputs& sky)
+                                   const FShotSkyInputs& sky, bool gameplay)
     {
         using namespace ShotStages;
         Assets::EnvironmentSetting& env = scene.GetEnvSettings();
@@ -164,6 +184,13 @@ namespace NextWandering
         ApplyLocalClouds(env.Atmosphere, sky);
         if (!spaceTransitionEnabled)
         {
+            if (gameplay && env.HeightFogEnabled)
+            {
+                auto& fog = env.Atmosphere;
+                fog.FogDensity = config.GameplayFogDensity;
+                fog.FogStartDistance = config.GameplayFogStartDistance;
+                fog.FogMaxOpacity = 0.9f;
+            }
             return;
         }
         const float t = shotTimeSeconds;

@@ -38,6 +38,8 @@ namespace NextWandering
         float FogBaseHeight = -8.0f;
         float FogStartDistance = 45.0f;
         float FogMaxOpacity = 0.68f;
+        float GameplayFogDensity = 0.012f;
+        float GameplayFogStartDistance = 6.0f;
         float BloomIntensity = 0.26f;
         float BloomThreshold = 1.05f;
     };

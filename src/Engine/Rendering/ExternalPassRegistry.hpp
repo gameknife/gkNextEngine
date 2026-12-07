@@ -10,11 +10,13 @@
 namespace Vulkan
 {
     class VulkanBaseRenderer;
+    class RenderImage;
 
     enum class EExternalPassInsertionPoint
     {
         AfterPrimaryView,
         BeforeSwapchainResolve,
+        BeforeBloom,
     };
 
     enum class EExternalPassScope
@@ -56,6 +58,11 @@ namespace Vulkan
         virtual FExternalPassContract Contract() const = 0;
         virtual void CreateResources() = 0;
         virtual void Execute(VkCommandBuffer commandBuffer, uint32_t imageIndex) = 0;
+
+        // Late HDR overlays draw into the supplied color attachment after temporal processing.
+        // Scene depth is available to fragment shaders on the original render grid.
+        virtual bool HasLateHdrContent() const { return false; }
+        virtual void ExecuteLateHdr(VkCommandBuffer, uint32_t, const RenderImage&, VkExtent2D, bool) {}
 
         // Will this pass composite over pixels it does not itself rasterize, this frame? A pass
         // that would is incompatible with a sparse scene color, because it turns the parity Core

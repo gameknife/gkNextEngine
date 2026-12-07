@@ -23,6 +23,7 @@ namespace Vulkan
         void Execute(VkCommandBuffer commandBuffer, uint32_t sourceIndex, VkExtent2D sourceExtent,
                      const Assets::UniformBufferObject& camera, bool sourceIsUpscaled,
                      float shutterScale, float maxPixels);
+        const RenderImage& Output() const { return *output_; }
 
     private:
         const VkExtent2D renderExtent_;

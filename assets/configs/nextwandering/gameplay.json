@@ -24,6 +24,8 @@
     "fogBaseHeight": -6.0,
     "fogStartDistance": 24.0,
     "fogMaxOpacity": 0.68,
+    "gameplayFogDensity": 0.012,
+    "gameplayFogStartDistance": 6.0,
     "bloomIntensity": 0.22,
     "bloomThreshold": 1.25
   },

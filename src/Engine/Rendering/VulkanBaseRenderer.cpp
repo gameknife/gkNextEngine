@@ -1479,7 +1479,7 @@ namespace Vulkan
         CREATE_STORAGE_IMAGE(RT_NORMAL, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_STORAGE_BIT );
         CREATE_STORAGE_IMAGE(RT_SHADER_TIMER, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_STORAGE_BIT );
         CREATE_STORAGE_IMAGE(RT_SCENE_COLOR, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT );
-        CREATE_STORAGE_IMAGE(RT_PREV_DEPTHBUFFER, VK_FORMAT_R32_SFLOAT, VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT );
+        CREATE_STORAGE_IMAGE(RT_PREV_DEPTHBUFFER, VK_FORMAT_R32_SFLOAT, VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT );
         CREATE_STORAGE_IMAGE(RT_DEPTH_HISTORY_PREV, VK_FORMAT_R32_SFLOAT, VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT );
         // Sampled by FidelityFX as its reactive mask. R16_SFLOAT rather than R8_UNORM: storage
         // support for the 16-bit float format is already relied on by the hit-distance planes.
@@ -1571,7 +1571,8 @@ namespace Vulkan
             lateToneMapping_.inputImage = std::make_unique<RenderImage>(
                 Device(), frame_.swapChain->OutputExtent(), VK_FORMAT_R16G16B16A16_SFLOAT,
                 VK_IMAGE_TILING_OPTIMAL,
-                VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
                 false, "Late tone-mapping input");
             ctx_.globalTexturePool->BindStorageTexture(
                 Assets::Bindless::RT_TONEMAP_INPUT, lateToneMapping_.inputImage->GetImageView());
@@ -2059,8 +2060,6 @@ namespace Vulkan
         {
             bloom_->DestroyPipeline();
         }
-        motionBlur_.reset();
-
         if (upscaler_)
         {
             upscaler_->OnSwapChainDestroyed();
@@ -2079,6 +2078,7 @@ namespace Vulkan
         }
 
         overlay_.externalPasses.clear();
+        motionBlur_.reset();
 
         for ( auto& storageImage : bindless_.images )
         {
@@ -3096,6 +3096,75 @@ namespace Vulkan
         }
     }
 
+    void VulkanBaseRenderer::DrawLateHdrExternalPasses(
+        VkCommandBuffer commandBuffer, uint32_t imageIndex, uint32_t colorIndex, VkExtent2D extent, bool resolved)
+    {
+        const uint32_t available = static_cast<uint32_t>(GetRendererContract(logicRenderers_.current).outputs);
+        const bool sceneColor = colorIndex == Assets::Bindless::RT_SCENE_COLOR;
+        const RenderImage* color = lateToneMapping_.inputImage.get();
+        if (sceneColor)
+        {
+            color = GetStorageImage(colorIndex);
+        }
+        else if (colorIndex == Assets::Bindless::RT_MOTION_BLUR_OUTPUT)
+        {
+            color = &motionBlur_->Output();
+        }
+        if (color == nullptr)
+        {
+            return;
+        }
+
+        using namespace PipelineCommon;
+        constexpr VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        for (const auto& pass : overlay_.externalPasses)
+        {
+            const FExternalPassContract contract = pass->Contract();
+            if (contract.insertionPoint != EExternalPassInsertionPoint::BeforeBloom ||
+                contract.scope != EExternalPassScope::PrimaryView ||
+                !AreExternalPassInputsAvailable(contract, available) || !pass->HasLateHdrContent())
+            {
+                continue;
+            }
+
+            TransitionViewImages(commandBuffer, PrimaryView(), {
+                {Assets::Bindless::RT_PREV_DEPTHBUFFER, ERenderStage::Fragment, EResourceAccess::ShaderRead},
+            }, contract.name);
+            if (sceneColor)
+            {
+                TransitionViewImages(commandBuffer, PrimaryView(), {
+                    {Assets::Bindless::RT_SCENE_COLOR, ERenderStage::ColorAttachment,
+                     EResourceAccess::ColorRead | EResourceAccess::ColorWrite},
+                }, contract.name);
+            }
+            else
+            {
+                ImageMemoryBarrier::Insert(commandBuffer,
+                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, color->GetImage().Handle(), range,
+                    VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                    VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                    VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+            }
+
+            pass->ExecuteLateHdr(commandBuffer, imageIndex, *color, extent, resolved);
+
+            if (sceneColor)
+            {
+                TransitionViewImages(commandBuffer, PrimaryView(), {
+                    {Assets::Bindless::RT_SCENE_COLOR, ERenderStage::Compute, EResourceAccess::ShaderRead},
+                }, contract.name);
+            }
+            else
+            {
+                ImageMemoryBarrier::Insert(commandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, color->GetImage().Handle(), range,
+                    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+                    VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+            }
+        }
+    }
+
     void VulkanBaseRenderer::ApplyToneMappingAfterUpscaler(
         VkCommandBuffer commandBuffer,
         const uint32_t imageIndex,
@@ -3181,6 +3250,12 @@ namespace Vulkan
             frame_.motionBlurApplied = true;
             inputIndex = Assets::Bindless::RT_MOTION_BLUR_OUTPUT;
             inputExtent = outputExtent;
+        }
+
+        if (effectsAllowed && exposureView->IsPrimary() && !frameSettings_.progressiveRendering &&
+            !frameSettings_.offlineProgressivePathTracing && !GOption->ReferenceMode)
+        {
+            DrawLateHdrExternalPasses(commandBuffer, imageIndex, inputIndex, inputExtent, sourceIsUpscaled);
         }
 
         const FBloomResult bloomResult = bloom_ && effectsAllowed
@@ -3566,6 +3641,10 @@ namespace Vulkan
             for (const auto& externalPass : overlay_.externalPasses)
             {
                 const FExternalPassContract passContract = externalPass->Contract();
+                if (passContract.insertionPoint == EExternalPassInsertionPoint::BeforeBloom)
+                {
+                    continue;
+                }
                 const uint32_t availableOutputs = static_cast<uint32_t>(
                     GetRendererContract(logicRenderers_.current).outputs);
                 if (passContract.insertionPoint != EExternalPassInsertionPoint::AfterPrimaryView ||

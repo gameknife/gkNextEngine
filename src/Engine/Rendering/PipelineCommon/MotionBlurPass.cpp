@@ -41,7 +41,8 @@ namespace Vulkan
               static_cast<uint32_t>(sizeof(FMotionBlurConstants)))),
           output_(std::make_unique<RenderImage>(
               swapChain.Device(), outputExtent_, VK_FORMAT_R16G16B16A16_SFLOAT,
-              VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_STORAGE_BIT, false, "Motion blur output"))
+              VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+              false, "Motion blur output"))
     {
         texturePool.BindStorageTexture(Assets::Bindless::RT_MOTION_BLUR_OUTPUT, output_->GetImageView());
     }

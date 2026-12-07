@@ -10,6 +10,7 @@ namespace NextWandering::ShotStages
     constexpr float kIndustryHazeOut = 25.0f;
     constexpr float kCloudWhiteoutIn = 23.9f;  // through the cloud deck beside the armour wall
     constexpr float kCloudWhiteoutOut = 26.5f;
+    constexpr float kWeatherHandoffSeconds = 1.5f;
     constexpr float kNozzlePilotIn = 25.7f;
     constexpr float kNozzleIgnitionIn = 28.83f;
     constexpr float kNozzleIgnitionFull = 29.22f;

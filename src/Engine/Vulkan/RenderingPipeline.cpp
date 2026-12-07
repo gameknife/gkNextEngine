@@ -21,6 +21,16 @@ RenderPass::RenderPass(const Vulkan::SwapChain& swapChain, VkAttachmentLoadOp co
           .colorLoadOp = colorBufferLoadOp});
 }
 
+RenderPass::RenderPass(const class SwapChain& swapChain, VkFormat format, VkAttachmentLoadOp colorBufferLoadOp,
+                       VkImageLayout colorInitialLayout, VkImageLayout colorFinalLayout) : swapChain_(swapChain)
+{
+    Init({.colorFormats = {format},
+          .colorLoadOp = colorBufferLoadOp,
+          .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+          .colorInitialLayout = colorInitialLayout,
+          .colorFinalLayout = colorFinalLayout});
+}
+
 RenderPass::RenderPass(const Vulkan::SwapChain& swapChain, const class DepthBuffer& depthBuffer, VkAttachmentLoadOp colorBufferLoadOp) :
     swapChain_(swapChain),
     depthBuffer_(&depthBuffer)
@@ -46,13 +56,10 @@ RenderPass::RenderPass(
 
 RenderPass::RenderPass(const Vulkan::SwapChain& swapChain, VkFormat format, const Vulkan::DepthBuffer& depthBuffer,
                        VkAttachmentLoadOp colorBufferLoadOp, VkImageLayout colorInitialLayout,
-                       VkImageLayout colorFinalLayout) : swapChain_(swapChain), depthBuffer_(&depthBuffer)
+                       VkImageLayout colorFinalLayout) :
+    RenderPass(swapChain, format, colorBufferLoadOp, colorInitialLayout, colorFinalLayout)
 {
-    Init({.colorFormats = {format},
-          .colorLoadOp = colorBufferLoadOp,
-          .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-          .colorInitialLayout = colorInitialLayout,
-          .colorFinalLayout = colorFinalLayout});
+    depthBuffer_ = &depthBuffer;
 }
 
 RenderPass::RenderPass(

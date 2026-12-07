@@ -66,6 +66,7 @@ private:
     void ExitVehicleToFoot();
     void ReturnToShotLossless();
     void UpdateShotStageVisuals(float shotTime);
+    void UpdateShotMusic(bool playing);
 
     // Haul play: the truck the player drove last stays physical (handbrake on) while they walk;
     // switching trucks parks the old one where it stands.
@@ -105,6 +106,7 @@ private:
 
     EMode mode_ = EMode::Shot;
     NextWandering::FCameraSample activeCamera_{};
+    std::string shotMusicPath_;
     float previousShotTime_ = 0.0f;
     bool sceneReady_ = false;
     bool showHud_ = true;
@@ -116,6 +118,7 @@ private:
     bool refuelingNow_ = false;
     bool showMap_ = false;
     std::string debugWarp_;
+    std::string suitColor_ = "red";
     std::string pendingWarp_;
     bool hasPendingWarp_ = false;
 
@@ -134,6 +137,7 @@ private:
     bool keyUp_ = false;
     bool keyDown_ = false;
     bool keyFast_ = false;
+    bool keyWalk_ = false; // Ctrl on foot
     bool keySpace_ = false;
     bool keyWinchReel_ = false;
     bool jumpQueued_ = false;

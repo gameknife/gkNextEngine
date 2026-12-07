@@ -599,7 +599,7 @@ namespace NextWandering
         }
         else if (snapshot.ModeName == "foot")
         {
-            hint = "[WASD] 行走   [Shift] 急行   [Space] 跳跃   [E] 上车驾驶   [J] 切换合同   [M] 全图   [Tab] 无损返回镜头";
+            hint = "[WASD] 慢跑   [Ctrl] 慢走   [Shift] 冲刺   [Space] 跳跃   [E] 上车驾驶   [J] 切换合同   [M] 全图   [Tab] 无损返回镜头";
         }
         else if (snapshot.ModeName == "drive")
         {

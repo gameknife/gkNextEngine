@@ -49,6 +49,7 @@ namespace Assets
             glm::vec2 surface{1.0f, 0.0f}; // (roughness, metalness)
             FProceduralTextureRef texture; // gk_texture() print, UVs projected in the bone-local frame
             FSurfaceStyle style; // gk_material subsurface / sheen / ior, gk_foliage
+            bool castShadows = true; // gk_material(..., shadow = false) glass
             std::vector<glm::dvec3> tris; // SCAD space, baked into bone-pivot-local frame
             std::vector<Scad::ScadNormalSpan> normalSpans; // gk_crease / gk_puff_normals, same frame as tris
             std::vector<glm::dvec3> normals; // authored normals parallel to tris (empty = none)
@@ -136,6 +137,7 @@ namespace Assets
                                                std::clamp(mesh.material.metalness, 0.0f, 1.0f));
                     bucket.texture = mesh.material.texture;
                     bucket.style = mesh.material.style;
+                    bucket.castShadows = mesh.material.castShadows;
                     const size_t firstTri = bucket.tris.size() / 3;
                     bucket.tris.reserve(bucket.tris.size() + mesh.tris.size());
                     const double determinant = glm::determinant(glm::dmat3(accum));
@@ -250,14 +252,24 @@ namespace Assets
 
             void BuildParts(int32_t boneIndex, const std::map<uint64_t, RigBucket>& buckets)
             {
-                std::vector<const RigBucket*> nonEmpty;
-                for (const auto& entry : buckets)
+                // Shadow-less glass gets parts of its own: casting shadows is a property of the
+                // render node, not of a material slot.
+                for (const bool castShadows : {true, false})
                 {
-                    if (!entry.second.tris.empty())
+                    std::vector<const RigBucket*> group;
+                    for (const auto& entry : buckets)
                     {
-                        nonEmpty.push_back(&entry.second);
+                        if (!entry.second.tris.empty() && entry.second.castShadows == castShadows)
+                        {
+                            group.push_back(&entry.second);
+                        }
                     }
+                    BuildPartGroup(boneIndex, group, castShadows);
                 }
+            }
+
+            void BuildPartGroup(int32_t boneIndex, const std::vector<const RigBucket*>& nonEmpty, bool castShadows)
+            {
 
                 const uint32_t tintKey = RigQuantizeColor(options_.tintPlaceholder);
                 for (size_t start = 0; start < nonEmpty.size(); start += kMaxSectionsPerPart)
@@ -266,6 +278,7 @@ namespace Assets
 
                     FRigPart part;
                     part.bone = boneIndex;
+                    part.castShadows = castShadows;
 
                     std::vector<Vertex> vertices;
                     std::vector<uint32_t> indices;
@@ -323,7 +336,8 @@ namespace Assets
                     }
 
                     Model model = FProcModel::CreateFromBuffers(
-                        fmt::format("{}__part_{}", asset_.bones[boneIndex].name, start / kMaxSectionsPerPart),
+                        fmt::format("{}__part_{}{}", asset_.bones[boneIndex].name, start / kMaxSectionsPerPart,
+                                    castShadows ? "" : "_glass"),
                         std::move(vertices),
                         std::move(indices),
                         false);

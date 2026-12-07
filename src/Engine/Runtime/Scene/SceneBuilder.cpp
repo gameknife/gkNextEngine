@@ -39,9 +39,18 @@ namespace Assets::SceneBuilder
     uint32_t AddRigSectionMaterial(std::vector<Assets::FMaterial>& materials, const Assets::FRigPart& part,
                                    size_t section)
     {
-        const glm::vec3 color = section < part.sectionColors.size() ? glm::vec3(part.sectionColors[section])
-                                                                    : glm::vec3(0.78f);
+        const glm::vec4 rgba = section < part.sectionColors.size() ? part.sectionColors[section] : glm::vec4(0.78f);
+        const glm::vec3 color(rgba);
         const glm::vec2 surface = part.SectionSurface(section);
+        // Translucent color() = glass, the same rule the SCAD scene loader applies to scene nodes (a visor, a
+        // bubble helmet). An untouched surface is (1, 0); like an unparameterised scene color it means clear glass.
+        if (rgba.a < 0.99f && part.SectionStyle(section).emission <= 0.0f)
+        {
+            Assets::Material glass = Assets::Material::Dielectric(1.45f, surface.x >= 0.99f ? 0.0f : surface.x);
+            glass.Diffuse = glm::vec4(color, rgba.a);
+            materials.push_back({glass});
+            return static_cast<uint32_t>(materials.size() - 1);
+        }
         Assets::FProceduralTextureIds maps;
         if (section < part.sectionTextures.size() && part.sectionTextures[section])
         {

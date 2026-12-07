@@ -6,12 +6,14 @@
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
+#include "Engine/Assets/GPU/UniformBuffer.hpp"
 #include "Engine/Rendering/VulkanBaseRenderer.hpp"
 #include "Engine/Runtime/Components/RenderComponent.hpp"
 #include "Engine/Runtime/Config/CVarSystem.hpp"
 #include "Engine/Runtime/Engine.hpp"
 #include "Engine/Runtime/Interface/AgentQueries.hpp"
 #include "Engine/Runtime/Scene/NodeUtils.hpp"
+#include "Engine/Runtime/Subsystems/NextAudio.hpp"
 #include "Engine/Runtime/Subsystems/NextPhysics.hpp"
 #include "Engine/Utilities/FileHelper.hpp"
 #include "Modules/ScadLoader/ScadModule.hpp"
@@ -20,6 +22,8 @@
 #include <cmath>
 #include <cstdio>
 #include <fmt/format.h>
+#include <limits>
+#include <optional>
 #include <utility>
 #include <SDL3/SDL.h>
 
@@ -34,6 +38,7 @@ namespace
 {
     constexpr const char* kConfigPath = "assets/configs/nextwandering/gameplay.json";
     constexpr const char* kContractsPath = "assets/configs/nextwandering/contracts.json";
+    constexpr const char* kShotMusicFile = "longtake.wav";
     // Load / unload only with the truck (nearly) stopped inside the site ring.
     constexpr float kHaulMaxSpeedMs = 2.0f;
 
@@ -48,6 +53,42 @@ namespace
                name == "we_far_ice_horizon" || name == "we_far_mountain" || name == "we_mega_engine_city" ||
                name == "we_mega_engine_facade" || name == "we_part_ore_load" || name == "nw_cargo" ||
                name == "nw_site";
+    }
+
+    // Distance along a ray to a box (centre, rotation, half extents). A ray that starts inside the box
+    // ignores it, so a probe from a body pressed against a truck is not swallowed by the truck's box.
+    std::optional<float> RayBoxDistance(const glm::vec3& origin, const glm::vec3& direction, const glm::vec3& centre,
+                                        const glm::quat& rotation, const glm::vec3& half)
+    {
+        const glm::quat toLocal = glm::inverse(rotation);
+        const glm::vec3 o = toLocal * (origin - centre);
+        const glm::vec3 d = toLocal * direction;
+        float tNear = -std::numeric_limits<float>::max();
+        float tFar = std::numeric_limits<float>::max();
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            if (std::abs(d[axis]) < 1.0e-6f)
+            {
+                if (std::abs(o[axis]) > half[axis])
+                {
+                    return std::nullopt;
+                }
+                continue;
+            }
+            float t0 = (-half[axis] - o[axis]) / d[axis];
+            float t1 = (half[axis] - o[axis]) / d[axis];
+            if (t0 > t1)
+            {
+                std::swap(t0, t1);
+            }
+            tNear = std::max(tNear, t0);
+            tFar = std::min(tFar, t1);
+            if (tNear > tFar)
+            {
+                return std::nullopt;
+            }
+        }
+        return tNear > 0.0f ? std::optional<float>(tNear) : std::nullopt;
     }
 
     // Layers seen from tens to hundreds of km whose detail is many tiny, far-apart pieces (star
@@ -100,7 +141,7 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     // DLSS Ray Reconstruction requires PathTracing. Use Quality for the long take.
     cvars.SetDefaultFromString("r.rendererType", "0", &error);
     cvars.SetDefaultFromString("r.upscaler.type", "2", &error);
-    cvars.SetDefaultFromString("r.upscaler.qualityMode", "0", &error);
+    cvars.SetDefaultFromString("r.upscaler.qualityMode", "1", &error);
 
     // The pull-out ends ~165 km from the Earth with the sun and star shell up to ~880 km away;
     // reverse-Z float depth keeps that range precise.
@@ -131,6 +172,9 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                              pendingWarp_ = debugWarp_;
                              hasPendingWarp_ = !debugWarp_.empty();
                          });
+    cvars.RegisterString("nw.suitColor", "red", &suitColor_, NextCVar::ECVarFlags::None,
+                         "On-foot suit fabric: red (default, reads against the snow) or white",
+                         [this]() { suitPlayer_.SetSuitColor(suitColor_); });
 }
 
 void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQueryRegistry& reg)
@@ -139,6 +183,11 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("shotTime", [this]() { return static_cast<double>(shotClock_.ShotTime()); });
     reg.Add("beat", [this]() { return static_cast<int64_t>(shotClock_.CurrentBeat()); });
     reg.Add("paused", [this]() { return shotClock_.IsPaused(); });
+    reg.Add("shotMusicPlaying", [this]()
+    {
+        NextAudio* audio = GetEngine().GetAudio();
+        return audio && !shotMusicPath_.empty() && audio->IsSoundPlaying(shotMusicPath_);
+    });
     reg.Add("camKeyCount", [this]() { return static_cast<int64_t>(cameraRail_.KeyCount()); });
     reg.Add("camX", [this]() { return static_cast<double>(activeCamera_.Position.x); });
     reg.Add("camY", [this]() { return static_cast<double>(activeCamera_.Position.y); });
@@ -153,6 +202,15 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("awd", [this]() { return vehicle_.Drivetrain().Awd; });
     reg.Add("diffLock", [this]() { return vehicle_.Drivetrain().DiffLock; });
     reg.Add("surface", [this]() -> std::string { return NextWandering::FSurfaceQuery::SurfaceCode(vehicle_.DominantSurface()); });
+    reg.Add("footGait", [this]() -> std::string { return NextWandering::FSuitPlayer::GaitName(suitPlayer_.Gait()); });
+    reg.Add("footSpeed", [this]() { return static_cast<double>(suitPlayer_.Speed()); });
+    reg.Add("footAnim", [this]() -> std::string { return suitPlayer_.AnimName(); });
+    reg.Add("footOnGround", [this]() { return suitPlayer_.OnGround(); });
+    reg.Add("footJump", [this]() -> std::string { return NextWandering::FSuitPlayer::JumpName(suitPlayer_.Jump()); });
+    reg.Add("footSurface", [this]() -> std::string
+            { return NextWandering::FSurfaceQuery::SurfaceCode(suitPlayer_.Surface()); });
+    reg.Add("cameraArm", [this]() { return static_cast<double>(suitPlayer_.CameraArm()); });
+    reg.Add("suitColor", [this]() -> std::string { return suitPlayer_.SuitColorName(); });
     reg.Add("speedKmh", [this]() { return static_cast<double>(vehicle_.SpeedKmh()); });
     reg.Add("fuel", [this]() { return static_cast<double>(vehicle_.FuelLiters()); });
     reg.Add("winchAttached", [this]() { return winch_.IsAttached(); });
@@ -231,6 +289,14 @@ void NextWanderingGameInstance::OnInit()
     shotClock_.Configure(config_.Shot.DurationSeconds, config_.Shot.BeatTimes);
     shotClock_.SetForcedTime(forcedShotTime_);
     shotClock_.SetDecorLockToShot(plumeLockToShot_);
+
+    const auto musicPath = Utilities::FileHelper::ResolveWritablePath(kShotMusicFile);
+    std::error_code error;
+    if (std::filesystem::is_regular_file(musicPath, error))
+    {
+        shotMusicPath_ = musicPath.generic_string();
+        SPDLOG_INFO("[NextWandering] using local long-take music '{}'", shotMusicPath_);
+    }
 
     std::string scene = config_.ScenePath;
     if (GOption && !GOption->SceneName.empty())
@@ -335,6 +401,7 @@ void NextWanderingGameInstance::OnSceneLoaded()
 void NextWanderingGameInstance::OnSceneUnloaded()
 {
     sceneReady_ = false;
+    UpdateShotMusic(false);
     winch_.OnSceneUnloaded();
     vehicle_.Exit(GetEngine().GetPhysicsEngine());
     suitPlayer_.OnSceneUnloaded();
@@ -361,6 +428,7 @@ void NextWanderingGameInstance::ClearInputState()
     keyUp_ = false;
     keyDown_ = false;
     keyFast_ = false;
+    keyWalk_ = false;
     keySpace_ = false;
     keyWinchReel_ = false;
     jumpQueued_ = false;
@@ -526,7 +594,9 @@ void NextWanderingGameInstance::ExitVehicleToFoot()
     winch_.Detach();
     ClearInputState();
     cameraHandoff_.Begin(activeCamera_, 0.8f);
-    suitPlayer_.Spawn(GetEngine().GetPhysicsEngine(), footPos, 0.0f);
+    // Keep looking the way the cab camera looked, so the hand-off does not swing round.
+    const glm::vec3 viewForward = activeCamera_.Rotation * glm::vec3(0.0f, 0.0f, -1.0f);
+    suitPlayer_.Spawn(GetEngine().GetPhysicsEngine(), footPos, std::atan2(-viewForward.x, -viewForward.z));
     mode_ = EMode::Foot;
     PushToast("已下车步行勘路，车辆拉手刹原地待命 —— [E] 上车 / [Tab] 无损返回长镜头");
 }
@@ -854,6 +924,26 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime)
     }
 }
 
+void NextWanderingGameInstance::UpdateShotMusic(bool playing)
+{
+    NextAudio* audio = GetEngine().GetAudio();
+    if (!audio || shotMusicPath_.empty())
+    {
+        return;
+    }
+    if (!playing)
+    {
+        audio->PauseSound(shotMusicPath_, true);
+        return;
+    }
+    if (!audio->SyncSound(shotMusicPath_, shotClock_.ShotTime(), 0.8f))
+    {
+        SPDLOG_WARN("[NextWandering] could not play long-take music '{}'", shotMusicPath_);
+        audio->PauseSound(shotMusicPath_, true);
+        shotMusicPath_.clear();
+    }
+}
+
 void NextWanderingGameInstance::OnTick(double deltaSeconds)
 {
     const float dt = static_cast<float>(std::min(deltaSeconds, 0.1));
@@ -870,6 +960,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     if (liveWatcher_.Tick(dt, reloadPath))
     {
         SPDLOG_INFO("[NextWandering] live SCAD change detected; rebuilding '{}'", reloadPath);
+        UpdateShotMusic(false);
         GetEngine().RequestLoadScene({.filename = reloadPath});
         return;
     }
@@ -889,7 +980,9 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     shotClock_.Tick(dt, frozen);
     const float shotTime = shotClock_.ShotTime();
     auto& view = GetEngine().GetRenderer().PrimaryView();
-    view.SetAllowMotionBlur(!frozen && cameraRail_.HasKeys() && !shotClock_.IsPaused() && !shotClock_.HasForcedTime());
+    const bool playingShot = !frozen && cameraRail_.HasKeys() && !shotClock_.IsPaused() && !shotClock_.HasForcedTime();
+    view.SetAllowMotionBlur(playingShot);
+    UpdateShotMusic(playingShot);
     using namespace NextWandering::ShotStages;
     const float shutterSettle = glm::smoothstep(kStationShutterSettleStart, kStationShutterSettleEnd, shotTime);
     view.SetMotionBlurShutterScale(glm::mix(1.0f, 0.65f, shutterSettle));
@@ -945,10 +1038,46 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         footIn.Forward = (keyForward_ ? 1.0f : 0.0f) - (keyBack_ ? 1.0f : 0.0f);
         footIn.Right = (keyRight_ ? 1.0f : 0.0f) - (keyLeft_ ? 1.0f : 0.0f);
         footIn.Sprint = keyFast_;
+        footIn.Walk = keyWalk_;
         footIn.Jump = jumpQueued_;
         jumpQueued_ = false;
 
-        suitPlayer_.Update(dt, footIn, levelIndex_.Terrains, 460.0f);
+        NextWandering::FFootWorld footWorld{};
+        footWorld.Terrains = &levelIndex_.Terrains;
+        footWorld.IceBridgeBodies = &levelIndex_.IceBridgeBodyIds;
+        footWorld.DeckBodies = &levelIndex_.DeckBodyIds;
+        footWorld.RayCast = [this](const glm::vec3& origin, const glm::vec3& direction, float maxDistance)
+        {
+            std::optional<float> distance;
+            GetEngine().RayCast(origin, direction, [&](Assets::RayCastResult hit)
+            {
+                if (hit.Hit && hit.T >= 0.0f && hit.T <= maxDistance)
+                {
+                    distance = hit.T;
+                }
+                return true;
+            });
+            // The trucks are ray-cast invisible (they are physics vehicles, not static collision), so the
+            // camera arm tests them as boxes: chassis plus dump bed, ground to roof.
+            const int active = ActiveTruck();
+            const glm::vec3 truckHalf(config_.Vehicle.ChassisHalfExtent.x, 1.9f, config_.Vehicle.ChassisHalfExtent.z);
+            for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
+            {
+                const bool live = i == active;
+                const glm::vec3 ground = live ? vehicle_.GroundPosition() : convoy_.CurrentPose(i).Position;
+                const glm::quat rotation = live ? vehicle_.BodyRotation() : convoy_.CurrentPose(i).Rotation;
+                const std::optional<float> hit =
+                    RayBoxDistance(origin, direction, ground + rotation * glm::vec3(0.0f, truckHalf.y, 0.0f),
+                                   rotation, truckHalf);
+                if (hit && *hit <= maxDistance && (!distance || *hit < *distance))
+                {
+                    distance = hit;
+                }
+            }
+            return distance;
+        };
+        footWorld.BasinHalfExtent = 460.0f;
+        suitPlayer_.Update(dt, footIn, footWorld);
         nearTransporterIdx_ = FindNearestTruck(suitPlayer_.Position(), 12.0f, nearTransporterDist_);
         desiredCam = suitPlayer_.BuildCameraSample();
 
@@ -1127,6 +1256,11 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             winch_.TryAttach(vehicle_, &status);
             PushToast(status);
         }
+        return true;
+    }
+    if (mode_ == EMode::Foot && (key == SDLK_LCTRL || key == SDLK_RCTRL))
+    {
+        keyWalk_ = down;
         return true;
     }
     if (mode_ == EMode::Foot && key == SDLK_SPACE && down && !repeat)

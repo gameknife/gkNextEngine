@@ -17,6 +17,7 @@ namespace Modules::Audio
         void Start() override;
         void Stop() override;
         void PlaySound(const std::string& soundName, bool loop, float volume) override;
+        bool SyncSound(const std::string& soundName, float seconds, float volume) override;
         void PauseSound(const std::string& soundName, bool pause) override;
         bool IsSoundPlaying(const std::string& soundName) override;
         void PlaySfx(const std::string& path, float volume, uint64_t minIntervalMs) override;
@@ -29,6 +30,7 @@ namespace Modules::Audio
         const std::string& GetCurrentMusicPath() const override { return currentMusicPath_; }
 
     private:
+        ma_sound* GetOrLoadSound(const std::string& soundName);
         bool IsSoundAssetAvailable(const std::string& path);
 
         std::unordered_map<std::string, uint64_t> lastPlayMsBySound_;

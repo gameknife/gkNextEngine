@@ -3,6 +3,7 @@
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
 #include "Engine/Runtime/Components/PhysicsComponent.hpp"
+#include "Engine/Runtime/Components/RenderComponent.hpp"
 #include "Engine/Runtime/Scene/SceneBuilder.hpp"
 
 #include <algorithm>
@@ -70,6 +71,16 @@ namespace NextGameplay
             auto partPhysics = std::make_shared<Runtime::PhysicsComponent>();
             partPhysics->SetMobility(Runtime::ENodeMobility::Dynamic);
             renderNode->AddComponent(std::move(partPhysics));
+            if (!part.castShadows)
+            {
+                // Glass, as the scene loader treats it: drawn, but light and GI rays pass through.
+                if (auto render = renderNode->GetComponent<Runtime::RenderComponent>())
+                {
+                    render->SetCastShadows(false);
+                    render->SetRayTraceVisible(false);
+                    render->SetReceiveGI(false);
+                }
+            }
             renderNode->SetParent(boneNodes[part.bone]);
             scene.AddNode(renderNode);
         }

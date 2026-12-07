@@ -16,6 +16,8 @@ public:
     virtual void Stop() = 0;
 
     virtual void PlaySound(const std::string& soundName, bool loop = false, float volume = 1.0f) = 0;
+    // Keep a non-looping sound aligned to a running timeline. Returns false if the sound cannot play.
+    virtual bool SyncSound(const std::string& soundName, float seconds, float volume = 1.0f) = 0;
     virtual void PauseSound(const std::string& soundName, bool pause) = 0;
     virtual bool IsSoundPlaying(const std::string& soundName) = 0;
     virtual void PlaySfx(const std::string& path, float volume = 1.0f, uint64_t minIntervalMs = 50) = 0;

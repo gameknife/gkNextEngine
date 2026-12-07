@@ -391,6 +391,73 @@ TEST_CASE("ScadRig keeps gk_material surfaces as their own sections", "[Unit][Sc
     CHECK(lambert == 1);
 }
 
+TEST_CASE("ScadRig translucent sections become glass like scene nodes", "[Unit][ScadRig]")
+{
+    FRigAsset asset;
+    REQUIRE(BuildRigFromSource(
+        "module bone_root() {\n"
+        "    color([0.9, 0.95, 1.0, 0.2]) sphere(r = 0.2);\n"
+        "    gk_material([0.8, 0.9, 1.0, 0.3], roughness = 0.2) translate([0, 0, 0.5]) sphere(r = 0.1);\n"
+        "    color([0.2, 0.2, 0.2]) translate([0, 0, -0.5]) cube(0.1, center = true);\n"
+        "}\n"
+        "bone_root();\n",
+        asset));
+
+    REQUIRE(asset.parts.size() == 1);
+    const FRigPart& part = asset.parts[0];
+    REQUIRE(part.sectionColors.size() == 3);
+    std::vector<FMaterial> materials;
+    int clear = 0;
+    int frosted = 0;
+    int opaque = 0;
+    for (size_t section = 0; section < part.sectionColors.size(); ++section)
+    {
+        const Material& material =
+            materials[SceneBuilder::AddRigSectionMaterial(materials, part, section)].gpuMaterial_;
+        if (part.sectionColors[section].a > 0.99f)
+        {
+            ++opaque;
+            CHECK(material.MaterialModel == Material::Enum::Lambertian);
+            continue;
+        }
+        CHECK(material.MaterialModel == Material::Enum::Dielectric);
+        CHECK(material.RefractionIndex == Catch::Approx(1.45f));
+        CHECK(material.Diffuse.a == Catch::Approx(part.sectionColors[section].a));
+        // An untouched surface means clear glass; an explicit roughness frosts it.
+        (material.Fuzziness < 0.01f ? clear : frosted) += 1;
+    }
+    CHECK(clear == 1);
+    CHECK(frosted == 1);
+    CHECK(opaque == 1);
+}
+
+TEST_CASE("ScadRig puts shadow-less glass in a part of its own", "[Unit][ScadRig]")
+{
+    FRigAsset asset;
+    REQUIRE(BuildRigFromSource(
+        "module bone_root() {\n"
+        "    gk_material([0.9, 0.95, 1.0, 0.15], shadow = false) sphere(r = 0.2);\n"
+        "    color([0.2, 0.2, 0.2]) translate([0, 0, -0.5]) cube(0.1, center = true);\n"
+        "    color([0.6, 0.1, 0.1]) translate([0, 0, 0.5]) cube(0.1, center = true);\n"
+        "}\n"
+        "bone_root();\n",
+        asset));
+
+    // A bubble helmet must not shadow (or hide from GI) the head inside it, and casting shadows is a
+    // per-node switch: the glass cannot share a part with the opaque sections.
+    REQUIRE(asset.parts.size() == 2);
+    const FRigPart& opaque = asset.parts[0];
+    const FRigPart& glass = asset.parts[1];
+    CHECK(opaque.castShadows);
+    CHECK(opaque.sectionColors.size() == 2);
+    CHECK_FALSE(glass.castShadows);
+    REQUIRE(glass.sectionColors.size() == 1);
+    CHECK(glass.bone == opaque.bone);
+    std::vector<FMaterial> materials;
+    CHECK(materials[SceneBuilder::AddRigSectionMaterial(materials, glass, 0)].gpuMaterial_.MaterialModel ==
+          Material::Enum::Dielectric);
+}
+
 TEST_CASE("ScadRig bakes mirror inside the bone body into geometry", "[Unit][ScadRig]")
 {
     FRigAsset asset;

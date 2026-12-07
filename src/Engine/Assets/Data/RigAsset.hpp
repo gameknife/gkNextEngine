@@ -40,6 +40,10 @@ namespace Assets
         std::vector<std::shared_ptr<const FProceduralTexture>> sectionTextures;
         // Surface style per section (subsurface / sheen / IOR / foliage); empty = all default.
         std::vector<FSurfaceStyle> sectionStyles;
+        // false = gk_material(..., shadow = false) glass (a bubble helmet, a visor): like a scene glass
+        // node it is drawn but casts no shadow and stays out of the ray-traced scene and the GI bake, so
+        // light reaches what is behind it. Such sections never share a part with shadow casters.
+        bool castShadows = true;
 
         // (roughness, metalness) of a section; parts built without surfaces stay Lambertian.
         glm::vec2 SectionSurface(size_t section) const

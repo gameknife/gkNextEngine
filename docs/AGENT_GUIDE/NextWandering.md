@@ -12,7 +12,7 @@
   - `Shot/`：`FShotClock`（`shotTime` 与 `decorTime` 双时钟分离，定格时尾焰持续脉动）、`FCameraRail`（路径形状与节奏分离求解：向心 Catmull-Rom 定形状，弧长对时间做 PCHIP 单调插值定节奏，速度 C1 连续、中途 key 不刹车；朝向用按时间加权角速度的四元数 Bezier）、`FCameraHandoff`（模式间平滑飞镜）、`FFreeCam`（`F9` 自由调镜 + `K` 追加关键帧至 `.scad`）。
   - `Level/`：`FLevelIndex`（扫描 `camkey_*`、`we_veh_transport`、`we_part_portal_gate`、`we_part_plume`、`we_road_ice_bridge` 物理体、`we_bldg_relay_pad`、`we_veh_fuel_tanker`、宇宙阶段节点 `we_sky_cloud_ring`/`we_mega_nozzle`/`we_sky_earth_arc`/`we_sky_earth_limb`/`we_sky_sun`/`we_sky_stars`/`we_sky_station_hero`、地面层可见性隔离集合 `GroundStageNodes`、全部 `winch = true` 锚点，以及货运地图的 `nw_site` / `nw_cargo` / `nw_state` / `deck` 节点与 `nw_bridge_wreck` 冰体）、`FLiveScadWatcher`（0.25 s 轮询源码改动并经 `FindSceneSourceCheck` 预检后热重建）。
   - `World/`：`FAtmosphere`（`ApplyForShot` 按 `Shot/ShotStages.hpp` 的阶段时间做暴雪白屏、工业区浓雾、穿云白屏、等离子白屏、地球侧光、入夜与空间站补光的平滑过渡）、`FEnginePlume`、`FConvoySystem`（按载具编排朝向 `baseRot * +X` 驱动车队/闸门/8 轮与 `RestoreTransporter` 无损复原）、`FSurfaceQuery`（四态极地路况逐轮分类）、`FHaulBook`（纯逻辑合同簿：合同前置与状态、各车货舱、装卸 / 退回 / 救援规则、易碎货物抗震，读 `contracts.json`，单测直接覆盖）、`FHaulWorld`（把合同簿绑到场景：判定圈、货物道具随车与交付后摆放、`nw_state` 结构切换并停放其静态碰撞体、加油点、中继台信标、小地图）、`FSceneMotion`（按 SCAD 里声明的 `anim_*` 参数驱动场景里会动的机器：斗轮、塔吊、矿料流、空间站轮盘与沿路线行驶的矿卡，见 §2"会动的部件"）。
-  - `Player/`：`FSuitPlayer`（`BeforeSceneRebuild` 注入 `we_suit.scad` 防寒服 Rig + `NextCharacterController` 步行勘路 + 1 km 边界提示）。
+  - `Player/`：`FSuitPlayer`（`BeforeSceneRebuild` 注入 `we_suit.scad` 防寒服 Rig；步行 3C 移植自 NextDayz：加速度积分移动、读实测速度的混合空间、倾斜弹簧、头部看向镜头、起跳 / 滞空 / 落地三段、相机臂防穿墙，见 §7；1 km 边界提示）。
   - `Vehicle/`：`FTransporterVehicle`（16.5 t 8×8 双前桥阿克曼转向、8 轮空间最近邻映射、分动箱 `R/N/L/A/H` 与 `DiffLock` 互锁、深雪 `-0.22 m` 车轮视觉下陷与雪阻）、`FVehicleCamera`（SnowRunner 低角度看胎视角 + `C` 键通透驾驶室球形方向盘视角）、`FWinchSystem`（4 车身挂点、射程锚点评分、`AddForceAtPosition` 受控偏心拉拔 `<= 1.4*m*g` + 绷紧防溜索 + 3D 拉伸钢缆渲染）。
   - `UI/WanderingHud.{hpp,cpp}`：2.39:1 宽银幕遮幅、第 10 节拍（`t = 49..54s`）左下角红条"领航员国际空间站"中英双语标题牌、SnowRunner 双底角仪表集群（油耗 / 货舱与易碎货物完好度 / 挡位盘 / AWD / DIFF / 8 轮实时状态）、右上合同面板、站点装卸提示、追踪目标的世界标记（出屏时贴边箭头）、`M` 全图（地形分类小地图 + 站点 + 车 + 全部合同）以及绞盘锚点圆标。
 
@@ -40,7 +40,7 @@
   - 空间站是静止中轴 + 旋转轮盘 `we_sky_station_wheel`。`spin_phase` 选得让 45 s 镜头穿过轮盘平面（中轴局部 r ≈ 46.6、
     方位 −23°）时正好落在两根辐条之间；改转速要同时改相位。中轴上加东西避开镜头飞入扇区（方位 −45°..15°、
     z ≈ −90..215），轮盘上 r = 38..54 的环带只能有辐条。
-- **角色 Rig**：`assets/scad/characters/we_suit.scad`（复用了 `kit_char.scad` 标准骨架与步态 + 自发光头灯与呼吸灯）。
+- **角色 Rig**：`assets/scad/characters/we_suit.scad`，`rig_humanoid.scad` 的 16 骨骼人形（无下颌、无武器骨骼），契约见 §7。
 - **主场景**：`assets/scad/source/wandering/longtake_surface.scad`（1 km 露天矿场 `gk_terrain` + `y = 1120` 的行星发动机与基座巨构城 + 沿拉远轴 `PULL_DIR` 共线排布的地球（`EARTH_R = 4600`，顶冠正对主光柱）、太阳、星壳与空间站（离地心 144 km）。游戏把 `r.camera.farPlane` 默认设为 `2,000,000 m`；运行期由 `UpdateShotStageVisuals` 按纯函数 `f(shotTime)` 切换各层可见性，地面层在等离子白屏中换成地球层，深空不会穿帮）。
   - **四态地表编码**：`kFlagRoad | kFlagPad` → `PackedRoad`（含纯白雪面压实作业坪）；`we_road_ice_bridge` / `nw_bridge_wreck` 物理体或 `Rock (4)` → `BlackIce`（侧向摩擦 `0.22`）；`deck = true` 结构的物理体 → `PackedRoad`；`RockHigh (5)` → `ShallowSnow`；`Snow (6)` → `DeepSnow`（高阻 + `-0.22 m` 车轮下陷）。悬空车轮沿用上次接触的路况、不参与整车路况投票（否则桥面一颠就读到桥下地形）。
 - **货运地图节点契约**（都在 `longtake_surface.scad`，`FLevelIndex` / `FHaulWorld` 按名字和 metadata 绑定）：
@@ -60,7 +60,7 @@
 | 全局 | `H` | 显隐 HUD |
 | `Shot` | `Space` / `Left`/`Right` / `1`–`9` | 暂停 / 步进 ±1 s / 跳至第 1–9 节拍 |
 | `Shot` | `F9` → `WASD/QE` + `K` | 进入自由调镜相机，按 `K` 将当前机位以 `gk_camera_lookat_key` 追加到 `.scad` |
-| `Foot` | `WASD` / `Shift` / `Space` / 右键 / `E` | 防寒服步行勘路 / 急行 / 跳跃 / 视角 / 靠近运载车 12 m 内登车（每台车各自记油量和货舱） |
+| `Foot` | `WASD` / `Ctrl` / `Shift` / `Space` / 右键 / 滚轮 / `E` | 防寒服步行勘路（默认慢跑）/ 慢走 / 冲刺 / 跳跃 / 视角 / 相机距离 / 靠近运载车 12 m 内登车（每台车各自记油量和货舱） |
 | `Drive` | `WASD` / `Space` / `C` / `E` / `R` | 8×8 驾驶 / 手刹 / 切换看胎轨道与球形方向盘驾驶室视角 / 下车（车拉着手刹留在原地） / 原地扶正 |
 | `Drive` | `1`–`5` 或 `Up`/`Down` / `Q` / `X` | 分动箱 `L/A/H/R/N` / `AWD` 全轮驱动 / `DiffLock` 差速锁（严格限 `L/R` 挡） |
 | `Drive` | `F` / `V` / `G` | 挂钩并按住绞收（松开即绷紧防溜） / 轮换车身前/后/左/右 4 挂点 / 脱钩 |
@@ -68,15 +68,22 @@
 | `Drive` | `B` | 呼叫救援：车上的货退回各自仓库，车送回车库停车位 |
 | `Foot` / `Drive` | `J` / `M` | 切换追踪的合同 / 打开或关闭全图 |
 
+长镜头会读取应用数据目录里的 `longtake.wav`（Windows 默认是 `%APPDATA%/gkNext/NextWandering/longtake.wav`）。
+配乐跟随 54 秒镜头时钟，支持暂停、跳节拍与循环。文件由本机提供，随游戏启动读取。
+
 ## 4. CVar、Agent Queries 与验证命令
 
 - **CVar**：`nw.shotTime`（`>=0` 锁定时间轴）、`nw.letterbox`（2.39:1 宽银幕开关）、`nw.plumeLockToShot`、`nw.infiniteFuel`、
   `nw.debugWarp`（调试传送：站点 id —— 驾驶时把车放到站点、步行时把人放到站点旁、其余模式切到自由相机俯拍该站点；
   `@x,y[,heading]` —— 驾驶时把车放到 SCAD 坐标点，heading 为从正东逆时针的角度；
-  `#x,y,z>tx,ty,tz` —— 从长镜头或自由相机把自由相机放到 SCAD 坐标点并看向目标点，用来俯拍检查排布），另默认启用 `r.camera.farPlane = 2000000` 与线性 HDR Bloom (`r.bloom = true`)。
+  `#x,y,z>tx,ty,tz` —— 从长镜头或自由相机把自由相机放到 SCAD 坐标点并看向目标点，用来俯拍检查排布）、
+  `nw.suitColor`（防寒服主色 `red` / `white`，默认 `red`，立即换色不重建场景），另默认启用 `r.camera.farPlane = 2000000` 与线性 HDR Bloom (`r.bloom = true`)。
 - **动态模糊**：播放长镜头时默认开启 `r.motionBlur`，`r.motionBlur.shutterMs` 默认 40 ms，空间站收尾从 49.8 秒起平滑收至 26 ms。`r.motionBlur.maxPixels` 默认将拖影全长限制在 1080p 下 96 px，并按输出高度缩放。暂停、锁定时间轴与切换首帧会跳过运动模糊。
 - **Agent Queries**（`game.*`）：`mode`、`shotTime`、`beat`、`paused`、`camKeyCount`、`convoyCount`、`liveRebuilds`、`nearTransporter`、`gearMode`、`awd`、`diffLock`、`surface`、`speedKmh`、`fuel`、`winchAttached`、`winchHook`、`winchCandidates`、`cameraView`、`playerX`、`playerZ`、`groundY`（脚下地面高度），以及当前相机世界坐标 `camX`、`camY`、`camZ`（对位时确认机位）；场景动态有 `motionParts`（会动的部件数）、
   `motionVehicles`（沿路线行驶的车数）、`vehicle0Travel`（第一辆车的里程，长镜头里等于 `anim_phase + anim_speed × shotTime`）。
+- **步行查询**：`footGait`（`idle` / `walk` / `jog` / `sprint`，按输入）、`footSpeed`（实测水平速度 m/s）、`footAnim`
+  （权重最大的 clip）、`footOnGround`、`footJump`（`none` / `up` / `air` / `down`）、`footSurface`（脚下路况码）、
+  `cameraArm`（相机臂当前长度，被挡时变短）、`suitColor`。
 - **货运查询**：`contractsDone` / `contractsTotal`、`completed`（已完成合同 id，逗号分隔）、`tracked`（追踪中的合同）、`nextStop`（追踪合同的下一站：车上有它要的货就是交付点，否则是取货点）、`activeTruck`、`bayUsed`、`bayCargo`（货物 id 列表）、`nearSite`（所在判定圈）、`fuelOpen`（已开放的加油站点）、`mapOpen`、`flintIntegrity`（易碎货物完好度）、`relayDelivered`（`first_flint` 是否完成）。
 - **常用构建与验收**：
 
@@ -146,3 +153,34 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
   沟底中线不能横着放障碍，北桥头绞盘桩要在沟底车头 32 m 射程内，又要远到收完缆时整车停在便道上。
 - **路况断言看整车投票**：`game.surface` 是 8 个车轮里接触地面的那些投出来的（深雪 / 黑冰 ≥ 2 轮即算），
   路面只有 6.8 m 宽、地形格约 5.7 m，轮子压到路边岩面就会报 `black_ice`，断言路况要选整车都在同一种表面上的位置。
+
+## 7. 步行角色与 3C
+
+- **防寒服资产契约**（`we_suit.scad`）：1 单位 = 1 m、Z 向上、面朝 −Y，`_r` 骨骼在 −X。
+  - 服装主色写 `ROLECOLOR`（`[1, 0, 1]` 占位色），运行时按 `nw.suitColor` 换成红或白；黑色侧片、护膝、靴子等不写占位色。
+  - 头罩挂在 torso 上、半径 0.205，头在里面自由转。玻璃写 `gk_material(半透明色, shadow = false)`：
+    ScadRig 把它拆成单独的部件，不投影、不进光追场景和 GI 烘焙（与场景里的玻璃节点一致）。
+    少了 `shadow = false`，头罩会挡住头部的阴影和 GI，脸在头罩里是黑的。
+  - 运行时要的 clip：`idle`、`walk_` / `run_` / `sprint_` × `f` / `b` / `l` / `r`、`jump_up` / `jump_air_loop` / `jump_down`。
+    步态的 `speed` 必须等于 `FSuitPlayer` 的目标速度（慢走 1.4、慢跑 3.2、冲刺 5.4 m/s），否则脚会打滑。
+  - `use <>` 进来的文件丢掉顶层赋值，库里的常量和调色板都写成函数。
+  - 单测 `NextWandering surface suit rig plants every gait and wears a glass helmet` 检查骨骼和 clip 齐全、每个步态靴底
+    贴地且不穿地（最低点在 ±2 cm 内、支撑相足够长）、头罩是唯一一块不投影的玻璃、三角形预算。改了骨架尺寸、靴子或
+    步态先跑它。
+- **移动**：速度向输入目标积分（地面加速 14、冲刺段 8、刹车 18、空中 2.5 m/s²），厚重防寒服起步和刹停都要时间。
+  路况乘系数：黑冰加速 ×0.30、刹车 ×0.18（会滑），深雪限速 ×0.72 且脚下陷 8 cm，浅雪 ×0.92。
+  动画读的是实测速度（位置差分后平滑），撞墙时指令速度被吃掉，不会贴墙原地跑。
+- **朝向与混合空间**：身体限速转向移动方向（慢走 420°/s，冲刺 220°/s，空中 ×0.35）；混合空间在身体坐标系下读速度，
+  急转身时看到的是侧步、后撤步的过渡。播放速率按混合后的步频算，同一 `locomotion` 同步组保证换步态不错脚。
+- **程序化层**：整体按加速度倾斜（阻尼弹簧，侧倾最大 9°、前后 7°，绕 root 也就是脚底转）；头和躯干看向镜头看的方向
+  （躯干分 25%），镜头从正面看过来时头转向镜头，侧面时回正；冲刺和跳跃时减弱。
+- **跳跃**：按下当帧起跳，三段 `up`（0.26 s）/ `air`（循环）/ `down`（0.40 s，带速落地缩短到 55%）。
+  走下台阶等非跳跃离地先给 0.15 s 宽限，不会一碰坎就进滞空姿势。
+- **相机**：焦点在脚上 1.5 m（竖直方向平滑跟随），冲刺时后拉 0.7 m、FOV +6°。相机臂按 NextDayz 打 3×3 条射线，
+  被挡立即收回、只缓慢放出（5 m/s），视点不低于地面 0.4 m。`Spawn` 的 yaw 是视角朝向，身体面朝同一方向；
+  下车时取驾驶室相机的朝向，交接不甩镜。
+- **两个射线坑**：
+  - 运载车整车 `collision = "none"` 且排除 raycast（见 §2 防自碰撞铁律），引擎射线看不到它们。相机臂在游戏层把每台车
+    当成盒子（底盘半长宽 + 1.9 m 半高）额外测一次；起点在盒子里的射线忽略该盒子，贴着车走时焦点不会被吞掉。
+  - CPU 射线 BVH 只在 `Scene::MarkDirty` 后重建，节点移动（`MarkTransformDirty`）不会更新它，里面的会动部件还停在
+    上次重建时的位置。`Spawn` 会 `MarkDirty` 一次刷新它。

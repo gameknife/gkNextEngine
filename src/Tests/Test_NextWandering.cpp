@@ -8,9 +8,18 @@
 #include "Application/Game/NextWandering/World/HaulBook.hpp"
 #include "Application/Game/NextWandering/World/SceneMotion.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
+#include "Engine/Assets/Data/Material.hpp"
+#include "Engine/Assets/Data/RigAsset.hpp"
 #include "Engine/Runtime/Components/TerrainComponent.hpp"
+#include "Engine/Runtime/Scene/SceneBuilder.hpp"
+#include "Gameplay/Rig/RigLayeredAnimator.h"
+#include "Gameplay/Rig/RigPoseOps.h"
+#include "Modules/ScadLoader/FScadRig.h"
 
+#include <algorithm>
 #include <cmath>
+#include <string>
+#include <vector>
 #include <glm/gtc/quaternion.hpp>
 
 TEST_CASE("FShotClock tracks beats, pause, freeze, forced time and decorative time", "[Unit][NextWandering]")
@@ -583,4 +592,156 @@ TEST_CASE("FSceneMotion samples closed routes with the vehicle heading along the
     ramp.Build({glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(50.0f, 5.0f, 0.0f), glm::vec3(50.0f, 5.0f, -30.0f)});
     const glm::vec3 rampFwd = FSceneMotion::SampleRoute(ramp, 20.0f, 8.0f).Rotation * glm::vec3(1.0f, 0.0f, 0.0f);
     CHECK(rampFwd.y == Catch::Approx(0.0995f).margin(1.0e-3));
+}
+
+namespace
+{
+    // Samples one clip into bind-relative offsets, the way the animators do.
+    NextGameplay::FRigPose SampleSuitClip(const Assets::FRigAsset& asset, const Assets::FRigClip& clip, float time)
+    {
+        NextGameplay::FRigPose pose;
+        pose.Reset(asset.bones.size());
+        for (const Assets::FRigChannel& channel : clip.channels)
+        {
+            NextGameplay::FRigBonePose& bone = pose.bones[channel.bone];
+            if (!channel.position.Keys.empty())
+            {
+                bone.t = channel.position.Sample(time);
+            }
+            if (!channel.rotation.Keys.empty())
+            {
+                bone.r = glm::normalize(channel.rotation.Sample(time));
+            }
+            if (!channel.scale.Keys.empty())
+            {
+                bone.s = channel.scale.Sample(time);
+            }
+        }
+        return pose;
+    }
+
+    // Lowest corner of the boot sole in rig space (engine Y up, ground at 0, toe toward +Z).
+    float SuitSoleHeight(const std::vector<glm::mat4>& transforms, int32_t foot)
+    {
+        constexpr float halfWidth = 0.09f;
+        constexpr float toe = 0.235f;
+        constexpr float heel = 0.09f;
+        float lowest = 1.0e9f;
+        for (const glm::vec3& corner : {glm::vec3(halfWidth, 0.0f, toe), glm::vec3(-halfWidth, 0.0f, toe),
+                                        glm::vec3(halfWidth, 0.0f, -heel), glm::vec3(-halfWidth, 0.0f, -heel)})
+        {
+            lowest = std::min(lowest, glm::vec3(transforms[foot] * glm::vec4(corner, 1.0f)).y);
+        }
+        return lowest;
+    }
+}
+
+TEST_CASE("NextWandering surface suit rig plants every gait and wears a glass helmet",
+          "[Unit][NextWandering][ScadRig]")
+{
+    Assets::FRigAsset asset;
+    std::string error;
+    std::vector<std::string> warnings;
+    REQUIRE(Assets::FScadRigLoader::LoadRig("assets/scad/characters/we_suit.scad", Assets::ScadRigLoadOptions{},
+                                                  asset, error, &warnings));
+    for (const std::string& warning : warnings)
+    {
+        UNSCOPED_INFO("warning: " << warning);
+    }
+    CHECK(warnings.empty());
+
+    REQUIRE(asset.bones.size() == 16);
+    for (const char* bone : {"bone_root", "bone_pelvis", "bone_torso", "bone_head", "bone_upperarm_l", "bone_forearm_l",
+                             "bone_hand_l", "bone_upperarm_r", "bone_forearm_r", "bone_hand_r", "bone_thigh_l",
+                             "bone_calf_l", "bone_foot_l", "bone_thigh_r", "bone_calf_r", "bone_foot_r"})
+    {
+        CHECK(asset.FindBone(bone) >= 0);
+    }
+    for (const char* clip : {"idle", "jump_up", "jump_air_loop", "jump_down"})
+    {
+        CHECK(asset.FindClip(clip) != nullptr);
+    }
+    CHECK(asset.FindClip("idle")->loop);
+    CHECK(asset.FindClip("jump_air_loop")->loop);
+    CHECK_FALSE(asset.FindClip("jump_down")->loop);
+
+    // Every gait direction plants both boots for most of its stance and never sinks a sole.
+    const int32_t footL = asset.FindBone("bone_foot_l");
+    const int32_t footR = asset.FindBone("bone_foot_r");
+    std::vector<glm::mat4> transforms;
+    const std::vector<std::pair<std::string, float>> gaits = {{"walk", 0.64f}, {"run", 0.40f}, {"sprint", 0.30f}};
+    for (const auto& [prefix, duty] : gaits)
+    {
+        for (const char* direction : {"_f", "_b", "_l", "_r"})
+        {
+            const std::string name = prefix + direction;
+            const Assets::FRigClip* clip = asset.FindClip(name);
+            REQUIRE(clip != nullptr);
+            CHECK(clip->loop);
+            constexpr int samples = 64;
+            float lowest = 1.0e9f;
+            int plantedL = 0;
+            int plantedR = 0;
+            for (int i = 0; i < samples; ++i)
+            {
+                const NextGameplay::FRigPose pose =
+                    SampleSuitClip(asset, *clip, clip->duration * static_cast<float>(i) / samples);
+                NextGameplay::ComputeRigComponentTransforms(asset, pose, transforms);
+                const float soleL = SuitSoleHeight(transforms, footL);
+                const float soleR = SuitSoleHeight(transforms, footR);
+                lowest = std::min({lowest, soleL, soleR});
+                plantedL += soleL < 0.02f ? 1 : 0;
+                plantedR += soleR < 0.02f ? 1 : 0;
+            }
+            INFO(name << ": lowest sole " << lowest << ", planted L " << plantedL << " R " << plantedR);
+            CHECK(lowest > -0.02f);
+            CHECK(lowest < 0.02f);
+            CHECK(plantedL >= static_cast<int>(samples * duty * 0.7f));
+            CHECK(plantedR >= static_cast<int>(samples * duty * 0.7f));
+        }
+    }
+    // Standing and landing keep both boots on the ground, not in it.
+    for (const char* name : {"idle", "jump_down"})
+    {
+        const Assets::FRigClip* clip = asset.FindClip(name);
+        REQUIRE(clip != nullptr);
+        for (const float t : {0.0f, clip->duration * 0.5f, clip->duration})
+        {
+            NextGameplay::ComputeRigComponentTransforms(asset, SampleSuitClip(asset, *clip, t), transforms);
+            INFO(name << " at " << t);
+            CHECK(SuitSoleHeight(transforms, footL) > -0.02f);
+            CHECK(SuitSoleHeight(transforms, footR) > -0.02f);
+        }
+    }
+
+    // The bubble is real glass on the torso (the head turns inside it), and the suit fabric is tintable.
+    const int32_t torso = asset.FindBone("bone_torso");
+    int glassSections = 0;
+    int tintableSections = 0;
+    std::vector<Assets::FMaterial> materials;
+    for (const Assets::FRigPart& part : asset.parts)
+    {
+        for (size_t section = 0; section < part.sectionColors.size(); ++section)
+        {
+            tintableSections += part.sectionTintable[section] ? 1 : 0;
+            if (part.sectionColors[section].a < 0.99f)
+            {
+                CHECK(part.bone == torso);
+                CHECK_FALSE(part.castShadows);
+                const uint32_t index = Assets::SceneBuilder::AddRigSectionMaterial(materials, part, section);
+                CHECK(materials[index].gpuMaterial_.MaterialModel == Assets::Material::Enum::Dielectric);
+                ++glassSections;
+            }
+        }
+    }
+    CHECK(glassSections == 1);
+    CHECK(tintableSections >= 10);
+
+    size_t triangles = 0;
+    for (const Assets::Model& model : asset.partModels)
+    {
+        triangles += model.NumberOfIndices() / 3;
+    }
+    INFO("suit triangles: " << triangles);
+    CHECK(triangles < 14000);
 }

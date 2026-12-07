@@ -459,11 +459,12 @@ module we_part_chassis(collision = "none")
             translate([5.72, 0.0, 1.54]) we_boxc([0.14, 2.60, 0.14]);
         }
 
-        // 双前大灯 + 车顶双远光探照灯 + 顶部频闪警告灯 + 红色双尾灯
+        // 双前大灯 + 车顶双远光探照灯 + 顶部警告灯 + 红色双尾灯
         we_m_emit(we_LAMP_COLD(), e = 56.0)
         {
-            translate([5.86, -1.08, 1.42]) we_boxc([0.14, 0.64, 0.32]);
-            translate([5.86, 1.08, 1.42]) we_boxc([0.14, 0.64, 0.32]);
+            // 镜片外表面 x = 6.00，突出保险杠 x = 5.93；背面嵌进保险杠。
+            for (sy = [-1, 1])
+                translate([5.93, sy * 1.08, 1.42]) we_boxc([0.14, 0.64, 0.32]);
             translate([4.52, -0.88, 3.84]) we_boxc([0.28, 0.44, 0.28]);
             translate([4.52, 0.88, 3.84]) we_boxc([0.28, 0.44, 0.28]);
         }
@@ -1592,19 +1593,19 @@ module we_sta_ring_face(rin, rout, zf, bays, rows, sub, step, seed, ws = 1.0)
             for (k = [0 : bays - 1], h = [0, 1], sz = [-1, 1])
                 if ((k + h) % 2 == c)
                     rotate([0, 0, (k + 0.5) * span])
-                        translate([h == 0 ? (rin + rm) / 2 : (rm + rout) / 2, 0, sz * (zf + 0.3)])
-                            we_boxc([(rout - rin) / 2 - 2.4, wt, 0.6]);
+                        // 面板从环面隆起 0.6，背面嵌入环体，避免和环面共面。
+                        translate([h == 0 ? (rin + rm) / 2 : (rm + rout) / 2, 0, sz * (zf + 0.15)])
+                            we_boxc([(rout - rin) / 2 - 2.4, wt, 0.9]);
         }
-    for (c = [0, 1])
-        we_m_emit(c == 0 ? [0.86, 0.94, 1.0] : we_LAMP_WARM(), e = c == 0 ? 9.5 : 6.5)
-        {
-            for (k = [0 : bays - 1], j = [0 : sub - 1], ri = [0 : len(rows) - 1], sz = [-1, 1])
-                // 冷白 0..45、暖橙 46..51（同一个随机数分两档）
-                if (abs(we_rnd(seed * 7919 + k * 131 + j * 17 + ri * 5 + (sz > 0 ? 3 : 0), 100) - (c == 0 ? 22.5 : 48.5))
-                    < (c == 0 ? 23.0 : 3.0))
-                    rotate([0, 0, (k + 0.5) * span + (j - (sub - 1) / 2) * step])
-                        translate([rows[ri], 0, sz * (zf + 0.75)]) we_boxc([1.1 * ws, 2.3 * ws, 0.5]);
-        }
+    for (k = [0 : bays - 1], j = [0 : sub - 1], ri = [0 : len(rows) - 1], sz = [-1, 1])
+    {
+        roll = we_rnd(seed * 7919 + k * 131 + j * 17 + ri * 5 + (sz > 0 ? 3 : 0), 100);
+        // 沿用已点亮的位置，每扇窗只生成一块镜片。大多数冷白，少量暖橙。
+        if (roll >= 46 && roll < 52)
+            we_m_emit(roll < 51 ? [0.86, 0.94, 1.0] : we_LAMP_WARM(), e = roll < 51 ? 9.5 : 6.5)
+                rotate([0, 0, (k + 0.5) * span + (j - (sub - 1) / 2) * step])
+                    translate([rows[ri], 0, sz * (zf + 0.75)]) we_boxc([1.1 * ws, 2.3 * ws, 0.5]);
+    }
 }
 
 // 平面桁架段：沿 +X 从 r0 到 r1，上下弦杆在 z = ±zc，n 格竖杆 + 交替斜撑
@@ -1617,7 +1618,7 @@ module we_sta_truss(r0, r1, zc = 8, n = 4)
         translate([r0 + i * dx, 0, 0]) we_boxc([1.2, 1.2, 2 * zc]);
     for (i = [0 : n - 1])
         translate([r0 + (i + 0.5) * dx, 0, 0]) rotate([0, (i % 2 == 0 ? 1 : -1) * atan(2 * zc / dx), 0])
-            we_boxc([sqrt(dx * dx + 4 * zc * zc), 1.0, 1.0]);
+            we_boxc([sqrt(dx * dx + 4 * zc * zc), 1.0 + 0.3 * (i % 2), 1.0]);
 }
 
 // 散热板：沿 +X 伸出的吊杆上挂 4 块浅色散热板（板面法线 ±Y，高 30），深色横向集管条
@@ -1631,7 +1632,7 @@ module we_sta_radiator(len = 96)
             translate([14 + i * (pw + 2) + pw / 2, 0, 0]) we_boxc([pw, 0.8, 30]);
     gk_material([0.26, 0.28, 0.32], roughness = 0.5, metalness = 0.3)
         for (i = [0 : 3], z = [-12 : 6 : 12])
-            translate([14 + i * (pw + 2) + pw / 2, 0, z]) we_boxc([pw, 1.1, 0.5]);
+            translate([14 + i * (pw + 2) + pw / 2, 0, z]) we_boxc([pw - 0.5, 1.1, 0.5]);
     we_m_emit(we_LAMP_RED(), e = 14.0)
         translate([len + 0.8, 0, 0]) sphere(r = 1.0, $fn = 8);
 }
@@ -1713,7 +1714,8 @@ module we_sky_station_hero(spin = 5, spin_phase = 0, collision = "none")
                 for (b = [0 : 19], i = [0 : 5])
                     if (b != 9 && b != 10)
                         rotate([0, 0, 60 + i * 60]) translate([29.45, 0, -218.5 + b * 23])
-                            rotate([(b % 2 == 0 ? 1 : -1) * 55.9, 0, 0]) we_boxc([1.0, 1.0, 41.1]);
+                            // 交替宽度让两段斜撑搭接处的侧面错开。
+                            rotate([(b % 2 == 0 ? 1 : -1) * 55.9, 0, 0]) we_boxc([1.0 + 0.3 * (b % 2), 1.0, 41.1]);
             }
             // 更密的中轴舷窗（落在加强肋与舱壁之间，跳过对接套环覆盖处；镜头贴着飞过，窗小、亮度低一档）
             we_m_emit([0.80, 0.90, 1.0], e = 6.0)
@@ -1757,6 +1759,10 @@ module we_sky_station_hero(spin = 5, spin_phase = 0, collision = "none")
 // 空间站旋转轮盘：局部原点 = 轮心，转轴 = SCAD Z（与中轴同轴）。四层同心环 + 8 根辐条 + 舷窗光缝 + 轮毂套环
 module we_sky_station_wheel(anim_spin = 5, anim_phase = 0, anim_axis = "z", collision = "none")
 {
+    spoke_root = 34;
+    spoke_end = 272;
+    rail_root = spoke_root + 0.5;
+    rail_end = 260;
     gk_flatten()
     {
         // 1. 四层宏伟同心旋转居住与工业环（带柔和地照钛钢反射 + 正面强日光，呈现电影级硬表面金属细节！）
@@ -1799,7 +1805,8 @@ module we_sky_station_wheel(anim_spin = 5, anim_phase = 0, anim_axis = "z", coll
             for (k = [0 : 35])
             {
                 rotate([0, 0, k * 10])
-                    translate([197, 0, 0]) we_boxc([34, 5.5, 36]);
+                    // 加强肋略低于暗钢环带的两面（z = ±18），让交接处只露出一层表面。
+                    translate([197, 0, 0]) we_boxc([34, 5.5, 35.4]);
             }
             for (k = [0 : 23])
             {
@@ -1821,18 +1828,22 @@ module we_sky_station_wheel(anim_spin = 5, anim_phase = 0, anim_axis = "z", coll
                 cylinder(r = 200, h = 36, center = true, $fn = 48);
                 cylinder(r = 194, h = 42, center = true, $fn = 48);
             }
-            // 4 根重型主对接桁架辐条 + 4 根斜向辅助辐条
+            // 每根辐条从轮毂单向伸出。主辐条略高于内核心环面（z = ±11）。
             for (k = [0 : 3])
             {
                 rotate([0, 0, k * 90])
                 {
-                    we_boxc([544, 14, 22]);
-                    translate([0, 0, 14]) we_boxc([520, 6, 6]);
-                    translate([0, 0, -14]) we_boxc([520, 6, 6]);
+                    translate([(spoke_root + spoke_end) / 2, 0, 0])
+                        we_boxc([spoke_end - spoke_root, 14, 22.8]);
+                    for (sz = [-1, 1])
+                        translate([(rail_root + rail_end) / 2, 0, sz * 14])
+                            we_boxc([rail_end - rail_root, 6, 6]);
                 }
             }
             for (k = [0 : 3])
-                rotate([0, 0, k * 90 + 45]) we_boxc([520, 8, 12]);
+                rotate([0, 0, k * 90 + 45])
+                    translate([(spoke_root + rail_end) / 2, 0, 0])
+                        we_boxc([rail_end - spoke_root, 8, 12]);
         }
         // 3. 精细微尺度科幻舷窗光缝（细条清晰银白微光，杜绝波点感！）
         we_m_emit([0.86, 0.94, 1.0], e = 9.5)
@@ -1859,11 +1870,6 @@ module we_sky_station_wheel(anim_spin = 5, anim_phase = 0, anim_axis = "z", coll
                 rotate([0, 0, k * 15 + 7.5])
                     translate([127, 0, 13.5]) we_boxc([4.0, 1.3, 1.2]);
             }
-            // 4 根主辐条细长通道光丝
-            for (k = [0 : 3])
-                rotate([0, 0, k * 90])
-                    for (rr = [85, 162, 228])
-                        translate([rr, 0, 11.5]) we_boxc([14.0, 1.3, 1.0]);
         }
         // 4. 少量暖琥珀工程舱灯 + 中轴 MOSS 红光导航信标
         we_m_emit(we_LAMP_WARM(), e = 6.5)
@@ -1899,7 +1905,7 @@ module we_sky_station_wheel(anim_spin = 5, anim_phase = 0, anim_axis = "z", coll
                     rotate([(m % 2 == 0 ? 1 : -1) * 33, 0, 0]) we_boxc([1.0, 1.0, 35.8]);
             }
             for (k = [0 : 47], sz = [-1, 1])
-                rotate([0, 0, k * 7.5]) translate([289.5, 0, sz * 15]) we_boxc([17, 1.6, 1.6]);
+                rotate([0, 0, k * 7.5]) translate([289.5, 0, sz * 15]) we_boxc([17, 1.2, 1.6]);
         }
         we_m_emit([0.86, 0.94, 1.0], e = 24.0)
             for (k = [0 : 7], sz = [-1, 1])
@@ -1907,7 +1913,7 @@ module we_sky_station_wheel(anim_spin = 5, anim_phase = 0, anim_axis = "z", coll
         we_m_emit(we_LAMP_RED(), e = 16.0)
             for (k = [0 : 7])
                 rotate([0, 0, k * 45]) translate([300, 0, 15]) sphere(r = 1.2, $fn = 8);
-        // 7. 环与环之间的辅助桁架（在 8 根辐条之间）+ 辐条顶面灯带
+        // 7. 环与环之间的辅助桁架（在 8 根辐条之间）
         gk_material([0.34, 0.37, 0.42], roughness = 0.5, metalness = 0.3)
             for (k = [0 : 7])
                 rotate([0, 0, k * 45 + 22.5])
@@ -1916,10 +1922,6 @@ module we_sky_station_wheel(anim_spin = 5, anim_phase = 0, anim_axis = "z", coll
                     we_sta_truss(140, 182, 8, 4);
                     we_sta_truss(212, 246, 8, 3);
                 }
-        we_m_emit([0.86, 0.94, 1.0], e = 9.0)
-            for (k = [0 : 3], rr = [60 : 12 : 264], sz = [-1, 1])
-                if (we_rnd(k * 53 + rr + sz * 7, 100) < 45)
-                    rotate([0, 0, k * 90]) translate([rr, 0, sz * 11.5]) we_boxc([5.0, 1.2, 1.0]);
         // 轮毂轴承套环：静止中轴与旋转轮盘的分界（转动时套环上的螺栓座一圈圈掠过）
         gk_material([0.30, 0.33, 0.38], roughness = 0.5, metalness = 0.3)
         {

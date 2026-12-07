@@ -14,10 +14,16 @@
 #include "Engine/Runtime/Scene/SceneBuilder.hpp"
 #include "Gameplay/Rig/RigLayeredAnimator.h"
 #include "Gameplay/Rig/RigPoseOps.h"
+#include "Modules/ScadLoader/FScadEvaluator.h"
+#include "Modules/ScadLoader/FScadLexer.h"
+#include "Modules/ScadLoader/FScadParser.h"
 #include "Modules/ScadLoader/FScadRig.h"
+#include "Modules/ScadLoader/FScadShared.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <set>
 #include <string>
 #include <vector>
 #include <glm/gtc/quaternion.hpp>
@@ -299,6 +305,47 @@ TEST_CASE("FWinchSystem clamps pull force to <= 1.4*m*g and holds taut arrestor 
     CHECK(glm::length(taut) <= safetyCap + 1.0f);
 }
 
+
+TEST_CASE("NextWandering station windows have no duplicate emitting faces", "[Unit][NextWandering][Scad]")
+{
+    namespace Scad = Assets::Scad;
+    Scad::ScadProgram kit;
+    std::string error;
+    REQUIRE(Scad::LoadScadProgram("assets/scad/lib/kit_wandering.scad", kit, error));
+    std::vector<Scad::Token> tokens;
+    Scad::Scope scope;
+    REQUIRE(Scad::ScadLexer::Tokenize("we_sky_station_wheel();", tokens, error));
+    REQUIRE(Scad::ScadParser::Parse(tokens, scope, error));
+    Scad::SceneEvalResult result;
+    REQUIRE(Scad::ScadEvaluator::EvaluateScene(scope, kit.modules, kit.functions, {}, result, error));
+    REQUIRE(result.roots.size() == 1);
+    REQUIRE(result.warningCount == 0);
+
+    using Triangle = std::array<std::array<double, 3>, 3>;
+    std::set<Triangle> emittingFaces;
+    size_t duplicateCount = 0;
+    for (const auto& mesh : result.roots.front().meshes)
+    {
+        if (mesh.material.style.emission <= 0.0f)
+        {
+            continue;
+        }
+        for (size_t i = 0; i + 2 < mesh.tris.size(); i += 3)
+        {
+            Triangle triangle{};
+            for (size_t corner = 0; corner < triangle.size(); ++corner)
+            {
+                const auto& p = mesh.tris[i + corner];
+                triangle[corner] = {p.x, p.y, p.z};
+            }
+            // Compare the three cyclic vertex orderings of the same front face.
+            std::rotate(triangle.begin(), std::min_element(triangle.begin(), triangle.end()), triangle.end());
+            duplicateCount += !emittingFaces.insert(triangle).second;
+        }
+    }
+    REQUIRE_FALSE(emittingFaces.empty());
+    CHECK(duplicateCount == 0);
+}
 
 namespace
 {

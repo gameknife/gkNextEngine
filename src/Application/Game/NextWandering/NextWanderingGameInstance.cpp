@@ -360,6 +360,30 @@ void NextWanderingGameInstance::OnSceneLoaded()
 
     levelIndex_ = NextWandering::FLevelIndex::Build(scene, config_.Shot.PathName);
     cameraRail_.SetKeys(levelIndex_.CameraKeys);
+    orbitLayers_.clear();
+    stationOrigin_ = glm::vec3(0.0f);
+    orbitRebased_ = false;
+    if (levelIndex_.StationHeroNode && cameraRail_.HasKeys())
+    {
+        const std::shared_ptr<Assets::Node> layers[] = {
+            levelIndex_.EarthArcNode, levelIndex_.EarthLimbNode, levelIndex_.SunNode,
+            levelIndex_.StarsNode, levelIndex_.StationHeroNode,
+        };
+        // The bundled orbital layers are separate scene roots. Custom scenes may group them
+        // under other nodes, whose local transforms cannot be shifted by a world-space offset.
+        if (std::all_of(std::begin(layers), std::end(layers),
+                        [](const auto& node) { return !node || node->GetParent() == nullptr; }))
+        {
+            stationOrigin_ = levelIndex_.StationHeroNode->Translation();
+            for (const auto& node : layers)
+            {
+                if (node)
+                {
+                    orbitLayers_.emplace_back(node, node->Translation());
+                }
+            }
+        }
+    }
     if (cameraRail_.Duration() > 1.0f)
     {
         shotClock_.Configure(cameraRail_.Duration(), config_.Shot.BeatTimes);
@@ -380,10 +404,10 @@ void NextWanderingGameInstance::OnSceneLoaded()
     convoy_.Update(shotClock_.ShotTime());
     motion_.Update(shotClock_.ShotTime(), true, 0.0f, {}, nullptr);
     plume_.Update(shotClock_.DecorTime());
-    UpdateShotStageVisuals(shotClock_.ShotTime());
-    haul_.UpdateVisuals(scene, GetEngine().GetPhysicsEngine(), true, true, true, 0.0f);
     previousShotTime_ = shotClock_.ShotTime();
     activeCamera_ = cameraRail_.Sample(previousShotTime_);
+    UpdateShotStageVisuals(previousShotTime_);
+    haul_.UpdateVisuals(scene, GetEngine().GetPhysicsEngine(), true, true, true, 0.0f);
     scene.MarkTransformDirty();
     sceneReady_ = true;
 
@@ -409,6 +433,8 @@ void NextWanderingGameInstance::OnSceneUnloaded()
     haul_.Clear();
     motion_.Clear();
     plume_.Clear();
+    orbitLayers_.clear();
+    orbitRebased_ = false;
     cameraRail_.Clear();
     cameraHandoff_.Cancel();
     mode_ = EMode::Shot;
@@ -836,7 +862,8 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime)
         // from the Earth's centre: the renderer adds an analytic sun disk to the sky in the light
         // direction, which then sits on the sphere (hidden behind the Earth with it, emerging at
         // the limb with it) instead of showing as a second sun a second early.
-        const glm::vec3 toSun = levelIndex_.SunNode->WorldTranslation() - activeCamera_.Position;
+        const glm::vec3 cameraPosition = orbitRebased_ ? activeCamera_.Position - stationOrigin_ : activeCamera_.Position;
+        const glm::vec3 toSun = levelIndex_.SunNode->WorldTranslation() - cameraPosition;
         if (glm::length(toSun) > 1.0f)
         {
             sky.HasSpaceSun = true;
@@ -859,6 +886,19 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime)
     const bool showStars = inShot && shotTime >= kStarsVisible;
     const bool showLimb = inShot && shotTime >= kLimbVisible;
     const bool showStation = inShot && shotTime >= kStationVisible;
+    const bool rebaseOrbit = showStation && !orbitLayers_.empty() && stationOrigin_ != glm::vec3(0.0f);
+    const glm::vec3 orbitOrigin = rebaseOrbit ? stationOrigin_ : glm::vec3(0.0f);
+    if (rebaseOrbit != orbitRebased_)
+    {
+        // At station distances, world-space float rounding perturbs visibility and shadow-ray
+        // origins. Translate every orbital layer and the render camera by the same amount.
+        orbitRebased_ = rebaseOrbit;
+        for (const auto& [node, authoredTranslation] : orbitLayers_)
+        {
+            node->SetTranslation(authoredTranslation - orbitOrigin);
+        }
+        GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
+    }
 
     const uint32_t stageMask = (showGround ? 1u : 0u) | (showCloudNozzle ? 2u : 0u) | (showEarth ? 4u : 0u) |
                                (showStation ? 8u : 0u) | (showGroundPlumes ? 16u : 0u) | (showSun ? 32u : 0u) |
@@ -917,7 +957,7 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime)
         if (distance > radius * 1.02f)
         {
             const float k = radius / distance;
-            levelIndex_.EarthLimbNode->SetTranslation(centre + (toCamera / distance) * (radius * k));
+            levelIndex_.EarthLimbNode->SetTranslation((centre - orbitOrigin) + (toCamera / distance) * (radius * k));
             levelIndex_.EarthLimbNode->SetScale(levelIndex_.EarthLimbBaseScale * std::sqrt(1.0f - k * k));
             levelIndex_.EarthLimbNode->RecalcTransform(true);
         }
@@ -1143,7 +1183,12 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
     {
         return false;
     }
-    NextWandering::FCameraRail::FillEngineCamera(activeCamera_, outRenderCamera);
+    NextWandering::FCameraSample renderCamera = activeCamera_;
+    if (orbitRebased_)
+    {
+        renderCamera.Position -= stationOrigin_;
+    }
+    NextWandering::FCameraRail::FillEngineCamera(renderCamera, outRenderCamera);
     return true;
 }
 

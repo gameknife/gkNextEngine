@@ -171,11 +171,18 @@ namespace NextWandering
             const glm::vec3 axis = glm::normalize(sky.StationAxis);
             const glm::vec3 right(1.0f, 0.0f, 0.0f);
             const glm::vec3 up = glm::normalize(glm::cross(axis, right));
-            const glm::vec3 laneKey = glm::normalize(0.55f * axis + 0.6f * right - 0.3f * up);
-            const glm::vec3 holdKey = glm::normalize(0.6f * axis - 0.5f * right + 0.6f * up);
+            const glm::vec3 laneSide = 0.6f * right - 0.3f * up;
+            const glm::vec3 holdSide = -0.5f * right + 0.6f * up;
+            const float laneElevation = std::atan2(0.55f, glm::length(laneSide));
+            const float holdElevation = std::atan2(0.6f, glm::length(holdSide));
+            const float uHold = SmoothStep(kStationHoldKeyIn, kStationHoldKeyIn + 1.8f, t);
+            // Sweep around the station axis. A great-circle blend of the two full directions
+            // swings almost head-on to the wheel halfway through, causing a brief light flash.
+            const glm::vec3 side = SlerpDirection(glm::normalize(laneSide), glm::normalize(holdSide), uHold);
+            const float elevation = glm::mix(laneElevation, holdElevation, uHold);
+            const glm::vec3 stationKey = axis * std::sin(elevation) + side * std::cos(elevation);
             const float uLane = SmoothStep(kStationKeyIn, kStationKeyIn + 1.5f, t);
-            sunDir = SlerpDirection(sunDir, laneKey, uLane);
-            sunDir = SlerpDirection(sunDir, holdKey, SmoothStep(kStationHoldKeyIn, kStationHoldKeyIn + 1.8f, t));
+            sunDir = SlerpDirection(sunDir, stationKey, uLane);
             // Softer key on the station: its plain hull panels clip to white under the full sun.
             stationKeyDim = uLane;
         }

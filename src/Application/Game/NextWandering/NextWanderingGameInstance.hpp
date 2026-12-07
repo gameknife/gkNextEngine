@@ -113,6 +113,9 @@ private:
     int nearTransporterIdx_ = -1;
     float nearTransporterDist_ = 999.0f;
     uint32_t lastStageMask_ = 0xFFFFFFFFu;
+    std::vector<std::pair<std::shared_ptr<Assets::Node>, glm::vec3>> orbitLayers_;
+    glm::vec3 stationOrigin_{0.0f};
+    bool orbitRebased_ = false;
     int playerTruckIdx_ = -1;            // last truck the player drove (spawn point when roaming starts)
     std::vector<float> truckFuel_;       // litres per convoy truck; < 0 = full tank
     bool refuelingNow_ = false;

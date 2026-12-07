@@ -7,6 +7,7 @@
 
 namespace Assets
 {
+    class Node;
     class Scene;
 }
 
@@ -20,6 +21,12 @@ namespace NextWandering
         // Engine-space pull axis (Earth centre -> station), along which the camera leaves the Earth.
         bool HasStationAxis = false;
         glm::vec3 StationAxis{0.0f, 0.0f, 1.0f};
+        const Assets::Node* CloudDeck = nullptr;
+        const Assets::Node* NozzleClouds = nullptr;
+        float NozzleIgnition = 0.0f;
+        glm::vec3 PlanetCenter{};
+        float PlanetRadius = 0.0f;
+        float CloudTime = 0.0f;
     };
 
     // Drives the long take's light as a pure function of shot time: blizzard daylight on the

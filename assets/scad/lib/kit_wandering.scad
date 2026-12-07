@@ -1215,7 +1215,7 @@ module we_sky_cloud_ring(collision = "none")
 }
 
 // Beat 6 (t=27-31s): 巨型行星发动机俯视炽橙环形喷口（12 辐射桁架清晰不爆白 + 翻滚云环 + 蓝白冲天光束！）
-module we_mega_nozzle(collision = "none")
+module we_mega_nozzle(collision = "none", clouds = true, plasma_meshes = true)
 {
     gk_flatten()
     {
@@ -1271,29 +1271,35 @@ module we_mega_nozzle(collision = "none")
                 rotate([0, 0, k * 30])
                     translate([126, 0, -1]) we_boxc([200, 5.5, 5.5]);
         }
-        // 5b. 炉膛各处向上喷出的成簇细等离子光丝（参考帧 t≈26-29 s：俯视喷口时一根根淡紫白光柱迎面射来）
-        for (k = [0 : 79])
+        // 独立预览保留几何光丝。长镜头使用有透射渐变的实时喷流。
+        if (plasma_meshes)
         {
-            ang = k * 137.508;
-            rr = 40 + 185 * sqrt((k + 0.5) / 80);
-            len = we_rndr(k * 13 + 3, 900, 2300);
-            rad = we_rndr(k * 13 + 5, 0.6, 1.7);
-            rotate([0, 0, ang]) translate([rr, 0, -20])
+            for (k = [0 : 79])
             {
-                we_m_emit([0.95, 0.74, 0.92], e = 2.2)
-                    cylinder(r1 = rad, r2 = rad * 0.25, h = len, $fn = 6);
-                we_m_emit([1.0, 0.86, 0.70], e = 16.0)
-                    cylinder(r1 = rad * 1.8, r2 = rad * 0.9, h = 14, $fn = 6);
+                ang = k * 137.508;
+                rr = 40 + 185 * sqrt((k + 0.5) / 80);
+                len = we_rndr(k * 13 + 3, 900, 2300);
+                rad = we_rndr(k * 13 + 5, 0.6, 1.7);
+                rotate([0, 0, ang]) translate([rr, 0, -20])
+                {
+                    we_m_emit([0.95, 0.74, 0.92], e = 2.2)
+                        cylinder(r1 = rad, r2 = rad * 0.25, h = len, $fn = 6);
+                    we_m_emit([1.0, 0.86, 0.70], e = 16.0)
+                        cylinder(r1 = rad * 1.8, r2 = rad * 0.9, h = 14, $fn = 6);
+                }
             }
+            we_m_emit([0.80, 0.78, 1.0], e = 1.6)
+                translate([0, 0, 20]) cylinder(r1 = 12, r2 = 6, h = 2500, $fn = 12);
+            we_m_emit(we_PLUME_IN(), e = 2.5)
+                translate([0, 0, 24]) cylinder(r1 = 10, r2 = 5.5, h = 2600, $fn = 12);
         }
-        // 6. 喷口正中央的淡紫白等离子主光柱：俯视喷口时（参考 t≈26-29 s）只是细光丝中较亮的一束，
-        //    真正的冲天白光柱由 28.8 s 起的等离子白场接管
-        we_m_emit([0.80, 0.78, 1.0], e = 1.6)
-            translate([0, 0, 20]) cylinder(r1 = 12, r2 = 6, h = 2500, $fn = 12);
-        we_m_emit(we_PLUME_IN(), e = 2.5)
-            translate([0, 0, 24]) cylinder(r1 = 10, r2 = 5.5, h = 2600, $fn = 12);
     }
-    // 5. 翻滚环抱井口的云海（与喷口主体一起装进同一个 Model，合计约 61k 三角，守住 65535 上限）。
+    if (clouds) we_sky_nozzle_clouds();
+}
+
+module we_sky_nozzle_clouds(collision = "none")
+{
+    // 环抱井口的几何云海，用于关闭体积云时的对照和回退。
     //    参考片 t≈26-29 s：云团贴着井口外壁翻涌，
     //    顶部高出井沿，把近侧钢壁整个盖住；受光顶面亮灰、背光处深灰；外圈连成铺到 r ≈ 650 m 的云海
     // 5a. 内圈 48 团，每团一个主云球 + 3 个高低错落的副云球，球心压在钢壁外侧；受光面亮灰、背光深灰
@@ -1344,8 +1350,8 @@ module we_mega_nozzle(collision = "none")
 // Beat 7-9 (t=30-43s): 一颗连续的地球（局部原点 = 球心，半径 R）。
 //   平流层贴地平线 → 俯视云海与成片行星发动机光针 → 拉远成完整球体 → 转到背阳面，全程同一个球，
 //   不再在两套缩比地球之间换景。光针集中在球顶（+Z）冠区，主光柱从球顶正中射出。
-//   大陆/云系斑块单独成子节点以守住单 Model 65535 三角上限。
-//   冠区细节（光针、光点、积云团）按最近的块中心分成 tile_n 个子节点，几何以块中心为原点：
+//   地表是独立球面，运行时为它绑定经纬度底图。回退云单独成组，可独立于地表和光针隐藏。
+//   冠区的光针、光点和回退云按最近的块中心分块，几何以块中心为原点：
 //   GPU 顶点坐标是半精度浮点（最大 65504、相对精度 1/2048），整颗球放在一个节点里时球面 4.6 km
 //   处的精度只有 2-4 m，米级粗细的光针和云团会被量化成折线；分块后块内坐标 < 1.5 km。
 function we_earth_tiles(n, max_deg) =
@@ -1362,41 +1368,45 @@ function we_earth_puff_dir(k, puffs) =
      k * 137.508 + we_rndr(k * 31 + 2, -2, 2)];
 
 module we_sky_earth_arc(R = 4600, cap_deg = 58, jets = 300, dots = 900, puffs = 860, tile_n = 40,
-                        collision = "none")
+                        collision = "none", plasma_meshes = true)
 {
-    gk_flatten()
+    we_sky_earth_surface(R = R);
+    if (plasma_meshes)
     {
-        // 冰封海洋基底：受太阳与天光照明（不能带 emission：gk_material 的 emission > 0 会变成不受光的纯发光面）
-        gk_material([0.10, 0.15, 0.22], roughness = 0.9)
-            gk_texture("snow", scale = 260.0, relief = 0.06)
-                sphere(r = R, $fn = 96);
-        // 球顶正中的主光柱（与地面阶段穿出的那根同轴）
-        translate([0, 0, R - 2])
+        gk_flatten()
         {
-            we_m_emit([0.28, 0.68, 1.0], e = 11.5)
-                cylinder(r1 = 16, r2 = 6.0, h = 1900, $fn = 14);
-            we_m_emit(we_PLUME_IN(), e = 28.0)
-                cylinder(r1 = 6.4, r2 = 2.2, h = 2000, $fn = 10);
-            we_m_emit([0.55, 0.88, 1.0], e = 18.0)
-                cylinder(r1 = 34, r2 = 14, h = 30, $fn = 10);
+            translate([0, 0, R - 2])
+            {
+                we_m_emit([0.28, 0.68, 1.0], e = 11.5)
+                    cylinder(r1 = 16, r2 = 6.0, h = 1900, $fn = 14);
+                we_m_emit(we_PLUME_IN(), e = 28.0)
+                    cylinder(r1 = 6.4, r2 = 2.2, h = 2000, $fn = 10);
+                we_m_emit([0.55, 0.88, 1.0], e = 18.0)
+                    cylinder(r1 = 34, r2 = 14, h = 30, $fn = 10);
+            }
         }
+        tiles = we_earth_tiles(tile_n, cap_deg + 18);
+        jt = [for (k = [0 : jets - 1]) we_earth_tile_of(we_earth_jet_dir(k, jets, cap_deg), tiles)];
+        dt = [for (k = [0 : dots - 1]) we_earth_tile_of(we_earth_dot_dir(k, cap_deg), tiles)];
+        for (i = [0 : tile_n - 1])
+            rotate([0, tiles[i][0], tiles[i][1]]) translate([0, 0, R])
+                we_sky_earth_tile(R = R, tc = tiles[i], cap_deg = cap_deg, jets = jets,
+                                  jet_ids = [for (k = [1 : jets - 1]) if (jt[k] == i) k],
+                                  dot_ids = [for (k = [0 : dots - 1]) if (dt[k] == i) k]);
     }
-    tiles = we_earth_tiles(tile_n, cap_deg + 18);
-    jt = [for (k = [0 : jets - 1]) we_earth_tile_of(we_earth_jet_dir(k, jets, cap_deg), tiles)];
-    dt = [for (k = [0 : dots - 1]) we_earth_tile_of(we_earth_dot_dir(k, cap_deg), tiles)];
-    pt = [for (k = [0 : puffs - 1]) we_earth_tile_of(we_earth_puff_dir(k, puffs), tiles)];
-    for (i = [0 : tile_n - 1])
-        rotate([0, tiles[i][0], tiles[i][1]]) translate([0, 0, R])
-            we_sky_earth_tile(R = R, tc = tiles[i], cap_deg = cap_deg, jets = jets, puffs = puffs,
-                              jet_ids = [for (k = [1 : jets - 1]) if (jt[k] == i) k],
-                              dot_ids = [for (k = [0 : dots - 1]) if (dt[k] == i) k],
-                              puff_ids = [for (k = [0 : puffs - 1]) if (pt[k] == i) k]);
-    we_sky_earth_clouds(R = R);
+    if (puffs > 0) we_sky_earth_clouds(R = R, puffs = puffs, cap_deg = cap_deg, tile_n = tile_n);
 }
 
-// 地球冠区的一块（局部原点 = 块中心 tc 的球面点，+Z = 球面法线）：块内的光针、光点与积云团。
-module we_sky_earth_tile(R = 4600, tc = [0, 0], cap_deg = 58, jets = 300, puffs = 860,
-                         jet_ids = [], dot_ids = [], puff_ids = [], collision = "none")
+module we_sky_earth_surface(R = 4600, collision = "none")
+{
+    gk_crease(20)
+        gk_material([0.045, 0.19, 0.40], roughness = 0.9)
+            sphere(r = R, $fn = 96);
+}
+
+// 地球冠区的一块（局部原点 = 块中心 tc 的球面点，+Z = 球面法线）。
+module we_sky_earth_tile(R = 4600, tc = [0, 0], cap_deg = 58, jets = 300,
+                         jet_ids = [], dot_ids = [], collision = "none")
 {
     // 元素按球心坐标摆放，再整体变换回块的局部坐标
     translate([0, 0, -R]) rotate([0, -tc[0], 0]) rotate([0, 0, -tc[1]])
@@ -1425,8 +1435,25 @@ module we_sky_earth_tile(R = 4600, tc = [0, 0], cap_deg = 58, jets = 300, puffs 
                 we_m_emit([0.42, 0.78, 1.0], e = we_rndr(k * 29 + 7, 8, 16))
                     cylinder(r1 = we_rndr(k * 29 + 9, 4.5, 7.5), r2 = 2.0, h = 28, $fn = 5);
         }
-        // 积云团（参考 t≈33-37 s：一团团受光的暖白积云，云隙里露出暗色冰原与发动机光点）：
-        //   主团 + 三个随机侧瓣（相邻云团互相搭接成片），gk_puff_normals 让整团像一个蓬松体受光
+    }
+}
+
+// 地球体积云关闭时显示的网格云。按原冠区布局分块，保留海岸与光针。
+module we_sky_earth_clouds(R = 4600, collision = "none", puffs = 860, cap_deg = 58, tile_n = 40)
+{
+    tiles = we_earth_tiles(tile_n, cap_deg + 18);
+    pt = [for (k = [0 : puffs - 1]) we_earth_tile_of(we_earth_puff_dir(k, puffs), tiles)];
+    for (i = [0 : tile_n - 1])
+        rotate([0, tiles[i][0], tiles[i][1]]) translate([0, 0, R])
+            we_sky_earth_cloud_tile(R = R, tc = tiles[i], puffs = puffs,
+                                    puff_ids = [for (k = [0 : puffs - 1]) if (pt[k] == i) k]);
+}
+
+module we_sky_earth_cloud_tile(R = 4600, tc = [0, 0], puffs = 860, puff_ids = [], collision = "none")
+{
+    translate([0, 0, -R]) rotate([0, -tc[0], 0]) rotate([0, 0, -tc[1]])
+    gk_flatten()
+    {
         gk_material([0.95, 0.89, 0.79], roughness = 0.95)
             gk_texture("snow", scale = 40.0, relief = 0.2)
             {
@@ -1449,46 +1476,6 @@ module we_sky_earth_tile(R = 4600, tc = [0, 0], cap_deg = 58, jets = 300, puffs 
                             }
                 }
             }
-    }
-}
-
-// 暖褐大陆、白色云系与极地冰盖斑块（偏心略小球体冒出基底形成自然边界）
-module we_sky_earth_clouds(R = 4600, collision = "none")
-{
-    gk_flatten()
-    {
-        // [方向(倾角, 方位), 冒出角半径, 类型 0=大陆 1=云 2=冰]；球顶冠区以云为主（参考 t≈30-35 s 满眼云海）
-        for (pt = [
-            [6, 30, 20, 0], [16, 210, 15, 0], [24, 120, 13, 0], [36, 300, 22, 0], [52, 170, 26, 0],
-            [70, 60, 24, 0], [96, 240, 30, 0], [120, 10, 26, 0],
-            [44, 30, 18, 1], [60, 260, 20, 1],
-            [84, 140, 24, 1], [110, 300, 22, 1],
-            [150, 90, 28, 2], [160, 270, 30, 2]
-        ])
-        {
-            th = pt[0];
-            ph = pt[1];
-            a = pt[2];
-            // 偏心球：球心沿方向偏移 c、半径 R - dd，正中冒出 h 米、在角半径 a 处没入基底球。
-            // h 要大于斑块球与基底球各自的分段弦高差（$fn 56 时约 7 m），斑块才不会被基底球穿出。
-            h = (pt[3] == 1) ? 26.0 : ((pt[3] == 0) ? 16.0 : 20.0);
-            c = h / (1 - cos(a));
-            dd = c * cos(a);
-            rotate([0, th, ph]) translate([0, 0, c])
-            {
-                if (pt[3] == 0)
-                    gk_material([0.20, 0.20, 0.22], roughness = 0.92)
-                        gk_texture("frost", scale = 150.0, relief = 0.10)
-                            sphere(r = R - dd, $fn = 56);
-                else if (pt[3] == 1)
-                    gk_material([0.88, 0.90, 0.93], roughness = 0.95)
-                        gk_texture("snow", scale = 120.0, relief = 0.12)
-                            sphere(r = R - dd, $fn = 56);
-                else
-                    gk_material([0.90, 0.93, 0.97], roughness = 0.9)
-                        sphere(r = R - dd, $fn = 48);
-            }
-        }
     }
 }
 

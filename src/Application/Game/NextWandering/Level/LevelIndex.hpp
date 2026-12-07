@@ -107,7 +107,11 @@ namespace NextWandering
         std::vector<std::shared_ptr<Assets::Node>> GroundStageNodes;
         std::shared_ptr<Assets::Node> CloudRingNode;
         std::shared_ptr<Assets::Node> NozzleNode;
+        std::shared_ptr<Assets::Node> NozzleCloudsNode;
         std::shared_ptr<Assets::Node> EarthArcNode;
+        std::shared_ptr<Assets::Node> EarthSurfaceNode;
+        std::shared_ptr<Assets::Node> EarthCloudsNode;
+        float EarthSurfaceRadius = 0.0f;
         std::shared_ptr<Assets::Node> EarthLimbNode;
         // Earth radius (the limb module's R) and the limb ring's authored placement, which the game
         // slides onto the planet's tangent circle as the camera approaches or leaves.

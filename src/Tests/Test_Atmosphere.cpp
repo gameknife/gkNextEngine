@@ -12,7 +12,11 @@
 TEST_CASE("Atmosphere parameter layout matches the Slang contract", "[Unit][Atmosphere]")
 {
     STATIC_REQUIRE(alignof(Assets::FAtmosphereParams) == 16);
-    STATIC_REQUIRE(sizeof(Assets::FAtmosphereParams) == 160);
+    STATIC_REQUIRE(sizeof(Assets::FLocalCloudLayer) == 80);
+    STATIC_REQUIRE(offsetof(Assets::FLocalCloudLayer, NoiseOffset) == 32);
+    STATIC_REQUIRE(offsetof(Assets::FLocalCloudLayer, InnerLightRadiance) == 48);
+    STATIC_REQUIRE(offsetof(Assets::FLocalCloudLayer, PlanetRadius) == 64);
+    STATIC_REQUIRE(sizeof(Assets::FAtmosphereParams) == 320);
     STATIC_REQUIRE(offsetof(Assets::FAtmosphereParams, RayleighScattering) == 0);
     STATIC_REQUIRE(offsetof(Assets::FAtmosphereParams, MieScattering) == 16);
     STATIC_REQUIRE(offsetof(Assets::FAtmosphereParams, OzoneAbsorption) == 48);
@@ -21,6 +25,7 @@ TEST_CASE("Atmosphere parameter layout matches the Slang contract", "[Unit][Atmo
     STATIC_REQUIRE(offsetof(Assets::FAtmosphereParams, AerialPerspectiveMaxDistance) == 112);
     STATIC_REQUIRE(offsetof(Assets::FAtmosphereParams, FogInscatteringColor) == 128);
     STATIC_REQUIRE(offsetof(Assets::FAtmosphereParams, FogHeightFalloff) == 144);
+    STATIC_REQUIRE(offsetof(Assets::FAtmosphereParams, LocalClouds) == 160);
 
     STATIC_REQUIRE(offsetof(Assets::UniformBufferObject, AtmosphereReserved0) ==
                    offsetof(Assets::UniformBufferObject, AtmosphereParams) + sizeof(uint64_t));
@@ -60,6 +65,10 @@ TEST_CASE("Environment atmosphere features are disabled by default", "[Unit][Atm
     REQUIRE_FALSE(environment.AtmosphereEnabled);
     REQUIRE_FALSE(environment.AerialPerspectiveEnabled);
     REQUIRE_FALSE(environment.HeightFogEnabled);
+    for (const auto& cloud : environment.Atmosphere.LocalClouds)
+    {
+        REQUIRE(cloud.Extinction == 0.0f);
+    }
 }
 
 TEST_CASE_METHOD(EngineTestFixture, "Atmosphere GI refreshes when irradiance changes at a stationary sun",

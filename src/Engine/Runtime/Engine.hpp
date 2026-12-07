@@ -146,6 +146,7 @@ public:
     double GetDeltaSeconds() const { return frameState_.deltaSeconds; }
     double GetSmoothDeltaSeconds() const { return frameState_.smoothedDeltaSeconds; }
     float GetFrameRate() const { return frameState_.frameRate; }
+    uint32_t GetFrameRateLimit() const;
     uint32_t GetTotalFrames() const { return frameState_.totalFrames; }
     NextRenderer::EApplicationStatus GetEngineStatus() const { return status_; }
 

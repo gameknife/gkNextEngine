@@ -329,11 +329,18 @@ namespace Assets
 
     Model FProcModel::CreateSphere(const vec3& center, float radius)
     {
-        const int slices = 32;
-        const int stacks = 16;
+        return CreateSphere(center, radius, 32, 16);
+    }
+
+    Model FProcModel::CreateSphere(const vec3& center, float radius, int slices, int stacks)
+    {
+        slices = std::clamp(slices, 3, 256);
+        stacks = std::clamp(stacks, 2, 128);
 
         std::vector<Vertex> vertices;
         std::vector<uint32_t> indices;
+        vertices.reserve(static_cast<size_t>(slices + 1) * (stacks + 1));
+        indices.reserve(static_cast<size_t>(slices) * stacks * 6);
 
         const float j0Delta = float(M_PI) / static_cast<float>(stacks);
         float j0 = 0.f;

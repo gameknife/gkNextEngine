@@ -398,13 +398,20 @@ NextEngine::NextEngine(Runtime::Config::Options& options, void* userdata)
     GK_LOG_STAGE("---- Next Engine Initialized in {}", stopwatch.elapsed_ms());
 }
 
+uint32_t NextEngine::GetFrameRateLimit() const
+{
+    return gameInstance_ && status_ == NextRenderer::EApplicationStatus::Running
+        ? gameInstance_->GetFrameRateLimit()
+        : 0;
+}
+
 void NextEngine::UpdateFramePacerConfig()
 {
     Runtime::FFramePacer::FConfig config{};
     config.paceDelta = config_.userSettings.FramePacing;
     config.limitBurst = config_.userSettings.FramePacingLimitBurst;
-    // Only a vsync present mode has a cadence to pace against. Immediate and Mailbox loops are
-    // meant to run free, and their wall-clock delta is already the interval the frame is shown for.
+    config.frameRateLimit = GetFrameRateLimit();
+    // The display cadence applies to vsync present modes. An application can also set its own cadence.
     if (renderer_ && renderer_->HasSwapChain())
     {
         const VkPresentModeKHR presentMode = renderer_->SwapChain().PresentMode();
@@ -419,13 +426,13 @@ void NextEngine::UpdateFramePacerConfig()
     const auto& previous = framePacer_.Config();
     if (config.paceDelta != previous.paceDelta || config.limitBurst != previous.limitBurst ||
         config.vsyncPresentMode != previous.vsyncPresentMode ||
-        config.displayRefreshHz != previous.displayRefreshHz)
+        config.displayRefreshHz != previous.displayRefreshHz || config.frameRateLimit != previous.frameRateLimit)
     {
-        SPDLOG_INFO("Frame pacing: delta={} burstLimit={} presentMode={} display={:.2f}Hz",
-                    config.paceDelta ? "display cadence" : "wall clock",
+        SPDLOG_INFO("Frame pacing: delta={} burstLimit={} presentMode={} display={:.2f}Hz frameRateLimit={}",
+                    config.frameRateLimit > 0 ? "fixed cadence" : (config.paceDelta ? "display cadence" : "wall clock"),
                     config.limitBurst ? "on" : "off",
                     config.vsyncPresentMode ? "vsync" : "unsynchronized",
-                    config.displayRefreshHz);
+                    config.displayRefreshHz, config.frameRateLimit);
     }
     framePacer_.Configure(config);
 }

@@ -41,6 +41,7 @@ namespace Assets
             FogBaseHeight = 0.0f;
             FogStartDistance = 0.0f;
             FogMaxOpacity = 0.95f;
+            LocalClouds = {};
         }
 
         glm::vec3 RayleighScattering{};
@@ -65,6 +66,7 @@ namespace Assets
         float FogBaseHeight{};
         float FogStartDistance{};
         float FogMaxOpacity{};
+        std::array<FLocalCloudLayer, ATMOSPHERE_MAX_LOCAL_CLOUDS> LocalClouds{};
     };
 
     inline constexpr float defaultCameraFarPlane = 10000.0f;

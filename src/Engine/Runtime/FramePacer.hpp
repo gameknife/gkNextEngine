@@ -1,10 +1,11 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 
 namespace Runtime
 {
-    // Frame pacing for a vsync-presented loop.
+    // Frame pacing for a vsync-presented loop or an explicit frame rate limit.
     //
     // Under a vsync present mode the display consumes exactly one presented image per refresh, so
     // the interval a frame is actually on screen for is the refresh period -- not the wall-clock
@@ -33,6 +34,7 @@ namespace Runtime
             // 0 when unknown. Burst limiting needs a real refresh rate: holding frames against a
             // guessed period would cap the loop below what the display can actually show.
             double displayRefreshHz = 0.0;
+            uint32_t frameRateLimit = 0;
         };
 
         void Configure(const FConfig& config);
@@ -41,7 +43,7 @@ namespace Runtime
         // cadence -- a scene load, a swapchain rebuild, a window that stopped rendering.
         void Reset();
 
-        // Blocks until this frame's slot in the display cadence, when burst limiting is engaged.
+        // Blocks until the next frame slot when a rate limit or burst limiting is active.
         // Call at the top of the tick, before the frame's timestamp is taken.
         void Hold();
         // Wall-clock delta in, the delta the simulation should advance by out.

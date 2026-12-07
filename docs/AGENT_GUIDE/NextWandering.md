@@ -74,6 +74,7 @@
 ## 4. CVar、Agent Queries 与验证命令
 
 - **CVar**：`nw.shotTime`（`>=0` 锁定时间轴）、`nw.letterbox`（2.39:1 宽银幕开关）、`nw.plumeLockToShot`、`nw.infiniteFuel`、
+  `nw.volumetricClouds`（默认开启，关闭后显示塔身、喷口和地球的网格云，可在同一机位对照）、
   `nw.debugWarp`（调试传送：站点 id —— 驾驶时把车放到站点、步行时把人放到站点旁、其余模式切到自由相机俯拍该站点；
   `@x,y[,heading]` —— 驾驶时把车放到 SCAD 坐标点，heading 为从正东逆时针的角度；
   `#x,y,z>tx,ty,tz` —— 从长镜头或自由相机把自由相机放到 SCAD 坐标点并看向目标点，用来俯拍检查排布）、
@@ -121,9 +122,16 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
   x ≈ 13–15 处贴北坑壁爬升，夹在 x = −6 与 x = 32 两条斜坡传送带之间。挪动这些结构前先核对净空，镜头穿进模型
   会出黑帧。
 - **镜头调色**：地面段天光 ×0.68、太阳 ×0.92（参考片雪面偏灰蓝）；10–19 s 坑里把天光补回 ×1.0，因为 28° 的太阳
-  让东坑沿把坑底大半压在阴影里。穿云白屏是灰蓝雾而不是纯白，紧挨镜头的装甲壁仍留剪影。
-- **喷口是一口深井**：井沿高出炉膛约 155 m，26.3–29 s 以约 37° 俯角环绕。环抱井口的云海和喷口主体合成一个
-  Model（约 61k 三角），加云团时注意 65535 上限，超限会在加载日志里告警。
+  让东坑沿把坑底大半压在阴影里。贴塔穿云时，局部体积云和灰蓝雾压低远处结构的对比度，近处装甲仍留剪影。
+- **喷口是一口深井**，井沿高出炉膛约 155 m，26.3–29 s 以约 37° 俯角环绕。`we_sky_cloud_ring` 和
+  `we_sky_nozzle_clouds` 提供体积云的位置，也提供关闭体积云时的网格回退。云的厚度、密度和炉口暖光在
+  `World/Atmosphere.cpp` 调整。井口用稀薄的云保留辐条轮廓，30.15 s 切到地球时开始采样球形云层。
+- **点火与蓝色喷流**由镜头时间驱动。井口先冒出短促的金色火丝，28.83 s 起中心火柱抬升并照亮云层，白场遮住地球换层。
+  地球主柱周围先露出近处的长柱，再显出更远的发动机群。`Process.NextWanderingPlasma.comp.slang` 计算柱芯、外晕和地表光团，
+  用场景深度截断，并按视线上的雾和云衰减亮度。
+- **地球表面与云**。`we_sky_earth_surface` 用 NASA GIBS 的 Blue Marble 底图（NASA Earth Observatory、Reto Stöckli 等），
+  通过经纬度 UV 显示海洋、陆地与冰盖。`World/Atmosphere.cpp` 控制地球云底高度、厚度与覆盖率，云与地表共用球心，跟随空间站阶段的原点移动。
+  [NASA Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/) · [NASA GIBS 地表底图](https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=BlueMarble_ShadedRelief_Bathymetry&STYLES=&FORMAT=image/jpeg&SRS=EPSG:4326&BBOX=-180,-90,180,90&WIDTH=4096&HEIGHT=2048)
 - **镜头 key 只在两端缓入缓出**：中间 key 一律 `linear`，`FCameraRail` 保证速度连续。PCHIP 在急刹段会让相机
   落后于下一个 key（43.3 s 前约 200 m），需要某个时刻在某处时，把 key 放得更深一些，再用 `camX/Y/Z` 查询核对。
 - **运行时读的是构建副本**：游戏读 `out/build/windows/assets/` 下的拷贝。改了 `.scad` 后要重新构建
@@ -134,7 +142,7 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
   （`nw_droad`）、矩形禁区（`IND_RECTS`：厂房、管廊、管线走廊、仓库、中继坪、铁路线）、坑口半径、坡道扇区（`nw_sb_clear`）。
   加新结构时把它的占地补进对应禁区表，再用 `align.py --view` 俯拍确认。
 - **半精度顶点**：局部坐标不能超过 65504，细节要靠近节点原点。星壳在 module 内按 52.5 km 建再 ×8，
-  地球上的云和光针按 tile 分块。详见 [SCAD 加载器：大尺度场景与顶点精度](SCADLoader.md#大尺度场景与顶点精度)。
+  地球上的光针和网格回退云按 tile 分块。详见 [SCAD 加载器：大尺度场景与顶点精度](SCADLoader.md#大尺度场景与顶点精度)。
 - **发光体不受光照**：带 emission 的材质是纯发光体。云、地表这类要被太阳照亮的面不能加 emission。
 - **雾色是辐亮度**：雾的内散射颜色 = `FogColor × fogRadiance`（`gameplay.json`），白屏和浓雾都按这个量级给颜色。
 - **太空光照方向必须指向太阳节点**：天空会在光照方向画一个解析太阳圆盘，光照方向和 `we_sky_sun` 不一致就会出现

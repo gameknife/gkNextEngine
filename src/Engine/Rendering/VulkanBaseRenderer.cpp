@@ -1591,7 +1591,7 @@ namespace Vulkan
 
         frameGeneration_.hudlessImages.clear();
         const bool frameGenerationActive = temporalSuperResolutionActive_ &&
-            frameSettings_.userSettings.FrameGeneration &&
+            frameGenerationSwapchainRequested_ &&
             SupportsFrameGeneration(activeUpscalerType_);
         if (frameGenerationActive)
         {
@@ -1809,7 +1809,8 @@ namespace Vulkan
             HasAny(requestedContract.post, EPostProcess::Upscale) &&
             (!requestedTypeInfo.requiresRayReconstruction ||
              HasAny(requestedContract.post, EPostProcess::RayReconstruction));
-        frameGenerationSwapchainRequested_ = settings.FrameGeneration &&
+        frameGenerationSuppressedByFrameLimit_ = engine->GetFrameRateLimit() > 0;
+        frameGenerationSwapchainRequested_ = settings.FrameGeneration && !frameGenerationSuppressedByFrameLimit_ &&
             SupportsFrameGeneration(requestedUpscalerType) && canActivateRequestedType;
         const VkPresentModeKHR requestedPresentMode =
             frameGenerationSwapchainRequested_
@@ -2447,6 +2448,16 @@ namespace Vulkan
 
         UpdateSceneViewportRect();
 
+        auto* engine = NextEngine::GetInstance();
+        const bool frameLimitActive = engine->GetFrameRateLimit() > 0;
+        if (frameLimitActive != frameGenerationSuppressedByFrameLimit_ &&
+            (frameGenerationSwapchainRequested_ || (engine->GetUserSettings().FrameGeneration &&
+             temporalSuperResolutionActive_ && SupportsFrameGeneration(activeUpscalerType_))))
+        {
+            // Frame generation owns presentation through the swapchain. Release or restore that
+            // ownership on a cadence change, keeping the user's setting for normal play.
+            RequestRecreateSwapChain();
+        }
         if (requestRecreateSwapChain_)
         {
             RecreateSwapChain();
@@ -2455,7 +2466,6 @@ namespace Vulkan
         }
 
         const auto noTimeout = std::numeric_limits<uint64_t>::max();
-        auto* engine = NextEngine::GetInstance();
         frameSettings_.userSettings = engine->GetUserSettings();
         frameSettings_.progressiveRendering = engine->IsProgressiveRendering();
         frameSettings_.offlineProgressivePathTracing = engine->IsOfflineProgressivePathTracing();
@@ -2468,7 +2478,7 @@ namespace Vulkan
             atmosphere_->SyncRuntimeResources();
         }
         const bool frameGenerationEnabled = !frameSettings_.progressiveRendering && settings.FrameGeneration &&
-            SupportsFrameGeneration(activeUpscalerType_) && temporalSuperResolutionActive_ &&
+            frameGenerationSwapchainRequested_ && SupportsFrameGeneration(activeUpscalerType_) && temporalSuperResolutionActive_ &&
             !loading;
 
         // Loading frames only clear the swapchain and render the warm-up overlay. Do not enter
@@ -3817,7 +3827,7 @@ namespace Vulkan
         inputs.upscalerType = temporalSuperResolutionActive_
             ? activeUpscalerType_
             : Rendering::Upscaler::EUpscalerType::None;
-        inputs.enableFrameGeneration = settings.FrameGeneration &&
+        inputs.enableFrameGeneration = settings.FrameGeneration && frameGenerationSwapchainRequested_ &&
             SupportsFrameGeneration(inputs.upscalerType);
         inputs.superResolutionMode = effectiveSuperResolutionMode_;
         inputs.frameGenerationMultiplier = std::clamp(settings.FrameGenerationMultiplier, 2u, 4u);

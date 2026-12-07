@@ -10,6 +10,21 @@
 public static const uint ATMOSPHERE_FLAG_SKY = 1u << 0u;
 public static const uint ATMOSPHERE_FLAG_AERIAL_PERSPECTIVE = 1u << 1u;
 public static const uint ATMOSPHERE_FLAG_HEIGHT_FOG = 1u << 2u;
+public static const uint ATMOSPHERE_FLAG_LOCAL_CLOUDS = 1u << 3u;
+public static const uint ATMOSPHERE_MAX_LOCAL_CLOUDS = 2u;
+
+// A world-aligned cloud deck or, with PlanetRadius > 0, a layer above a sphere.
+// Distances are in world units.
+public struct ATMOS_ALIGN_16 FLocalCloudLayer
+{
+    public float3 Center;             public float OuterRadius;
+    public float HalfHeight;          public float InnerRadius;
+    public float EdgeWidth;           public float Extinction;
+    public float3 NoiseOffset;        public float NoiseScale;
+    public float3 InnerLightRadiance; public float InnerLightRadius;
+    public float PlanetRadius;        public float BaseAltitude;
+    public float Thickness;           public float Coverage;
+};
 
 // Shared CPU/GPU contract. Distances in the physical atmosphere model are kilometres;
 // AerialPerspectiveMaxDistance and fog distances/heights remain in engine world units.
@@ -39,6 +54,8 @@ public struct ATMOS_ALIGN_16 FAtmosphereParams
     public float3 FogInscatteringColor; public float FogDensity;
     public float FogHeightFalloff;      public float FogBaseHeight;
     public float FogStartDistance;      public float FogMaxOpacity;
+
+    public FLocalCloudLayer LocalClouds[ATMOSPHERE_MAX_LOCAL_CLOUDS];
 };
 
 #ifndef __cplusplus

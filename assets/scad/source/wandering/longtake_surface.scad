@@ -1297,7 +1297,8 @@ translate([0, 1120, 0]) we_mega_engine_city(a0 = 118, a1 = 178, r0 = 500, r1 = 6
 for (p = [[18, 600, 300, 30, 1], [-8, 548, 250, 24, 2]])
     ter_place(TERR, p[0], p[1], -2) nw_base_tower(h = p[2], w = p[3], seed = p[4]);
 translate([0, 1120, 520]) we_sky_cloud_ring();
-translate([0, 1120, 710]) we_mega_nozzle();
+translate([0, 1120, 710]) we_mega_nozzle(clouds = false, plasma_meshes = false);
+translate([0, 1120, 710]) we_sky_nozzle_clouds();
 
 // 雾中远山
 for (p = [[-1300, 1600, 560, 1000, 1], [1400, 1900, 640, 1100, 2], [-2600, 3000, 900, 1600, 3],
@@ -1308,7 +1309,7 @@ for (p = [[-1300, 1600, 560, 1000, 1], [1400, 1900, 640, 1100, 2], [-2600, 3000,
 // Layer 2-3: 地球、太阳、星海、领航员空间站（Beat 7-10，白屏中与地面层切换）
 // ============================================================================
 
-translate(EARTH_C) we_sky_earth_arc(R = EARTH_R, cap_deg = 58, jets = 300, dots = 900);
+translate(EARTH_C) we_sky_earth_arc(R = EARTH_R, cap_deg = 58, plasma_meshes = false);
 translate(EARTH_C) we_sky_earth_limb(R = EARTH_R, view_dir = PULL_DIR);
 translate(SUN_C) we_sky_sun(r = 460);
 // 银河法线与拉远轴垂直：回望地球时银河从左下斜穿到右上。星壳半径 420 km = 局部 52.5 km × 8

@@ -7,11 +7,14 @@
 #include "Engine/Assets/GPU/Texture.hpp"
 #include "Engine/Rendering/PipelineCommon/CommonComputePipeline.hpp"
 #include "Engine/Rendering/VulkanBaseRenderer.hpp"
+#include "Engine/Runtime/Profiling/ProfilerMacros.hpp"
 #include "Engine/Utilities/Math.hpp"
 #include "Engine/Vulkan/GpuResources.hpp"
 #include "Engine/Vulkan/MemoryAndShader.hpp"
 #include "Engine/Vulkan/SwapChain.hpp"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstring>
 
 namespace Rendering::Atmosphere
@@ -232,7 +235,9 @@ namespace Rendering::Atmosphere
             return false;
         }
         const auto& environment = renderer_.GetScene().GetEnvSettings();
-        return environment.AtmosphereEnabled || environment.HeightFogEnabled;
+        return environment.AtmosphereEnabled || environment.HeightFogEnabled ||
+            std::ranges::any_of(environment.Atmosphere.LocalClouds,
+                [](const Assets::FLocalCloudLayer& cloud) { return cloud.Extinction > 0.0f; });
     }
 
     VkDeviceAddress AtmosphereSubsystem::ParamsAddress() const
@@ -266,10 +271,11 @@ namespace Rendering::Atmosphere
         params.AerialPerspectiveMaxDistance = std::max(source.AerialPerspectiveMaxDistance, 1.0f);
         params.SkyLuminanceScale = std::max(source.SkyLuminanceScale, 0.0f);
         params.Flags = 0;
+        const bool enabled = Enabled();
         // Flags and the params address must agree: ParamsAddress() already reports zero when the
         // master switch is off, and a pass that still saw ATMOSPHERE_FLAG_SKY here would dispatch
         // LUT work whose shader then bails on the null address.
-        if (environment.AtmosphereEnabled && Enabled())
+        if (environment.AtmosphereEnabled && enabled)
         {
             params.Flags |= Assets::ATMOSPHERE_FLAG_SKY;
             if (environment.AerialPerspectiveEnabled)
@@ -277,7 +283,7 @@ namespace Rendering::Atmosphere
                 params.Flags |= Assets::ATMOSPHERE_FLAG_AERIAL_PERSPECTIVE;
             }
         }
-        if (environment.HeightFogEnabled && Enabled())
+        if (environment.HeightFogEnabled && enabled)
         {
             params.Flags |= Assets::ATMOSPHERE_FLAG_HEIGHT_FOG;
         }
@@ -287,6 +293,21 @@ namespace Rendering::Atmosphere
         params.FogBaseHeight = source.FogBaseHeight;
         params.FogStartDistance = std::max(source.FogStartDistance, 0.0f);
         params.FogMaxOpacity = std::clamp(source.FogMaxOpacity, 0.0f, 1.0f);
+        if (enabled)
+        {
+            for (size_t i = 0; i < source.LocalClouds.size(); ++i)
+            {
+                const auto& cloud = source.LocalClouds[i];
+                const bool validBounds = cloud.PlanetRadius > 0.0f
+                    ? cloud.BaseAltitude >= 0.0f && cloud.Thickness > 0.0f
+                    : cloud.OuterRadius > 0.0f && cloud.HalfHeight > 0.0f;
+                if (cloud.Extinction > 0.0f && validBounds)
+                {
+                    params.Flags |= Assets::ATMOSPHERE_FLAG_LOCAL_CLOUDS;
+                    params.LocalClouds[i] = cloud;
+                }
+            }
+        }
         return params;
     }
 
@@ -359,7 +380,9 @@ namespace Rendering::Atmosphere
         }
 
         const Assets::FAtmosphereParams params = BuildParams();
-        if (!haveLastParams_ || std::memcmp(&params, &lastParams_, sizeof(params)) != 0)
+        // Local cloud motion is composited per view and does not affect the sky LUTs.
+        if (!haveLastParams_ ||
+            std::memcmp(&params, &lastParams_, offsetof(Assets::FAtmosphereParams, LocalClouds)) != 0)
         {
             staticLutsDirty_ = true;
             lastParams_ = params;
@@ -461,6 +484,7 @@ namespace Rendering::Atmosphere
         {
             return;
         }
+        SCOPED_GPU_TIMER("atmosphere composite");
         renderer_.TransitionActiveViewImages(commandBuffer, {
             {Assets::Bindless::RT_SCENE_COLOR,
              Vulkan::PipelineCommon::ERenderStage::Compute,

@@ -1,13 +1,112 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/World/EnginePlume.hpp"
 
+#include "Application/Game/NextWandering/NextWanderingGameInstance.hpp"
 #include "Engine/Assets/Core/Node.hpp"
+#include "Engine/Rendering/ExternalPassRegistry.hpp"
+#include "Engine/Rendering/PipelineCommon/CommonComputePipeline.hpp"
+#include "Engine/Rendering/VulkanBaseRenderer.hpp"
+#include "Engine/Runtime/Engine.hpp"
+#include "Engine/Utilities/Math.hpp"
 
 #include <cmath>
 #include <glm/gtc/quaternion.hpp>
 
 namespace NextWandering
 {
+    namespace
+    {
+        struct alignas(16) FPlasmaPushConstants
+        {
+            uint64_t CameraAddress;
+            EPlasmaField Field;
+            float Time;
+            glm::vec4 OriginRadius;
+            float Ignition;
+        };
+
+        static_assert(sizeof(FPlasmaPushConstants) == 48);
+
+        class FShotPlasmaPass final : public Vulkan::IExternalRenderPass
+        {
+        public:
+            explicit FShotPlasmaPass(Vulkan::VulkanBaseRenderer& renderer) : renderer_(renderer) {}
+
+            Vulkan::FExternalPassContract Contract() const override
+            {
+                return {
+                    .name = "NextWandering plasma",
+                    .requiredOutputs = static_cast<uint32_t>(Vulkan::ERenderOutput::Color | Vulkan::ERenderOutput::Depth),
+                    .producedOutputs = static_cast<uint32_t>(Vulkan::ERenderOutput::Color),
+                };
+            }
+
+            void CreateResources() override
+            {
+                const auto outputs = Vulkan::GetRendererContract(renderer_.CurrentLogicRendererType()).outputs;
+                if (outputs != Vulkan::ERenderOutput::None)
+                {
+                    pipeline_ = std::make_unique<Vulkan::PipelineCommon::ZeroBindCustomPushConstantPipeline>(
+                        renderer_.SwapChain(), "assets/shaders/Process.NextWanderingPlasma.comp.slang.spv",
+                        static_cast<uint32_t>(sizeof(FPlasmaPushConstants)));
+                }
+            }
+
+            bool PaintsWholeSceneThisFrame() const override
+            {
+                return pipeline_ && Plasma().Field != EPlasmaField::None;
+            }
+
+            void Execute(VkCommandBuffer commandBuffer, uint32_t imageIndex) override
+            {
+                if (!PaintsWholeSceneThisFrame())
+                {
+                    return;
+                }
+                const FShotPlasma& plasma = Plasma();
+                const FPlasmaPushConstants params{
+                    .CameraAddress = renderer_.ActiveViewCameraAddress(imageIndex),
+                    .Field = plasma.Field,
+                    .Time = plasma.Time,
+                    .OriginRadius = glm::vec4(plasma.Origin, plasma.PlanetRadius),
+                    .Ignition = plasma.Ignition,
+                };
+                renderer_.TransitionActiveViewImages(commandBuffer, {
+                    {Assets::Bindless::RT_SCENE_COLOR, Vulkan::PipelineCommon::ERenderStage::Compute,
+                     Vulkan::PipelineCommon::EResourceAccess::ShaderRead | Vulkan::PipelineCommon::EResourceAccess::ShaderWrite,
+                     VK_IMAGE_LAYOUT_GENERAL},
+                    {Assets::Bindless::RT_PREV_DEPTHBUFFER, Vulkan::PipelineCommon::ERenderStage::Compute,
+                     Vulkan::PipelineCommon::EResourceAccess::ShaderRead, VK_IMAGE_LAYOUT_GENERAL},
+                }, "NextWandering plasma");
+                pipeline_->BindPipeline(commandBuffer, &params, renderer_.ActiveViewBankBase());
+                const VkExtent2D extent = renderer_.ActiveViewRenderExtent();
+                vkCmdDispatch(commandBuffer, Utilities::Math::GetSafeDispatchCount(extent.width, 16),
+                              Utilities::Math::GetSafeDispatchCount(extent.height, 16), 1);
+            }
+
+        private:
+            static const FShotPlasma& Plasma()
+            {
+                return static_cast<const NextWanderingGameInstance*>(NextEngine::GetInstance()->GetGameInstance())
+                    ->ShotPlasma();
+            }
+
+            Vulkan::VulkanBaseRenderer& renderer_;
+            std::unique_ptr<Vulkan::PipelineCommon::ZeroBindCustomPushConstantPipeline> pipeline_;
+        };
+    }
+
+    void RegisterShotPlasmaPass()
+    {
+        static const bool registered = []
+        {
+            Vulkan::RegisterExternalPassFactory(1, [](Vulkan::VulkanBaseRenderer& renderer)
+                { return std::make_unique<FShotPlasmaPass>(renderer); });
+            return true;
+        }();
+        (void)registered;
+    }
+
     void FEnginePlume::Bind(const std::vector<FPlumeNode>& plumes)
     {
         plumes_ = plumes;

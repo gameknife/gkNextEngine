@@ -2,6 +2,7 @@
 #include "Application/Game/NextWandering/World/Atmosphere.hpp"
 
 #include "Application/Game/NextWandering/Shot/ShotStages.hpp"
+#include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
 
 #include <algorithm>
@@ -79,6 +80,55 @@ namespace NextWandering
             env.Atmosphere.FogMaxOpacity = config.FogMaxOpacity;
         }
 
+        void ApplyLocalClouds(Assets::AtmosphereSetting& atmosphere, const FShotSkyInputs& sky)
+        {
+            atmosphere.LocalClouds = {};
+            if (sky.PlanetRadius > 0.0f)
+            {
+                const float scale = sky.PlanetRadius / 4600.0f;
+                atmosphere.LocalClouds[0] = {
+                    .Center = sky.PlanetCenter,
+                    .Extinction = 0.052f / scale,
+                    .NoiseOffset = glm::vec3(2.7f, 8.1f, 4.4f) + sky.CloudTime * glm::vec3(0.013f, 0.0f, -0.009f),
+                    .NoiseScale = 0.014f / scale,
+                    .PlanetRadius = sky.PlanetRadius,
+                    .BaseAltitude = 22.0f * scale,
+                    .Thickness = 124.0f * scale,
+                    .Coverage = 0.34f,
+                };
+                return;
+            }
+            if (sky.CloudDeck)
+            {
+                atmosphere.LocalClouds[0] = {
+                    .Center = sky.CloudDeck->WorldTranslation() - glm::vec3(0.0f, 20.0f, 0.0f),
+                    .OuterRadius = 625.0f,
+                    .HalfHeight = 130.0f,
+                    .InnerRadius = 125.0f,
+                    .EdgeWidth = 145.0f,
+                    .Extinction = 0.065f,
+                    .NoiseOffset = glm::vec3(1.4f, 2.5f, 9.7f) + sky.CloudTime * glm::vec3(0.025f, 0.0f, -0.018f),
+                    .NoiseScale = 0.011f,
+                };
+            }
+            if (sky.NozzleClouds)
+            {
+                atmosphere.LocalClouds[1] = {
+                    .Center = sky.NozzleClouds->WorldTranslation() + glm::vec3(0.0f, 105.0f, 0.0f),
+                    .OuterRadius = 735.0f,
+                    .HalfHeight = 102.0f,
+                    .InnerRadius = 252.0f,
+                    .EdgeWidth = 125.0f,
+                    .Extinction = 0.057f,
+                    .NoiseOffset = glm::vec3(7.5f, 3.1f, 1.6f) + sky.CloudTime * glm::vec3(-0.022f, 0.010f, 0.024f),
+                    .NoiseScale = 0.019f,
+                    .InnerLightRadiance = glm::mix(glm::vec3(82.0f, 31.0f, 11.0f),
+                                                 glm::vec3(220.0f, 146.0f, 118.0f), sky.NozzleIgnition),
+                    .InnerLightRadius = glm::mix(425.0f, 520.0f, sky.NozzleIgnition),
+                };
+            }
+        }
+
         // Uniform (height-independent) fog that swallows sky and geometry alike. `radiance` is in
         // scene light units (the sky here is ~100-150), not a 0..1 colour.
         void BlendWhiteout(Assets::EnvironmentSetting& env, const glm::vec3& radiance, float density, float amount)
@@ -111,6 +161,7 @@ namespace NextWandering
         env.HasSun = true;
         env.SkyIdx = config.SkyIdx;
         ApplyGround(env, config);
+        ApplyLocalClouds(env.Atmosphere, sky);
         if (!spaceTransitionEnabled)
         {
             return;
@@ -199,12 +250,13 @@ namespace NextWandering
         env.Atmosphere.FogDensity *= hazeFade;
         env.Atmosphere.FogMaxOpacity *= hazeFade;
 
-        // White-outs hide the cloud deck crossing and the ground -> Earth layer swap. Inside the cloud deck
-        // the reference is a grey-blue murk, not a blown-out white: the armour wall right beside the camera
-        // still shows as a dark silhouette, everything farther than ~60 m is gone.
-        BlendWhiteout(env, glm::vec3(0.70f, 0.76f, 0.86f) * config.FogRadiance * 1.25f, 0.05f,
-                      Bump(kCloudWhiteoutIn, kCloudWhiteoutOut, 0.7f, t));
-        BlendWhiteout(env, glm::vec3(1.05f, 1.08f, 1.15f) * config.FogRadiance * 2.4f, 0.03f,
-                      Bump(kPlasmaWhiteoutIn, kPlasmaWhiteoutOut, 0.65f, t));
+        // Once the localized cloud supplies the bulk of the extinction, keep just a little
+        // extra haze during the fast climb. The plasma white-out still covers the Earth swap.
+        const float cloudCrossing = Bump(kCloudWhiteoutIn, kCloudWhiteoutOut, 0.7f, t);
+        BlendWhiteout(env, glm::vec3(0.70f, 0.76f, 0.86f) * config.FogRadiance * 1.25f,
+                      sky.CloudDeck ? 0.012f : 0.05f, cloudCrossing * (sky.CloudDeck ? 0.42f : 1.0f));
+        const float swapFlash = Bump(kEarthSwap - 0.34f, kEarthSwap + 0.32f, 0.25f, t);
+        BlendWhiteout(env, glm::vec3(1.05f, 1.08f, 1.15f) * config.FogRadiance * 2.1f, 0.028f,
+                      (0.68f + 0.32f * swapFlash) * Bump(kPlasmaWhiteoutIn, kPlasmaWhiteoutOut, 0.65f, t));
     }
 }

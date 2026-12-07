@@ -203,9 +203,26 @@ namespace NextWandering
             {
                 idx.NozzleNode = node;
             }
+            else if (name == "we_sky_nozzle_clouds" && !idx.NozzleCloudsNode)
+            {
+                idx.NozzleCloudsNode = node;
+            }
             else if (name == "we_sky_earth_arc" && !idx.EarthArcNode)
             {
                 idx.EarthArcNode = node;
+            }
+            else if (name == "we_sky_earth_surface" && !idx.EarthSurfaceNode)
+            {
+                if (const auto* render = node->GetComponent<Runtime::RenderComponent>();
+                    render && render->GetModelId() < scene.Models().size())
+                {
+                    idx.EarthSurfaceNode = node;
+                    idx.EarthSurfaceRadius = scene.Models()[render->GetModelId()].GetLocalAABBMax().y;
+                }
+            }
+            else if (name == "we_sky_earth_clouds" && !idx.EarthCloudsNode)
+            {
+                idx.EarthCloudsNode = node;
             }
             else if (name == "we_sky_earth_limb" && !idx.EarthLimbNode)
             {
@@ -277,7 +294,7 @@ namespace NextWandering
         {
             for (const Assets::Node* p = node; p != nullptr; p = p->GetParent())
             {
-                if (p == idx.CloudRingNode.get() || p == idx.NozzleNode.get() ||
+                if (p == idx.CloudRingNode.get() || p == idx.NozzleNode.get() || p == idx.NozzleCloudsNode.get() ||
                     p == idx.EarthArcNode.get() || p == idx.EarthLimbNode.get() ||
                     p == idx.SunNode.get() || p == idx.StarsNode.get() ||
                     p == idx.StationHeroNode.get())

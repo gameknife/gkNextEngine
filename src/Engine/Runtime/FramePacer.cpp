@@ -54,7 +54,7 @@ namespace Runtime
     void FFramePacer::Configure(const FConfig& config)
     {
         const bool cadenceChanged = config.vsyncPresentMode != config_.vsyncPresentMode ||
-            config.displayRefreshHz != config_.displayRefreshHz;
+            config.displayRefreshHz != config_.displayRefreshHz || config.frameRateLimit != config_.frameRateLimit;
         config_ = config;
         if (cadenceChanged)
         {
@@ -79,7 +79,8 @@ namespace Runtime
 
     bool FFramePacer::IsPacingDelta() const
     {
-        return config_.paceDelta && config_.vsyncPresentMode && intervalSeconds_ > 0.0;
+        return intervalSeconds_ > 0.0 &&
+            (config_.frameRateLimit > 0 || (config_.paceDelta && config_.vsyncPresentMode));
     }
 
     bool FFramePacer::IsLimitingBurst() const
@@ -97,20 +98,17 @@ namespace Runtime
     void FFramePacer::Hold()
     {
         lastHoldSeconds_ = 0.0;
-        if (!IsLimitingBurst())
+        const bool fixedCadence = config_.frameRateLimit > 0;
+        if (!fixedCadence && !IsLimitingBurst())
         {
             nextSlotValid_ = false;
             return;
         }
 
-        // Slots are spaced by the refresh period, never by the measured loop interval: under vsync
-        // one image per refresh is the fastest the display can consume frames, so a hold at that
-        // spacing costs a loop that keeps up nothing, and a loop that is slower never waits at all.
-        // Pacing against the measured interval instead would let a slow startup convince the pacer
-        // to keep the loop slow.
-        const double refreshPeriod = RefreshPeriodSeconds();
+        // Use a known cadence so a slow frame cannot lower the rate of later frames.
+        const double slotSeconds = fixedCadence ? 1.0 / config_.frameRateLimit : RefreshPeriodSeconds();
         const auto period = std::chrono::duration_cast<FClock::duration>(
-            std::chrono::duration<double>(refreshPeriod));
+            std::chrono::duration<double>(slotSeconds));
         const auto now = FClock::now();
         if (!nextSlotValid_)
         {
@@ -119,11 +117,11 @@ namespace Runtime
             return;
         }
 
-        const auto deadband = std::chrono::duration_cast<FClock::duration>(
-            std::chrono::duration<double>(refreshPeriod * kHoldDeadband));
+        const auto deadband = fixedCadence ? FClock::duration::zero() :
+            std::chrono::duration_cast<FClock::duration>(std::chrono::duration<double>(slotSeconds * kHoldDeadband));
         if (nextSlot_ > now + deadband)
         {
-            // Never hold longer than one refresh period: one frame is then the whole cost of a
+            // Never hold longer than one slot: one frame is then the whole cost of a
             // wrong estimate.
             const auto target = std::min(nextSlot_, now + period);
             if (target - now > kSpinThreshold)
@@ -162,7 +160,11 @@ namespace Runtime
             cadenceEmaSeconds_ = Ema(cadenceEmaSeconds_, rawDeltaSeconds, kCadenceAlpha);
         }
         const double refreshPeriod = RefreshPeriodSeconds();
-        if (cadenceEmaSeconds_ <= 0.0)
+        if (config_.frameRateLimit > 0)
+        {
+            intervalSeconds_ = 1.0 / config_.frameRateLimit;
+        }
+        else if (cadenceEmaSeconds_ <= 0.0)
         {
             intervalSeconds_ = 0.0;
         }

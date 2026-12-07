@@ -36,6 +36,8 @@ public:
     virtual void OnInit() = 0;
     virtual void OnTick(double deltaSeconds) = 0;
     virtual void OnDestroy() = 0;
+    // A nonzero limit sets the render cadence and suspends frame generation while it is active.
+    virtual uint32_t GetFrameRateLimit() const { return 0; }
 
     // Simple games override OnRenderUI() (return true to suppress default engine stats overlay).
     // Multi-surface hosts (editor / renderer) override RenderUiFrame(context) directly.

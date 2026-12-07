@@ -7,6 +7,7 @@
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
 #include "Engine/Assets/GPU/UniformBuffer.hpp"
+#include "Engine/Assets/Loaders/FProcModel.hpp"
 #include "Engine/Rendering/VulkanBaseRenderer.hpp"
 #include "Engine/Runtime/Components/RenderComponent.hpp"
 #include "Engine/Runtime/Config/CVarSystem.hpp"
@@ -31,6 +32,7 @@ std::unique_ptr<NextGameInstanceBase> CreateGameInstance(Vulkan::WindowConfig& c
                                                          Runtime::Config::Options& options, NextEngine* engine)
 {
     Modules::Scad::Register();
+    NextWandering::RegisterShotPlasmaPass();
     return std::make_unique<NextWanderingGameInstance>(config, options, engine);
 }
 
@@ -42,12 +44,47 @@ namespace
     // Load / unload only with the truck (nearly) stopped inside the site ring.
     constexpr float kHaulMaxSpeedMs = 2.0f;
 
+    void ConfigureEarthSurface(Assets::Node& node, std::vector<Assets::Model>& models,
+                               std::vector<Assets::FMaterial>& materials)
+    {
+        constexpr const char* earthAlbedo = "assets/textures/nextwandering_earth.jpg";
+        auto* render = node.GetComponent<Runtime::RenderComponent>();
+        if (!render || render->GetModelId() >= models.size() ||
+            !Utilities::FileHelper::IsAssetAvailable(earthAlbedo))
+        {
+            return;
+        }
+
+        const float radius = models[render->GetModelId()].GetLocalAABBMax().y;
+        const uint32_t texture = Assets::GlobalTexturePool::LoadTexture(earthAlbedo, /*srgb=*/true);
+        render->SetModelId(static_cast<uint32_t>(models.size()));
+        models.push_back(Assets::FProcModel::CreateSphere(glm::vec3(0.0f), radius, 192, 96));
+        auto materialSlots = render->GetMaterials();
+        materialSlots[0] = static_cast<uint32_t>(materials.size());
+        // Lift the low-reflectance satellite colours under the shot's side lighting.
+        const glm::vec3 albedoGain(2.55f, 2.65f, 3.4f);
+        materials.push_back({Assets::Material::Lambertian(albedoGain, static_cast<int32_t>(texture)),
+                             "Earth Blue Marble"});
+        render->SetMaterials(materialSlots);
+
+        // Place the North Atlantic under the engine crown so the pullback reveals coastal
+        // land and open ocean. The globe and its original camera rail keep their positions.
+        const float longitude = glm::radians(-66.0f);
+        const float latitude = glm::radians(31.0f);
+        const glm::vec3 radial(std::sin(longitude) * std::cos(latitude), std::sin(latitude),
+                               std::cos(longitude) * std::cos(latitude));
+        const glm::vec3 east(std::cos(longitude), 0.0f, -std::sin(longitude));
+        const glm::mat3 globeAxes(east, radial, glm::cross(east, radial));
+        node.SetRotation(node.Rotation() * glm::quat_cast(glm::transpose(globeAxes)));
+    }
+
     bool IsNoCollisionModule(const std::string& name)
     {
         return name == "we_veh_transport" || name == "we_part_chassis" || name == "we_part_flint_core" ||
                name == "we_part_wheel" || name == "we_part_plume" || name == "we_mega_engine" ||
                name == "we_mega_engine_far" || name == "we_mega_bwe" || name == "we_mega_nozzle" ||
                name == "we_sky_jupiter" || name == "we_sky_station" || name == "we_sky_cloud_ring" ||
+               name == "we_sky_nozzle_clouds" ||
                name == "we_sky_earth_arc" || name == "we_sky_earth_clouds" || name == "we_sky_earth_limb" ||
                name == "we_sky_sun" || name == "we_sky_stars" || name == "we_sky_station_hero" ||
                name == "we_far_ice_horizon" || name == "we_far_mountain" || name == "we_mega_engine_city" ||
@@ -161,6 +198,8 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     cvars.RegisterBool("nw.plumeLockToShot", false, &plumeLockToShot_, NextCVar::ECVarFlags::None,
                        "Lock plasma plume pulsation clock to shotTime for deterministic captures",
                        [this]() { shotClock_.SetDecorLockToShot(plumeLockToShot_); });
+    cvars.RegisterBool("nw.volumetricClouds", true, &volumetricClouds_, NextCVar::ECVarFlags::None,
+                       "Render the engine and Earth clouds as local volumes");
     cvars.RegisterBool("nw.infiniteFuel", false, &infiniteFuel_, NextCVar::ECVarFlags::None,
                        "Disable diesel consumption while driving the 8x8 transporter");
     // Only records the request: moving the truck mid-cvar-write would race the physics tick.
@@ -322,6 +361,7 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
     haul_.Clear();
     motion_.Clear();
     plume_.Clear();
+    shotPlasma_ = {};
     cameraRail_.Clear();
     cameraHandoff_.Cancel();
     mode_ = EMode::Shot;
@@ -341,6 +381,10 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
 
     for (const std::shared_ptr<Assets::Node>& node : nodes)
     {
+        if (node && node->GetName() == "we_sky_earth_surface")
+        {
+            ConfigureEarthSurface(*node, models, materials);
+        }
         if (node && IsNoCollisionModule(node->GetName()))
         {
             Assets::NodeUtils::SetRayCastVisibleRecursive(node, false);
@@ -424,6 +468,7 @@ void NextWanderingGameInstance::OnSceneLoaded()
 
 void NextWanderingGameInstance::OnSceneUnloaded()
 {
+    shotPlasma_ = {};
     sceneReady_ = false;
     UpdateShotMusic(false);
     winch_.OnSceneUnloaded();
@@ -852,8 +897,61 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime)
 {
     Assets::Scene& scene = GetEngine().GetScene();
     const bool inShot = (mode_ == EMode::Shot);
+    using namespace NextWandering::ShotStages;
+    const bool showGround = !inShot || shotTime < kEarthSwap;
+    const bool showEarth = inShot && shotTime >= kEarthSwap;
+    const bool showStation = inShot && shotTime >= kStationVisible;
+    const bool rebaseOrbit = showStation && !orbitLayers_.empty() && stationOrigin_ != glm::vec3(0.0f);
+    const glm::vec3 orbitOrigin = rebaseOrbit ? stationOrigin_ : glm::vec3(0.0f);
+    if (rebaseOrbit != orbitRebased_)
+    {
+        // Keep the render camera, planet surface, and cloud centre in the same origin.
+        orbitRebased_ = rebaseOrbit;
+        for (const auto& [node, authoredTranslation] : orbitLayers_)
+        {
+            node->SetTranslation(authoredTranslation - orbitOrigin);
+        }
+        GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
+    }
+
+    const auto rendererType = GetEngine().GetRenderer().CurrentLogicRendererType();
+    const bool useLocalClouds = volumetricClouds_ && GetEngine().GetUserSettings().AtmosphereEnable &&
+        Vulkan::HasAll(Vulkan::GetRendererContract(rendererType).outputs,
+                       Vulkan::ERenderOutput::Color | Vulkan::ERenderOutput::Depth);
 
     NextWandering::FShotSkyInputs sky{};
+    sky.CloudTime = inShot ? shotTime : shotClock_.DecorTime();
+    shotPlasma_ = {};
+    if (showGround && levelIndex_.NozzleNode && shotTime >= kNozzlePilotIn)
+    {
+        sky.NozzleIgnition = glm::smoothstep(kNozzleIgnitionIn, kNozzleIgnitionFull, shotTime);
+        shotPlasma_ = {
+            .Origin = levelIndex_.NozzleNode->WorldTranslation() + glm::vec3(0.0f, 20.0f, 0.0f),
+            .Time = sky.CloudTime,
+            .Ignition = sky.NozzleIgnition,
+            .Field = NextWandering::EPlasmaField::Ignition,
+        };
+    }
+    if (showEarth && levelIndex_.EarthArcNode)
+    {
+        shotPlasma_ = {
+            .Origin = levelIndex_.EarthArcNode->WorldTranslation(),
+            .PlanetRadius = levelIndex_.EarthRadius,
+            .Time = shotTime,
+            .Field = NextWandering::EPlasmaField::Orbital,
+        };
+    }
+    if (useLocalClouds && showGround)
+    {
+        sky.CloudDeck = levelIndex_.CloudRingNode.get();
+        sky.NozzleClouds = levelIndex_.NozzleCloudsNode.get();
+    }
+    if (useLocalClouds && showEarth && levelIndex_.EarthSurfaceNode)
+    {
+        const Assets::Node& globe = *levelIndex_.EarthSurfaceNode;
+        sky.PlanetCenter = globe.WorldTranslation();
+        sky.PlanetRadius = levelIndex_.EarthSurfaceRadius * glm::length(glm::vec3(globe.WorldTransform()[1]));
+    }
     sky.HasSpaceSun = levelIndex_.HasSpaceSun;
     sky.SpaceSunDirection = levelIndex_.SpaceSunDirection;
     if (levelIndex_.SunNode)
@@ -862,8 +960,7 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime)
         // from the Earth's centre: the renderer adds an analytic sun disk to the sky in the light
         // direction, which then sits on the sphere (hidden behind the Earth with it, emerging at
         // the limb with it) instead of showing as a second sun a second early.
-        const glm::vec3 cameraPosition = orbitRebased_ ? activeCamera_.Position - stationOrigin_ : activeCamera_.Position;
-        const glm::vec3 toSun = levelIndex_.SunNode->WorldTranslation() - cameraPosition;
+        const glm::vec3 toSun = levelIndex_.SunNode->WorldTranslation() - (activeCamera_.Position - orbitOrigin);
         if (glm::length(toSun) > 1.0f)
         {
             sky.HasSpaceSun = true;
@@ -877,34 +974,27 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime)
     // Pure f(shotTime) layer visibility. One continuous camera: the ground layer (mine, industry,
     // engine city, cloud ring, nozzle) gives way to the Earth layer inside the plasma white-out,
     // and the Earth stays up to the end, shrinking behind the station like in the reference.
-    using namespace NextWandering::ShotStages;
-    const bool showGround = !inShot || shotTime < kEarthSwap;
     const bool showGroundPlumes = !inShot || shotTime < kGroundPlumeEnd;
-    const bool showCloudNozzle = showGround;
-    const bool showEarth = inShot && shotTime >= kEarthSwap;
+    const bool showMeshDeck = showGround && !sky.CloudDeck;
+    const bool showMeshNozzleClouds = showGround && !sky.NozzleClouds;
+    const bool showMeshEarthClouds = showEarth && sky.PlanetRadius <= 0.0f;
     const bool showSun = inShot && shotTime >= kSunVisible;
     const bool showStars = inShot && shotTime >= kStarsVisible;
     const bool showLimb = inShot && shotTime >= kLimbVisible;
-    const bool showStation = inShot && shotTime >= kStationVisible;
-    const bool rebaseOrbit = showStation && !orbitLayers_.empty() && stationOrigin_ != glm::vec3(0.0f);
-    const glm::vec3 orbitOrigin = rebaseOrbit ? stationOrigin_ : glm::vec3(0.0f);
-    if (rebaseOrbit != orbitRebased_)
-    {
-        // At station distances, world-space float rounding perturbs visibility and shadow-ray
-        // origins. Translate every orbital layer and the render camera by the same amount.
-        orbitRebased_ = rebaseOrbit;
-        for (const auto& [node, authoredTranslation] : orbitLayers_)
-        {
-            node->SetTranslation(authoredTranslation - orbitOrigin);
-        }
-        GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
-    }
-
-    const uint32_t stageMask = (showGround ? 1u : 0u) | (showCloudNozzle ? 2u : 0u) | (showEarth ? 4u : 0u) |
+    constexpr uint32_t meshDeckBit = 2u;
+    constexpr uint32_t meshNozzleCloudsBit = 256u;
+    constexpr uint32_t meshEarthCloudsBit = 512u;
+    const uint32_t stageMask = (showGround ? 1u : 0u) | (showMeshDeck ? meshDeckBit : 0u) | (showEarth ? 4u : 0u) |
                                (showStation ? 8u : 0u) | (showGroundPlumes ? 16u : 0u) | (showSun ? 32u : 0u) |
-                               (showStars ? 64u : 0u) | (showLimb ? 128u : 0u);
+                               (showStars ? 64u : 0u) | (showLimb ? 128u : 0u) |
+                               (showMeshNozzleClouds ? meshNozzleCloudsBit : 0u) |
+                               (showMeshEarthClouds ? meshEarthCloudsBit : 0u);
     if (stageMask != lastStageMask_)
     {
+        if ((stageMask ^ lastStageMask_) & (meshDeckBit | meshNozzleCloudsBit | meshEarthCloudsBit))
+        {
+            GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
+        }
         lastStageMask_ = stageMask;
         for (const std::shared_ptr<Assets::Node>& gnode : levelIndex_.GroundStageNodes)
         {
@@ -924,11 +1014,15 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime)
         }
         if (levelIndex_.CloudRingNode)
         {
-            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.CloudRingNode, showCloudNozzle);
+            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.CloudRingNode, showMeshDeck);
         }
         if (levelIndex_.NozzleNode)
         {
-            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.NozzleNode, showCloudNozzle);
+            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.NozzleNode, showGround);
+        }
+        if (levelIndex_.NozzleCloudsNode)
+        {
+            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.NozzleCloudsNode, showMeshNozzleClouds);
         }
         const std::pair<const std::shared_ptr<Assets::Node>*, bool> spaceLayers[] = {
             {&levelIndex_.EarthArcNode, showEarth},   {&levelIndex_.EarthLimbNode, showLimb},
@@ -941,6 +1035,10 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime)
             {
                 Assets::NodeUtils::SetVisibleRecursive(*layerNode, visible);
             }
+        }
+        if (levelIndex_.EarthCloudsNode)
+        {
+            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.EarthCloudsNode, showMeshEarthClouds);
         }
         scene.MarkDirty();
     }
@@ -984,6 +1082,17 @@ void NextWanderingGameInstance::UpdateShotMusic(bool playing)
     }
 }
 
+bool NextWanderingGameInstance::IsShotPlaying() const
+{
+    return sceneReady_ && mode_ == EMode::Shot && cameraRail_.HasKeys() &&
+        !shotClock_.IsPaused() && !shotClock_.HasForcedTime();
+}
+
+uint32_t NextWanderingGameInstance::GetFrameRateLimit() const
+{
+    return IsShotPlaying() ? 24 : 0;
+}
+
 void NextWanderingGameInstance::OnTick(double deltaSeconds)
 {
     const float dt = static_cast<float>(std::min(deltaSeconds, 0.1));
@@ -1020,7 +1129,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     shotClock_.Tick(dt, frozen);
     const float shotTime = shotClock_.ShotTime();
     auto& view = GetEngine().GetRenderer().PrimaryView();
-    const bool playingShot = !frozen && cameraRail_.HasKeys() && !shotClock_.IsPaused() && !shotClock_.HasForcedTime();
+    const bool playingShot = IsShotPlaying();
     view.SetAllowMotionBlur(playingShot);
     UpdateShotMusic(playingShot);
     using namespace NextWandering::ShotStages;

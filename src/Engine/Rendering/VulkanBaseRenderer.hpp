@@ -824,6 +824,7 @@ namespace Vulkan
         ERendererType upscalerFallbackReportedRenderer_ = ERT_PathTracing;
         bool upscalerFallbackReported_ = false;
         bool frameGenerationSwapchainRequested_ = false;
+        bool frameGenerationSuppressedByFrameLimit_ = false;
         uint32_t effectiveSuperResolutionMode_ =
             static_cast<uint32_t>(Rendering::Upscaler::EUpscaleMode::Native);
 

@@ -33,6 +33,8 @@ public:
     void OnInit() override;
     void OnTick(double deltaSeconds) override;
     void OnDestroy() override;
+    uint32_t GetFrameRateLimit() const override;
+    const NextWandering::FShotPlasma& ShotPlasma() const { return shotPlasma_; }
 
     void BeforeSceneRebuild(std::vector<std::shared_ptr<Assets::Node>>& nodes, std::vector<Assets::Model>& models,
                             std::vector<Assets::FMaterial>& materials, std::vector<Assets::LightObject>& lights,
@@ -65,6 +67,7 @@ private:
     void TryBoardNearestTransporter();
     void ExitVehicleToFoot();
     void ReturnToShotLossless();
+    bool IsShotPlaying() const;
     void UpdateShotStageVisuals(float shotTime);
     void UpdateShotMusic(bool playing);
 
@@ -96,6 +99,7 @@ private:
     NextWandering::FFreeCam freeCam_;
     NextWandering::FConvoySystem convoy_;
     NextWandering::FEnginePlume plume_;
+    NextWandering::FShotPlasma shotPlasma_{};
     NextWandering::FSuitPlayer suitPlayer_;
     NextWandering::FTransporterVehicle vehicle_;
     NextWandering::FVehicleCamera vehicleCamera_;
@@ -129,6 +133,7 @@ private:
     float forcedShotTime_ = -1.0f;
     bool letterboxEnabled_ = true;
     bool plumeLockToShot_ = false;
+    bool volumetricClouds_ = true;
     bool infiniteFuel_ = false;
     float letterboxAlpha_ = 1.0f;
 

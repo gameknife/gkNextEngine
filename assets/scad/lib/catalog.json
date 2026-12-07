@@ -42786,7 +42786,7 @@
               "default": "2.5"
             }
           ],
-          "line": 2168,
+          "line": 3249,
           "footprint": [
             5.0,
             114.18
@@ -42828,7 +42828,7 @@
               "default": "3.0"
             }
           ],
-          "line": 1105,
+          "line": 1921,
           "footprint": [
             18.2,
             236.3
@@ -42858,7 +42858,7 @@
               "default": "9.5"
             }
           ],
-          "line": 2707,
+          "line": 3958,
           "footprint": [
             19.0,
             19.0
@@ -42884,7 +42884,7 @@
               "default": "14"
             }
           ],
-          "line": 2859,
+          "line": 4110,
           "footprint": [
             28.35,
             28.35
@@ -42918,7 +42918,7 @@
               "default": "1"
             }
           ],
-          "line": 645,
+          "line": 1461,
           "footprint": [
             50.15,
             23.0
@@ -42944,7 +42944,7 @@
               "default": "1"
             }
           ],
-          "line": 2909,
+          "line": 4160,
           "footprint": [
             71.62,
             34.56
@@ -42965,7 +42965,7 @@
           "category": "bldg",
           "params": "",
           "paramList": [],
-          "line": 553,
+          "line": 1369,
           "footprint": [
             32.58,
             34.61
@@ -42986,7 +42986,7 @@
           "category": "bldg",
           "params": "",
           "paramList": [],
-          "line": 608,
+          "line": 1424,
           "footprint": [
             35.0,
             35.0
@@ -43012,7 +43012,7 @@
               "default": "1"
             }
           ],
-          "line": 2628,
+          "line": 3879,
           "footprint": [
             20.18,
             15.02
@@ -43038,7 +43038,7 @@
               "default": "1"
             }
           ],
-          "line": 2738,
+          "line": 3989,
           "footprint": [
             22.0,
             15.0
@@ -43064,7 +43064,7 @@
               "default": "1"
             }
           ],
-          "line": 2665,
+          "line": 3916,
           "footprint": [
             15.8,
             14.0
@@ -43090,7 +43090,7 @@
               "default": "1"
             }
           ],
-          "line": 2771,
+          "line": 4022,
           "footprint": [
             17.21,
             13.02
@@ -43103,6 +43103,205 @@
           ],
           "triangles": 176,
           "colors": 9,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_cn_cab",
+          "category": "cn",
+          "params": "",
+          "paramList": [],
+          "line": 654,
+          "footprint": [
+            10.04,
+            4.42
+          ],
+          "height": 5.37,
+          "zMin": 0.44,
+          "center": [
+            0.71,
+            0.0
+          ],
+          "triangles": 4992,
+          "colors": 91,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_cn_ends",
+          "category": "cn",
+          "params": "",
+          "paramList": [],
+          "line": 894,
+          "footprint": [
+            11.97,
+            3.4
+          ],
+          "height": 3.48,
+          "zMin": 0.65,
+          "center": [
+            0.18,
+            0.0
+          ],
+          "triangles": 1544,
+          "colors": 24,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_cn_frame",
+          "category": "cn",
+          "params": "",
+          "paramList": [],
+          "line": 819,
+          "footprint": [
+            10.9,
+            3.84
+          ],
+          "height": 1.95,
+          "zMin": 0.49,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 3012,
+          "colors": 39,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_cn_interior",
+          "category": "cn",
+          "params": "",
+          "paramList": [],
+          "line": 958,
+          "footprint": [
+            2.44,
+            2.75
+          ],
+          "height": 3.37,
+          "zMin": 2.34,
+          "center": [
+            3.19,
+            0.0
+          ],
+          "triangles": 748,
+          "colors": 9,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_cn_lights",
+          "category": "cn",
+          "params": "",
+          "paramList": [],
+          "line": 989,
+          "footprint": [
+            11.75,
+            3.48
+          ],
+          "height": 4.07,
+          "zMin": 0.86,
+          "center": [
+            0.17,
+            0.0
+          ],
+          "triangles": 628,
+          "colors": 32,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_dr_house",
+          "category": "dr",
+          "params": "",
+          "paramList": [],
+          "line": 3573,
+          "footprint": [
+            5.27,
+            4.66
+          ],
+          "height": 4.18,
+          "zMin": 0.0,
+          "center": [
+            -0.83,
+            0.0
+          ],
+          "triangles": 1632,
+          "colors": 35,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_dr_lights",
+          "category": "dr",
+          "params": "tilt = 8",
+          "paramList": [
+            {
+              "name": "tilt",
+              "default": "8"
+            }
+          ],
+          "line": 3704,
+          "footprint": [
+            3.31,
+            1.56
+          ],
+          "height": 12.68,
+          "zMin": 3.57,
+          "center": [
+            -0.11,
+            0.59
+          ],
+          "triangles": 168,
+          "colors": 9,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_dr_mast",
+          "category": "dr",
+          "params": "tilt = 8",
+          "paramList": [
+            {
+              "name": "tilt",
+              "default": "8"
+            }
+          ],
+          "line": 3650,
+          "footprint": [
+            2.48,
+            1.05
+          ],
+          "height": 12.92,
+          "zMin": -0.05,
+          "center": [
+            1.18,
+            0.07
+          ],
+          "triangles": 1236,
+          "colors": 72,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_dr_tracks",
+          "category": "dr",
+          "params": "",
+          "paramList": [],
+          "line": 3528,
+          "footprint": [
+            6.03,
+            3.55
+          ],
+          "height": 1.11,
+          "zMin": -0.01,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 2172,
+          "colors": 91,
           "warnings": 0,
           "ok": true
         },
@@ -43128,7 +43327,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3002,
+          "line": 4274,
           "footprint": [
             1221.01,
             871.06
@@ -43141,6 +43340,141 @@
           ],
           "triangles": 280,
           "colors": 2,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_hl_bed",
+          "category": "hl",
+          "params": "",
+          "paramList": [],
+          "line": 2943,
+          "footprint": [
+            13.8,
+            4.2
+          ],
+          "height": 5.38,
+          "zMin": 1.9,
+          "center": [
+            -0.7,
+            0.0
+          ],
+          "triangles": 536,
+          "colors": 28,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_hl_cab",
+          "category": "hl",
+          "params": "c",
+          "paramList": [
+            {
+              "name": "c"
+            }
+          ],
+          "line": 2974,
+          "footprint": [
+            3.07,
+            4.34
+          ],
+          "height": 5.19,
+          "zMin": 1.53,
+          "center": [
+            6.09,
+            0.0
+          ],
+          "triangles": 752,
+          "colors": 29,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_hl_frame",
+          "category": "hl",
+          "params": "",
+          "paramList": [],
+          "line": 2889,
+          "footprint": [
+            15.11,
+            3.82
+          ],
+          "height": 6.18,
+          "zMin": 0.3,
+          "center": [
+            -0.02,
+            -0.07
+          ],
+          "triangles": 1320,
+          "colors": 17,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_hl_lights",
+          "category": "hl",
+          "params": "",
+          "paramList": [],
+          "line": 3035,
+          "footprint": [
+            15.18,
+            4.1
+          ],
+          "height": 4.84,
+          "zMin": 1.6,
+          "center": [
+            0.02,
+            0.0
+          ],
+          "triangles": 288,
+          "colors": 19,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_hl_load",
+          "category": "hl",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 3069,
+          "footprint": [
+            11.3,
+            3.53
+          ],
+          "height": 5.85,
+          "zMin": 3.8,
+          "center": [
+            -1.55,
+            0.01
+          ],
+          "triangles": 710,
+          "colors": 5,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_hl_wheelset",
+          "category": "hl",
+          "params": "",
+          "paramList": [],
+          "line": 3121,
+          "footprint": [
+            1.98,
+            3.72
+          ],
+          "height": 0.98,
+          "zMin": -0.98,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 1760,
+          "colors": 53,
           "warnings": 0,
           "ok": true
         },
@@ -43162,6 +43496,40 @@
           "ok": false
         },
         {
+          "name": "we_m_cabglass",
+          "category": "m",
+          "params": "",
+          "paramList": [],
+          "line": 256,
+          "ok": false
+        },
+        {
+          "name": "we_m_chrome",
+          "category": "m",
+          "params": "c = [0.80, 0.81, 0.83]",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "[0.80, 0.81, 0.83]"
+            }
+          ],
+          "line": 251,
+          "ok": false
+        },
+        {
+          "name": "we_m_curtain",
+          "category": "m",
+          "params": "c = [0.05, 0.06, 0.075]",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "[0.05, 0.06, 0.075]"
+            }
+          ],
+          "line": 267,
+          "ok": false
+        },
+        {
           "name": "we_m_emit",
           "category": "m",
           "params": "c, e = 16.0",
@@ -43175,6 +43543,48 @@
             }
           ],
           "line": 107,
+          "ok": false
+        },
+        {
+          "name": "we_m_facade",
+          "category": "m",
+          "params": "c = [0.24, 0.26, 0.29], s = 12, floors = 3, bays = 4, seed = 0",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "[0.24, 0.26, 0.29]"
+            },
+            {
+              "name": "s",
+              "default": "12"
+            },
+            {
+              "name": "floors",
+              "default": "3"
+            },
+            {
+              "name": "bays",
+              "default": "4"
+            },
+            {
+              "name": "seed",
+              "default": "0"
+            }
+          ],
+          "line": 234,
+          "ok": false
+        },
+        {
+          "name": "we_m_foil",
+          "category": "m",
+          "params": "s = 4",
+          "paramList": [
+            {
+              "name": "s",
+              "default": "4"
+            }
+          ],
+          "line": 263,
           "ok": false
         },
         {
@@ -43203,6 +43613,66 @@
           "ok": false
         },
         {
+          "name": "we_m_grime",
+          "category": "m",
+          "params": "c = [0.17, 0.17, 0.18], s = 1.6",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "[0.17, 0.17, 0.18]"
+            },
+            {
+              "name": "s",
+              "default": "1.6"
+            }
+          ],
+          "line": 246,
+          "ok": false
+        },
+        {
+          "name": "we_m_hazard",
+          "category": "m",
+          "params": "s = 0.6",
+          "paramList": [
+            {
+              "name": "s",
+              "default": "0.6"
+            }
+          ],
+          "line": 257,
+          "ok": false
+        },
+        {
+          "name": "we_m_heat",
+          "category": "m",
+          "params": "s = 30, seed = 0",
+          "paramList": [
+            {
+              "name": "s",
+              "default": "30"
+            },
+            {
+              "name": "seed",
+              "default": "0"
+            }
+          ],
+          "line": 265,
+          "ok": false
+        },
+        {
+          "name": "we_m_hose",
+          "category": "m",
+          "params": "c = [0.03, 0.03, 0.035]",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "[0.03, 0.03, 0.035]"
+            }
+          ],
+          "line": 253,
+          "ok": false
+        },
+        {
           "name": "we_m_ice",
           "category": "m",
           "params": "c = we_ICE(), s = 3.8",
@@ -43220,6 +43690,23 @@
           "ok": false
         },
         {
+          "name": "we_m_metal",
+          "category": "m",
+          "params": "c = [0.55, 0.56, 0.58], r = 0.38",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "[0.55, 0.56, 0.58]"
+            },
+            {
+              "name": "r",
+              "default": "0.38"
+            }
+          ],
+          "line": 252,
+          "ok": false
+        },
+        {
           "name": "we_m_paint",
           "category": "m",
           "params": "c = we_HAZARD()",
@@ -43233,11 +43720,77 @@
           "ok": false
         },
         {
+          "name": "we_m_plate",
+          "category": "m",
+          "params": "c = we_ARMOR(), s = 2.0, rows = 3, cols = 2, chip = 0.05, frost = 0.16, seed = 0",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "we_ARMOR()"
+            },
+            {
+              "name": "s",
+              "default": "2.0"
+            },
+            {
+              "name": "rows",
+              "default": "3"
+            },
+            {
+              "name": "cols",
+              "default": "2"
+            },
+            {
+              "name": "chip",
+              "default": "0.05"
+            },
+            {
+              "name": "frost",
+              "default": "0.16"
+            },
+            {
+              "name": "seed",
+              "default": "0"
+            }
+          ],
+          "line": 239,
+          "ok": false
+        },
+        {
           "name": "we_m_rubber",
           "category": "m",
           "params": "",
           "paramList": [],
           "line": 92,
+          "ok": false
+        },
+        {
+          "name": "we_m_skin",
+          "category": "m",
+          "params": "c = [0.66, 0.68, 0.71], s = 12, rows = 4, cols = 4, seed = 0",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "[0.66, 0.68, 0.71]"
+            },
+            {
+              "name": "s",
+              "default": "12"
+            },
+            {
+              "name": "rows",
+              "default": "4"
+            },
+            {
+              "name": "cols",
+              "default": "4"
+            },
+            {
+              "name": "seed",
+              "default": "0"
+            }
+          ],
+          "line": 258,
           "ok": false
         },
         {
@@ -43258,6 +43811,19 @@
           "ok": false
         },
         {
+          "name": "we_m_solar",
+          "category": "m",
+          "params": "s = 6",
+          "paramList": [
+            {
+              "name": "s",
+              "default": "6"
+            }
+          ],
+          "line": 264,
+          "ok": false
+        },
+        {
           "name": "we_m_steel",
           "category": "m",
           "params": "c = we_STEEL(), s = 4.0",
@@ -43272,6 +43838,19 @@
             }
           ],
           "line": 80,
+          "ok": false
+        },
+        {
+          "name": "we_m_tire",
+          "category": "m",
+          "params": "s = 0.9",
+          "paramList": [
+            {
+              "name": "s",
+              "default": "0.9"
+            }
+          ],
+          "line": 254,
           "ok": false
         },
         {
@@ -43308,7 +43887,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 927,
+          "line": 1743,
           "footprint": [
             122.19,
             31.0
@@ -43342,7 +43921,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 155,
+          "line": 312,
           "footprint": [
             1120.0,
             1091.92
@@ -43388,19 +43967,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 2955,
+          "line": 4206,
           "footprint": [
             1318.86,
             526.84
           ],
-          "height": 194.66,
+          "height": 192.46,
           "zMin": -6.0,
           "center": [
             0.4,
             -498.15
           ],
-          "triangles": 23248,
-          "colors": 1658,
+          "triangles": 41840,
+          "colors": 2726,
           "warnings": 0,
           "ok": true
         },
@@ -43418,7 +43997,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 232,
+          "line": 389,
           "footprint": [
             507.9,
             497.17
@@ -43448,7 +44027,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 283,
+          "line": 440,
           "footprint": [
             676.0,
             642.91
@@ -43467,14 +44046,22 @@
         {
           "name": "we_mega_nozzle",
           "category": "mega",
-          "params": "collision = \"none\"",
+          "params": "collision = \"none\", clouds = true, plasma_meshes = true",
           "paramList": [
             {
               "name": "collision",
               "default": "\"none\""
+            },
+            {
+              "name": "clouds",
+              "default": "true"
+            },
+            {
+              "name": "plasma_meshes",
+              "default": "true"
             }
           ],
-          "line": 1218,
+          "line": 2034,
           "footprint": [
             1416.31,
             1479.21
@@ -43485,8 +44072,8 @@
             -4.21,
             11.81
           ],
-          "triangles": 61328,
-          "colors": 228,
+          "triangles": 67760,
+          "colors": 496,
           "warnings": 0,
           "ok": true
         },
@@ -43524,7 +44111,7 @@
               "default": "56"
             }
           ],
-          "line": 2226,
+          "line": 3307,
           "footprint": [
             351.02,
             351.02
@@ -43549,7 +44136,7 @@
               "name": "s"
             }
           ],
-          "line": 113,
+          "line": 270,
           "footprint": [
             1.0,
             1.0
@@ -43585,7 +44172,7 @@
               "default": "6"
             }
           ],
-          "line": 124,
+          "line": 281,
           "ok": false
         },
         {
@@ -43597,7 +44184,7 @@
               "name": "s"
             }
           ],
-          "line": 118,
+          "line": 275,
           "footprint": [
             1.0,
             1.0
@@ -43643,7 +44230,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 985,
+          "line": 1801,
           "footprint": [
             122.19,
             16.38
@@ -43677,7 +44264,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1059,
+          "line": 1875,
           "footprint": [
             30.96,
             5.6
@@ -43703,19 +44290,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 383,
+          "line": 1049,
           "footprint": [
-            11.92,
-            3.82
+            11.98,
+            4.42
           ],
-          "height": 4.08,
-          "zMin": 0.71,
+          "height": 5.37,
+          "zMin": 0.44,
           "center": [
-            0.14,
+            0.17,
             0.0
           ],
-          "triangles": 784,
-          "colors": 43,
+          "triangles": 10984,
+          "colors": 200,
           "warnings": 0,
           "ok": true
         },
@@ -43753,7 +44340,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 880,
+          "line": 1696,
           "footprint": [
             51.84,
             4.15
@@ -43779,19 +44366,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 335,
+          "line": 563,
           "footprint": [
-            5.99,
+            6.27,
             3.85
           ],
-          "height": 4.08,
-          "zMin": 1.45,
+          "height": 3.87,
+          "zMin": 1.42,
           "center": [
-            -2.17,
+            -2.03,
             0.0
           ],
-          "triangles": 484,
-          "colors": 21,
+          "triangles": 1776,
+          "colors": 37,
           "warnings": 0,
           "ok": true
         },
@@ -43809,10 +44396,10 @@
               "default": "\"none\""
             }
           ],
-          "line": 2027,
+          "line": 3130,
           "footprint": [
-            1.94,
-            3.84
+            1.98,
+            3.72
           ],
           "height": 0.98,
           "zMin": -0.98,
@@ -43820,8 +44407,8 @@
             0.0,
             0.0
           ],
-          "triangles": 520,
-          "colors": 29,
+          "triangles": 1760,
+          "colors": 53,
           "warnings": 0,
           "ok": true
         },
@@ -43835,19 +44422,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 365,
+          "line": 613,
           "footprint": [
-            5.26,
+            5.34,
             2.75
           ],
-          "height": 4.08,
+          "height": 3.87,
           "zMin": 2.06,
           "center": [
-            -2.05,
+            -2.0,
             0.0
           ],
-          "triangles": 248,
-          "colors": 3,
+          "triangles": 1088,
+          "colors": 6,
           "warnings": 0,
           "ok": true
         },
@@ -43885,7 +44472,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1171,
+          "line": 1987,
           "footprint": [
             1.64,
             84.22
@@ -43915,7 +44502,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 136,
+          "line": 293,
           "footprint": [
             224.0,
             224.0
@@ -43941,7 +44528,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 536,
+          "line": 1352,
           "footprint": [
             14.2,
             1.53
@@ -43967,7 +44554,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 597,
+          "line": 1413,
           "footprint": [
             2.83,
             2.76
@@ -43997,19 +44584,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 309,
+          "line": 466,
           "footprint": [
-            1.69,
-            0.63
+            1.7,
+            0.66
           ],
           "height": 0.85,
           "zMin": -0.85,
           "center": [
             0.0,
-            0.01
+            0.04
           ],
-          "triangles": 256,
-          "colors": 13,
+          "triangles": 2680,
+          "colors": 46,
           "warnings": 0,
           "ok": true
         },
@@ -44051,7 +44638,7 @@
               "default": "2.6"
             }
           ],
-          "line": 2341,
+          "line": 3422,
           "footprint": [
             140.54,
             136.87
@@ -44087,7 +44674,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2480,
+          "line": 3731,
           "footprint": [
             10.18,
             0.18
@@ -44117,7 +44704,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2571,
+          "line": 3822,
           "footprint": [
             4.53,
             3.54
@@ -44147,7 +44734,7 @@
               "default": "true"
             }
           ],
-          "line": 772,
+          "line": 1588,
           "footprint": [
             4.11,
             3.68
@@ -44181,7 +44768,7 @@
               "default": "true"
             }
           ],
-          "line": 2499,
+          "line": 3750,
           "footprint": [
             6.47,
             3.78
@@ -44231,7 +44818,7 @@
               "default": "0"
             }
           ],
-          "line": 850,
+          "line": 1666,
           "footprint": [
             51.84,
             4.85
@@ -44261,7 +44848,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2612,
+          "line": 3863,
           "footprint": [
             11.34,
             9.12
@@ -44291,7 +44878,7 @@
               "default": "true"
             }
           ],
-          "line": 2535,
+          "line": 3786,
           "footprint": [
             7.0,
             5.99
@@ -44317,7 +44904,7 @@
               "default": "true"
             }
           ],
-          "line": 751,
+          "line": 1567,
           "footprint": [
             2.6,
             1.4
@@ -44347,7 +44934,7 @@
               "default": "true"
             }
           ],
-          "line": 2406,
+          "line": 3487,
           "footprint": [
             5.1,
             2.6
@@ -44381,7 +44968,7 @@
               "default": "1"
             }
           ],
-          "line": 2143,
+          "line": 3224,
           "footprint": [
             23.52,
             19.55
@@ -44407,7 +44994,7 @@
               "default": "true"
             }
           ],
-          "line": 699,
+          "line": 1515,
           "footprint": [
             10.4,
             7.95
@@ -44437,7 +45024,7 @@
               "default": "true"
             }
           ],
-          "line": 2055,
+          "line": 3136,
           "footprint": [
             1.0,
             1.0
@@ -44471,7 +45058,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2595,
+          "line": 3846,
           "footprint": [
             19.8,
             4.8
@@ -44509,7 +45096,7 @@
               "default": "true"
             }
           ],
-          "line": 2079,
+          "line": 3160,
           "footprint": [
             63.75,
             10.0
@@ -44535,7 +45122,7 @@
               "default": "40"
             }
           ],
-          "line": 2800,
+          "line": 4051,
           "footprint": [
             40.35,
             0.75
@@ -44565,7 +45152,7 @@
               "default": "4"
             }
           ],
-          "line": 2817,
+          "line": 4068,
           "footprint": [
             120.3,
             8.7
@@ -44599,7 +45186,7 @@
               "default": "true"
             }
           ],
-          "line": 672,
+          "line": 1488,
           "footprint": [
             48.0,
             12.25
@@ -44646,7 +45233,7 @@
               "default": "0"
             }
           ],
-          "line": 2321,
+          "line": 3402,
           "footprint": [
             0.0,
             0.05
@@ -44672,7 +45259,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1198,
+          "line": 2014,
           "footprint": [
             1381.56,
             1436.64
@@ -44691,7 +45278,7 @@
         {
           "name": "we_sky_earth_arc",
           "category": "sky",
-          "params": "R = 4600, cap_deg = 58, jets = 300, dots = 900, puffs = 860, tile_n = 40, collision = \"none\"",
+          "params": "R = 4600, cap_deg = 58, jets = 300, dots = 900, puffs = 860, tile_n = 40, collision = \"none\", plasma_meshes = true",
           "paramList": [
             {
               "name": "R",
@@ -44720,28 +45307,61 @@
             {
               "name": "collision",
               "default": "\"none\""
+            },
+            {
+              "name": "plasma_meshes",
+              "default": "true"
             }
           ],
-          "line": 1364,
+          "line": 2241,
           "footprint": [
             9200.0,
             9200.0
           ],
           "height": 6598.0,
-          "zMin": -4606.74,
+          "zMin": -4600.0,
           "center": [
             0.0,
             0.0
           ],
-          "triangles": 256084,
-          "colors": 1843,
+          "triangles": 215380,
+          "colors": 1840,
           "warnings": 0,
           "ok": true
         },
         {
+          "name": "we_sky_earth_cloud_tile",
+          "category": "sky",
+          "params": "R = 4600, tc = [0, 0], puffs = 860, puff_ids = [], collision = \"none\"",
+          "paramList": [
+            {
+              "name": "R",
+              "default": "4600"
+            },
+            {
+              "name": "tc",
+              "default": "[0, 0]"
+            },
+            {
+              "name": "puffs",
+              "default": "860"
+            },
+            {
+              "name": "puff_ids",
+              "default": "[]"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 2323,
+          "ok": false
+        },
+        {
           "name": "we_sky_earth_clouds",
           "category": "sky",
-          "params": "R = 4600, collision = \"none\"",
+          "params": "R = 4600, collision = \"none\", puffs = 860, cap_deg = 58, tile_n = 40",
           "paramList": [
             {
               "name": "R",
@@ -44750,21 +45370,33 @@
             {
               "name": "collision",
               "default": "\"none\""
+            },
+            {
+              "name": "puffs",
+              "default": "860"
+            },
+            {
+              "name": "cap_deg",
+              "default": "58"
+            },
+            {
+              "name": "tile_n",
+              "default": "40"
             }
           ],
-          "line": 1456,
+          "line": 2313,
           "footprint": [
-            9170.23,
-            9171.18
+            8366.98,
+            8367.62
           ],
-          "height": 4614.42,
-          "zMin": -4606.74,
+          "height": 4691.54,
+          "zMin": 1791.76,
           "center": [
-            7.32,
-            -10.84
+            4.31,
+            -20.8
           ],
-          "triangles": 40704,
-          "colors": 3,
+          "triangles": 170280,
+          "colors": 39,
           "warnings": 0,
           "ok": true
         },
@@ -44786,7 +45418,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1497,
+          "line": 2355,
           "footprint": [
             9402.4,
             7858.68
@@ -44803,9 +45435,39 @@
           "ok": true
         },
         {
+          "name": "we_sky_earth_surface",
+          "category": "sky",
+          "params": "R = 4600, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "R",
+              "default": "4600"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 2271,
+          "footprint": [
+            9200.0,
+            9200.0
+          ],
+          "height": 4600.0,
+          "zMin": -4600.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 9024,
+          "colors": 1,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_sky_earth_tile",
           "category": "sky",
-          "params": "R = 4600, tc = [0, 0], cap_deg = 58, jets = 300, puffs = 860, jet_ids = [], dot_ids = [], puff_ids = [], collision = \"none\"",
+          "params": "R = 4600, tc = [0, 0], cap_deg = 58, jets = 300, jet_ids = [], dot_ids = [], collision = \"none\"",
           "paramList": [
             {
               "name": "R",
@@ -44824,10 +45486,6 @@
               "default": "300"
             },
             {
-              "name": "puffs",
-              "default": "860"
-            },
-            {
               "name": "jet_ids",
               "default": "[]"
             },
@@ -44836,15 +45494,11 @@
               "default": "[]"
             },
             {
-              "name": "puff_ids",
-              "default": "[]"
-            },
-            {
               "name": "collision",
               "default": "\"none\""
             }
           ],
-          "line": 1398,
+          "line": 2279,
           "ok": false
         },
         {
@@ -44857,7 +45511,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 797,
+          "line": 1613,
           "footprint": [
             2960.0,
             2960.0
@@ -44870,6 +45524,32 @@
           ],
           "triangles": 1808,
           "colors": 3,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_sky_nozzle_clouds",
+          "category": "sky",
+          "params": "collision = \"none\"",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 2171,
+          "footprint": [
+            1416.31,
+            1479.21
+          ],
+          "height": 203.99,
+          "zMin": 0.38,
+          "center": [
+            -4.21,
+            11.81
+          ],
+          "triangles": 55440,
+          "colors": 2,
           "warnings": 0,
           "ok": true
         },
@@ -44891,7 +45571,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1537,
+          "line": 2395,
           "footprint": [
             100586.86,
             99878.82
@@ -44917,7 +45597,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 813,
+          "line": 1629,
           "footprint": [
             274.0,
             196.0
@@ -44951,19 +45631,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 1666,
+          "line": 2551,
           "footprint": [
             602.4,
-            491.2
+            512.1
           ],
           "height": 301.2,
           "zMin": -301.2,
           "center": [
             0.0,
-            0.0
+            -10.45
           ],
-          "triangles": 49520,
-          "colors": 3375,
+          "triangles": 60140,
+          "colors": 3830,
           "warnings": 0,
           "ok": true
         },
@@ -44989,7 +45669,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1760,
+          "line": 2668,
           "footprint": [
             602.4,
             602.4
@@ -45000,8 +45680,8 @@
             0.0,
             0.0
           ],
-          "triangles": 30324,
-          "colors": 2101,
+          "triangles": 40592,
+          "colors": 2530,
           "warnings": 0,
           "ok": true
         },
@@ -45019,7 +45699,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1522,
+          "line": 2380,
           "footprint": [
             4590.0,
             4590.0
@@ -45045,7 +45725,7 @@
               "default": "1"
             }
           ],
-          "line": 1641,
+          "line": 2524,
           "footprint": [
             15.8,
             23.4
@@ -45062,6 +45742,42 @@
           "ok": true
         },
         {
+          "name": "we_sta_face_boxes",
+          "category": "sta",
+          "params": "rm, zf, bays, span, wt, gr, grw, seed, foil",
+          "paramList": [
+            {
+              "name": "rm"
+            },
+            {
+              "name": "zf"
+            },
+            {
+              "name": "bays"
+            },
+            {
+              "name": "span"
+            },
+            {
+              "name": "wt"
+            },
+            {
+              "name": "gr"
+            },
+            {
+              "name": "grw"
+            },
+            {
+              "name": "seed"
+            },
+            {
+              "name": "foil"
+            }
+          ],
+          "line": 2479,
+          "ok": false
+        },
+        {
           "name": "we_sta_radiator",
           "category": "sta",
           "params": "len = 96",
@@ -45071,7 +45787,7 @@
               "default": "96"
             }
           ],
-          "line": 1625,
+          "line": 2508,
           "footprint": [
             97.8,
             2.4
@@ -45090,7 +45806,7 @@
         {
           "name": "we_sta_ring_face",
           "category": "sta",
-          "params": "rin, rout, zf, bays, rows, sub, step, seed, ws = 1.0",
+          "params": "rin, rout, zf, bays, rows, sub, step, seed, ws = 1.0, gr = [], grw = 2.0",
           "paramList": [
             {
               "name": "rin"
@@ -45119,9 +45835,17 @@
             {
               "name": "ws",
               "default": "1.0"
+            },
+            {
+              "name": "gr",
+              "default": "[]"
+            },
+            {
+              "name": "grw",
+              "default": "2.0"
             }
           ],
-          "line": 1585,
+          "line": 2444,
           "ok": false
         },
         {
@@ -45144,7 +45868,7 @@
               "default": "4"
             }
           ],
-          "line": 1612,
+          "line": 2495,
           "footprint": [
             16.0,
             1.4
@@ -45157,6 +45881,153 @@
           ],
           "triangles": 132,
           "colors": 11,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_tk_cab",
+          "category": "tk",
+          "params": "",
+          "paramList": [],
+          "line": 1164,
+          "footprint": [
+            2.48,
+            3.36
+          ],
+          "height": 2.95,
+          "zMin": 0.94,
+          "center": [
+            3.06,
+            0.0
+          ],
+          "triangles": 852,
+          "colors": 29,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_tk_chassis",
+          "category": "tk",
+          "params": "",
+          "paramList": [],
+          "line": 1106,
+          "footprint": [
+            8.83,
+            3.22
+          ],
+          "height": 3.63,
+          "zMin": 0.35,
+          "center": [
+            -0.02,
+            -0.0
+          ],
+          "triangles": 1208,
+          "colors": 27,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_tk_lights",
+          "category": "tk",
+          "params": "",
+          "paramList": [],
+          "line": 1298,
+          "footprint": [
+            8.32,
+            2.42
+          ],
+          "height": 3.64,
+          "zMin": 0.49,
+          "center": [
+            -0.32,
+            0.0
+          ],
+          "triangles": 332,
+          "colors": 17,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_tk_tank",
+          "category": "tk",
+          "params": "",
+          "paramList": [],
+          "line": 1231,
+          "footprint": [
+            6.17,
+            2.23
+          ],
+          "height": 4.05,
+          "zMin": 0.75,
+          "center": [
+            -1.42,
+            0.0
+          ],
+          "triangles": 3140,
+          "colors": 41,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_tk_winch",
+          "category": "tk",
+          "params": "",
+          "paramList": [],
+          "line": 1330,
+          "footprint": [
+            0.52,
+            1.02
+          ],
+          "height": 1.42,
+          "zMin": 0.89,
+          "center": [
+            4.36,
+            0.0
+          ],
+          "triangles": 200,
+          "colors": 5,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_truck_wheel",
+          "category": "truck",
+          "params": "r = 0.98, w = 0.72, side = 1, n = 14, fn = 16",
+          "paramList": [
+            {
+              "name": "r",
+              "default": "0.98"
+            },
+            {
+              "name": "w",
+              "default": "0.72"
+            },
+            {
+              "name": "side",
+              "default": "1"
+            },
+            {
+              "name": "n",
+              "default": "14"
+            },
+            {
+              "name": "fn",
+              "default": "16"
+            }
+          ],
+          "line": 522,
+          "footprint": [
+            1.98,
+            0.72
+          ],
+          "height": 0.98,
+          "zMin": -0.98,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 864,
+          "colors": 26,
           "warnings": 0,
           "ok": true
         },
@@ -45174,19 +46045,19 @@
               "default": "true"
             }
           ],
-          "line": 2434,
+          "line": 3516,
           "footprint": [
-            6.35,
-            3.6
+            6.48,
+            4.66
           ],
-          "height": 12.57,
-          "zMin": 0.0,
+          "height": 12.92,
+          "zMin": -0.05,
           "center": [
             -0.23,
             0.0
           ],
-          "triangles": 420,
-          "colors": 20,
+          "triangles": 5208,
+          "colors": 207,
           "warnings": 0,
           "ok": true
         },
@@ -45200,19 +46071,19 @@
               "default": "true"
             }
           ],
-          "line": 498,
+          "line": 1089,
           "footprint": [
-            8.4,
-            2.9
+            9.12,
+            3.36
           ],
-          "height": 3.64,
+          "height": 4.05,
           "zMin": 0.0,
           "center": [
-            0.0,
+            0.06,
             0.0
           ],
-          "triangles": 512,
-          "colors": 8,
+          "triangles": 10772,
+          "colors": 263,
           "warnings": 0,
           "ok": true
         },
@@ -45250,19 +46121,19 @@
               "default": "\"\""
             }
           ],
-          "line": 1949,
+          "line": 2867,
           "footprint": [
-            15.15,
-            4.2
+            15.22,
+            4.34
           ],
-          "height": 6.28,
-          "zMin": 0.0,
+          "height": 6.18,
+          "zMin": -0.0,
           "center": [
-            0.05,
+            0.01,
             0.0
           ],
-          "triangles": 1300,
-          "colors": 48,
+          "triangles": 12406,
+          "colors": 363,
           "warnings": 0,
           "ok": true
         },
@@ -45288,19 +46159,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 482,
+          "line": 1073,
           "footprint": [
-            11.92,
-            3.85
+            11.98,
+            4.42
           ],
-          "height": 4.08,
+          "height": 5.37,
           "zMin": -0.0,
           "center": [
-            0.14,
+            0.17,
             0.0
           ],
-          "triangles": 3316,
-          "colors": 168,
+          "triangles": 34200,
+          "colors": 605,
           "warnings": 0,
           "ok": true
         }

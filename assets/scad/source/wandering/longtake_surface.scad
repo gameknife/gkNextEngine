@@ -315,22 +315,92 @@ module nw_yard_pylon(h = 28, seed = 1, away = -999)
     }
 }
 
-// 发动机基座城的超高层支撑塔楼：逐级收分的深钢塔身 + 竖向窗带 + 顶部航标灯
+// 发动机基座城的超高层支撑塔楼：四级收分，每级是深色玻璃幕墙芯（立面印花：楼板带 + 窗格）+ 四角钢柱 +
+//   竖向翼肋 + 每三层一道混凝土腰带，零星亮窗；收分处是带女儿墙的退台（积雪 + 四角红色航空灯），顶上是机房与
+//   格构通信桅杆。镜头 t≈23-24 s 从西北侧贴着两座塔倒退上升，四个立面都要有东西。
 module nw_base_tower(h = 300, w = 30, seed = 1)
 {
+    hk = h / 4;
     gk_flatten()
     {
-        we_m_steel(we_STEELD(), s = 8.0)
+        // 基座
+        gk_material([0.30, 0.32, 0.35], roughness = 1.0) gk_texture("concrete", scale = 6)
+            we_slab([w + 3, w + 3, 5]);
+        for (k = [0 : 3])
         {
-            for (k = [0 : 3])
-                translate([0, 0, h * k / 4]) we_slab([w * (1 - 0.13 * k), w * (1 - 0.13 * k), h / 4 + 0.5]);
-            translate([0, 0, h]) we_slab([w * 0.2, w * 0.2, 24]);
+            wk = w * (1 - 0.13 * k);
+            z0 = h * k / 4;
+            nf = max(1, floor((wk - 4.8) / 6.3) + 1);
+            L = (nf - 1) * 6.3 / 2;
+            // 玻璃幕墙芯
+            we_m_facade([0.17, 0.19, 0.22], s = 12.6, floors = 3, bays = 4, seed = seed * 7 + k)
+                translate([0, 0, z0]) we_slab([wk - 1.2, wk - 1.2, hk]);
+            // 四角钢柱、竖向翼肋、退台楼板与女儿墙
+            we_m_plate([0.15, 0.16, 0.18], s = 9, rows = 3, cols = 2, chip = 0.03, frost = 0.12, seed = seed * 11 + k)
+            {
+                for (sx = [-1, 1], sy = [-1, 1])
+                    translate([sx * (wk / 2 - 0.9), sy * (wk / 2 - 0.9), z0]) we_slab([1.8, 1.8, hk]);
+                for (f = [0 : 3], i = [0 : nf - 1])
+                    rotate([0, 0, f * 90]) translate([-L + i * 6.3, -(wk / 2 - 0.375), z0]) we_slab([0.4, 0.55, hk]);
+                if (k < 3)
+                {
+                    translate([0, 0, z0 + hk]) we_slab([wk + 0.6, wk + 0.6, 0.7]);
+                    for (f = [0 : 3])
+                        rotate([0, 0, f * 90]) translate([0, -(wk / 2 + 0.10), z0 + hk + 0.6]) we_slab([wk + 0.56, 0.36, 1.3]);
+                }
+            }
+            // 每三层一道混凝土腰带（在翼肋之后、玻璃之前）
+            gk_material([0.36, 0.38, 0.41], roughness = 1.0) gk_texture("concrete", scale = 6)
+                for (f = [0 : 3], m = [1 : floor(hk / 12.6)])
+                    if (z0 + m * 12.6 < z0 + hk - 1)
+                        rotate([0, 0, f * 90]) translate([0, -(wk / 2 - 0.45), z0 + m * 12.6]) we_boxc([wk - 3.4, 0.4, 0.9]);
+            // 退台积雪
+            if (k < 3)
+                we_m_snow(we_SNOW(), s = 8)
+                    translate([0, 0, z0 + hk + 0.7]) we_boxc([wk - 0.2, wk - 0.2, 0.14]);
+            // 零星亮窗（落在两根翼肋之间、两道腰带之间）：冷白为主，少量暖橙
+            for (f = [0 : 3], i = [0 : nf], j = [0 : floor(hk / 4.2) - 1])
+            {
+                sd = seed * 7919 + k * 1597 + f * 211 + i * 37 + j * 5;
+                x = -L - 3.15 + i * 6.3;
+                if (abs(x) < wk / 2 - 2.9 && we_rnd(sd, 100) < 10)
+                    we_m_emit(we_rnd(sd + 1, 100) < 28 ? we_LAMP_WARM() : [0.80, 0.88, 1.0], e = we_rnd(sd + 1, 100) < 28 ? 4.5 : 4.0)
+                        rotate([0, 0, f * 90]) translate([x, -(wk / 2 - 0.58), z0 + 2.1 + j * 4.2]) we_boxc([1.8, 0.1, 1.3]);
+            }
+            // 退台四角红色航空灯
+            if (k < 3)
+                we_m_emit(we_LAMP_RED(), e = 28.0)
+                    for (sx = [-1, 1], sy = [-1, 1])
+                        translate([sx * (wk / 2 + 0.1), sy * (wk / 2 + 0.1), z0 + hk + 2.2]) sphere(r = 0.55, $fn = 8);
         }
-        we_m_emit(we_LAMP_WARM(), e = 6.0)
+        // 屋顶机房、设备箱与格构通信桅杆（两面抛物面天线）
+        wt = w * (1 - 0.39);
+        we_m_facade([0.20, 0.22, 0.25], s = 8.4, floors = 2, bays = 3, seed = seed * 5 + 9)
+            translate([-wt * 0.12, 0, h]) we_slab([wt * 0.55, wt * 0.45, 7]);
+        we_m_plate([0.26, 0.27, 0.29], s = 3, rows = 2, cols = 2, chip = 0.06, frost = 0.25, seed = seed * 3)
         {
-            for (k = [0 : 3], z = [8 : 14 : h / 4 - 4])
-                translate([0, -w * (1 - 0.13 * k) * 0.5 - 0.05, h * k / 4 + z])
-                    we_boxc([w * (1 - 0.13 * k) * 0.7, 0.12, 0.8]);
+            translate([wt * 0.28, wt * 0.22, h]) we_slab([3.2, 2.4, 2.4]);
+            translate([wt * 0.28, -wt * 0.20, h]) we_slab([2.6, 3.0, 1.9]);
+            translate([-wt * 0.12, 0, h + 7]) we_slab([wt * 0.3, wt * 0.2, 1.6]);
+        }
+        we_m_snow(we_SNOW(), s = 8)
+            translate([0, 0, h]) we_boxc([wt - 1.4, wt - 1.4, 0.16]);
+        we_m_metal([0.30, 0.31, 0.33], r = 0.5)
+        {
+            for (sx = [-1, 1], sy = [-1, 1])
+                we_link([sx * 1.6, sy * 1.6, h], [sx * 0.35, sy * 0.35, h + 24], 0.16, 4);
+            for (z = [h + 3 : 3.5 : h + 22])
+            {
+                q = 1.6 - 1.25 * (z - h) / 24;
+                translate([0, 0, z]) difference()
+                {
+                    we_boxc([2 * q + 0.25, 2 * q + 0.25, 0.18]);
+                    we_boxc([2 * q - 0.25, 2 * q - 0.25, 0.4]);
+                }
+            }
+            for (d = [[1, 0, 9, 0], [0, -1, 14, 70]])
+                translate([d[0] * 1.6, d[1] * 1.6, h + d[2]]) rotate([0, 0, d[3]]) rotate([0, 80, 0])
+                    cylinder(r1 = 1.3, r2 = 0.25, h = 0.5, $fn = 14);
         }
         we_m_emit(we_LAMP_RED(), e = 30.0)
             translate([0, 0, h + 25]) sphere(r = 1.2, $fn = 8);

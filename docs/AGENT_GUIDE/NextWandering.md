@@ -19,7 +19,7 @@
 ## 2. SCAD 资产与地形契约
 
 - **过程纹理印花**（`assets/scad/lib/gk_texgraph.scad`）：`tex_snow`（自动绑定至 `terrain_snow`）、`tex_frost`、`tex_ice`。
-- **零件库**：`assets/scad/lib/kit_wandering.scad`（前缀 `we_`，82 个模块，含矿坑塔吊 `we_prop_crane`、超巨型 25 m 斗轮挖掘机 `we_mega_bwe`、红蓝光轨斜坡传送带 `we_bldg_conveyor`、高空云团环 `we_sky_cloud_ring`、12 辐射桁架炽橙环形喷口 `we_mega_nozzle`、发动机基座巨构城 `we_mega_engine_city`、地球 `we_sky_earth_arc`（底球 + 主光柱 + 按 tile 分块的 300 道光针 / 900 个光点 / 860 团积云）、地球边缘大气光环 `we_sky_earth_limb`、太阳 `we_sky_sun`、星海与银河 `we_sky_stars`、4 环领航员国际空间站 `we_sky_station_hero`，以及矿场的 `we_veh_ore_hauler`、`we_prop_stacker`、`we_bldg_belt_gallery`、`we_bldg_dome_habitat`、`we_bldg_plant`，
+- **零件库**：`assets/scad/lib/kit_wandering.scad`（前缀 `we_`，121 个模块，含矿坑塔吊 `we_prop_crane`、超巨型 25 m 斗轮挖掘机 `we_mega_bwe`、红蓝光轨斜坡传送带 `we_bldg_conveyor`、高空云团环 `we_sky_cloud_ring`、12 辐射桁架炽橙环形喷口 `we_mega_nozzle`、发动机基座巨构城 `we_mega_engine_city`、地球 `we_sky_earth_arc`（底球 + 主光柱 + 按 tile 分块的 300 道光针 / 900 个光点 / 860 团积云）、地球边缘大气光环 `we_sky_earth_limb`、太阳 `we_sky_sun`、星海与银河 `we_sky_stars`、4 环领航员国际空间站 `we_sky_station_hero`，以及矿场的 `we_veh_ore_hauler`、`we_prop_stacker`、`we_bldg_belt_gallery`、`we_bldg_dome_habitat`、`we_bldg_plant`，
   矿坑的之字形运输坡道 `we_pit_switchback`（坡道几何与行车路线 `we_sb_route` 出自同一组函数）、照明塔 `we_prop_light_tower`、
   钻机 `we_veh_drill_rig`，雪原散布件 `we_prop_container` / `we_prop_hut` / `we_prop_barrels` / `we_prop_snow_fence` /
   `we_prop_drift`、高压线 `we_power_span`，北侧工业带的 `we_bldg_shed` / `we_bldg_tank_cluster` / `we_bldg_cooling_tower` /
@@ -144,6 +144,22 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
 - **半精度顶点**：局部坐标不能超过 65504，细节要靠近节点原点。星壳在 module 内按 52.5 km 建再 ×8，
   地球上的光针和网格回退云按 tile 分块。详见 [SCAD 加载器：大尺度场景与顶点精度](SCADLoader.md#大尺度场景与顶点精度)。
 - **发光体不受光照**：带 emission 的材质是纯发光体。云、地表这类要被太阳照亮的面不能加 emission。
+- **硬表面材质库**：`kit_wandering.scad` 的 `we_m_*` 封装了带 texgraph 印花的 PBR 材质，新细节优先复用：
+  `we_m_plate`（错缝装甲板：漆面 + 磕碰露钢 + 流痕 + 霜斑）、`we_m_heat`（炉口回火钢）、`we_m_facade`（巨构立面窗格）、
+  `we_m_skin`（空间站蒙皮马赛克）、`we_m_foil`（金色多层隔热箔）、`we_m_solar`（电池阵）、`we_m_tire` / `we_m_hazard` /
+  `we_m_chrome` / `we_m_cabglass`。经验：
+  - 霜斑用硬边纯白会读成奶牛斑，要和漆面半混合；
+  - 太空里金属度高的板只反射黑色星空，会变成黑块，蒙皮里裸铝板要少、金属度压到 0.5 左右，深色板也不能接近纯黑，
+    否则正面看是棋盘格；金箔要粗糙一些（0.4–0.7）才接得住太阳，靠镜头很近的套环不用金箔（只剩银色胶带网格）；
+  - 炉口内壁、辐条上不要加横向深色环和横跨辐条的箍：斜俯视时分别读成灯笼格子和板凳，竖向隔板加密就够了；
+  - 橙、黄这类亮漆上的霜斑要更少（`frost` ≈ 0.03），暗色漆可以到 0.06–0.10；
+  - 轮毂上不要放横贯的辐条条块，远看是一颗黄色五角星，用"黄色盖帽 + 一圈螺母"。
+- **车辆按部件拆模块**：CN171 运载车 `we_cn_*`、矿用重卡 `we_hl_*`（车架 / 斗厢 / 驾驶室 / 灯具 / 料堆，
+  料堆碎块贴着 `we_hl_heap_z` 的料丘表面摆）、油罐车 `we_tk_*`、钻机 `we_dr_*`；矿卡和油罐车共用
+  `we_truck_wheel`（面数比 CN171 的 `we_part_wheel` 少，几十台同屏也压得住），行驶矿卡的
+  `we_part_hauler_axle` 就是一组 `we_hl_wheelset`。车灯一律装在带框的灯座里，外框和发光块不共面。
+- **空间站主光**：`World/Atmosphere.cpp` 在空间站段把太阳压低 20%（`stationKeyDim`），只防最亮的白漆板过曝，
+  明暗层次交给蒙皮马赛克。
 - **雾色是辐亮度**：雾的内散射颜色 = `FogColor × fogRadiance`（`gameplay.json`），白屏和浓雾都按这个量级给颜色。
 - **太空光照方向必须指向太阳节点**：天空会在光照方向画一个解析太阳圆盘，光照方向和 `we_sky_sun` 不一致就会出现
   第二个太阳。深空阶段每帧用"相机 → 太阳节点"作为光照方向。

@@ -234,13 +234,14 @@ namespace NextWandering
             const glm::vec3 stationKey = axis * std::sin(elevation) + side * std::cos(elevation);
             const float uLane = SmoothStep(kStationKeyIn, kStationKeyIn + 1.5f, t);
             sunDir = SlerpDirection(sunDir, stationKey, uLane);
-            // Softer key on the station: its plain hull panels clip to white under the full sun.
+            // Slightly softer key on the station so the brightest white hull panels do not clip; the
+            // panel mosaic (per-panel value, composite and bare-metal panels) carries the contrast now.
             stationKeyDim = uLane;
         }
         AnglesFromDirection(sunDir, env.SunRotation, env.SunElevation);
         env.SunIntensity =
             glm::mix(glm::mix(config.SunIntensity * kShotSunScale, 270.0f, uDaySwap), 250.0f, uNight) *
-            (1.0f - 0.35f * stationKeyDim);
+            (1.0f - 0.2f * stationKeyDim);
         env.SunColor = glm::mix(glm::mix(config.SunColor, glm::vec3(1.0f, 0.92f, 0.80f), uDaySwap),
                                 glm::vec3(0.98f, 0.97f, 0.95f), uNight);
 

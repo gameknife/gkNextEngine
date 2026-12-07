@@ -18,6 +18,7 @@
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
 #include "Application/Game/NextWandering/World/EnginePlume.hpp"
 #include "Application/Game/NextWandering/World/HaulWorld.hpp"
+#include "Application/Game/NextWandering/World/SceneMotion.hpp"
 
 #include <string>
 
@@ -64,7 +65,7 @@ private:
     void TryBoardNearestTransporter();
     void ExitVehicleToFoot();
     void ReturnToShotLossless();
-    void UpdateShotStageVisuals(float shotTime, float decorTime);
+    void UpdateShotStageVisuals(float shotTime);
 
     // Haul play: the truck the player drove last stays physical (handbrake on) while they walk;
     // switching trucks parks the old one where it stands.
@@ -81,7 +82,8 @@ private:
     // Ground position of the player: the truck while driving, the suit on foot.
     glm::vec3 PlayerGround() const;
     void FillHaulHud(NextWandering::FHaulHud& out);
-    // nw.debugWarp: truck (Drive) or suit (Foot) to a site; from the film, an overview camera.
+    // nw.debugWarp: truck (Drive) or suit (Foot) to a site; from the film, an overview camera;
+    // "#x,y,z>tx,ty,tz" puts the free camera anywhere (SCAD coordinates).
     void ApplyDebugWarp(const std::string& siteId);
 
     NextWandering::FConfig config_{};
@@ -98,6 +100,7 @@ private:
     NextWandering::FVehicleCamera vehicleCamera_;
     NextWandering::FWinchSystem winch_;
     NextWandering::FHaulWorld haul_;
+    NextWandering::FSceneMotion motion_;
     NextWandering::FWanderingHud hud_;
 
     EMode mode_ = EMode::Shot;

@@ -21,7 +21,6 @@ namespace NextWandering::ShotStages
     constexpr float kStationVisible = 41.0f;
     constexpr float kStationKeyIn = 42.0f;     // key light from behind-right: the spine and inner ring the camera skims
     constexpr float kStationHoldKeyIn = 46.6f; // key light from the upper left: the wheel's far face in the final hold
-    constexpr float kStationSpinDegPerSec = 2.0f; // spokes repeat every 45 deg: 90 deg at the 45 s lane crossing
     constexpr float kStationShutterSettleStart = 49.8f;
     constexpr float kStationShutterSettleEnd = 53.5f;
 }

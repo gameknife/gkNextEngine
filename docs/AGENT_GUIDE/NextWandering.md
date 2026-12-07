@@ -11,7 +11,7 @@
   - `NextWanderingGameInstance.{hpp,cpp}`：主状态机（`Shot` / `FreeCam` / `Foot` / `Drive`）、CVar 注册、`RegisterAgentQueries` 与输入分发；下车留车、换车停车、每车油量与货运按键（`T`/`B`/`J`/`M`）。
   - `Shot/`：`FShotClock`（`shotTime` 与 `decorTime` 双时钟分离，定格时尾焰持续脉动）、`FCameraRail`（路径形状与节奏分离求解：向心 Catmull-Rom 定形状，弧长对时间做 PCHIP 单调插值定节奏，速度 C1 连续、中途 key 不刹车；朝向用按时间加权角速度的四元数 Bezier）、`FCameraHandoff`（模式间平滑飞镜）、`FFreeCam`（`F9` 自由调镜 + `K` 追加关键帧至 `.scad`）。
   - `Level/`：`FLevelIndex`（扫描 `camkey_*`、`we_veh_transport`、`we_part_portal_gate`、`we_part_plume`、`we_road_ice_bridge` 物理体、`we_bldg_relay_pad`、`we_veh_fuel_tanker`、宇宙阶段节点 `we_sky_cloud_ring`/`we_mega_nozzle`/`we_sky_earth_arc`/`we_sky_earth_limb`/`we_sky_sun`/`we_sky_stars`/`we_sky_station_hero`、地面层可见性隔离集合 `GroundStageNodes`、全部 `winch = true` 锚点，以及货运地图的 `nw_site` / `nw_cargo` / `nw_state` / `deck` 节点与 `nw_bridge_wreck` 冰体）、`FLiveScadWatcher`（0.25 s 轮询源码改动并经 `FindSceneSourceCheck` 预检后热重建）。
-  - `World/`：`FAtmosphere`（`ApplyForShot` 按 `Shot/ShotStages.hpp` 的阶段时间做暴雪白屏、工业区浓雾、穿云白屏、等离子白屏、地球侧光、入夜与空间站补光的平滑过渡）、`FEnginePlume`、`FConvoySystem`（按载具编排朝向 `baseRot * +X` 驱动车队/闸门/8 轮与 `RestoreTransporter` 无损复原）、`FSurfaceQuery`（四态极地路况逐轮分类）、`FHaulBook`（纯逻辑合同簿：合同前置与状态、各车货舱、装卸 / 退回 / 救援规则、易碎货物抗震，读 `contracts.json`，单测直接覆盖）、`FHaulWorld`（把合同簿绑到场景：判定圈、货物道具随车与交付后摆放、`nw_state` 结构切换并停放其静态碰撞体、加油点、中继台信标、小地图）。
+  - `World/`：`FAtmosphere`（`ApplyForShot` 按 `Shot/ShotStages.hpp` 的阶段时间做暴雪白屏、工业区浓雾、穿云白屏、等离子白屏、地球侧光、入夜与空间站补光的平滑过渡）、`FEnginePlume`、`FConvoySystem`（按载具编排朝向 `baseRot * +X` 驱动车队/闸门/8 轮与 `RestoreTransporter` 无损复原）、`FSurfaceQuery`（四态极地路况逐轮分类）、`FHaulBook`（纯逻辑合同簿：合同前置与状态、各车货舱、装卸 / 退回 / 救援规则、易碎货物抗震，读 `contracts.json`，单测直接覆盖）、`FHaulWorld`（把合同簿绑到场景：判定圈、货物道具随车与交付后摆放、`nw_state` 结构切换并停放其静态碰撞体、加油点、中继台信标、小地图）、`FSceneMotion`（按 SCAD 里声明的 `anim_*` 参数驱动场景里会动的机器：斗轮、塔吊、矿料流、空间站轮盘与沿路线行驶的矿卡，见 §2"会动的部件"）。
   - `Player/`：`FSuitPlayer`（`BeforeSceneRebuild` 注入 `we_suit.scad` 防寒服 Rig + `NextCharacterController` 步行勘路 + 1 km 边界提示）。
   - `Vehicle/`：`FTransporterVehicle`（16.5 t 8×8 双前桥阿克曼转向、8 轮空间最近邻映射、分动箱 `R/N/L/A/H` 与 `DiffLock` 互锁、深雪 `-0.22 m` 车轮视觉下陷与雪阻）、`FVehicleCamera`（SnowRunner 低角度看胎视角 + `C` 键通透驾驶室球形方向盘视角）、`FWinchSystem`（4 车身挂点、射程锚点评分、`AddForceAtPosition` 受控偏心拉拔 `<= 1.4*m*g` + 绷紧防溜索 + 3D 拉伸钢缆渲染）。
   - `UI/WanderingHud.{hpp,cpp}`：2.39:1 宽银幕遮幅、第 10 节拍（`t = 49..54s`）左下角红条"领航员国际空间站"中英双语标题牌、SnowRunner 双底角仪表集群（油耗 / 货舱与易碎货物完好度 / 挡位盘 / AWD / DIFF / 8 轮实时状态）、右上合同面板、站点装卸提示、追踪目标的世界标记（出屏时贴边箭头）、`M` 全图（地形分类小地图 + 站点 + 车 + 全部合同）以及绞盘锚点圆标。
@@ -19,9 +19,27 @@
 ## 2. SCAD 资产与地形契约
 
 - **过程纹理印花**（`assets/scad/lib/gk_texgraph.scad`）：`tex_snow`（自动绑定至 `terrain_snow`）、`tex_frost`、`tex_ice`。
-- **零件库**：`assets/scad/lib/kit_wandering.scad`（前缀 `we_`，54 个模块，含矿坑塔吊 `we_prop_crane`、超巨型 25 m 斗轮挖掘机 `we_mega_bwe`、红蓝光轨斜坡传送带 `we_bldg_conveyor`、高空云团环 `we_sky_cloud_ring`、12 辐射桁架炽橙环形喷口 `we_mega_nozzle`、发动机基座巨构城 `we_mega_engine_city`、地球 `we_sky_earth_arc`（底球 + 主光柱 + 按 tile 分块的 300 道光针 / 900 个光点 / 860 团积云）、地球边缘大气光环 `we_sky_earth_limb`、太阳 `we_sky_sun`、星海与银河 `we_sky_stars`、4 环领航员国际空间站 `we_sky_station_hero`，以及矿场的 `we_veh_ore_hauler`、`we_prop_stacker`、`we_bldg_belt_gallery`、`we_bldg_dome_habitat`、`we_bldg_plant` 等；通过 `ScadCatalog` 0 warning 验证，改了 kit 要 `gnb build ScadCatalog` 后 `gnb scad catalog` 重新生成 `catalog.json`）。
+- **零件库**：`assets/scad/lib/kit_wandering.scad`（前缀 `we_`，82 个模块，含矿坑塔吊 `we_prop_crane`、超巨型 25 m 斗轮挖掘机 `we_mega_bwe`、红蓝光轨斜坡传送带 `we_bldg_conveyor`、高空云团环 `we_sky_cloud_ring`、12 辐射桁架炽橙环形喷口 `we_mega_nozzle`、发动机基座巨构城 `we_mega_engine_city`、地球 `we_sky_earth_arc`（底球 + 主光柱 + 按 tile 分块的 300 道光针 / 900 个光点 / 860 团积云）、地球边缘大气光环 `we_sky_earth_limb`、太阳 `we_sky_sun`、星海与银河 `we_sky_stars`、4 环领航员国际空间站 `we_sky_station_hero`，以及矿场的 `we_veh_ore_hauler`、`we_prop_stacker`、`we_bldg_belt_gallery`、`we_bldg_dome_habitat`、`we_bldg_plant`，
+  矿坑的之字形运输坡道 `we_pit_switchback`（坡道几何与行车路线 `we_sb_route` 出自同一组函数）、照明塔 `we_prop_light_tower`、
+  钻机 `we_veh_drill_rig`，雪原散布件 `we_prop_container` / `we_prop_hut` / `we_prop_barrels` / `we_prop_snow_fence` /
+  `we_prop_drift`、高压线 `we_power_span`，北侧工业带的 `we_bldg_shed` / `we_bldg_tank_cluster` / `we_bldg_cooling_tower` /
+  `we_bldg_substation` / `we_bldg_workshop` / `we_prop_wall` / `we_rail_siding`，空间站的环面面板舷窗 `we_sta_ring_face`、
+  桁架 `we_sta_truss`、散热板 `we_sta_radiator` 与停靠飞船 `we_sta_docked_ship` 等；通过 `ScadCatalog` 0 warning 验证，改了 kit 要 `gnb build ScadCatalog` 后 `gnb scad catalog` 重新生成 `catalog.json`）。
   - **防自碰撞铁律**：`we_veh_transport` 及子件 `we_part_chassis`、`we_part_flint_core`、8×`we_part_wheel` 全部标注 `collision = "none"` 并在 `BeforeSceneRebuild` 排除 raycast，保证 `CreateWheeledVehicle` 零弹飞。
   - **节点命名契约**：`we_part_portal_gate`、`we_part_plume`、`we_part_relay_beacon`、`we_road_ice_bridge`、`we_veh_fuel_tanker`、三层宇宙阶段节点与 `winch = true` 锚点供 `FLevelIndex` 自动绑定。
+- **会动的部件（`anim_*` 契约）**：动画写在 SCAD 的 module 参数里，`FSceneMotion` 按参数求值，不按模块名写死。
+  会动的部件必须是自己的 module 调用、不能在 `gk_flatten` 里，局部原点就是转轴或滑动起点；一般再加 `collision = "none"`。
+  - `anim_spin`（度/秒，持续旋转）、`anim_swing`（摆幅度数，配 `anim_period` 秒，正弦往复）、`anim_slide`（米/秒，
+    沿轴平移，每 `anim_repeat` 米回绕，用来做传送带上的矿料流 `we_part_ore_stream`）；`anim_axis = "x" | "y" | "z"`
+    是部件自己的 SCAD 轴（默认 `z`），`anim_phase` 对旋转/摆动是度、对滑动是米。
+  - 沿路线行驶：`anim_route = [x, y, z, ...]` 是 SCAD 世界坐标的闭合折线，`anim_speed` 米/秒、`anim_phase` 起点里程（米）、
+    `anim_base` 轴距（车头朝向 = 后轴 → 前轴采样），`anim_ground = "terrain"` 贴地形（堆场），否则用折线自带的 z（坑内坡道）。
+    车要放在场景根部、原点即可；子节点里带 `anim_roll = 半径` 的随里程滚动（`we_part_hauler_axle`）。
+  - 长镜头里每个位姿都是 `f(shotTime)`，拖时间轴和对位截图都是确定的；漫游时从定格时刻接着走，车只在自己前方有
+    玩家的车、人或同向的车时减速让行（不让对向车道，否则两车互等永远不动），碰撞体只在漫游时随车移动。
+  - 空间站是静止中轴 + 旋转轮盘 `we_sky_station_wheel`。`spin_phase` 选得让 45 s 镜头穿过轮盘平面（中轴局部 r ≈ 46.6、
+    方位 −23°）时正好落在两根辐条之间；改转速要同时改相位。中轴上加东西避开镜头飞入扇区（方位 −45°..15°、
+    z ≈ −90..215），轮盘上 r = 38..54 的环带只能有辐条。
 - **角色 Rig**：`assets/scad/characters/we_suit.scad`（复用了 `kit_char.scad` 标准骨架与步态 + 自发光头灯与呼吸灯）。
 - **主场景**：`assets/scad/source/wandering/longtake_surface.scad`（1 km 露天矿场 `gk_terrain` + `y = 1120` 的行星发动机与基座巨构城 + 沿拉远轴 `PULL_DIR` 共线排布的地球（`EARTH_R = 4600`，顶冠正对主光柱）、太阳、星壳与空间站（离地心 144 km）。游戏把 `r.camera.farPlane` 默认设为 `2,000,000 m`；运行期由 `UpdateShotStageVisuals` 按纯函数 `f(shotTime)` 切换各层可见性，地面层在等离子白屏中换成地球层，深空不会穿帮）。
   - **四态地表编码**：`kFlagRoad | kFlagPad` → `PackedRoad`（含纯白雪面压实作业坪）；`we_road_ice_bridge` / `nw_bridge_wreck` 物理体或 `Rock (4)` → `BlackIce`（侧向摩擦 `0.22`）；`deck = true` 结构的物理体 → `PackedRoad`；`RockHigh (5)` → `ShallowSnow`；`Snow (6)` → `DeepSnow`（高阻 + `-0.22 m` 车轮下陷）。悬空车轮沿用上次接触的路况、不参与整车路况投票（否则桥面一颠就读到桥下地形）。
@@ -54,9 +72,11 @@
 
 - **CVar**：`nw.shotTime`（`>=0` 锁定时间轴）、`nw.letterbox`（2.39:1 宽银幕开关）、`nw.plumeLockToShot`、`nw.infiniteFuel`、
   `nw.debugWarp`（调试传送：站点 id —— 驾驶时把车放到站点、步行时把人放到站点旁、其余模式切到自由相机俯拍该站点；
-  `@x,y[,heading]` —— 驾驶时把车放到 SCAD 坐标点，heading 为从正东逆时针的角度），另默认启用 `r.camera.farPlane = 2000000` 与线性 HDR Bloom (`r.bloom = true`)。
+  `@x,y[,heading]` —— 驾驶时把车放到 SCAD 坐标点，heading 为从正东逆时针的角度；
+  `#x,y,z>tx,ty,tz` —— 从长镜头或自由相机把自由相机放到 SCAD 坐标点并看向目标点，用来俯拍检查排布），另默认启用 `r.camera.farPlane = 2000000` 与线性 HDR Bloom (`r.bloom = true`)。
 - **动态模糊**：播放长镜头时默认开启 `r.motionBlur`，`r.motionBlur.shutterMs` 默认 40 ms，空间站收尾从 49.8 秒起平滑收至 26 ms。`r.motionBlur.maxPixels` 默认将拖影全长限制在 1080p 下 96 px，并按输出高度缩放。暂停、锁定时间轴与切换首帧会跳过运动模糊。
-- **Agent Queries**（`game.*`）：`mode`、`shotTime`、`beat`、`paused`、`camKeyCount`、`convoyCount`、`liveRebuilds`、`nearTransporter`、`gearMode`、`awd`、`diffLock`、`surface`、`speedKmh`、`fuel`、`winchAttached`、`winchHook`、`winchCandidates`、`cameraView`、`playerX`、`playerZ`、`groundY`（脚下地面高度），以及当前相机世界坐标 `camX`、`camY`、`camZ`（对位时确认机位）。
+- **Agent Queries**（`game.*`）：`mode`、`shotTime`、`beat`、`paused`、`camKeyCount`、`convoyCount`、`liveRebuilds`、`nearTransporter`、`gearMode`、`awd`、`diffLock`、`surface`、`speedKmh`、`fuel`、`winchAttached`、`winchHook`、`winchCandidates`、`cameraView`、`playerX`、`playerZ`、`groundY`（脚下地面高度），以及当前相机世界坐标 `camX`、`camY`、`camZ`（对位时确认机位）；场景动态有 `motionParts`（会动的部件数）、
+  `motionVehicles`（沿路线行驶的车数）、`vehicle0Travel`（第一辆车的里程，长镜头里等于 `anim_phase + anim_speed × shotTime`）。
 - **货运查询**：`contractsDone` / `contractsTotal`、`completed`（已完成合同 id，逗号分隔）、`tracked`（追踪中的合同）、`nextStop`（追踪合同的下一站：车上有它要的货就是交付点，否则是取货点）、`activeTruck`、`bayUsed`、`bayCargo`（货物 id 列表）、`nearSite`（所在判定圈）、`fuelOpen`（已开放的加油站点）、`mapOpen`、`flintIntegrity`（易碎货物完好度）、`relayDelivered`（`first_flint` 是否完成）。
 - **常用构建与验收**：
 
@@ -68,11 +88,14 @@
 .\gnb.bat validate --script assets/agentscripts/nextwandering-haul.agentscript.json
 $env:PYTHONUTF8=1; python tools/nextwandering/align.py --beats 1-10 --frames 40 --ui
 $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "21.25,34.25,43.25" --frames 40 --ui
+$env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,170,230>0,430,0" --frames 40
 .\gnb.bat shot --target NextWandering --frames 120 --ui
 ```
 
 对位参考帧放在 gitignored 的 `external/nextwandering_ref/`（`beat_<n>.jpg` 或 `t_<镜头秒，两位小数>.jpg`），
 镜头时间 = 参考视频时间 − 2.75 s。参考片和抽帧都不能进仓库或 pak。对比图输出到 `out/nextwandering/align/`。
+`--view` 用 `nw.debugWarp` 的 `#` 语法从任意机位抓 `v_<t>.jpg`（`--times` 决定场景里会动的东西停在哪一刻），
+检查散布件有没有压到路、管廊或彼此穿插。
 
 ## 5. 长镜头时间轴与踩过的坑
 
@@ -98,6 +121,11 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "21.25,34.25,43.2
   落后于下一个 key（43.3 s 前约 200 m），需要某个时刻在某处时，把 key 放得更深一些，再用 `camX/Y/Z` 查询核对。
 - **运行时读的是构建副本**：游戏读 `out/build/windows/assets/` 下的拷贝。改了 `.scad` 后要重新构建
   `NextWandering`（会同步资产），否则截图还是旧场景。
+- **kit 的常量要写成函数**：`use <kit_wandering.scad>` 只导入 module 和 function，库里的顶层赋值在场景里不可见，
+  所以坡道参数是 `we_sb_road()` 这样的函数。module 里也不能写 `let (...)` 语句或局部 function，用内联表达式或预先算好的点表。
+- **散布件用排除区挑点**：雪原 `PLAINS`、工业带 `IND_BLOCKS`、坑壁照明塔都是"网格 + 抖动 + 排除区"：离道路折线的距离
+  （`nw_droad`）、矩形禁区（`IND_RECTS`：厂房、管廊、管线走廊、仓库、中继坪、铁路线）、坑口半径、坡道扇区（`nw_sb_clear`）。
+  加新结构时把它的占地补进对应禁区表，再用 `align.py --view` 俯拍确认。
 - **半精度顶点**：局部坐标不能超过 65504，细节要靠近节点原点。星壳在 module 内按 52.5 km 建再 ×8，
   地球上的云和光针按 tile 分块。详见 [SCAD 加载器：大尺度场景与顶点精度](SCADLoader.md#大尺度场景与顶点精度)。
 - **发光体不受光照**：带 emission 的材质是纯发光体。云、地表这类要被太阳照亮的面不能加 emission。

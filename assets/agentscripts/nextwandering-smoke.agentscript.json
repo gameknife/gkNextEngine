@@ -15,11 +15,15 @@
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },
     { "type": "assert", "query": "game.camKeyCount", "op": "ge", "value": 16 },
     { "type": "assert", "query": "game.convoyCount", "op": "ge", "value": 2 },
+    { "type": "assert", "query": "game.motionParts", "op": "ge", "value": 10 },
+    { "type": "assert", "query": "game.motionVehicles", "op": "ge", "value": 3 },
 
     { "type": "log", "message": "2. Jump to Beat 2 (t=5.6s) rising over the yard convoy and verify framing" },
     { "type": "cvar", "name": "nw.shotTime", "set": 5.6 },
     { "type": "wait-frames", "n": 25 },
     { "type": "assert", "query": "game.beat", "op": "eq", "value": 2 },
+    { "type": "assert", "query": "game.vehicle0Travel", "op": "ge", "value": 27.9 },
+    { "type": "assert", "query": "game.vehicle0Travel", "op": "le", "value": 28.1 },
     { "type": "screenshot", "out": "screenshots/nw_smoke_beat2_shot", "ui": true },
 
     { "type": "log", "message": "3. Tab freeze-roam on foot in winter suit" },
@@ -28,6 +32,7 @@
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "foot" },
     { "type": "wait-frames", "n": 55 },
     { "type": "assert", "query": "game.nearTransporter", "op": "eq", "value": true },
+    { "type": "assert", "query": "game.vehicle0Travel", "op": "gt", "value": 29.0 },
     { "type": "screenshot", "out": "screenshots/nw_smoke_foot", "ui": true },
 
     { "type": "log", "message": "4. Board CN171-11 8x8 transporter and verify DiffLock gear interlock" },
@@ -45,9 +50,8 @@
     { "type": "assert", "query": "game.awd", "op": "eq", "value": true },
 
     { "type": "key", "code": "w", "action": "down" },
-    { "type": "wait-frames", "n": 65 },
+    { "type": "wait-until", "query": "game.speedKmh", "op": "gt", "value": 0.6, "timeoutMs": 8000 },
     { "type": "key", "code": "w", "action": "up" },
-    { "type": "assert", "query": "game.speedKmh", "op": "gt", "value": 0.5 },
 
     { "type": "key", "code": "f", "action": "down" },
     { "type": "wait-frames", "n": 35 },

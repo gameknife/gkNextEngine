@@ -9,6 +9,10 @@ reference frames exist in `external/nextwandering_ref/` (gitignored; `beat_<n>.j
 beats, `t_<shot seconds, 2 decimals>.jpg` such as `t_12.75.jpg` for times; shot time =
 reference video time - 2.75 s), it writes side-by-side + 50% overlay comparison sheets.
 Reference footage stays outside the repository and the paks.
+
+`--view "x,y,z>tx,ty,tz"` (SCAD coordinates) frames any corner of the map with the free camera
+instead of the film camera, at each `--times` shot time (machines and route vehicles still follow
+the shot clock); those captures are `v_<time>.jpg` and get no comparison sheet.
 """
 
 from __future__ import annotations
@@ -73,6 +77,7 @@ def main() -> int:
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--ui", action="store_true", help="Include ImGui HUD / letterbox in captures")
+    parser.add_argument("--view", default="", help="Free camera 'x,y,z>tx,ty,tz' (SCAD) instead of the film camera")
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -80,8 +85,12 @@ def main() -> int:
     ref_dir = repo_root / "external" / "nextwandering_ref"
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    if args.view and not args.times:
+        print("--view needs --times", file=sys.stderr)
+        return 1
     if args.times:
-        captures = [(f"t_{t:.2f}", t) for t in parse_times(args.times)]
+        prefix = "v" if args.view else "t"
+        captures = [(f"{prefix}_{t:.2f}", t) for t in parse_times(args.times)]
     else:
         captures = [(f"beat_{b}", BEAT_TIMES[b - 1]) for b in parse_beats(args.beats)]
     if not captures:
@@ -96,8 +105,13 @@ def main() -> int:
         shot_step = {"type": "screenshot", "out": f"screenshots/nw_align_{stem}"}
         if args.ui:
             shot_step["ui"] = True
+        steps.append({"type": "cvar", "name": "nw.shotTime", "set": t})
+        if args.view:
+            steps.extend([
+                {"type": "cvar", "name": "nw.debugWarp", "set": ""},
+                {"type": "cvar", "name": "nw.debugWarp", "set": f"#{args.view}"},
+            ])
         steps.extend([
-            {"type": "cvar", "name": "nw.shotTime", "set": t},
             {"type": "wait-frames", "n": args.frames},
             shot_step,
         ])

@@ -3,6 +3,8 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include <glm/vec2.hpp>
 
+#include <span>
+
 // The sites of a published map, read from the generation record next to its
 // scene (published/v<N>/generation.json), so the safehouse can offer and judge
 // contracts without loading the map. The economy design §6.2 planned a separate

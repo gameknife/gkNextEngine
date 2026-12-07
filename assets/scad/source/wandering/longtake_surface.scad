@@ -407,12 +407,27 @@ YARD_STACKERS = [[62, -350, 150], [-58, -352, 28], [128, -296, 196], [-146, -338
 for (p = YARD_STACKERS)
     ter_place(TERR, p[0], p[1]) rotate([0, 0, p[2]]) we_prop_stacker(boom = 44, pitch = 16, h = 11);
 
+// 堆场矿卡环线：北道 y = -303 向西、南道 y = -315 向东，两端半径 6 m 掉头（3 台矿卡沿线行驶，漫游时给玩家让路）
+YARD_LOOP_X = 64;
+function nw_arc(c, r, a0, a1, n) = [for (i = [1 : n - 1]) let (a = a0 + (a1 - a0) * i / n) [c[0] + r * cos(a), c[1] + r * sin(a), 0]];
+YARD_LOOP = concat([[YARD_LOOP_X, -303, 0], [-YARD_LOOP_X, -303, 0]], nw_arc([-YARD_LOOP_X, -309], 6, 90, 270, 8),
+                   [[-YARD_LOOP_X, -315, 0], [YARD_LOOP_X, -315, 0]], nw_arc([YARD_LOOP_X, -309], 6, -90, 90, 8));
+function nw_flat(pts) = [for (p = pts, c = p) c];
+for (h = [[0, 21], [110, 22], [205, 23]])
+    we_veh_ore_hauler(seed = h[1], anim_route = nw_flat(YARD_LOOP), anim_speed = 5.0, anim_phase = h[0], anim_ground = "terrain");
+function nw_in_yard_loop(x, y) = abs(x) < 76 && abs(y + 309) < 12;
+// 桅塔斜拉管贴地的一段（离地 7 m 以下）不能横穿环线
+function nw_guys_clear(x, y, h, seed) = len([for (k = [0 : 1], s = [0, 5, 10])
+    let (a = we_rnd(seed * 7 + k, 360) + k * 150, d = we_rndr(seed * 5 + k, 0.9, 1.5) * h, f = 1 - s / d)
+    if (nw_in_yard_loop(x + f * d * cos(a), y + f * d * sin(a))) 1]) == 0;
+
 // 桅塔林：堆场全域的格构桅塔 + 粗白斜拉管 + 塔顶之间下垂的细缆（避开车道、镜头路线、停车列与堆取料机）
 function nw_near_stacker(x, y) = len([for (q = YARD_STACKERS) if (norm([q[0] - x, q[1] - y]) < 24) 1]) > 0;
 YARD_PYLONS = [for (j = [1 : 5]) for (i = [0 : 8])
     let (x = -168 + i * 42 + we_rndr(i * 9 + j * 31, -9, 9), y = -232 - j * 44 + we_rndr(i * 13 + j * 7, -8, 8))
     if (!(abs(y + 292) < 14) && !(abs(x) < 24 && y > -300) && !(abs(y + 270) < 12 && x > -110 && x < 75)
-        && !(abs(y + 316) < 10 && abs(x) > 70 && abs(x) < 125) && !nw_near_stacker(x, y))
+        && !(abs(y + 316) < 10 && abs(x) > 70 && abs(x) < 125) && !nw_near_stacker(x, y)
+        && !(abs(x) < 80 && abs(y + 309) < 16) && nw_guys_clear(x, y, 24 + we_rndr(i * 5 + j * 11, 0, 12), i * 9 + j))
         [x, y, 24 + we_rndr(i * 5 + j * 11, 0, 12), i * 9 + j, gk_terrain_height(TERR, x, y)]];
 for (p = YARD_PYLONS)
     translate([p[0], p[1], p[4]]) nw_yard_pylon(h = p[2], seed = p[3]);
@@ -441,7 +456,7 @@ YARD_KEEP = concat([[30, -242, 5], [-36, -246, 5], [-30, -268, 7], [88, -258, 7]
                    [for (q = YARD_STACKERS) [q[0], q[1], 7]], [for (mx = [-100 : 40 : 100]) [mx, -326, 2]],
                    [for (q = YARD_PYLONS) [q[0], q[1], 4.5]]);
 function nw_yard_clear(x, y) =
-    abs(y + 292) > 7.5 && !(x > 15.5 && x < 24.5 && y > -257 && y < -205)
+    abs(y + 292) > 7.5 && !(x > 15.5 && x < 24.5 && y > -257 && y < -205) && !(abs(x) < 74 && abs(y + 309) < 9)
     && len([for (h = YARD_HAULERS) if (abs(x - h[0]) < 8.5 && abs(y - h[1]) < 4.5) 1]) == 0
     && len([for (h = [[-112, -316], [-86, -316], [86, -316], [112, -316]]) if (abs(x - h[0]) < 8.5 && abs(y - h[1]) < 4.5) 1]) == 0
     && len([for (q = YARD_KEEP) if (norm([x - q[0], y - q[1]]) < q[2]) 1]) == 0;
@@ -461,16 +476,17 @@ YARD_GRAVEL = [for (k = [0 : 899])
 nw_rubble_field(YARD_GRAVEL, cap = 0.35);
 function nw_track(y0, x0, x1, amp, ph) =
     [for (x = [x0 : 5 : x1]) let (y = y0 + amp * sin(x * 2.3 + ph)) [x, y, gk_terrain_height(TERR, x, y) + 0.04]];
-nw_tracks([for (l = [[-292, -170, 170, 0.6, 0], [-281, -150, 150, 1.4, 40], [-303, -160, 160, 1.2, 90],
-                     [-270, -120, 90, 1.0, 130], [-312, -140, 140, 1.6, 200]])
+nw_tracks([for (l = [[-292, -170, 170, 0.6, 0], [-281, -150, 150, 1.4, 40], [-303, -150, 150, 0.4, 90],
+                     [-270, -120, 90, 1.0, 130], [-315, -150, 150, 0.5, 200]])
                for (o = [-1.7, 1.7]) nw_track(l[0] + o, l[1], l[2], l[3], l[4])]);
 
 // 堆场塔吊
-ter_place(TERR, -125, -228) we_prop_crane(h = 46, jib = 34, yaw = 22);
-ter_place(TERR, 122, -222) we_prop_crane(h = 50, jib = 38, yaw = 160);
+ter_place(TERR, -125, -228) we_prop_crane(h = 46, jib = 34, yaw = 22, swing = 28, swing_period = 46);
+ter_place(TERR, 122, -222) we_prop_crane(h = 50, jib = 38, yaw = 160, swing = 22, swing_period = 38, swing_phase = 120);
 
 // 地面栈桥 → 坑口转运塔 → 下坑栈桥（镜头 t≈8-10 s 沿它飞进矿坑）
-ter_place(TERR, 20, -252) we_bldg_belt_gallery(length = 42, pitch = 24, legs = 12);
+// 矿料从转运塔顺着地面栈桥流向堆场（下坡），两条下坑栈桥从坑底向上送料
+ter_place(TERR, 20, -252) we_bldg_belt_gallery(length = 42, pitch = 24, legs = 12, flow = -2.5);
 ter_place(TERR, 20, -214) nw_transfer_tower(h = 22);
 translate([20, -75, PIT_FLOOR]) rotate([0, 0, 180]) we_bldg_belt_gallery(length = 150, pitch = 26, legs = 40);
 ter_place(TERR, -103, -187) nw_transfer_tower(h = 20);
@@ -487,12 +503,31 @@ for (a = [200, 225, 290, 315, 340])
 // ============================================================================
 
 we_mine_pit(r_floor = PIT_R0, r_rim = PIT_R1, depth = PIT_D, benches = PIT_N, face = 4.5, lift = PIT_LIFT, fn = 64);
+// 坑壁之字形运输坡道：西南（镜头下坑时右侧坑壁）与正东（坑底回望时左侧坑壁）。方位角避开两条下坑栈桥
+// （225-241°、275-285°）、北侧三条斜坡传送带（40-92°）与坑底装车环线
+PIT_SB = [[182, 212], [-12, 14]];
+for (sb = PIT_SB)
+    we_pit_switchback(a0 = sb[0], a1 = sb[1], r_floor = PIT_R0, r_rim = PIT_R1, depth = PIT_D, benches = PIT_N, face = 4.5,
+                      lift = PIT_LIFT);
+function nw_angdiff(a, b) = ((a - b + 540) % 360) - 180;
+// 坡道走廊（含两端掉头平台）里不放碎石和摆件
+function nw_sb_clear(x, y) =
+    let (r = norm([x, y]), a = atan2(y, x))
+        len([for (sb = PIT_SB) let (m = 17 / max(r, 1) * 180 / PI)
+                 if (r > PIT_R0 - 14 && r < PIT_R1 + 2 && nw_angdiff(a, sb[0]) > -m && nw_angdiff(a, sb[1]) < m) 1]) == 0;
+// 坡道上的矿卡：西南两台、正东一台，沿上下行车道往返坑底与坑口（坑口与坑底各有灯泡形掉头）
+for (h = [[0, 26], [805, 27]])
+    we_veh_ore_hauler(seed = h[1], anim_route = nw_flat(we_sb_route(PIT_SB[0][0], PIT_SB[0][1], PIT_R0, PIT_R1, PIT_D, PIT_N, PIT_LIFT)),
+                      anim_speed = 5.5, anim_phase = h[0]);
+we_veh_ore_hauler(seed = 28, loaded = false,
+                  anim_route = nw_flat(we_sb_route(PIT_SB[1][0], PIT_SB[1][1], PIT_R0, PIT_R1, PIT_D, PIT_N, PIT_LIFT)),
+                  anim_speed = 5.5, anim_phase = 360);
 // 台阶上散落的碎矿堆：打碎同心台阶过于规整的白色条纹（参考 t≈10-21 s 坑壁是粗糙的覆雪碎石坡）
 PIT_RUBBLE = [for (k = [0 : 189])
     let (a = k * 137.508 + we_rndr(k * 3 + 1, -5, 5), b = 1 + k % PIT_N,
          r = PIT_R0 + (b - 1) * (PIT_R1 - PIT_R0) / PIT_N + 4.5 + we_rndr(k * 3 + 2, 0.15, 0.85) * ((PIT_R1 - PIT_R0) / PIT_N - 4.5))
         [r * cos(a), r * sin(a), pit_top(r + 0.01), we_rndr(k * 5 + 1, 2.5, 6.5), we_rndr(k * 5 + 2, 1.2, 3.6)]];
-for (p = PIT_RUBBLE)
+for (p = PIT_RUBBLE) if (nw_sb_clear(p[0], p[1]))
     translate([p[0], p[1], p[2] - 0.3]) we_prop_ore_heap(r = p[3], h = p[4], seed = 60 + round(p[3] * 7));
 // 坑底与台阶满地的碎石（参考 t≈12-18 s 镜头贴着坑底倒飞，脚下是连成片的覆雪碎石）：坑底全铺，台阶只铺镜头
 // 看得到的南侧（下坑时回望）与北侧（爬坡时脚下），避开穹顶、坑底矿卡与三条斜坡传送带的落脚
@@ -501,6 +536,7 @@ PIT_FLOOR_ROCKS = [for (k = [0 : 3399])
          x = 77 * u * cos(a) + we_rndr(k * 3 + 1, -1.2, 1.2), y = 77 * u * sin(a) + we_rndr(k * 3 + 2, -1.2, 1.2))
     if (norm([x - 8, y + 68]) > 12.5
         && len([for (h = [[70, 26], [-30, -72], [-24, 40], [44, -66]]) if (norm([x - h[0], y - h[1]]) < 8) 1]) == 0
+        && abs(norm([(x - 48) / 15, (y + 40) / 11]) - 1) > 0.32 && nw_sb_clear(x, y)
         && !(y > 42 && (abs(x + 6) < 4.5 || abs(x - 32) < 4.5 || abs(x - 58) < 4.5)))
         [x, y, PIT_FLOOR, 0.35 + 1.4 * pow(we_rndf(k * 5 + 3), 2), k * 13 + 7]];
 nw_rubble_field(nw_slice(PIT_FLOOR_ROCKS, 0, 1700));
@@ -509,26 +545,43 @@ PIT_BENCH_ROCKS = [for (k = [0 : 2299])
     let (b = 1 + k % PIT_N, w = (PIT_R1 - PIT_R0) / PIT_N,
          a = we_rndf(k * 7 + 1) < 0.68 ? we_rndr(k * 7 + 2, 200, 340) : we_rndr(k * 7 + 2, 50, 130),
          r = PIT_R0 + (b - 1) * w + 5.2 + we_rndf(k * 7 + 3) * (w - 5.6), x = r * cos(a), y = r * sin(a))
-    if (!(y > 40 && (abs(x + 6) < 5 || abs(x - 32) < 5 || abs(x - 58) < 5)))
+    if (!(y > 40 && (abs(x + 6) < 5 || abs(x - 32) < 5 || abs(x - 58) < 5)) && nw_sb_clear(x, y))
         [x, y, pit_top(r) + 0.35, 0.4 + 1.6 * pow(we_rndf(k * 7 + 4), 2), k * 19 + 11]];
 nw_rubble_field(PIT_BENCH_ROCKS);
 
 // 斗轮机 A：坑底主机，履带拱门沿 +Y（镜头 t≈14-16 s 贴地倒退穿过），长臂高扬朝西
-translate([22, 8, PIT_FLOOR]) rotate([0, 0, 90]) we_mega_bwe(scale_k = 1.6, boom_pitch = 20, slew = 90);
+translate([22, 8, PIT_FLOOR]) rotate([0, 0, 90])
+    we_mega_bwe(scale_k = 1.6, boom_pitch = 20, slew = 90, wheel_spin = -10, slew_swing = 5, slew_period = 50);
 // 斗轮机 B：坑底西南，长臂朝南伸向南坑壁。镜头沿它东侧倒退下坑，t≈12 s 斗轮正对镜头，
 // 之后长臂从画面右缘斜向左上的斗轮（参考 11.5-13.5 s）
-translate([-28, -40, PIT_FLOOR]) we_mega_bwe(scale_k = 1.3, boom_pitch = 10, slew = -75);
+// 斗轮转动；上部不摆（斗轮正对镜头的构图要稳）
+translate([-28, -40, PIT_FLOOR]) we_mega_bwe(scale_k = 1.3, boom_pitch = 10, slew = -75, wheel_spin = -9);
 
 // 坑底穹顶生活舱（镜头下坑落到坑底时从它东侧掠过）
 translate([8, -68, PIT_FLOOR]) we_bldg_dome_habitat(r = 11);
 
 // 坑底与台阶上的矿卡、碎矿堆
-for (p = [[70, 26, 110, 9], [-30, -72, 100, 10], [-24, 40, -10, 11], [44, -66, 160, 15]])
+for (p = [[-30, -72, 100, 10], [-24, 40, -10, 11], [44, -66, 160, 15]])
     translate([p[0], p[1], PIT_FLOOR]) rotate([0, 0, p[2]]) we_veh_ore_hauler(seed = p[3]);
 for (p = [[-99, -99, -45, 12], [106.8, 68, 122.5, 13], [117.9, -117.9, 45, 14]])
     translate([p[0], p[1], pit_top(norm([p[0], p[1]]))]) rotate([0, 0, p[2]]) we_veh_ore_hauler(seed = p[3]);
+// 坑底装车环线：两台矿卡绕着东南的碎矿堆（52, -40）转圈装车，避开斗轮机 A 的履带与镜头穿越走廊
+PIT_LOOP = [for (i = [0 : 23]) let (a = -i * 15) [48 + 15 * cos(a), -40 + 11 * sin(a), PIT_FLOOR]];
+for (h = [[0, 24], [41, 25]])
+    we_veh_ore_hauler(seed = h[1], anim_route = nw_flat(PIT_LOOP), anim_speed = 4.0, anim_phase = h[0]);
 for (p = [[58, -6, 9, 6, 7], [-62, -16, 8, 5, 8], [52, -40, 7, 5, 16], [-56, 40, 8, 6, 17]])
     translate([p[0], p[1], PIT_FLOOR]) we_prop_ore_heap(r = p[2], h = p[3], seed = p[4]);
+// 台阶与坑底的移动照明塔（灯头朝坑心）与潜孔钻机（钻架朝台阶外缘）：[台阶号（0 = 坑底）, 方位角]
+function nw_bench_r(b, from_face) = b == 0 ? PIT_R0 - from_face : PIT_R0 + b * (PIT_R1 - PIT_R0) / PIT_N - from_face;
+PIT_LIGHT_TOWERS = [for (q = [[0, 160], [0, 120], [2, 120], [3, 250], [4, 160], [4, 335], [5, 25], [5, 300], [6, 135],
+                              [7, 262], [8, 172]])
+    let (r = nw_bench_r(q[0], 2.8)) [r * cos(q[1]), r * sin(q[1]), pit_top(r) + 0.35, q[1] + 180]];
+for (p = PIT_LIGHT_TOWERS)
+    translate([p[0], p[1], p[2]]) rotate([0, 0, p[3]]) we_prop_light_tower(h = 9);
+PIT_DRILLS = [for (q = [[3, 150, 6], [6, 292, 10], [2, 325, 4], [5, 168, 12]])
+    let (r = nw_bench_r(q[0], (PIT_R1 - PIT_R0) / PIT_N - 4.5 - 2.6)) [r * cos(q[1]), r * sin(q[1]), pit_top(r) + 0.35, q[1] + 180, q[2]]];
+for (p = PIT_DRILLS)
+    translate([p[0], p[1], p[2]]) rotate([0, 0, p[3]]) we_veh_drill_rig(tilt = p[4]);
 
 // 三条红光导引斜坡传送带：坑底 → 北坑口头部厂房（镜头 t≈18-19 s 越过坑口时从它们上方掠过）
 for (x = [-6, 32, 58])
@@ -559,6 +612,42 @@ for (p = [[-40, 292, 340, 7, false, 1], [-58, 314, 316, 5, true, 2], [-80, 320, 
     ter_place(TERR, p[0], p[1]) nw_pipe_run(length = p[2], n = p[3], big = p[4], seed = p[5]);
 for (p = [[-142, 486, 9], [-12, 520, 10], [-144, 590, 11], [8, 600, 12], [70, 520, 13]])
     ter_place(TERR, p[0], p[1]) we_bldg_plant(seed = p[2]);
+
+// 工业带加密（参考 t≈19-24 s 镜头倒飞拉高时脚下连成片的厂区）：在现有厂房、管廊、传送带走廊、西线、仓库、
+// 中继坪与铁路专用线之外，按 27 × 28 m 街区网格排车间、储罐组、冷却塔、变电站、工房与集装箱堆
+IND_PLANTS = [[-120, 262], [-70, 292], [-150, 395], [-160, 440], [120, 265], [140, 410], [96, 300],
+              [-142, 486], [-12, 520], [-144, 590], [8, 600], [70, 520]];
+IND_RECTS = concat(
+    [[-24, 212, 76, 456],                                                // 头部厂房 + 架空传送带 + 选矿主厂房
+     [-42, 272, 152, 280], [-162, 316, -18, 324], [78, 318, 178, 326],   // 东西向管廊
+     [-152, 220, -22, 244],                                              // 坑口北侧地面管线
+     [-47, 290, -33, 634], [-63, 312, -53, 632], [-87, 318, -73, 630], [-110, 338, -98, 632], [106, 328, 118, 582],
+     [-240, 339, -184, 373], [176, 312, 224, 360], [205, 308, 225, 330], // 仓库、中继坪、加油岛
+     [60, 372, 204, 388]],                                               // 铁路专用线与站台
+    [for (p = IND_PLANTS) [p[0] - 24, p[1] - 21, p[0] + 52, p[1] + 17]]);
+function nw_rect_clear(x, y, m) = len([for (q = IND_RECTS) if (x > q[0] - m && x < q[2] + m && y > q[1] - m && y < q[3] + m) 1]) == 0;
+IND_BLOCKS = [for (j = [0 : 14]) for (i = [0 : 16])
+    let (k = j * 17 + i, x = -236 + i * 27 + we_rndr(k * 5 + 1, -3, 3), y = 206 + j * 28 + we_rndr(k * 5 + 2, -3, 3))
+    if (norm([x, y]) > 226 && nw_rect_clear(x, y, 11)
+        && min([for (r = [WEST_ROAD_N, EAST_ROAD, WAREHOUSE_SPUR]) nw_droad([x, y], r)]) > 19)
+        [x, y, we_rnd(k * 5 + 3, 100), we_rnd(k * 5 + 4, 4) * 90 + we_rndr(k * 5 + 5, -4, 4), k]];
+for (b = IND_BLOCKS)
+    ter_place(TERR, b[0], b[1]) rotate([0, 0, b[3]])
+    {
+        if (b[2] < 26) we_bldg_shed(seed = b[4]);
+        else if (b[2] < 46) we_bldg_tank_cluster(seed = b[4]);
+        else if (b[2] < 54) we_bldg_cooling_tower(h = 20 + we_rnd(b[4], 7), r = 8.5 + we_rnd(b[4] * 3, 3) * 0.5);
+        else if (b[2] < 64) we_bldg_substation(seed = b[4]);
+        else if (b[2] < 88) we_bldg_workshop(seed = b[4]);
+        else if (b[2] < 96)
+            for (c = [0 : 2 + we_rnd(b[4], 3)])
+                translate([(c % 2) * 7.0 - 3.5, floor(c / 2) * 3.2 - 3.2, 0]) we_prop_container(seed = b[4] * 7 + c, stack = 1 + we_rnd(b[4] + c, 2));
+    }
+// 西线穿过厂区的一段两侧围墙（留出厂门缺口；架空传送带从墙头 22 m 上方跨过）
+for (sd = [-13, 13], x0 = [-16 : 40 : 100])
+    ter_place(TERR, x0, 351.5 + sd - x0 * 0.0154) rotate([0, 0, -0.88]) we_prop_wall(length = 33);
+// 选矿主厂房东侧的铁路专用线：装车站台 + 一列漏斗矿车
+ter_place(TERR, 62, 378) we_rail_siding(length = 140, wagons = 4);
 
 // 东线：高压电塔、补给油罐车、冻岩（绞盘锚点）。E2 电塔 (292, -40) 随合同 east_power 变化，见 Layer 1e
 for (p = [[290, -150], [290, 70], [282, 180]])
@@ -1111,6 +1200,90 @@ for (c = CARGO)
     ter_place(TERR, c[3], c[4]) rotate([0, 0, c[5]]) nw_cargo(type = c[0], home = c[1], idx = c[2]);
 
 // ============================================================================
+// Layer 1f: 路边设施与雪原散布（长镜头开场与货运驾驶时路边不再空旷）
+// ============================================================================
+
+// 东线高压线：南北各补一座塔并挂上导线；E2 两侧的两档随合同 east_power 完成才出现（之前 E2 倒在地上）
+EAST_PYLONS = [[276, -262], [290, -150], [292, -40], [290, 70], [282, 180], [262, 286]];
+function nw_pyl(p) = [p[0], p[1], gk_terrain_height(TERR, p[0], p[1])];
+for (p = [EAST_PYLONS[0], EAST_PYLONS[5]])
+    ter_place(TERR, p[0], p[1]) we_prop_pylon();
+for (i = [0, 3, 4])
+    we_power_span(nw_pyl(EAST_PYLONS[i]), nw_pyl(EAST_PYLONS[i + 1]));
+nw_state(contract = "east_power", when = "done")
+{
+    we_power_span(nw_pyl(EAST_PYLONS[1]), nw_pyl(EAST_PYLONS[2]));
+    we_power_span(nw_pyl(EAST_PYLONS[2]), nw_pyl(EAST_PYLONS[3]));
+}
+
+// 路标杆：三条运输线两侧每 30 m 一对（路面边缘外 1.7 m，没有碰撞，开车擦过不会挂住）
+function nw_seg_marks(a, b, off, step) =
+    let (d = b - a, L = norm(d), u = d / L, n = [-u[1], u[0]])
+        [for (i = [0 : floor((L - step * 0.5) / step)]) for (sd = [-1, 1]) a + u * (step * 0.5 + i * step) + n * sd * off];
+function nw_road_marks(road, off, step = 30) = [for (i = [0 : len(road) - 2]) for (q = nw_seg_marks(road[i], road[i + 1], off, step)) q];
+function nw_mark_ok(q) = !(abs(q[0]) < 140 && q[1] > -330 && q[1] < -255) && !(abs(q[0] - 200) < 30 && abs(q[1] - 336) < 30)
+                         && !(abs(q[0] + 212) < 34 && abs(q[1] - 356) < 24);
+ROAD_MARKS = [for (r = [[EAST_ROAD, 5.6], [WEST_ROAD_S, 5.1], [WEST_ROAD_N, 5.1]]) for (q = nw_road_marks(r[0], r[1]))
+                  if (nw_mark_ok(q)) [q[0], q[1], gk_terrain_height(TERR, q[0], q[1])]];
+nw_marker_poles(ROAD_MARKS);
+
+// 弯道外侧的路灯杆（兼作绞盘锚点）
+function nw_unit(v) = v / max(norm(v), 0.001);
+function nw_bend_out(P, i, d) =
+    let (u1 = nw_unit(P[i] - P[i - 1]), u2 = nw_unit(P[i + 1] - P[i]), b = u1 - u2)
+        P[i] + (norm(b) > 0.05 ? nw_unit(b) : [-u1[1], u1[0]]) * d;
+ROAD_LIGHTS = concat([for (i = [1 : 5]) nw_bend_out(EAST_ROAD, i, 9.5)], [for (i = [1 : 3]) nw_bend_out(WEST_ROAD_S, i, 9.0)],
+                     [for (i = [2 : 6]) nw_bend_out(WEST_ROAD_N, i, 9.0)]);
+for (q = ROAD_LIGHTS)
+    ter_place(TERR, q[0], q[1]) we_prop_light_mast();
+
+// 堆场里通往装车站、车库支路的斜向车辙（与东西向车道交叉）
+function nw_bez(a, b, c, n = 18) = [for (i = [0 : n]) let (t = i / n, q = a * (1 - t) * (1 - t) + b * 2 * t * (1 - t) + c * t * t)
+                                       [q[0], q[1], gk_terrain_height(TERR, q[0], q[1]) + 0.04]];
+function nw_bez_off(a, b, c, o) = let (n = nw_unit([c[1] - a[1], a[0] - c[0]])) nw_bez(a + n * o, b + n * o, c + n * o);
+nw_tracks([for (l = [[[96, -288], [130, -296], [158, -300]], [[-96, -290], [-140, -284], [-166, -282]],
+                     [[-120, -262], [-80, -290], [-40, -318]], [[44, -262], [80, -300], [118, -322]],
+                     [[-10, -335], [24, -300], [70, -268]]])
+               for (o = [-1.7, 1.7]) nw_bez_off(l[0], l[1], l[2], o)]);
+
+// 雪原散布：道路、矿坑、堆场、工业区、任务地点、冰沟与槽谷之外的空地上，按位置分成"营地"（板房、集装箱、
+// 油桶、防雪栅）与"野地"（雪檐、冻岩）两种气质，不占路面
+NW_ROADS = [EAST_ROAD, WEST_ROAD_S, WEST_ROAD_N, GARAGE_SPUR, WAREHOUSE_SPUR, RIDGE_TRAIL, BRIDGEHEAD_TRACK,
+            [[-262, 186], [-342, 150]]];
+function nw_dseg(p, a, b) =
+    let (d = b - a, t = max(0, min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / max(0.01, d[0] * d[0] + d[1] * d[1]))))
+        norm(p - (a + d * t));
+function nw_droad(p, road) = min([for (i = [0 : len(road) - 2]) nw_dseg(p, road[i], road[i + 1])]);
+NW_KEEP_OUT = concat([[-182, -334, 48], [168, -300, 36], [-212, 352, 42], [200, 336, 44], [279, -40, 26], [-262, 20, 44],
+                      [314, -122, 32], [-364, 296, 28], [289, 10, 24], [250, -30, 9], [246, 120, 9], [236, 236, 9],
+                      [300, -110, 9], [330, -140, 9], [-330, 440, 125], [340, 450, 125], [-300, -430, 105], [300, -420, 105]],
+                     [for (p = EAST_PYLONS) [p[0], p[1], 11]], [for (q = ROAD_LIGHTS) [q[0], q[1], 6]]);
+function nw_plains_ok(x, y) =
+    norm([x, y]) > 228 && !(abs(x) < 185 && y < -195) && !(y > 195 && abs(x) < 205) && abs(x) < 338 && abs(y) < 470
+    && min([for (r = NW_ROADS) nw_droad([x, y], r)]) > 16
+    && nw_dseg([x, y], [-320, -24], [-262, -8]) > 22 && nw_dseg([x, y], [-262, -8], [-205, 4]) > 22
+    && nw_dseg([x, y], [330, -130], [272, -112]) > 24 && nw_dseg([x, y], [272, -112], [214, -96]) > 24
+    && len([for (q = NW_KEEP_OUT) if (norm([x - q[0], y - q[1]]) < q[2]) 1]) == 0;
+PLAINS = [for (j = [0 : 30]) for (i = [0 : 22])
+    let (k = j * 23 + i, x = -330 + i * 30 + we_rndr(k * 7 + 1, -11, 11), y = -460 + j * 30 + we_rndr(k * 7 + 2, -11, 11),
+         camp = sin(x * 0.66 + 75) * cos(y * 0.52 - 23) > 0.3, roll = we_rnd(k * 7 + 3, 100))
+    if (nw_plains_ok(x, y))
+        [x, y, camp ? (roll < 22 ? 1 : roll < 44 ? 2 : roll < 60 ? 3 : roll < 76 ? 4 : roll < 90 ? 0 : -1)
+                    : (roll < 46 ? 0 : roll < 64 ? 5 : roll < 70 ? 2 : -1),
+         we_rndr(k * 7 + 4, 0, 360), k]];
+for (p = PLAINS)
+    if (p[2] >= 0)
+        ter_place(TERR, p[0], p[1]) rotate([0, 0, p[3]])
+        {
+            if (p[2] == 0) we_prop_drift(seed = p[4]);
+            if (p[2] == 1) we_prop_hut(seed = p[4]);
+            if (p[2] == 2) we_prop_container(seed = p[4], stack = we_rnd(p[4], 3) == 0 ? 2 : 1);
+            if (p[2] == 3) we_prop_barrels(seed = p[4]);
+            if (p[2] == 4) we_prop_snow_fence(length = 14 + we_rnd(p[4], 3) * 4, seed = p[4]);
+            if (p[2] == 5) we_prop_boulder(seed = 40 + p[4] % 50);
+        }
+
+// ============================================================================
 // Layer 1d: 行星发动机、基座巨构城、云层与喷口（Beat 4 后半 - 6）
 // ============================================================================
 
@@ -1142,7 +1315,8 @@ translate(SUN_C) we_sky_sun(r = 460);
 //   （顶点是半精度浮点，局部坐标须 < 65504，远处的星壳只能靠节点缩放放大）
 translate(STATION_C) scale([8, 8, 8]) we_sky_stars(star_r = 52500, band_normal = [-0.574, 0.684, 0.451]);
 // 空间站中轴对准拉远轴：rotate x 让局部 -Y（环轴）指向 PULL_DIR
-translate(STATION_C) rotate([-acos(0.55), 0, 0]) scale([3, 3, 3]) we_sky_station_hero();
+// 轮盘 5°/s 自转（辐条每 45° 重复）；相位让 45 s 镜头穿越辐条平面时轮盘停在 90°，穿越的空档与静态版一致
+translate(STATION_C) rotate([-acos(0.55), 0, 0]) scale([3, 3, 3]) we_sky_station_hero(spin = 5, spin_phase = 90 - 45 * 5);
 
 // ============================================================================
 // 54 秒一镜到底轨道（全部 linear：只在两端缓入缓出，中段速度连续，节奏对齐参考片）

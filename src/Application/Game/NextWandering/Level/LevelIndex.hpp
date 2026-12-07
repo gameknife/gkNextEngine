@@ -117,7 +117,6 @@ namespace NextWandering
         std::shared_ptr<Assets::Node> SunNode;
         std::shared_ptr<Assets::Node> StarsNode;
         std::shared_ptr<Assets::Node> StationHeroNode;
-        glm::quat StationHeroBaseRot{1.0f, 0.0f, 0.0f, 0.0f};
 
         // Deep-space sun light direction (engine space, towards the sun): the visible sun node
         // relative to the Earth centre, so the directional light always agrees with the sun disc.

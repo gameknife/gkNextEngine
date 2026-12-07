@@ -125,7 +125,7 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     // Only records the request: moving the truck mid-cvar-write would race the physics tick.
     cvars.RegisterString("nw.debugWarp", "", &debugWarp_, NextCVar::ECVarFlags::None,
                          "Debug: warp the truck (Drive) or the suit (Foot) to a haul site id; from the film, "
-                         "frame the site with the free camera",
+                         "frame the site with the free camera; '#x,y,z>tx,ty,tz' (SCAD) places the free camera",
                          [this]()
                          {
                              pendingWarp_ = debugWarp_;
@@ -144,6 +144,9 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("camY", [this]() { return static_cast<double>(activeCamera_.Position.y); });
     reg.Add("camZ", [this]() { return static_cast<double>(activeCamera_.Position.z); });
     reg.Add("convoyCount", [this]() { return static_cast<int64_t>(convoy_.Count()); });
+    reg.Add("motionParts", [this]() { return static_cast<int64_t>(motion_.PartCount()); });
+    reg.Add("motionVehicles", [this]() { return static_cast<int64_t>(motion_.VehicleCount()); });
+    reg.Add("vehicle0Travel", [this]() { return static_cast<double>(motion_.VehicleTravel(0)); });
     reg.Add("liveRebuilds", [this]() { return static_cast<int64_t>(liveWatcher_.RebuildCount()); });
     reg.Add("nearTransporter", [this]() { return nearTransporterIdx_ >= 0; });
     reg.Add("gearMode", [this]() -> std::string { return vehicle_.Drivetrain().GearCode(); });
@@ -251,6 +254,7 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
     suitPlayer_.Despawn();
     convoy_.Clear();
     haul_.Clear();
+    motion_.Clear();
     plume_.Clear();
     cameraRail_.Clear();
     cameraHandoff_.Cancel();
@@ -301,14 +305,16 @@ void NextWanderingGameInstance::OnSceneLoaded()
     winch_.BindAnchors(levelIndex_.WinchAnchors, config_.Winch);
     // A rebuilt scene starts the haul over: fresh contracts, every prop at its depot, full tanks.
     haul_.Bind(scene, levelIndex_, GetEngine().GetPhysicsEngine());
+    motion_.Bind(scene, GetEngine().GetPhysicsEngine(), levelIndex_.Terrains);
     truckFuel_.assign(convoy_.Count(), -1.0f);
     playerTruckIdx_ = -1;
     refuelingNow_ = false;
     lastStageMask_ = 0xFFFFFFFFu;
 
     convoy_.Update(shotClock_.ShotTime());
+    motion_.Update(shotClock_.ShotTime(), true, 0.0f, {}, nullptr);
     plume_.Update(shotClock_.DecorTime());
-    UpdateShotStageVisuals(shotClock_.ShotTime(), shotClock_.DecorTime());
+    UpdateShotStageVisuals(shotClock_.ShotTime());
     haul_.UpdateVisuals(scene, GetEngine().GetPhysicsEngine(), true, true, true, 0.0f);
     previousShotTime_ = shotClock_.ShotTime();
     activeCamera_ = cameraRail_.Sample(previousShotTime_);
@@ -316,9 +322,10 @@ void NextWanderingGameInstance::OnSceneLoaded()
     sceneReady_ = true;
 
     SPDLOG_INFO("[NextWandering] bound {} camkeys, {} transporters, {} plumes, {} winch anchors, {} ice bodies, "
-                "{} deck bodies",
+                "{} deck bodies, {} moving parts, {} route vehicles",
                 cameraRail_.KeyCount(), convoy_.Count(), levelIndex_.Plumes.size(), levelIndex_.WinchAnchors.size(),
-                levelIndex_.IceBridgeBodyIds.size(), levelIndex_.DeckBodyIds.size());
+                levelIndex_.IceBridgeBodyIds.size(), levelIndex_.DeckBodyIds.size(), motion_.PartCount(),
+                motion_.VehicleCount());
     if (liveWatcher_.RebuildCount() > 0)
     {
         PushToast(fmt::format("SCAD 热重建 #{} 完成", liveWatcher_.RebuildCount()));
@@ -333,6 +340,7 @@ void NextWanderingGameInstance::OnSceneUnloaded()
     suitPlayer_.OnSceneUnloaded();
     convoy_.Clear();
     haul_.Clear();
+    motion_.Clear();
     plume_.Clear();
     cameraRail_.Clear();
     cameraHandoff_.Cancel();
@@ -647,6 +655,32 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
 
 void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
 {
+    // "#x,y,z>tx,ty,tz": the free camera at a SCAD point looking at another, from the film or the
+    // free camera, so a script can frame any corner of the map for a screenshot.
+    if (!siteId.empty() && siteId[0] == '#')
+    {
+        glm::vec3 eye(0.0f);
+        glm::vec3 target(0.0f);
+        const int read = std::sscanf(siteId.c_str() + 1, "%f,%f,%f>%f,%f,%f", &eye.x, &eye.y, &eye.z, &target.x,
+                                     &target.y, &target.z);
+        if (read < 6 || mode_ == EMode::Drive || mode_ == EMode::Foot)
+        {
+            SPDLOG_WARN("[NextWandering] nw.debugWarp '{}': needs '#x,y,z>tx,ty,tz' from the film or the free camera",
+                        siteId);
+            return;
+        }
+        const auto toEngine = [](const glm::vec3& p) { return glm::vec3(p.x, p.z, -p.y); };
+        NextWandering::FCameraSample cam = activeCamera_;
+        cam.Position = toEngine(eye);
+        cam.Rotation =
+            glm::quatLookAtRH(glm::normalize(toEngine(target) - cam.Position), glm::vec3(0.0f, 1.0f, 0.0f));
+        cam.FovDeg = 55.0f;
+        freeCam_.SyncFromSample(cam);
+        cameraHandoff_.Cancel();
+        activeCamera_ = cam;
+        mode_ = EMode::FreeCam;
+        return;
+    }
     // "@x,y[,heading]": the truck to a map point (SCAD x east, y north; heading in degrees
     // counter-clockwise from east), for scripted drives over a given stretch.
     if (!siteId.empty() && siteId[0] == '@')
@@ -718,7 +752,7 @@ void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
     PushToast(fmt::format("[debug] 传送到 {}", name));
 }
 
-void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float decorTime)
+void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime)
 {
     Assets::Scene& scene = GetEngine().GetScene();
     const bool inShot = (mode_ == EMode::Shot);
@@ -818,16 +852,6 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float dec
             levelIndex_.EarthLimbNode->RecalcTransform(true);
         }
     }
-    if (levelIndex_.StationHeroNode && showStation)
-    {
-        // Gentle centrifugal rotation around the station's axial spine (local +Z in engine space).
-        // In the shot the angle is a function of shot time, so the camera's lane between the spokes
-        // is the same on every run and after any scrub.
-        const float spinRad = (inShot ? shotTime : decorTime) * glm::radians(kStationSpinDegPerSec);
-        const glm::quat spin = glm::angleAxis(spinRad, glm::vec3(0.0f, 0.0f, 1.0f));
-        levelIndex_.StationHeroNode->SetRotation(glm::normalize(levelIndex_.StationHeroBaseRot * spin));
-        levelIndex_.StationHeroNode->RecalcTransform(true);
-    }
 }
 
 void NextWanderingGameInstance::OnTick(double deltaSeconds)
@@ -883,9 +907,25 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     // it) and every truck they parked keeps its parking spot.
     const bool roaming = (mode_ == EMode::Foot || mode_ == EMode::Drive);
     convoy_.Update(shotTime, ActiveTruck(), roaming);
+    {
+        // Machines keep working while the player roams; route vehicles hold back for the trucks and the suit.
+        std::vector<glm::vec3> obstacles;
+        if (roaming)
+        {
+            for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
+            {
+                obstacles.push_back(i == ActiveTruck() ? vehicle_.GroundPosition() : convoy_.CurrentPose(i).Position);
+            }
+            if (mode_ == EMode::Foot)
+            {
+                obstacles.push_back(suitPlayer_.Position());
+            }
+        }
+        motion_.Update(shotTime, !roaming, dt, obstacles, GetEngine().GetPhysicsEngine());
+    }
     plume_.Update(shotClock_.DecorTime());
     const uint32_t stageMaskBefore = lastStageMask_;
-    UpdateShotStageVisuals(shotTime, shotClock_.DecorTime());
+    UpdateShotStageVisuals(shotTime);
     haul_.UpdateVisuals(GetEngine().GetScene(), GetEngine().GetPhysicsEngine(), !roaming,
                         (lastStageMask_ & 1u) != 0u, lastStageMask_ != stageMaskBefore, dt);
     refuelingNow_ = false;

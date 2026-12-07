@@ -42763,7 +42763,7 @@
         {
           "name": "we_bldg_belt_gallery",
           "category": "bldg",
-          "params": "length = 120, pitch = 20, legs = 22, winch = true",
+          "params": "length = 120, pitch = 20, legs = 22, winch = true, flow = 2.5",
           "paramList": [
             {
               "name": "length",
@@ -42780,28 +42780,32 @@
             {
               "name": "winch",
               "default": "true"
+            },
+            {
+              "name": "flow",
+              "default": "2.5"
             }
           ],
-          "line": 1825,
+          "line": 2166,
           "footprint": [
             5.0,
-            114.21
+            114.18
           ],
-          "height": 44.5,
+          "height": 44.4,
           "zMin": -22.0,
           "center": [
             0.0,
-            55.85
+            55.87
           ],
-          "triangles": 2832,
-          "colors": 205,
+          "triangles": 4116,
+          "colors": 312,
           "warnings": 0,
           "ok": true
         },
         {
           "name": "we_bldg_conveyor",
           "category": "bldg",
-          "params": "length = 240, slope = 12, pier = 14, winch = true",
+          "params": "length = 240, slope = 12, pier = 14, winch = true, flow = 3.0",
           "paramList": [
             {
               "name": "length",
@@ -42818,21 +42822,55 @@
             {
               "name": "winch",
               "default": "true"
+            },
+            {
+              "name": "flow",
+              "default": "3.0"
             }
           ],
-          "line": 1044,
+          "line": 1104,
           "footprint": [
             18.2,
-            236.27
+            236.3
           ],
           "height": 61.15,
           "zMin": -14.0,
           "center": [
             0.0,
-            115.75
+            115.73
           ],
-          "triangles": 1380,
-          "colors": 115,
+          "triangles": 6756,
+          "colors": 563,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_bldg_cooling_tower",
+          "category": "bldg",
+          "params": "h = 24, r = 9.5",
+          "paramList": [
+            {
+              "name": "h",
+              "default": "24"
+            },
+            {
+              "name": "r",
+              "default": "9.5"
+            }
+          ],
+          "line": 2705,
+          "footprint": [
+            19.0,
+            19.0
+          ],
+          "height": 24.65,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 968,
+          "colors": 17,
           "warnings": 0,
           "ok": true
         },
@@ -42846,7 +42884,7 @@
               "default": "14"
             }
           ],
-          "line": 1929,
+          "line": 2857,
           "footprint": [
             28.35,
             28.35
@@ -42906,7 +42944,7 @@
               "default": "1"
             }
           ],
-          "line": 1979,
+          "line": 2907,
           "footprint": [
             71.62,
             34.56
@@ -42965,6 +43003,110 @@
           "ok": true
         },
         {
+          "name": "we_bldg_shed",
+          "category": "bldg",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 2626,
+          "footprint": [
+            20.18,
+            15.02
+          ],
+          "height": 11.09,
+          "zMin": 0.0,
+          "center": [
+            0.02,
+            0.0
+          ],
+          "triangles": 216,
+          "colors": 16,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_bldg_substation",
+          "category": "bldg",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 2736,
+          "footprint": [
+            22.0,
+            15.0
+          ],
+          "height": 11.25,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 720,
+          "colors": 43,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_bldg_tank_cluster",
+          "category": "bldg",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 2663,
+          "footprint": [
+            15.8,
+            14.0
+          ],
+          "height": 10.62,
+          "zMin": -0.06,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 1024,
+          "colors": 33,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_bldg_workshop",
+          "category": "bldg",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 2769,
+          "footprint": [
+            17.21,
+            13.02
+          ],
+          "height": 17.4,
+          "zMin": 0.0,
+          "center": [
+            1.6,
+            0.0
+          ],
+          "triangles": 176,
+          "colors": 9,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_far_mountain",
           "category": "far",
           "params": "h = 420, r = 700, seed = 1, collision = \"none\"",
@@ -42986,7 +43128,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2072,
+          "line": 3000,
           "footprint": [
             1221.01,
             871.06
@@ -43135,7 +43277,7 @@
         {
           "name": "we_mega_bwe",
           "category": "mega",
-          "params": "scale_k = 1.0, boom_pitch = 26, slew = 0, collision = \"none\"",
+          "params": "scale_k = 1.0, boom_pitch = 26, slew = 0, wheel_spin = -10, slew_swing = 0, slew_period = 48, collision = \"none\"",
           "paramList": [
             {
               "name": "scale_k",
@@ -43150,23 +43292,35 @@
               "default": "0"
             },
             {
+              "name": "wheel_spin",
+              "default": "-10"
+            },
+            {
+              "name": "slew_swing",
+              "default": "0"
+            },
+            {
+              "name": "slew_period",
+              "default": "48"
+            },
+            {
               "name": "collision",
               "default": "\"none\""
             }
           ],
-          "line": 895,
+          "line": 926,
           "footprint": [
-            121.9,
+            122.19,
             31.0
           ],
           "height": 65.35,
           "zMin": -0.02,
           "center": [
-            10.95,
+            11.1,
             0.0
           ],
-          "triangles": 4536,
-          "colors": 207,
+          "triangles": 5272,
+          "colors": 256,
           "warnings": 0,
           "ok": true
         },
@@ -43234,7 +43388,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2025,
+          "line": 2953,
           "footprint": [
             1318.86,
             526.84
@@ -43320,7 +43474,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1125,
+          "line": 1217,
           "footprint": [
             1416.31,
             1479.21
@@ -43370,7 +43524,7 @@
               "default": "56"
             }
           ],
-          "line": 1881,
+          "line": 2224,
           "footprint": [
             351.02,
             351.02
@@ -43460,6 +43614,86 @@
           "ok": true
         },
         {
+          "name": "we_part_bwe_upper",
+          "category": "part",
+          "params": "boom_pitch = 26, wheel_spin = -10, anim_swing = 0, anim_period = 48, anim_axis = \"z\", collision = \"none\"",
+          "paramList": [
+            {
+              "name": "boom_pitch",
+              "default": "26"
+            },
+            {
+              "name": "wheel_spin",
+              "default": "-10"
+            },
+            {
+              "name": "anim_swing",
+              "default": "0"
+            },
+            {
+              "name": "anim_period",
+              "default": "48"
+            },
+            {
+              "name": "anim_axis",
+              "default": "\"z\""
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 984,
+          "footprint": [
+            122.19,
+            16.38
+          ],
+          "height": 65.35,
+          "zMin": 13.4,
+          "center": [
+            11.1,
+            -0.0
+          ],
+          "triangles": 2980,
+          "colors": 201,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_part_bwe_wheel",
+          "category": "part",
+          "params": "anim_spin = -10, anim_axis = \"y\", collision = \"none\"",
+          "paramList": [
+            {
+              "name": "anim_spin",
+              "default": "-10"
+            },
+            {
+              "name": "anim_axis",
+              "default": "\"y\""
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1058,
+          "footprint": [
+            30.96,
+            5.6
+          ],
+          "height": 15.48,
+          "zMin": -15.48,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 1424,
+          "colors": 90,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_part_chassis",
           "category": "part",
           "params": "collision = \"none\"",
@@ -43482,6 +43716,56 @@
           ],
           "triangles": 784,
           "colors": 43,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_part_crane_top",
+          "category": "part",
+          "params": "h = 46, jib = 34, anim_swing = 0, anim_period = 40, anim_phase = 0, anim_axis = \"z\", collision = \"none\"",
+          "paramList": [
+            {
+              "name": "h",
+              "default": "46"
+            },
+            {
+              "name": "jib",
+              "default": "34"
+            },
+            {
+              "name": "anim_swing",
+              "default": "0"
+            },
+            {
+              "name": "anim_period",
+              "default": "40"
+            },
+            {
+              "name": "anim_phase",
+              "default": "0"
+            },
+            {
+              "name": "anim_axis",
+              "default": "\"z\""
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 879,
+          "footprint": [
+            51.84,
+            4.15
+          ],
+          "height": 57.0,
+          "zMin": 9.11,
+          "center": [
+            6.32,
+            0.47
+          ],
+          "triangles": 216,
+          "colors": 11,
           "warnings": 0,
           "ok": true
         },
@@ -43512,6 +43796,36 @@
           "ok": true
         },
         {
+          "name": "we_part_hauler_axle",
+          "category": "part",
+          "params": "anim_roll = 0.98, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "anim_roll",
+              "default": "0.98"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 2025,
+          "footprint": [
+            1.94,
+            3.84
+          ],
+          "height": 0.98,
+          "zMin": -0.98,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 520,
+          "colors": 29,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_part_ore_load",
           "category": "part",
           "params": "collision = \"none\"",
@@ -43534,6 +43848,56 @@
           ],
           "triangles": 248,
           "colors": 3,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_part_ore_stream",
+          "category": "part",
+          "params": "length = 100, lanes = [0], lump = 1.0, anim_slide = 3.0, anim_repeat = 7.8, anim_axis = \"y\", collision = \"none\"",
+          "paramList": [
+            {
+              "name": "length",
+              "default": "100"
+            },
+            {
+              "name": "lanes",
+              "default": "[0]"
+            },
+            {
+              "name": "lump",
+              "default": "1.0"
+            },
+            {
+              "name": "anim_slide",
+              "default": "3.0"
+            },
+            {
+              "name": "anim_repeat",
+              "default": "7.8"
+            },
+            {
+              "name": "anim_axis",
+              "default": "\"y\""
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1170,
+          "footprint": [
+            1.64,
+            84.22
+          ],
+          "height": 0.51,
+          "zMin": -0.0,
+          "center": [
+            -0.13,
+            41.65
+          ],
+          "triangles": 528,
+          "colors": 44,
           "warnings": 0,
           "ok": true
         },
@@ -43650,6 +44014,126 @@
           "ok": true
         },
         {
+          "name": "we_pit_switchback",
+          "category": "pit",
+          "params": "a0 = 180, a1 = 215, r_floor = 80, r_rim = 200, depth = 52, benches = 9, face = 4.5, lift = 2.6",
+          "paramList": [
+            {
+              "name": "a0",
+              "default": "180"
+            },
+            {
+              "name": "a1",
+              "default": "215"
+            },
+            {
+              "name": "r_floor",
+              "default": "80"
+            },
+            {
+              "name": "r_rim",
+              "default": "200"
+            },
+            {
+              "name": "depth",
+              "default": "52"
+            },
+            {
+              "name": "benches",
+              "default": "9"
+            },
+            {
+              "name": "face",
+              "default": "4.5"
+            },
+            {
+              "name": "lift",
+              "default": "2.6"
+            }
+          ],
+          "line": 2339,
+          "footprint": [
+            140.54,
+            136.87
+          ],
+          "height": 5.42,
+          "zMin": -52.55,
+          "center": [
+            -121.49,
+            -54.48
+          ],
+          "triangles": 13220,
+          "colors": 195,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_power_span",
+          "category": "power",
+          "params": "a, b, sag = 3.2, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "a"
+            },
+            {
+              "name": "b"
+            },
+            {
+              "name": "sag",
+              "default": "3.2"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 2478,
+          "footprint": [
+            10.18,
+            0.18
+          ],
+          "height": 20.7,
+          "zMin": 13.1,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 512,
+          "colors": 32,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_prop_barrels",
+          "category": "prop",
+          "params": "seed = 1, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 2569,
+          "footprint": [
+            4.53,
+            3.54
+          ],
+          "height": 1.04,
+          "zMin": -0.35,
+          "center": [
+            0.46,
+            -0.07
+          ],
+          "triangles": 260,
+          "colors": 7,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_prop_boulder",
           "category": "prop",
           "params": "seed = 1, winch = true",
@@ -43663,7 +44147,7 @@
               "default": "true"
             }
           ],
-          "line": 758,
+          "line": 771,
           "footprint": [
             4.11,
             3.68
@@ -43680,9 +44164,43 @@
           "ok": true
         },
         {
+          "name": "we_prop_container",
+          "category": "prop",
+          "params": "seed = 1, stack = 1, winch = true",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            },
+            {
+              "name": "stack",
+              "default": "1"
+            },
+            {
+              "name": "winch",
+              "default": "true"
+            }
+          ],
+          "line": 2497,
+          "footprint": [
+            6.47,
+            3.78
+          ],
+          "height": 2.83,
+          "zMin": -0.7,
+          "center": [
+            0.0,
+            -0.6
+          ],
+          "triangles": 548,
+          "colors": 30,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_prop_crane",
           "category": "prop",
-          "params": "h = 46, jib = 34, yaw = 0, winch = true",
+          "params": "h = 46, jib = 34, yaw = 0, winch = true, swing = 0, swing_period = 40, swing_phase = 0",
           "paramList": [
             {
               "name": "h",
@@ -43699,9 +44217,21 @@
             {
               "name": "winch",
               "default": "true"
+            },
+            {
+              "name": "swing",
+              "default": "0"
+            },
+            {
+              "name": "swing_period",
+              "default": "40"
+            },
+            {
+              "name": "swing_phase",
+              "default": "0"
             }
           ],
-          "line": 835,
+          "line": 849,
           "footprint": [
             51.84,
             4.85
@@ -43712,8 +44242,68 @@
             6.32,
             0.13
           ],
-          "triangles": 552,
-          "colors": 39,
+          "triangles": 576,
+          "colors": 41,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_prop_drift",
+          "category": "prop",
+          "params": "seed = 1, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 2610,
+          "footprint": [
+            11.34,
+            9.12
+          ],
+          "height": 1.75,
+          "zMin": -0.88,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 108,
+          "colors": 1,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_prop_hut",
+          "category": "prop",
+          "params": "seed = 1, winch = true",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            },
+            {
+              "name": "winch",
+              "default": "true"
+            }
+          ],
+          "line": 2533,
+          "footprint": [
+            7.0,
+            5.99
+          ],
+          "height": 6.2,
+          "zMin": -0.9,
+          "center": [
+            0.0,
+            0.69
+          ],
+          "triangles": 212,
+          "colors": 9,
           "warnings": 0,
           "ok": true
         },
@@ -43727,7 +44317,7 @@
               "default": "true"
             }
           ],
-          "line": 737,
+          "line": 750,
           "footprint": [
             2.6,
             1.4
@@ -43740,6 +44330,36 @@
           ],
           "triangles": 112,
           "colors": 6,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_prop_light_tower",
+          "category": "prop",
+          "params": "h = 9.0, winch = true",
+          "paramList": [
+            {
+              "name": "h",
+              "default": "9.0"
+            },
+            {
+              "name": "winch",
+              "default": "true"
+            }
+          ],
+          "line": 2404,
+          "footprint": [
+            5.1,
+            2.6
+          ],
+          "height": 10.63,
+          "zMin": 0.0,
+          "center": [
+            0.75,
+            0.0
+          ],
+          "triangles": 248,
+          "colors": 13,
           "warnings": 0,
           "ok": true
         },
@@ -43761,7 +44381,7 @@
               "default": "1"
             }
           ],
-          "line": 1801,
+          "line": 2141,
           "footprint": [
             23.52,
             19.55
@@ -43798,8 +44418,8 @@
             0.0,
             0.0
           ],
-          "triangles": 372,
-          "colors": 28,
+          "triangles": 948,
+          "colors": 30,
           "warnings": 0,
           "ok": true
         },
@@ -43817,7 +44437,7 @@
               "default": "true"
             }
           ],
-          "line": 1713,
+          "line": 2053,
           "footprint": [
             1.0,
             1.0
@@ -43830,6 +44450,40 @@
           ],
           "triangles": 208,
           "colors": 6,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_prop_snow_fence",
+          "category": "prop",
+          "params": "length = 18, seed = 1, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "length",
+              "default": "18"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 2593,
+          "footprint": [
+            19.8,
+            4.8
+          ],
+          "height": 2.25,
+          "zMin": -1.1,
+          "center": [
+            0.0,
+            -1.6
+          ],
+          "triangles": 252,
+          "colors": 12,
           "warnings": 0,
           "ok": true
         },
@@ -43855,7 +44509,7 @@
               "default": "true"
             }
           ],
-          "line": 1737,
+          "line": 2077,
           "footprint": [
             63.75,
             10.0
@@ -43868,6 +44522,62 @@
           ],
           "triangles": 1252,
           "colors": 81,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_prop_wall",
+          "category": "prop",
+          "params": "length = 40",
+          "paramList": [
+            {
+              "name": "length",
+              "default": "40"
+            }
+          ],
+          "line": 2798,
+          "footprint": [
+            40.35,
+            0.75
+          ],
+          "height": 3.2,
+          "zMin": 0.0,
+          "center": [
+            19.83,
+            0.03
+          ],
+          "triangles": 144,
+          "colors": 12,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_rail_siding",
+          "category": "rail",
+          "params": "length = 120, wagons = 4",
+          "paramList": [
+            {
+              "name": "length",
+              "default": "120"
+            },
+            {
+              "name": "wagons",
+              "default": "4"
+            }
+          ],
+          "line": 2815,
+          "footprint": [
+            120.3,
+            8.7
+          ],
+          "height": 5.79,
+          "zMin": 0.0,
+          "center": [
+            60.0,
+            2.85
+          ],
+          "triangles": 2092,
+          "colors": 109,
           "warnings": 0,
           "ok": true
         },
@@ -43906,6 +44616,53 @@
           "ok": true
         },
         {
+          "name": "we_sb_sector",
+          "category": "sb",
+          "params": "az0, az1, r_in, r_out, z0, z1, zb, th = 0",
+          "paramList": [
+            {
+              "name": "az0"
+            },
+            {
+              "name": "az1"
+            },
+            {
+              "name": "r_in"
+            },
+            {
+              "name": "r_out"
+            },
+            {
+              "name": "z0"
+            },
+            {
+              "name": "z1"
+            },
+            {
+              "name": "zb"
+            },
+            {
+              "name": "th",
+              "default": "0"
+            }
+          ],
+          "line": 2319,
+          "footprint": [
+            0.0,
+            0.05
+          ],
+          "height": 0.0,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 4,
+          "colors": 1,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_sky_cloud_ring",
           "category": "sky",
           "params": "collision = \"none\"",
@@ -43915,7 +44672,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1105,
+          "line": 1197,
           "footprint": [
             1381.56,
             1436.64
@@ -43965,7 +44722,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1271,
+          "line": 1363,
           "footprint": [
             9200.0,
             9200.0
@@ -43995,7 +44752,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1363,
+          "line": 1455,
           "footprint": [
             9170.23,
             9171.18
@@ -44029,7 +44786,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1404,
+          "line": 1496,
           "footprint": [
             9402.4,
             7858.68
@@ -44087,7 +44844,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1305,
+          "line": 1397,
           "ok": false
         },
         {
@@ -44100,7 +44857,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 783,
+          "line": 796,
           "footprint": [
             2960.0,
             2960.0
@@ -44134,7 +44891,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1444,
+          "line": 1536,
           "footprint": [
             100586.86,
             99878.82
@@ -44160,7 +44917,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 799,
+          "line": 812,
           "footprint": [
             274.0,
             196.0
@@ -44179,26 +44936,72 @@
         {
           "name": "we_sky_station_hero",
           "category": "sky",
-          "params": "collision = \"none\"",
+          "params": "spin = 5, spin_phase = 0, collision = \"none\"",
           "paramList": [
+            {
+              "name": "spin",
+              "default": "5"
+            },
+            {
+              "name": "spin_phase",
+              "default": "0"
+            },
             {
               "name": "collision",
               "default": "\"none\""
             }
           ],
-          "line": 1489,
+          "line": 1665,
           "footprint": [
-            582.0,
+            602.4,
             491.2
           ],
-          "height": 291.0,
-          "zMin": -291.0,
+          "height": 301.2,
+          "zMin": -301.2,
           "center": [
             0.0,
             0.0
           ],
-          "triangles": 12068,
-          "colors": 626,
+          "triangles": 54440,
+          "colors": 3785,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_sky_station_wheel",
+          "category": "sky",
+          "params": "anim_spin = 5, anim_phase = 0, anim_axis = \"z\", collision = \"none\"",
+          "paramList": [
+            {
+              "name": "anim_spin",
+              "default": "5"
+            },
+            {
+              "name": "anim_phase",
+              "default": "0"
+            },
+            {
+              "name": "anim_axis",
+              "default": "\"z\""
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1758,
+          "footprint": [
+            602.4,
+            602.4
+          ],
+          "height": 22.0,
+          "zMin": -22.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 35244,
+          "colors": 2511,
           "warnings": 0,
           "ok": true
         },
@@ -44216,7 +45019,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1429,
+          "line": 1521,
           "footprint": [
             4590.0,
             4590.0
@@ -44229,6 +45032,161 @@
           ],
           "triangles": 448,
           "colors": 2,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_sta_docked_ship",
+          "category": "sta",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 1640,
+          "footprint": [
+            15.8,
+            23.4
+          ],
+          "height": 29.0,
+          "zMin": -26.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 580,
+          "colors": 17,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_sta_radiator",
+          "category": "sta",
+          "params": "len = 96",
+          "paramList": [
+            {
+              "name": "len",
+              "default": "96"
+            }
+          ],
+          "line": 1624,
+          "footprint": [
+            97.8,
+            2.4
+          ],
+          "height": 15.0,
+          "zMin": -15.0,
+          "center": [
+            48.9,
+            0.0
+          ],
+          "triangles": 348,
+          "colors": 26,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_sta_ring_face",
+          "category": "sta",
+          "params": "rin, rout, zf, bays, rows, sub, step, seed, ws = 1.0",
+          "paramList": [
+            {
+              "name": "rin"
+            },
+            {
+              "name": "rout"
+            },
+            {
+              "name": "zf"
+            },
+            {
+              "name": "bays"
+            },
+            {
+              "name": "rows"
+            },
+            {
+              "name": "sub"
+            },
+            {
+              "name": "step"
+            },
+            {
+              "name": "seed"
+            },
+            {
+              "name": "ws",
+              "default": "1.0"
+            }
+          ],
+          "line": 1584,
+          "ok": false
+        },
+        {
+          "name": "we_sta_truss",
+          "category": "sta",
+          "params": "r0, r1, zc = 8, n = 4",
+          "paramList": [
+            {
+              "name": "r0"
+            },
+            {
+              "name": "r1"
+            },
+            {
+              "name": "zc",
+              "default": "8"
+            },
+            {
+              "name": "n",
+              "default": "4"
+            }
+          ],
+          "line": 1611,
+          "footprint": [
+            16.0,
+            1.4
+          ],
+          "height": 8.7,
+          "zMin": -8.7,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 132,
+          "colors": 11,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_veh_drill_rig",
+          "category": "veh",
+          "params": "tilt = 8, winch = true",
+          "paramList": [
+            {
+              "name": "tilt",
+              "default": "8"
+            },
+            {
+              "name": "winch",
+              "default": "true"
+            }
+          ],
+          "line": 2432,
+          "footprint": [
+            6.35,
+            3.6
+          ],
+          "height": 12.57,
+          "zMin": 0.0,
+          "center": [
+            -0.23,
+            0.0
+          ],
+          "triangles": 420,
+          "colors": 20,
           "warnings": 0,
           "ok": true
         },
@@ -44261,7 +45219,7 @@
         {
           "name": "we_veh_ore_hauler",
           "category": "veh",
-          "params": "seed = 1, loaded = true",
+          "params": "seed = 1, loaded = true, anim_route = [], anim_speed = 6.0, anim_phase = 0, anim_base = 9.0, anim_ground = \"\"",
           "paramList": [
             {
               "name": "seed",
@@ -44270,9 +45228,29 @@
             {
               "name": "loaded",
               "default": "true"
+            },
+            {
+              "name": "anim_route",
+              "default": "[]"
+            },
+            {
+              "name": "anim_speed",
+              "default": "6.0"
+            },
+            {
+              "name": "anim_phase",
+              "default": "0"
+            },
+            {
+              "name": "anim_base",
+              "default": "9.0"
+            },
+            {
+              "name": "anim_ground",
+              "default": "\"\""
             }
           ],
-          "line": 1649,
+          "line": 1947,
           "footprint": [
             15.15,
             4.2
@@ -44283,8 +45261,8 @@
             0.05,
             0.0
           ],
-          "triangles": 1208,
-          "colors": 42,
+          "triangles": 1300,
+          "colors": 48,
           "warnings": 0,
           "ok": true
         },

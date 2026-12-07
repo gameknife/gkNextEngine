@@ -225,7 +225,6 @@ namespace NextWandering
             else if (name == "we_sky_station_hero" && !idx.StationHeroNode)
             {
                 idx.StationHeroNode = node;
-                idx.StationHeroBaseRot = glm::normalize(node->Rotation());
             }
 
             if (Assets::Scad::MetadataBool(meta, "deck", false))

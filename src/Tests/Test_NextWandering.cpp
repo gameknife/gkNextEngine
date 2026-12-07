@@ -6,6 +6,7 @@
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
 #include "Application/Game/NextWandering/World/HaulBook.hpp"
+#include "Application/Game/NextWandering/World/SceneMotion.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 #include "Engine/Runtime/Components/TerrainComponent.hpp"
 
@@ -511,4 +512,75 @@ TEST_CASE("FHaulBook rejects contracts that reference unknown cargo, sites or pr
         "contracts":[{"id":"c","requires":["x"],"tasks":[{"cargo":"a","from":"s","to":"s"}]}]})", &error));
     CHECK(error.find("unknown contract") != std::string::npos);
     CHECK_FALSE(book.LoadJson("{ not json", &error));
+}
+
+TEST_CASE("FSceneMotion spin, swing and slide are periodic pure functions of time", "[Unit][NextWandering]")
+{
+    using NextWandering::EMotionKind;
+    using NextWandering::FMotionSpec;
+    using NextWandering::FSceneMotion;
+
+    // SCAD local axes map to engine axes (x, z, -y).
+    CHECK(FSceneMotion::ScadAxis("x") == glm::vec3(1.0f, 0.0f, 0.0f));
+    CHECK(FSceneMotion::ScadAxis("y") == glm::vec3(0.0f, 0.0f, -1.0f));
+    CHECK(FSceneMotion::ScadAxis("z") == glm::vec3(0.0f, 1.0f, 0.0f));
+    CHECK(FSceneMotion::ScadAxis("") == glm::vec3(0.0f, 1.0f, 0.0f));
+
+    // The station wheel is phased so its spokes sit at 90 deg when the camera threads them at 45 s.
+    FMotionSpec spin{EMotionKind::Spin, glm::vec3(0.0f, 1.0f, 0.0f), 5.0f, 0.0f, 90.0f - 45.0f * 5.0f};
+    CHECK(FSceneMotion::SpinAngleDeg(spin, 45.0f) == Catch::Approx(90.0f).margin(1.0e-3));
+    CHECK(FSceneMotion::SpinAngleDeg(spin, 46.0f) == Catch::Approx(95.0f).margin(1.0e-3));
+    const float wrapped = FSceneMotion::SpinAngleDeg(spin, 3600.0f);
+    CHECK(wrapped >= 0.0f);
+    CHECK(wrapped < 360.0f);
+
+    FMotionSpec swing{EMotionKind::Swing, glm::vec3(0.0f, 1.0f, 0.0f), 6.0f, 20.0f, 0.0f};
+    CHECK(FSceneMotion::SpinAngleDeg(swing, 0.0f) == Catch::Approx(0.0f).margin(1.0e-4));
+    CHECK(FSceneMotion::SpinAngleDeg(swing, 5.0f) == Catch::Approx(6.0f).margin(1.0e-3));
+    CHECK(FSceneMotion::SpinAngleDeg(swing, 15.0f) == Catch::Approx(-6.0f).margin(1.0e-3));
+    CHECK(FSceneMotion::SpinAngleDeg(swing, 25.0f) == Catch::Approx(6.0f).margin(1.0e-3));
+
+    // A belt's ore pattern repeats every `Period` metres, so the wrapped offset reads as endless flow.
+    FMotionSpec slide{EMotionKind::Slide, glm::vec3(1.0f, 0.0f, 0.0f), 3.0f, 2.5f, 0.0f};
+    CHECK(FSceneMotion::SlideOffset(slide, 0.5f) == Catch::Approx(1.5f));
+    CHECK(FSceneMotion::SlideOffset(slide, 1.0f) == Catch::Approx(0.5f));
+    CHECK(FSceneMotion::SlideOffset(spin, 1.0f) == 0.0f);
+}
+
+TEST_CASE("FSceneMotion samples closed routes with the vehicle heading along the path", "[Unit][NextWandering]")
+{
+    using NextWandering::FRoute;
+    using NextWandering::FSceneMotion;
+
+    // 40 x 20 m loop on flat ground (engine space), counter-clockwise seen from above.
+    FRoute route;
+    route.Build({glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(40.0f, 0.0f, 0.0f), glm::vec3(40.0f, 0.0f, -20.0f),
+                 glm::vec3(0.0f, 0.0f, -20.0f)});
+    REQUIRE(route.Length == Catch::Approx(120.0f));
+    CHECK(route.PointAt(10.0f).x == Catch::Approx(10.0f));
+    CHECK(route.PointAt(130.0f).x == Catch::Approx(10.0f));     // wraps
+    CHECK(route.PointAt(-10.0f).z == Catch::Approx(-10.0f));    // wraps backwards onto the last leg
+    CHECK(route.PointAt(50.0f).z == Catch::Approx(-10.0f));
+
+    // Mid first leg: centred on the path, local +X along +X, up stays up.
+    const NextWandering::FRoutePose pose = FSceneMotion::SampleRoute(route, 20.0f, 8.0f);
+    CHECK(pose.Position.x == Catch::Approx(20.0f));
+    CHECK(pose.Position.z == Catch::Approx(0.0f).margin(1.0e-4));
+    const glm::vec3 fwd = pose.Rotation * glm::vec3(1.0f, 0.0f, 0.0f);
+    const glm::vec3 up = pose.Rotation * glm::vec3(0.0f, 1.0f, 0.0f);
+    CHECK(fwd.x == Catch::Approx(1.0f).margin(1.0e-4));
+    CHECK(up.y == Catch::Approx(1.0f).margin(1.0e-4));
+
+    // Rounding the corner the axles straddle it: heading is diagonal and the body cuts inside.
+    const NextWandering::FRoutePose corner = FSceneMotion::SampleRoute(route, 40.0f, 8.0f);
+    const glm::vec3 cornerFwd = corner.Rotation * glm::vec3(1.0f, 0.0f, 0.0f);
+    CHECK(cornerFwd.x == Catch::Approx(std::sqrt(0.5f)).margin(1.0e-3));
+    CHECK(cornerFwd.z == Catch::Approx(-std::sqrt(0.5f)).margin(1.0e-3));
+    CHECK(corner.Position.x < 40.0f);
+
+    // Climbing a ramp pitches the nose up.
+    FRoute ramp;
+    ramp.Build({glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(50.0f, 5.0f, 0.0f), glm::vec3(50.0f, 5.0f, -30.0f)});
+    const glm::vec3 rampFwd = FSceneMotion::SampleRoute(ramp, 20.0f, 8.0f).Rotation * glm::vec3(1.0f, 0.0f, 0.0f);
+    CHECK(rampFwd.y == Catch::Approx(0.0995f).margin(1.0e-3));
 }

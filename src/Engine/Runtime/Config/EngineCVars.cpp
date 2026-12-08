@@ -163,6 +163,7 @@ namespace NextCVar
         GK_CVAR_BOOL("r.bloom", settings, BloomEnable, false, ECVarFlags::Archive, "Enable linear HDR dual-filter bloom before tone mapping");
         GK_CVAR_FLOAT_RANGE("r.bloom.intensity", settings, BloomIntensity, 0.18f, ECVarFlags::Archive, "Linear HDR bloom blend intensity", 0.0, 2.0);
         GK_CVAR_FLOAT_RANGE("r.bloom.threshold", settings, BloomThreshold, 1.15f, ECVarFlags::Archive, "Bloom luminance threshold relative to display white", 0.0, 50.0);
+        GK_CVAR_FLOAT_RANGE("r.bloom.anamorphicIntensity", settings, BloomAnamorphicIntensity, 0.0f, ECVarFlags::Archive, "Anamorphic horizontal lens streak intensity (0=off)", 0.0, 2.0);
         GK_CVAR_INT_RANGE("r.tonemap.operator", settings, TonemapOperator, 0, ECVarFlags::Archive, "Tone mapping operator (0=GT, 1=AgX, 2=ACES)", 0, 2);
         GK_CVAR_FLOAT_RANGE("r.post.vignette", settings, PostVignette, 0.0f, ECVarFlags::Archive, "Linear HDR optical vignette strength (0=off)", 0.0, 2.0);
         GK_CVAR_FLOAT_RANGE("r.post.halation", settings, PostHalation, 0.0f, ECVarFlags::Archive, "Red-sensitive film halation strength around high-contrast highlights (0=off)", 0.0, 1.0);

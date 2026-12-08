@@ -212,6 +212,20 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
         exposedColor += bloomColor * pushConsts.BloomIntensity;
     }
 
+    // Anamorphic wide-screen horizontal lens streak.
+    const float anamorphicIntensity = post.OpticsParams.y;
+    const uint2 anamorphicSize = uint2(uint(post.OpticsParams.z), uint(post.OpticsParams.w));
+    if (anamorphicIntensity > 1.0e-4f && anamorphicSize.x > 0u && anamorphicSize.y > 0u)
+    {
+        const float3 streakRaw = max(SampleBilinear(
+            Bindless.GetStorageTexture<float4>(int(post.FlagsAndCounts.z)),
+            anamorphicSize, uv).rgb, float3(0.0f));
+        const float streakLuma = dot(streakRaw, float3(0.2126f, 0.7152f, 0.0722f));
+        const float3 tint = post.AnamorphicTint.xyz;
+        const float3 tintedStreak = lerp(streakRaw * tint, float3(streakLuma) * tint, 0.45f);
+        exposedColor += tintedStreak * anamorphicIntensity;
+    }
+
     // Narrow-radius red-sensitive film emulsion halation on high-contrast highlight edges.
     const float halationStrength = post.ShadowTintHalation.w;
     if (halationStrength > 1.0e-4f && hasBloom)

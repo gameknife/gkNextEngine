@@ -4,6 +4,8 @@ import Shader.Bindless;
 //   Mode 0: Karis-weighted 13-tap prefilter + downsample (linear HDR source -> mip 0)
 //   Mode 1: 13-tap Jimenez downsample (mip i -> mip i+1)
 //   Mode 2: 9-tap tent upsample + additive accumulate (mip i+1 -> mip i)
+//   Mode 3: 9-tap horizontal anamorphic streak downsample
+//   Mode 4: 9-tap horizontal anamorphic streak upsample + additive accumulate
 struct PushConsts
 {
     // Unified push-constant header used by zero-bind compute pipelines.
@@ -152,6 +154,46 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
             (b + f + h + l) * 0.0625f +
             g * 0.125f;
         dst[dstPixel] = float4(result, 1.0f);
+        return;
+    }
+
+    if (pushConsts.Mode == 3u || pushConsts.Mode == 4u)
+    {
+        // Horizontal-only 9-tap Gaussian for anamorphic wide-screen lens streaks.
+        static const float kWeights[9] = { 0.04f, 0.08f, 0.12f, 0.16f, 0.20f, 0.16f, 0.12f, 0.08f, 0.04f };
+        const float stepScale = (pushConsts.Mode == 4u) ? 1.5f : 1.0f;
+        const float2 dx = float2(invSrc.x * stepScale, 0.0f);
+        float3 sum = float3(0.0f);
+        [unroll]
+        for (int k = -4; k <= 4; ++k)
+        {
+            const float2 tapUv = saturate(uv + float(k) * dx);
+            float3 tap;
+            if (pushConsts.Mode == 3u && pushConsts.Threshold > 0.0f)
+            {
+                // 3-tap vertical AA on the first h/2 -> h/4 pass eliminates horizontal scanline banding.
+                const float2 dy = float2(0.0f, invSrc.y);
+                tap = SampleBilinear(src, srcSize, saturate(tapUv - dy)) * 0.25f +
+                      SampleBilinear(src, srcSize, tapUv) * 0.50f +
+                      SampleBilinear(src, srcSize, saturate(tapUv + dy)) * 0.25f;
+                const float peak = max(tap.r, max(tap.g, tap.b));
+                tap *= smoothstep(pushConsts.Threshold * 0.25f, pushConsts.Threshold * 1.10f, peak);
+            }
+            else
+            {
+                tap = SampleBilinear(src, srcSize, tapUv);
+            }
+            sum += tap * kWeights[k + 4];
+        }
+        if (pushConsts.Mode == 4u)
+        {
+            const float3 existing = max(dst[dstPixel].rgb, float3(0.0f));
+            dst[dstPixel] = float4(existing + sum, 1.0f);
+        }
+        else
+        {
+            dst[dstPixel] = float4(sum, 1.0f);
+        }
         return;
     }
 

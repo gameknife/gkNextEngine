@@ -202,6 +202,7 @@ namespace Vulkan
         bool                  CopyObjectIdHistory() const { return copyObjectIdHistory_; }
         bool                  AllowsMotionBlur() const { return allowMotionBlur_; }
         float                 MotionBlurShutterScale() const { return motionBlurShutterScale_; }
+        float                 MotionBlurMaxPixelsScale() const { return motionBlurMaxPixelsScale_; }
         bool                  PrevDepthValid() const { return prevDepthValid_; }
         Assets::UniformBuffer* CameraUbo(uint32_t imageIndex = 0)
         {
@@ -240,6 +241,7 @@ namespace Vulkan
         void SetCopyObjectIdHistory(bool copyHistory) { copyObjectIdHistory_ = copyHistory; }
         void SetAllowMotionBlur(bool allow) { allowMotionBlur_ = allow; }
         void SetMotionBlurShutterScale(float scale) { motionBlurShutterScale_ = scale; }
+        void SetMotionBlurMaxPixelsScale(float scale) { motionBlurMaxPixelsScale_ = scale; }
         void SetPrevDepthValid(bool valid) { prevDepthValid_ = valid; }
         Assets::UniformBuffer& EnsureCameraUbo(const Device& device, uint32_t imageIndex, uint32_t imageCount)
         {
@@ -299,6 +301,7 @@ namespace Vulkan
         bool             allowMotionBlur_ = true;
         bool             prevDepthValid_ = false;
         float            motionBlurShutterScale_ = 1.0f;
+        float            motionBlurMaxPixelsScale_ = 1.0f;
         FViewRenderState state_{};
         std::vector<Assets::UniformBuffer> cameraUboRing_;
         PipelineCommon::FResourceStateTracker resourceStates_;

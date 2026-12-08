@@ -43,6 +43,13 @@ namespace NextWandering
         void BlendInto(Assets::EnvironmentSetting& env, float targetWeight) const;
     };
 
+    struct FExposureDirector
+    {
+        float MinEV = -0.55f;
+        float MaxEV = 0.35f;
+        float CompensationEV = 1.15f;
+    };
+
     // Drives the long take's light as a pure function of shot time: blizzard daylight on the
     // ground, white-outs through the cloud deck and the plasma beam, a lit stratosphere over the
     // Earth's top cap, then nightfall as the sun swings behind the Earth into black deep space.
@@ -54,5 +61,6 @@ namespace NextWandering
                                  float shotTimeSeconds, bool spaceTransitionEnabled,
                                  const FShotSkyInputs& sky = {}, bool gameplay = false,
                                  bool cinemaGrade = true);
+        static FExposureDirector ComputeExposureDirector(float shotTimeSeconds, bool spaceTransitionEnabled);
     };
 }

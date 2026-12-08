@@ -47,6 +47,10 @@ namespace Vulkan
         uint32_t width = 0;
         uint32_t height = 0;
         float intensity = 0.0f;
+        uint32_t anamorphicIndex = 0;
+        uint32_t anamorphicWidth = 0;
+        uint32_t anamorphicHeight = 0;
+        float anamorphicIntensity = 0.0f;
     };
 
     // Multi-mip Jimenez / Dual-Filter linear HDR bloom run before display tone mapping.
@@ -56,6 +60,7 @@ namespace Vulkan
     {
     public:
         static constexpr uint32_t kMipCount = 6;
+        static constexpr uint32_t kAnamorphicMipCount = 3;
 
         explicit BloomPass(const Device& device);
         ~BloomPass();
@@ -71,7 +76,8 @@ namespace Vulkan
                              float paperWhiteNit,
                              bool hdr,
                              const Runtime::Config::UserSettings& settings,
-                             bool allowBloom);
+                             bool allowBloom,
+                             bool allowAnamorphic = true);
 
     private:
         struct FMipLevel
@@ -82,11 +88,14 @@ namespace Vulkan
         };
 
         void EnsureMipImages(Assets::GlobalTexturePool& texturePool);
+        void EnsureAnamorphicImages(Assets::GlobalTexturePool& texturePool);
 
         const Device& device_;
         std::unique_ptr<PipelineCommon::ZeroBindCustomPushConstantPipeline> pipeline_;
         std::array<FMipLevel, kMipCount> mips_{};
+        std::array<FMipLevel, kAnamorphicMipCount> anamorphicMips_{};
         VkExtent2D maxSwapChainExtent_{0, 0};
         bool mipsAllocated_ = false;
+        bool anamorphicAllocated_ = false;
     };
 }

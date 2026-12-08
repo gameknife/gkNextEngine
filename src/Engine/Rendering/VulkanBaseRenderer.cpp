@@ -3260,7 +3260,9 @@ namespace Vulkan
                  PipelineCommon::EResourceAccess::ShaderRead},
             }, "motion blur guides");
             const float shutterScale = shutterMs / (1000.0f * std::max(deltaSeconds, 0.001f));
-            const float maxPixels = settings.MotionBlurMaxPixels * (static_cast<float>(outputExtent.height) / 1080.0f);
+            const float maxPixels = settings.MotionBlurMaxPixels *
+                exposureView->MotionBlurMaxPixelsScale() *
+                (static_cast<float>(outputExtent.height) / 1080.0f);
             WriteMotionBlurTimestamp(commandBuffer, false);
             motionBlur_->Execute(commandBuffer, inputIndex, inputExtent, outputUbo, sourceIsUpscaled,
                                  shutterScale, maxPixels);
@@ -3276,10 +3278,15 @@ namespace Vulkan
             DrawLateHdrExternalPasses(commandBuffer, imageIndex, inputIndex, inputExtent, sourceIsUpscaled);
         }
 
+        const bool cinemaPostAllowed = effectsAllowed &&
+            !frameSettings_.offlineProgressivePathTracing &&
+            !GOption->ReferenceMode &&
+            outputUbo.BackgroundMode != static_cast<uint32_t>(Assets::EBackgroundMode::Studio);
+
         const FBloomResult bloomResult = bloom_ && effectsAllowed
             ? bloom_->Execute(commandBuffer, *ctx_.globalTexturePool, inputIndex, inputExtent,
                               exposureAddress, outputUbo.PaperWhiteNit, outputUbo.HDR != 0,
-                              settings, effectsAllowed)
+                              settings, effectsAllowed, cinemaPostAllowed)
             : FBloomResult{};
 
         constexpr uint32_t outputIndex = Assets::Bindless::RT_TONEMAP_OUTPUT;
@@ -3318,10 +3325,6 @@ namespace Vulkan
         };
         static_assert(sizeof(FPostProcessParamsGpu) == 128);
 
-        const bool cinemaPostAllowed = effectsAllowed &&
-            !frameSettings_.offlineProgressivePathTracing &&
-            !GOption->ReferenceMode &&
-            outputUbo.BackgroundMode != static_cast<uint32_t>(Assets::EBackgroundMode::Studio);
         const auto activeScene = GetSceneShared();
         const Assets::ColorGradingSetting grading = (cinemaPostAllowed && activeScene != nullptr)
             ? activeScene->GetEnvSettings().ColorGrading
@@ -3346,8 +3349,12 @@ namespace Vulkan
                 glm::vec4(grading.Power, effectiveVignette),
                 glm::vec4(grading.ShadowTint, effectiveHalation),
                 glm::vec4(grading.HighlightTint, effectiveGrain),
-                glm::vec4(effectiveCA, 0.0f, 0.0f, 0.0f),
-                glm::uvec4(tonemapOperator, outputUbo.TotalFrames, 0u, postFlags),
+                glm::vec4(
+                    effectiveCA,
+                    cinemaPostAllowed ? bloomResult.anamorphicIntensity : 0.0f,
+                    static_cast<float>(bloomResult.anamorphicWidth),
+                    static_cast<float>(bloomResult.anamorphicHeight)),
+                glm::uvec4(tonemapOperator, outputUbo.TotalFrames, bloomResult.anamorphicIndex, postFlags),
                 glm::vec4(0.42f, 0.72f, 1.0f, 0.0f),
             };
             BufferMemoryBarrier::Insert(

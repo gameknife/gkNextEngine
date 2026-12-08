@@ -140,6 +140,7 @@ struct UserSettings final
     bool BloomEnable = false;
     float BloomIntensity = 0.18f;
     float BloomThreshold = 1.15f;
+    float BloomAnamorphicIntensity = 0.0f;
     int32_t TonemapOperator = 0; // 0 = GT, 1 = AgX, 2 = ACES
     float PostVignette = 0.0f;
     float PostHalation = 0.0f;

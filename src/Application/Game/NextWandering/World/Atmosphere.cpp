@@ -354,4 +354,37 @@ namespace NextWandering
         BlendWhiteout(env, glm::vec3(1.05f, 1.08f, 1.15f) * config.FogRadiance * 2.1f, 0.028f,
                       (0.68f + 0.32f * swapFlash) * Bump(kPlasmaWhiteoutIn, kPlasmaWhiteoutOut, 0.65f, t));
     }
+
+    FExposureDirector FAtmosphere::ComputeExposureDirector(float shotTimeSeconds, bool spaceTransitionEnabled)
+    {
+        // Ground & gameplay snowfields need positive compensation so bright snow does not meter
+        // down to 18% mid-grey, while still allowing gentle lift in shadowed pit floors.
+        const FExposureDirector ground{-0.55f, 0.35f, 1.15f};
+        if (!spaceTransitionEnabled)
+        {
+            return ground;
+        }
+
+        // Nozzle ignition allows a brief ~0.3s blinding flash via SpeedToLight=3.6 before the
+        // iris smoothly clamps down into the glowing plasma core.
+        const FExposureDirector nozzle{-1.35f, 0.30f, 0.85f};
+        // Sunlit Earth cap and deep-space / station hold: strictly cap MaxEV <= 0.12 so black
+        // deep space never lifts to grey while keeping sunlit hull panels crisp.
+        const FExposureDirector earthDay{-0.70f, 0.18f, 0.45f};
+        const FExposureDirector deepSpace{-0.55f, 0.12f, 0.05f};
+
+        const float uNozzle = SmoothStep(24.5f, 26.5f, shotTimeSeconds);
+        const float uEarth = SmoothStep(ShotStages::kEarthSwap - 0.15f, ShotStages::kEarthSwap + 1.15f, shotTimeSeconds);
+        const float uSpace = SmoothStep(ShotStages::kNightfallStart - 0.5f, ShotStages::kNightfallEnd + 0.5f, shotTimeSeconds);
+
+        auto lerpDir = [](const FExposureDirector& a, const FExposureDirector& b, float w) -> FExposureDirector
+        {
+            return {
+                glm::mix(a.MinEV, b.MinEV, w),
+                glm::mix(a.MaxEV, b.MaxEV, w),
+                glm::mix(a.CompensationEV, b.CompensationEV, w),
+            };
+        };
+        return lerpDir(lerpDir(lerpDir(ground, nozzle, uNozzle), earthDay, uEarth), deepSpace, uSpace);
+    }
 }

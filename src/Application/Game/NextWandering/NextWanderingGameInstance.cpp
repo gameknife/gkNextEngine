@@ -196,13 +196,18 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     cvars.SetDefaultFromString("r.bloom", "true", &error);
     cvars.SetDefaultFromString("r.bloom.intensity", "0.26", &error);
     cvars.SetDefaultFromString("r.bloom.threshold", "1.05", &error);
+    cvars.SetDefaultFromString("r.bloom.anamorphicIntensity", "0.14", &error);
+    cvars.SetDefaultFromString("r.autoExposure", "true", &error);
+    cvars.SetDefaultFromString("r.exposure.targetLuminance", "0.18", &error);
+    cvars.SetDefaultFromString("r.exposure.speedToLight", "3.6", &error);
+    cvars.SetDefaultFromString("r.exposure.speedToDark", "1.1", &error);
     cvars.SetDefaultFromString("r.tonemap.operator", "1", &error);
     cvars.SetDefaultFromString("r.post.vignette", "0.28", &error);
     cvars.SetDefaultFromString("r.post.halation", "0.06", &error);
     cvars.SetDefaultFromString("r.post.chromaticAberration", "0.45", &error);
     cvars.SetDefaultFromString("r.post.filmGrain", "0.028", &error);
     cvars.SetDefaultFromString("r.motionBlur", "true", &error);
-    cvars.SetDefaultFromString("r.motionBlur.shutterMs", "40", &error);
+    cvars.SetDefaultFromString("r.motionBlur.shutterMs", "20.8", &error);
     cvars.SetDefaultFromString("r.motionBlur.maxPixels", "96", &error);
 
     cvars.RegisterFloat("nw.shotTime", -1.0f, &forcedShotTime_, NextCVar::ECVarFlags::None,
@@ -219,6 +224,8 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                        "Render windblown snow in the ground-level views");
     cvars.RegisterBool("nw.cinemaGrade", true, &cinemaGrade_, NextCVar::ECVarFlags::None,
                        "Apply stage-driven ASC CDL and split-toning film color grading");
+    cvars.RegisterBool("nw.lock24fps", true, &lock24fps_, NextCVar::ECVarFlags::None,
+                       "Lock Shot playback to 24 fps cinema cadence (off runs unlocked with 180-deg equivalent shutter)");
     cvars.RegisterBool("nw.infiniteFuel", false, &infiniteFuel_, NextCVar::ECVarFlags::None,
                        "Disable diesel consumption while driving the 8x8 transporter");
     cvars.RegisterBool("nw.debugHud", false, &debugHud_, NextCVar::ECVarFlags::None,
@@ -1121,6 +1128,14 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float dt)
     sky.StationAxis = levelIndex_.StationAxis;
     const bool gameplay = mode_ == EMode::Foot || mode_ == EMode::Drive;
     NextWandering::FAtmosphere::ApplyForShot(scene, config_.Atmosphere, shotTime, inShot, sky, gameplay, cinemaGrade_);
+    {
+        auto& userSettings = GetEngine().GetUserSettings();
+        const NextWandering::FExposureDirector expDir =
+            NextWandering::FAtmosphere::ComputeExposureDirector(shotTime, inShot);
+        userSettings.AutoExposureMinEV = expDir.MinEV;
+        userSettings.AutoExposureMaxEV = expDir.MaxEV;
+        userSettings.AutoExposureCompensationEV = expDir.CompensationEV;
+    }
     if (weatherHandoffSeconds_ > 0.0f)
     {
         const float weight = 1.0f - glm::smoothstep(0.0f, kWeatherHandoffSeconds, weatherHandoffSeconds_);
@@ -1302,7 +1317,7 @@ bool NextWanderingGameInstance::IsShotPlaying() const
 
 uint32_t NextWanderingGameInstance::GetFrameRateLimit() const
 {
-    return IsShotPlaying() ? 24 : 0;
+    return (lock24fps_ && IsShotPlaying()) ? 24 : 0;
 }
 
 void NextWanderingGameInstance::OnTick(double deltaSeconds)
@@ -1336,11 +1351,8 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     const float shotTime = shotClock_.ShotTime();
     auto& view = GetEngine().GetRenderer().PrimaryView();
     const bool playingShot = IsShotPlaying();
-    view.SetAllowMotionBlur(playingShot);
     UpdateShotMusic(playingShot);
     using namespace NextWandering::ShotStages;
-    const float shutterSettle = glm::smoothstep(kStationShutterSettleStart, kStationShutterSettleEnd, shotTime);
-    view.SetMotionBlurShutterScale(glm::mix(1.0f, 0.65f, shutterSettle));
     const bool swappedEarth = (previousShotTime_ < kEarthSwap) != (shotTime < kEarthSwap);
     const bool shotCut = !frozen && (timeBeforeTick != previousShotTime_ || shotTime < timeBeforeTick || swappedEarth);
     if (shotCut)
@@ -1520,6 +1532,44 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     }
 
     activeCamera_ = cameraHandoff_.Update(dt, desiredCam);
+    {
+        const glm::vec3 curForward = glm::normalize(activeCamera_.Rotation * glm::vec3(0.0f, 0.0f, -1.0f));
+        float angularSpeed = 0.0f;
+        if (hasPrevCamForward_ && dt > 1.0e-4f)
+        {
+            const float cosAng = std::clamp(glm::dot(prevCamForward_, curForward), -1.0f, 1.0f);
+            angularSpeed = std::acos(cosAng) / dt;
+        }
+        prevCamForward_ = curForward;
+        hasPrevCamForward_ = true;
+
+        const bool driveMotionBlur = (mode_ == EMode::Drive) && !orbitalMap_.IsVisible() && !cameraHandoff_.IsActive();
+        if (playingShot)
+        {
+            const float shutterSettle = glm::smoothstep(kStationShutterSettleStart, kStationShutterSettleEnd, shotTime);
+            view.SetAllowMotionBlur(true);
+            view.SetMotionBlurShutterScale(glm::mix(1.0f, 14.0f / 20.8f, shutterSettle));
+            view.SetMotionBlurMaxPixelsScale(1.0f);
+        }
+        else if (driveMotionBlur)
+        {
+            const bool inCab = vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab;
+            const float driveShutterMs = inCab ? 9.0f : 12.0f;
+            const auto& settings = GetEngine().GetUserSettings();
+            const float baseShutterMs = std::max(settings.MotionBlurShutterMs, 1.0f);
+            const float baseMaxPx = std::max(settings.MotionBlurMaxPixels, 1.0f);
+            const float angularAtten = 1.0f / (1.0f + angularSpeed * 0.45f);
+            view.SetAllowMotionBlur(true);
+            view.SetMotionBlurShutterScale((driveShutterMs / baseShutterMs) * angularAtten);
+            view.SetMotionBlurMaxPixelsScale(36.0f / baseMaxPx);
+        }
+        else
+        {
+            view.SetAllowMotionBlur(false);
+            view.SetMotionBlurShutterScale(1.0f);
+            view.SetMotionBlurMaxPixelsScale(1.0f);
+        }
+    }
     // Run after vehicle_.Tick / UpdateTruckBounds / haul_.TickDrive so cargo props riding in
     // the truck bed follow this frame's interpolated hull transform without lagging a frame.
     haul_.UpdateVisuals(GetEngine().GetScene(), GetEngine().GetPhysicsEngine(), !roaming,

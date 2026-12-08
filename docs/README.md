@@ -124,7 +124,8 @@
 - NextWandering：[《流浪地球》长镜头可玩复刻 × SnowRunner 极地重卡设计](projects/nextwandering/nextwandering-mvp-design.md) ·
   [货运任务地图（火石保障区 N-017 合同运输）](projects/nextwandering/nextwandering-haul-design.md)（均已实施；
   现行架构、资产契约、键位与验证见 [AGENT_GUIDE/NextWandering.md](AGENT_GUIDE/NextWandering.md)） ·
-  [玩法扩展构想](projects/nextwandering/nextwandering-gameplay-ideas.md)（脑暴落盘，待选题）
+  [玩法扩展构想](projects/nextwandering/nextwandering-gameplay-ideas.md)（脑暴落盘，待选题） ·
+  [UI 重设计](projects/nextwandering/nextwandering-ui-design.md)（实施中）
 - [ScadStudio](projects/scad-studio/architecture.md) ·
   [ScadLibrary AI 实现](projects/scadlibrary/ai-authoring.md) ·
   [StudioSim](projects/studio-sim/architecture.md) ·
@@ -132,6 +133,7 @@
 
 ## 剩余计划
 
+- [NextWandering UI 重设计](projects/nextwandering/nextwandering-ui-plan.md)（实施中；`W7-1` UI kit → `W7-2/3` 驾驶、步行、电影模式 → `W7-4..6` 轨道管理主界面）
 - [NextDayz 皮克斯感 Low-Poly 视觉升级](projects/nextdayz/nextdayz-visual-upgrade-plan.md)（待实施；`V0-1` 微缩样板间 → `V1` SCAD 圆角/扫掠与 SSS/Sheen/Foliage 底座 → `V2–V5` 光影、角色、植被与地域建筑重塑）
 - [大地图 GI 覆盖：Voxel / AmbientCube clipmap](plans/ambientcube-clipmap-plan.md)（阶段 1–4 已实施：
   5 级贴合场景布局、probe 发布规则、DDA 多级行走、环形寻址、brick 粒度管线、近场跟随滚动、级间过渡、pong

@@ -26,7 +26,7 @@ namespace NextWandering
         void AddOrbitDelta(float deltaX, float deltaY);
         void AdjustZoom(float wheelDelta);
 
-        FCameraSample Update(float deltaSeconds, const FTransporterVehicle& vehicle);
+        FCameraSample Update(float deltaSeconds, const FTransporterVehicle& vehicle, float shakeScale = 1.0f);
 
     private:
         EViewMode mode_ = EViewMode::OrbitWheelWatch;
@@ -35,5 +35,17 @@ namespace NextWandering
         float distance_ = 13.5f;
         glm::vec3 smoothedForward_{0.0f, 0.0f, -1.0f};
         bool initialized_ = false;
+
+        // Second-order spring-damper cab head inertia state.
+        glm::vec3 prevBodyPos_{0.0f};
+        glm::vec3 prevBodyVel_{0.0f};
+        bool hasPrevCabMotion_ = false;
+        float cabClock_ = 0.0f;
+        float headPitchRad_ = 0.0f;
+        float headPitchVel_ = 0.0f;
+        float headRollRad_ = 0.0f;
+        float headRollVel_ = 0.0f;
+        float headBobY_ = 0.0f;
+        float headBobVel_ = 0.0f;
     };
 }

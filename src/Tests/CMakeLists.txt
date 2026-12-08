@@ -124,6 +124,7 @@ set(unitTestSources
     ${GK_SOURCE_ROOT}/Application/Game/NextAstrobot/Level/LevelFlow.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/Shot/ShotClock.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/Shot/CameraRail.cpp
+    ${GK_SOURCE_ROOT}/Application/Game/NextWandering/Shot/CameraShake.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/Shot/OrbitalMap.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/World/ConvoySystem.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/World/SurfaceQuery.cpp

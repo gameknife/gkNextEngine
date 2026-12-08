@@ -1,6 +1,7 @@
 #include <catch2/catch_all.hpp>
 
 #include "Application/Game/NextWandering/Shot/CameraRail.hpp"
+#include "Application/Game/NextWandering/Shot/CameraShake.hpp"
 #include "Application/Game/NextWandering/Shot/OrbitalMap.hpp"
 #include "Application/Game/NextWandering/Shot/ShotClock.hpp"
 #include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
@@ -107,6 +108,40 @@ TEST_CASE("FCameraRail interpolates positions, orientations, fov and easing smoo
     CHECK(FCameraRail::ParseEase("inout") == EKeyEase::EaseInOut);
     CHECK(FCameraRail::ApplyEase(0.5f, EKeyEase::EaseIn) == Catch::Approx(0.25f));
     CHECK(FCameraRail::ApplyEase(0.5f, EKeyEase::EaseOut) == Catch::Approx(0.75f));
+}
+
+TEST_CASE("FCameraShake is bit-deterministic and strictly silent in space vacuum", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    // Repeated evaluation at the same shotTime must be bit-identical.
+    for (float t : {1.5f, 14.8f, 27.5f, 28.9f})
+    {
+        const FCameraShakeSample a = FCameraShake::EvaluateShot(t, 1.0f);
+        const FCameraShakeSample b = FCameraShake::EvaluateShot(t, 1.0f);
+        CHECK(a.EulerDeg == b.EulerDeg);
+        CHECK(a.FovDeltaDeg == b.FovDeltaDeg);
+        CHECK(glm::length(a.EulerDeg) > 0.01f);
+        CHECK(glm::length(a.EulerDeg) < 1.25f);
+    }
+
+    // Ignition shockwave (28.88 s) spikes higher than normal convoy buffeting.
+    const FCameraShakeSample ignition = FCameraShake::EvaluateShot(28.88f, 1.0f);
+    CHECK(ignition.FovDeltaDeg > 0.1f);
+
+    // Space vacuum silence: strictly zero at and after 30.5 s.
+    for (float t : {30.5f, 31.0f, 38.5f, 50.0f})
+    {
+        const FCameraShakeSample vacuum = FCameraShake::EvaluateShot(t, 1.0f);
+        CHECK(vacuum.EulerDeg.x == 0.0f);
+        CHECK(vacuum.EulerDeg.y == 0.0f);
+        CHECK(vacuum.EulerDeg.z == 0.0f);
+        CHECK(vacuum.FovDeltaDeg == 0.0f);
+    }
+
+    // Strength = 0 produces exact zero shake for pixel-level alignment checks.
+    const FCameraShakeSample rigid = FCameraShake::EvaluateShot(28.88f, 0.0f);
+    CHECK(rigid.EulerDeg == glm::vec3(0.0f));
+    CHECK(rigid.FovDeltaDeg == 0.0f);
 }
 
 TEST_CASE("FCameraRail keeps long-take velocity continuous across uneven keys", "[Unit][NextWandering]")

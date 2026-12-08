@@ -1,6 +1,7 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/NextWanderingGameInstance.hpp"
 
+#include "Application/Game/NextWandering/Shot/CameraShake.hpp"
 #include "Application/Game/NextWandering/Shot/ShotStages.hpp"
 #include "Application/Game/NextWandering/World/Atmosphere.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
@@ -229,6 +230,9 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                        "Apply stage-driven ASC CDL and split-toning film color grading");
     cvars.RegisterBool("nw.autoFocus", true, &autoFocus_, NextCVar::ECVarFlags::None,
                        "Drive cinema focus distance and anamorphic DoF aperture per shot stage and gameplay camera");
+    cvars.RegisterFloat("nw.cameraShake", 1.0f, &cameraShake_, NextCVar::ECVarFlags::None,
+                        "Scale deterministic shot airflow/ignition micro-shake and cab head spring inertia (0=rigid)",
+                        nullptr, 0.0, 2.0);
     cvars.RegisterBool("nw.lock24fps", true, &lock24fps_, NextCVar::ECVarFlags::None,
                        "Lock Shot playback to 24 fps cinema cadence (off runs unlocked with 180-deg equivalent shutter)");
     cvars.RegisterBool("nw.infiniteFuel", false, &infiniteFuel_, NextCVar::ECVarFlags::None,
@@ -1514,7 +1518,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
             SyncCargoLoad(); // a destroyed fragile item leaves the bay
         }
 
-        desiredCam = vehicleCamera_.Update(dt, vehicle_);
+        desiredCam = vehicleCamera_.Update(dt, vehicle_, cameraShake_);
     }
     else if (cameraRail_.HasKeys())
     {
@@ -1593,6 +1597,14 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
     if (orbitRebased_)
     {
         renderCamera.Position -= stationOrigin_;
+    }
+
+    if (mode_ == EMode::Shot && cameraShake_ > 0.0f && !GetEngine().GetOptions().ReferenceMode)
+    {
+        const NextWandering::FCameraShakeSample shake =
+            NextWandering::FCameraShake::EvaluateShot(shotClock_.ShotTime(), cameraShake_);
+        renderCamera.Rotation = shake.ApplyToRotation(renderCamera.Rotation);
+        renderCamera.FovDeg += shake.FovDeltaDeg;
     }
 
     if (autoFocus_ && renderCamera.Aperture <= 1.0e-4f)

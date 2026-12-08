@@ -170,6 +170,7 @@ private:
     bool snowEnabled_ = true;
     bool cinemaGrade_ = true;
     bool autoFocus_ = true;
+    float cameraShake_ = 1.0f;
     bool lock24fps_ = true;
     bool infiniteFuel_ = false;
     bool debugHud_ = false;

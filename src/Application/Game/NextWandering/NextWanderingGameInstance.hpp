@@ -10,6 +10,7 @@
 #include "Application/Game/NextWandering/Shot/CameraHandoff.hpp"
 #include "Application/Game/NextWandering/Shot/CameraRail.hpp"
 #include "Application/Game/NextWandering/Shot/FreeCam.hpp"
+#include "Application/Game/NextWandering/Shot/OrbitalMap.hpp"
 #include "Application/Game/NextWandering/Shot/ShotClock.hpp"
 #include "Application/Game/NextWandering/UI/WanderingHud.hpp"
 #include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
@@ -84,6 +85,10 @@ private:
     void HaulInteract();
     void RecoverToGarage();
     void CycleTrackedContract();
+    // M: lift the camera to the orbital overview of the work area, or drop it back.
+    void ToggleOrbitalMap();
+    // Keys while the map is up: the player stands still and WASD/QE fly the map instead.
+    bool OnMapKey(SDL_Keycode key, bool down, bool repeat);
     void SyncCargoLoad();
     // Truck whose bay the HUD and queries show: the one in play, else the one driven last.
     int HaulTruck() const;
@@ -116,6 +121,7 @@ private:
     NextWandering::FHaulWorld haul_;
     NextWandering::FSceneMotion motion_;
     NextWandering::FWanderingHud hud_;
+    NextWandering::FOrbitalMap orbitalMap_;
 
     EMode mode_ = EMode::Shot;
     NextWandering::FCameraSample activeCamera_{};
@@ -132,7 +138,6 @@ private:
     int playerTruckIdx_ = -1;            // last truck the player drove (spawn point when roaming starts)
     std::vector<float> truckFuel_;       // litres per convoy truck; < 0 = full tank
     bool refuelingNow_ = false;
-    bool showMap_ = false;
     std::string debugWarp_;
     std::string suitColor_ = "red";
     std::string pendingWarp_;
@@ -160,6 +165,7 @@ private:
     bool keyWinchReel_ = false;
     bool jumpQueued_ = false;
     bool rmbDown_ = false;
+    bool lmbDown_ = false;
     glm::dvec2 lastMouse_{0.0, 0.0};
     bool hasLastMouse_ = false;
 

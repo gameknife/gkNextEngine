@@ -9,12 +9,12 @@
 
 - **纯原生 C++ 子应用**：`src/Application/Game/NextWandering/`（`gk_add_application` 链接 `ScadLoader` 与 `NextGameplay`，不依赖任何 C# / `.NET` 运行时）。
   - `NextWanderingGameInstance.{hpp,cpp}`：主状态机（`Shot` / `FreeCam` / `Foot` / `Drive`）、CVar 注册、`RegisterAgentQueries` 与输入分发；下车留车、换车停车、每车油量与货运按键（`T`/`B`/`J`/`M`）。
-  - `Shot/`：`FShotClock`（`shotTime` 与 `decorTime` 双时钟分离，定格时尾焰持续脉动）、`FCameraRail`（路径形状与节奏分离求解：向心 Catmull-Rom 定形状，弧长对时间做 PCHIP 单调插值定节奏，速度 C1 连续、中途 key 不刹车；朝向用按时间加权角速度的四元数 Bezier）、`FCameraHandoff`（模式间平滑飞镜）、`FFreeCam`（`F9` 自由调镜 + `K` 追加关键帧至 `.scad`）。
+  - `Shot/`：`FShotClock`（`shotTime` 与 `decorTime` 双时钟分离，定格时尾焰持续脉动）、`FCameraRail`（路径形状与节奏分离求解：向心 Catmull-Rom 定形状，弧长对时间做 PCHIP 单调插值定节奏，速度 C1 连续、中途 key 不刹车；朝向用按时间加权角速度的四元数 Bezier）、`FCameraHandoff`（模式间平滑飞镜）、`FFreeCam`（`F9` 自由调镜 + `K` 追加关键帧至 `.scad`）、`FOrbitalMap`（`M` 轨道全图：见 §8）。
   - `Level/`：`FLevelIndex`（扫描 `camkey_*`、`we_veh_transport`、`we_part_portal_gate`、`we_part_plume`、`we_road_ice_bridge` 物理体、`we_bldg_relay_pad`、`we_veh_fuel_tanker`、宇宙阶段节点 `we_sky_cloud_ring`/`we_mega_nozzle`/`we_sky_earth_arc`/`we_sky_earth_limb`/`we_sky_sun`/`we_sky_stars`/`we_sky_station_hero`、地面层可见性隔离集合 `GroundStageNodes`、全部 `winch = true` 锚点，以及货运地图的 `nw_site` / `nw_cargo` / `nw_state` / `deck` 节点与 `nw_bridge_wreck` 冰体）、`FLiveScadWatcher`（0.25 s 轮询源码改动并经 `FindSceneSourceCheck` 预检后热重建）。
   - `World/`：`FAtmosphere`（`ApplyForShot` 按 `Shot/ShotStages.hpp` 的阶段时间做暴雪白屏、工业区浓雾、穿云白屏、等离子白屏、地球侧光、入夜与空间站补光的平滑过渡）、`FEnginePlume`、`FConvoySystem`（按载具编排朝向 `baseRot * +X` 驱动车队/闸门/8 轮与 `RestoreTransporter` 无损复原）、`FSurfaceQuery`（四态极地路况逐轮分类）、`FHaulBook`（纯逻辑合同簿：合同前置与状态、各车货舱、装卸 / 退回 / 救援规则、易碎货物抗震，读 `contracts.json`，单测直接覆盖）、`FHaulWorld`（把合同簿绑到场景：判定圈、货物道具随车与交付后摆放、`nw_state` 结构切换并停放其静态碰撞体、加油点、中继台信标、小地图）、`FSceneMotion`（按 SCAD 里声明的 `anim_*` 参数驱动场景里会动的机器：斗轮、塔吊、矿料流、空间站轮盘与沿路线行驶的矿卡，见 §2"会动的部件"）。
   - `Player/`：`FSuitPlayer`（`BeforeSceneRebuild` 注入 `we_suit.scad` 防寒服 Rig；步行 3C 移植自 NextDayz：加速度积分移动、读实测速度的混合空间、倾斜弹簧、头部看向镜头、起跳 / 滞空 / 落地三段、相机臂防穿墙，见 §7；1 km 边界提示）。
   - `Vehicle/`：`FTransporterVehicle`（16.5 t 8×8 双前桥阿克曼转向、8 轮空间最近邻映射、分动箱 `R/N/L/A/H` 与 `DiffLock` 互锁、深雪 `-0.22 m` 车轮视觉下陷与雪阻）、`FVehicleCamera`（SnowRunner 低角度看胎视角 + `C` 键通透驾驶室球形方向盘视角）、`FWinchSystem`（4 车身挂点、射程锚点评分、`AddForceAtPosition` 受控偏心拉拔 `<= 1.4*m*g` + 绷紧防溜索 + 3D 拉伸钢缆渲染）。
-  - `UI/WanderingHud.{hpp,cpp}`：2.39:1 宽银幕遮幅、第 10 节拍（`t = 49..54s`）左下角红条"领航员国际空间站"中英双语标题牌、SnowRunner 双底角仪表集群（油耗 / 货舱与易碎货物完好度 / 挡位盘 / AWD / DIFF / 8 轮实时状态）、右上合同面板、站点装卸提示、追踪目标的世界标记（出屏时贴边箭头）、`M` 全图（地形分类小地图 + 站点 + 车 + 全部合同）以及绞盘锚点圆标。
+  - `UI/WanderingHud.{hpp,cpp}`：2.39:1 宽银幕遮幅、第 10 节拍（`t = 49..54s`）左下角红条"领航员国际空间站"中英双语标题牌、SnowRunner 双底角仪表集群（油耗 / 货舱与易碎货物完好度 / 挡位盘 / AWD / DIFF / 8 轮实时状态）、右上合同面板、站点装卸提示、追踪目标的世界标记（出屏时贴边箭头）、`M` 轨道全图的"领航员空间站 · 地表调度"控制台（投影到实时地形上的站点圈 / 信标 / 车辆 / 追踪航线、标题与遥测、指北针、全部合同、左下路况图，相机爬升时的上行链路横幅）以及绞盘锚点圆标。
 
 ## 2. SCAD 资产与地形契约
 
@@ -66,7 +66,8 @@
 | `Drive` | `F` / `V` / `G` | 挂钩并按住绞收（松开即绷紧防溜） / 轮换车身前/后/左/右 4 挂点 / 脱钩 |
 | `Drive` | `T` | 停稳（≤ 2 m/s）在站点圈内：装货 / 卸货交付 / 在来源仓库退回货物 |
 | `Drive` | `B` | 呼叫救援：车上的货退回各自仓库，车送回车库停车位 |
-| `Foot` / `Drive` | `J` / `M` | 切换追踪的合同 / 打开或关闭全图 |
+| `Foot` / `Drive` | `J` / `M` | 切换追踪的合同 / 镜头拉升到轨道全图或落回地面 |
+| 全图 | `WASD`·左键拖动 / `Q`/`E`·右键拖动 / 滚轮 / `Shift` / `M`·`Esc` | 平移 / 旋转与俯仰 / 缩放 / 加速 / 返回地面（车拉手刹、人原地站立，其余车和人的按键无效） |
 
 长镜头会读取应用数据目录里的 `longtake.wav`（Windows 默认是 `%APPDATA%/gkNext/NextWandering/longtake.wav`）。
 配乐跟随 54 秒镜头时钟，支持暂停、跳节拍与循环。文件由本机提供，随游戏启动读取。
@@ -87,7 +88,7 @@
 - **步行查询**：`footGait`（`idle` / `walk` / `jog` / `sprint`，按输入）、`footSpeed`（实测水平速度 m/s）、`footAnim`
   （权重最大的 clip）、`footOnGround`、`footJump`（`none` / `up` / `air` / `down`）、`footSurface`（脚下路况码）、
   `cameraArm`（相机臂当前长度，被挡时变短）、`suitColor`。
-- **货运查询**：`contractsDone` / `contractsTotal`、`completed`（已完成合同 id，逗号分隔）、`tracked`（追踪中的合同）、`nextStop`（追踪合同的下一站：车上有它要的货就是交付点，否则是取货点）、`activeTruck`、`bayUsed`、`bayCargo`（货物 id 列表）、`nearSite`（所在判定圈）、`fuelOpen`（已开放的加油站点）、`mapOpen`、`flintIntegrity`（易碎货物完好度）、`relayDelivered`（`first_flint` 是否完成）。
+- **货运查询**：`contractsDone` / `contractsTotal`、`completed`（已完成合同 id，逗号分隔）、`tracked`（追踪中的合同）、`nextStop`（追踪合同的下一站：车上有它要的货就是交付点，否则是取货点）、`activeTruck`、`bayUsed`、`bayCargo`（货物 id 列表）、`nearSite`（所在判定圈）、`fuelOpen`（已开放的加油站点）、`mapOpen`、`mapProgress`（0 = 地面相机，1 = 已到全图机位）、`mapSettled`、`flintIntegrity`（易碎货物完好度）、`relayDelivered`（`first_flint` 是否完成）。
 - **常用构建与验收**：
 
 ```powershell
@@ -211,3 +212,25 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
     当成盒子（底盘半长宽 + 1.9 m 半高）额外测一次；起点在盒子里的射线忽略该盒子，贴着车走时焦点不会被吞掉。
   - CPU 射线 BVH 只在 `Scene::MarkDirty` 后重建，节点移动（`MarkTransformDirty`）不会更新它，里面的会动部件还停在
     上次重建时的位置。`Spawn` 会 `MarkDirty` 一次刷新它。
+
+## 8. 轨道全图（`M`）
+
+全图不是 2D 界面，而是一个相机：`Shot/OrbitalMap` 的 `FOrbitalMap` 把漫游相机从玩家头顶竖直拉起，掠到能看全
+1 km 作业区的倾斜俯视机位（北向上、俯角 56°、FOV 40°，距离按 16:9 画面装下四角求出，`SetArea` 用小地图范围和
+地面平均高度设置），HUD 再把站点、车辆和航线投影到实时渲染的地形上，包装成领航员空间站的地表调度控制台。
+
+- **一个进度值驱动全部过渡**：打开时 `progress` 1.9 s 升到 1，关闭时 1.3 s 降到 0；`Compose(groundCamera)`
+  只依赖这个进度，所以中途反向是连续的。高度在对数空间插值（几米到一公里读起来是匀速拉远），先升（`0..0.72`）
+  后平移（`0.22..1`），朝向按偏航 / 俯仰分别插值，不产生滚转。
+- **地面相机一直在更新**：步行 / 驾驶相机在全图打开时照常计算，`Compose` 叠在它上面，所以关闭时落回的是玩家
+  此刻的视角。
+- **打开期间**：驾驶输入换成手刹，步行输入清零，`OnMapKey` 只处理地图按键；进入长镜头（`Tab`）和场景重建会
+  立即关闭全图（`Reset`）。
+- **雾**：全图打开时 `UpdateShotStageVisuals` 按进度把漫游雾的密度降 80%、最大不透明度降 55%，否则从一公里
+  高处整片盆地是灰的。
+- **HUD**：`FOrbitalMapHud` 带进度和相机信息；`Overlay`（进度 0.8 之后）显示控制台，`Transit` 显示爬升中的
+  上行链路横幅。全图可见时地面 HUD（仪表、合同面板、装卸提示、目标标记）全部隐藏。
+- **验证**：`nextwandering-haul` 第 6 段打开全图，等 `mapSettled` 后截图，断言相机高于 400 m、车速低于 2 km/h，
+  关闭后等 `mapProgress` 归零并断言相机回到地面；单测
+  `FOrbitalMap lifts the ground camera over the whole area and lands back on it` 覆盖爬升单调、先升后移、
+  无滚转、四角入画、中途反向连续和落回实时地面相机。

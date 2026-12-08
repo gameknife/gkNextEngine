@@ -123,7 +123,8 @@
   [基础战斗循环](projects/nexttotalwar/nexttotalwar-productization-design.md)
 - NextWandering：[《流浪地球》长镜头可玩复刻 × SnowRunner 极地重卡设计](projects/nextwandering/nextwandering-mvp-design.md) ·
   [货运任务地图（火石保障区 N-017 合同运输）](projects/nextwandering/nextwandering-haul-design.md)（均已实施；
-  现行架构、资产契约、键位与验证见 [AGENT_GUIDE/NextWandering.md](AGENT_GUIDE/NextWandering.md)）
+  现行架构、资产契约、键位与验证见 [AGENT_GUIDE/NextWandering.md](AGENT_GUIDE/NextWandering.md)） ·
+  [玩法扩展构想](projects/nextwandering/nextwandering-gameplay-ideas.md)（脑暴落盘，待选题）
 - [ScadStudio](projects/scad-studio/architecture.md) ·
   [ScadLibrary AI 实现](projects/scadlibrary/ai-authoring.md) ·
   [StudioSim](projects/studio-sim/architecture.md) ·

@@ -8,6 +8,7 @@
 #include "Engine/Assets/Core/Scene.hpp"
 #include "Engine/Assets/GPU/UniformBuffer.hpp"
 #include "Engine/Assets/Loaders/FProcModel.hpp"
+#include "Engine/Rendering/Upscaler/UpscalerTypes.hpp"
 #include "Engine/Rendering/VulkanBaseRenderer.hpp"
 #include "Engine/Runtime/Components/RenderComponent.hpp"
 #include "Engine/Runtime/Config/CVarSystem.hpp"
@@ -176,9 +177,15 @@ NextWanderingGameInstance::NextWanderingGameInstance(Vulkan::WindowConfig& confi
 void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
 {
     std::string error;
-    // DLSS Ray Reconstruction requires PathTracing. Use Quality for the long take.
+    // DLSS Ray Reconstruction requires PathTracing.
     cvars.SetDefaultFromString("r.rendererType", "0", &error);
-    cvars.SetDefaultFromString("r.upscaler.type", "2", &error);
+    using Rendering::Upscaler::EUpscalerType;
+#if defined(__APPLE__)
+    constexpr auto defaultUpscaler = EUpscalerType::NativeTAAU;
+#else
+    constexpr auto defaultUpscaler = EUpscalerType::DLSSRayReconstruction;
+#endif
+    cvars.SetDefaultFromString("r.upscaler.type", std::to_string(static_cast<int32_t>(defaultUpscaler)), &error);
     cvars.SetDefaultFromString("r.upscaler.qualityMode", "1", &error);
 
     // The pull-out ends ~165 km from the Earth with the sun and star shell up to ~880 km away;
@@ -318,7 +325,10 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
                 }
                 return ids;
             });
-    reg.Add("mapOpen", [this]() { return showMap_; });
+    reg.Add("mapOpen", [this]() { return orbitalMap_.IsOpen(); });
+    // 0 = ground camera, 1 = the camera has arrived over the map.
+    reg.Add("mapProgress", [this]() { return static_cast<double>(orbitalMap_.Progress()); });
+    reg.Add("mapSettled", [this]() { return orbitalMap_.IsSettled(); });
     reg.Add("groundY", [this]() { return static_cast<double>(PlayerGround().y); });
     reg.Add("cameraView", [this]() -> std::string
             { return vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab ? "cab" : "orbit"; });
@@ -330,6 +340,16 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
 
 void NextWanderingGameInstance::OnInit()
 {
+#if defined(__APPLE__)
+    using Rendering::Upscaler::EUpscalerType;
+    auto& engine = GetEngine();
+    // User settings and command-line overrides load after the platform default.
+    if (engine.GetUserSettings().UpscalerType == static_cast<int32_t>(EUpscalerType::DLSSRayReconstruction))
+    {
+        engine.ApplyUpscalerConfigurationFromSettings();
+    }
+#endif
+
     GOption->KeepCPUMeshData = true;
     config_.Load(kConfigPath);
     haul_.LoadContracts(kContractsPath);
@@ -447,6 +467,23 @@ void NextWanderingGameInstance::OnSceneLoaded()
     winch_.BindAnchors(levelIndex_.WinchAnchors, config_.Winch);
     // A rebuilt scene starts the haul over: fresh contracts, every prop at its depot, full tanks.
     haul_.Bind(scene, levelIndex_, GetEngine().GetPhysicsEngine());
+    {
+        // The orbital map frames the same area as the drivability minimap, around its mean ground height.
+        const NextWandering::FHaulMinimap& mm = haul_.Minimap();
+        float sum = 0.0f;
+        int n = 0;
+        for (int i = 0; i <= 8; ++i)
+        {
+            for (int j = 0; j <= 8; ++j)
+            {
+                const glm::vec2 p = glm::mix(mm.Min, mm.Max, glm::vec2(i, j) / 8.0f);
+                sum += levelIndex_.SampleGroundHeight(p.x, p.y, 0.0f);
+                ++n;
+            }
+        }
+        orbitalMap_.Reset();
+        orbitalMap_.SetArea(mm.Min, mm.Max, sum / static_cast<float>(n));
+    }
     motion_.Bind(scene, GetEngine().GetPhysicsEngine(), levelIndex_.Terrains);
     truckFuel_.assign(convoy_.Count(), -1.0f);
     playerTruckIdx_ = -1;
@@ -494,6 +531,7 @@ void NextWanderingGameInstance::OnSceneUnloaded()
     orbitRebased_ = false;
     cameraRail_.Clear();
     cameraHandoff_.Cancel();
+    orbitalMap_.Reset();
     mode_ = EMode::Shot;
 }
 
@@ -516,6 +554,7 @@ void NextWanderingGameInstance::ClearInputState()
     keyWinchReel_ = false;
     jumpQueued_ = false;
     rmbDown_ = false;
+    lmbDown_ = false;
     hasLastMouse_ = false;
 }
 
@@ -698,6 +737,7 @@ void NextWanderingGameInstance::ReturnToShotLossless()
 
     ClearInputState();
     cameraHandoff_.Begin(activeCamera_, 0.65f);
+    orbitalMap_.Reset();
     mode_ = EMode::Shot;
     PushToast(fmt::format("无损回归长镜头轨道 (t={:.2f}s)", shotClock_.ShotTime()));
 }
@@ -777,6 +817,13 @@ void NextWanderingGameInstance::CycleTrackedContract()
     PushToast(fmt::format("追踪合同：{}", def.Title));
 }
 
+void NextWanderingGameInstance::ToggleOrbitalMap()
+{
+    // Whatever was held (throttle, a sprint) must not keep acting on the truck or the suit below.
+    ClearInputState();
+    orbitalMap_.Toggle();
+}
+
 int NextWanderingGameInstance::HaulTruck() const
 {
     return ActiveTruck() >= 0 ? ActiveTruck() : playerTruckIdx_;
@@ -792,7 +839,7 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
     const bool driving = (mode_ == EMode::Drive && vehicle_.IsActive());
     haul_.BuildHud(out, HaulTruck(), PlayerGround(), driving, driving ? vehicle_.ForwardSpeedMs() : 0.0f,
                    kHaulMaxSpeedMs);
-    out.ShowMap = showMap_;
+    out.ShowMap = orbitalMap_.IsVisible();
     out.PlayerOnFoot = (mode_ == EMode::Foot);
     out.Trucks.clear();
     const int active = ActiveTruck();
@@ -995,6 +1042,14 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float dt)
     {
         const float weight = 1.0f - glm::smoothstep(0.0f, kWeatherHandoffSeconds, weatherHandoffSeconds_);
         handoffFog_.BlendInto(scene.GetEnvSettings(), weight);
+    }
+    if (!inShot && orbitalMap_.IsVisible())
+    {
+        // From a kilometre up the roaming haze would grey the whole basin out: thin it while the map is up.
+        const float clear = glm::smoothstep(0.0f, 0.8f, orbitalMap_.Progress());
+        Assets::EnvironmentSetting& env = scene.GetEnvSettings();
+        env.Atmosphere.FogDensity *= 1.0f - 0.8f * clear;
+        env.Atmosphere.FogMaxOpacity *= 1.0f - 0.55f * clear;
     }
 
     // Pure f(shotTime) layer visibility. One continuous camera: the ground layer (mine, industry,
@@ -1259,11 +1314,14 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     else if (mode_ == EMode::Foot)
     {
         NextWandering::FFootInput footIn{};
-        footIn.Forward = (keyForward_ ? 1.0f : 0.0f) - (keyBack_ ? 1.0f : 0.0f);
-        footIn.Right = (keyRight_ ? 1.0f : 0.0f) - (keyLeft_ ? 1.0f : 0.0f);
-        footIn.Sprint = keyFast_;
-        footIn.Walk = keyWalk_;
-        footIn.Jump = jumpQueued_;
+        if (!orbitalMap_.IsOpen())
+        {
+            footIn.Forward = (keyForward_ ? 1.0f : 0.0f) - (keyBack_ ? 1.0f : 0.0f);
+            footIn.Right = (keyRight_ ? 1.0f : 0.0f) - (keyLeft_ ? 1.0f : 0.0f);
+            footIn.Sprint = keyFast_;
+            footIn.Walk = keyWalk_;
+            footIn.Jump = jumpQueued_;
+        }
         jumpQueued_ = false;
 
         NextWandering::FFootWorld footWorld{};
@@ -1316,15 +1374,25 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     else if (mode_ == EMode::Drive)
     {
         NextWandering::FDriveInput driveIn{};
-        driveIn.Throttle = keyForward_ ? 1.0f : 0.0f;
-        driveIn.Brake = keyBack_ ? 1.0f : 0.0f;
-        driveIn.Steer = (keyRight_ ? 1.0f : 0.0f) - (keyLeft_ ? 1.0f : 0.0f);
-        driveIn.Handbrake = keySpace_;
+        const bool mapOpen = orbitalMap_.IsOpen();
+        if (mapOpen)
+        {
+            // Looking at the map: the truck holds where it is.
+            driveIn.Handbrake = true;
+        }
+        else
+        {
+            driveIn.Throttle = keyForward_ ? 1.0f : 0.0f;
+            driveIn.Brake = keyBack_ ? 1.0f : 0.0f;
+            driveIn.Steer = (keyRight_ ? 1.0f : 0.0f) - (keyLeft_ ? 1.0f : 0.0f);
+            driveIn.Handbrake = keySpace_;
+        }
 
         NextPhysics* physics = GetEngine().GetPhysicsEngine();
+        const bool winchReel = keyWinchReel_ && !mapOpen;
         vehicle_.Tick(dt, physics, levelIndex_.Terrains, driveIn, infiniteFuel_,
-                      keyWinchReel_ && winch_.IsAttached());
-        winch_.Tick(dt, physics, vehicle_, keyWinchReel_);
+                      winchReel && winch_.IsAttached());
+        winch_.Tick(dt, physics, vehicle_, winchReel);
 
         glm::vec3 bodyVel(0.0f);
         if (physics)
@@ -1356,6 +1424,21 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     else if (cameraRail_.HasKeys())
     {
         desiredCam = cameraRail_.Sample(shotTime);
+    }
+
+    if (roaming)
+    {
+        NextWandering::FOrbitalMapInput mapIn{};
+        if (orbitalMap_.IsOpen())
+        {
+            mapIn.Forward = (keyForward_ ? 1.0f : 0.0f) - (keyBack_ ? 1.0f : 0.0f);
+            mapIn.Right = (keyRight_ ? 1.0f : 0.0f) - (keyLeft_ ? 1.0f : 0.0f);
+            mapIn.Rotate = (keyUp_ ? 1.0f : 0.0f) - (keyDown_ ? 1.0f : 0.0f);
+            mapIn.Fast = keyFast_;
+        }
+        orbitalMap_.Update(dt, mapIn);
+        // The ground camera keeps following the player underneath, so closing lands on it.
+        desiredCam = orbitalMap_.Compose(desiredCam);
     }
 
     activeCamera_ = cameraHandoff_.Update(dt, desiredCam);
@@ -1433,6 +1516,15 @@ bool NextWanderingGameInstance::OnRenderUI()
     if (sceneReady_ && (mode_ == EMode::Foot || mode_ == EMode::Drive))
     {
         FillHaulHud(snap.Haul);
+        snap.Map.Overlay = orbitalMap_.OverlayAlpha();
+        snap.Map.Transit = orbitalMap_.TransitAlpha();
+        snap.Map.Progress = orbitalMap_.Progress();
+        snap.Map.AreaMin = orbitalMap_.AreaMin();
+        snap.Map.AreaMax = orbitalMap_.AreaMax();
+        snap.Map.GroundY = orbitalMap_.GroundY();
+        snap.Map.Focus = orbitalMap_.Focus();
+        snap.Map.Yaw = orbitalMap_.Yaw();
+        snap.Map.Altitude = activeCamera_.Position.y - orbitalMap_.GroundY();
         Assets::Camera tmpCam{};
         NextWandering::FCameraRail::FillEngineCamera(activeCamera_, tmpCam);
         snap.HasCamera = true;
@@ -1453,6 +1545,11 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     const bool down = event.type == SDL_EVENT_KEY_DOWN;
     const bool repeat = event.key.repeat != 0;
     const SDL_Keycode key = event.key.key;
+
+    if ((mode_ == EMode::Foot || mode_ == EMode::Drive) && orbitalMap_.IsOpen())
+    {
+        return OnMapKey(key, down, repeat);
+    }
 
     // Continuous movement / driving keys
     if (mode_ == EMode::FreeCam || mode_ == EMode::Foot || mode_ == EMode::Drive)
@@ -1572,7 +1669,7 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         }
         if (key == SDLK_M)
         {
-            showMap_ = !showMap_;
+            ToggleOrbitalMap();
             return true;
         }
         return false;
@@ -1603,7 +1700,7 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         }
         if (key == SDLK_M)
         {
-            showMap_ = !showMap_;
+            ToggleOrbitalMap();
             return true;
         }
         if (key == SDLK_Q)
@@ -1701,6 +1798,36 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     return false;
 }
 
+bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat)
+{
+    switch (key)
+    {
+    case SDLK_W: keyForward_ = down; return true;
+    case SDLK_S: keyBack_ = down; return true;
+    case SDLK_A: keyLeft_ = down; return true;
+    case SDLK_D: keyRight_ = down; return true;
+    case SDLK_E: keyUp_ = down; return true;
+    case SDLK_Q: keyDown_ = down; return true;
+    case SDLK_LSHIFT:
+    case SDLK_RSHIFT: keyFast_ = down; return true;
+    default: break;
+    }
+    if (!down || repeat)
+    {
+        return false;
+    }
+    switch (key)
+    {
+    case SDLK_M:
+    case SDLK_ESCAPE: ToggleOrbitalMap(); return true;
+    case SDLK_J: CycleTrackedContract(); return true;
+    case SDLK_H: showHud_ = !showHud_; return true;
+    case SDLK_TAB: ReturnToShotLossless(); return true;
+    // Truck and suit keys (T, E, F, B, gears...) do nothing from orbit.
+    default: return false;
+    }
+}
+
 bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 {
     if (mode_ == EMode::Shot)
@@ -1713,12 +1840,23 @@ bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
         hasLastMouse_ = false;
         return true;
     }
+    if (event.button.button == SDL_BUTTON_LEFT && orbitalMap_.IsOpen())
+    {
+        lmbDown_ = (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
+        hasLastMouse_ = false;
+        return true;
+    }
+    if (event.button.button == SDL_BUTTON_LEFT)
+    {
+        lmbDown_ = false;
+    }
     return false;
 }
 
 bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 {
-    if (mode_ == EMode::Shot || !rmbDown_)
+    const bool mapDrag = orbitalMap_.IsOpen() && (rmbDown_ || lmbDown_);
+    if (mode_ == EMode::Shot || (!rmbDown_ && !mapDrag))
     {
         return false;
     }
@@ -1731,7 +1869,19 @@ bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
     }
     const glm::dvec2 delta = cur - lastMouse_;
     lastMouse_ = cur;
-    if (mode_ == EMode::FreeCam)
+    if (mapDrag)
+    {
+        // Left drag pans the map, right drag turns and tilts it.
+        if (lmbDown_)
+        {
+            orbitalMap_.AddPanDelta(static_cast<float>(delta.x), static_cast<float>(delta.y));
+        }
+        else
+        {
+            orbitalMap_.AddOrbitDelta(static_cast<float>(delta.x), static_cast<float>(delta.y));
+        }
+    }
+    else if (mode_ == EMode::FreeCam)
     {
         freeCam_.AddLookDelta(static_cast<float>(delta.x), static_cast<float>(delta.y));
     }
@@ -1751,6 +1901,11 @@ bool NextWanderingGameInstance::OnScroll(double /*xoffset*/, double yoffset)
     if (mode_ == EMode::FreeCam)
     {
         freeCam_.AdjustSpeed(static_cast<float>(yoffset));
+        return true;
+    }
+    if ((mode_ == EMode::Foot || mode_ == EMode::Drive) && orbitalMap_.IsOpen())
+    {
+        orbitalMap_.AdjustZoom(static_cast<float>(yoffset));
         return true;
     }
     if (mode_ == EMode::Foot)

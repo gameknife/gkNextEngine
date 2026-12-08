@@ -13,6 +13,20 @@
 
 namespace NextWandering
 {
+    // The orbital map (M): the camera is lifted over the work area and the HUD marks it up.
+    struct FOrbitalMapHud
+    {
+        float Overlay = 0.0f; // map markings and console frame
+        float Transit = 0.0f; // "uplink" banner while the camera climbs
+        float Progress = 0.0f;
+        glm::vec2 AreaMin{-500.0f};
+        glm::vec2 AreaMax{500.0f};
+        float GroundY = 0.0f;
+        glm::vec3 Focus{0.0f};
+        float Yaw = 0.0f; // 0 = looking north (engine -Z), + towards east
+        float Altitude = 0.0f;
+    };
+
     struct FHudSnapshot
     {
         std::string ModeName = "shot";
@@ -64,6 +78,7 @@ namespace NextWandering
 
         // Contracts, bay, site prompt, objective marker and the full map (roaming only).
         FHaulHud Haul;
+        FOrbitalMapHud Map;
 
         // Camera projection for world-space anchor & objective rings
         bool HasCamera = false;

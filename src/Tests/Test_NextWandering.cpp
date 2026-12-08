@@ -1,6 +1,7 @@
 #include <catch2/catch_all.hpp>
 
 #include "Application/Game/NextWandering/Shot/CameraRail.hpp"
+#include "Application/Game/NextWandering/Shot/OrbitalMap.hpp"
 #include "Application/Game/NextWandering/Shot/ShotClock.hpp"
 #include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
@@ -8,6 +9,7 @@
 #include "Application/Game/NextWandering/World/HaulBook.hpp"
 #include "Application/Game/NextWandering/World/SceneMotion.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
+#include "Engine/Assets/Core/Model.hpp"
 #include "Engine/Assets/Data/Material.hpp"
 #include "Engine/Assets/Data/RigAsset.hpp"
 #include "Engine/Runtime/Components/TerrainComponent.hpp"
@@ -26,6 +28,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
 TEST_CASE("FShotClock tracks beats, pause, freeze, forced time and decorative time", "[Unit][NextWandering]")
@@ -155,6 +158,86 @@ TEST_CASE("FCameraRail keeps long-take velocity continuous across uneven keys", 
     const float turnBefore = glm::angle(glm::normalize(glm::conjugate(r0) * r1));
     const float turnAfter = glm::angle(glm::normalize(glm::conjugate(r1) * r2));
     CHECK(turnAfter == Catch::Approx(turnBefore).epsilon(0.08).margin(1e-4f));
+}
+
+TEST_CASE("FOrbitalMap lifts the ground camera over the whole area and lands back on it", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FOrbitalMap map;
+    map.SetArea(glm::vec2(-500.0f), glm::vec2(500.0f), 0.0f);
+
+    // Suit camera in the south-east of the basin, looking north-east and slightly down.
+    FCameraSample ground{};
+    ground.Position = glm::vec3(180.0f, 4.0f, 260.0f);
+    ground.Rotation = glm::quatLookAtRH(glm::normalize(glm::vec3(0.6f, -0.15f, -0.8f)), glm::vec3(0.0f, 1.0f, 0.0f));
+    ground.FovDeg = 58.0f;
+
+    const auto same = [](const FCameraSample& a, const FCameraSample& b)
+    {
+        return glm::length(a.Position - b.Position) < 1.0e-3f && std::abs(glm::dot(a.Rotation, b.Rotation)) > 0.99999f &&
+               std::abs(a.FovDeg - b.FovDeg) < 1.0e-3f;
+    };
+    const auto rollFree = [](const FCameraSample& c)
+    {
+        return std::abs((c.Rotation * glm::vec3(1.0f, 0.0f, 0.0f)).y) < 1.0e-3f;
+    };
+
+    REQUIRE_FALSE(map.IsVisible());
+    REQUIRE(same(map.Compose(ground), ground));
+
+    map.Open();
+    float lastAltitude = ground.Position.y;
+    bool leftEarly = false;
+    for (int i = 0; i < 400 && !map.IsSettled(); ++i)
+    {
+        map.Update(1.0f / 120.0f, {});
+        const FCameraSample cam = map.Compose(ground);
+        REQUIRE(cam.Position.y >= lastAltitude - 1.0e-3f); // climbs, never dips
+        REQUIRE(rollFree(cam));
+        lastAltitude = cam.Position.y;
+        if (map.Progress() < 0.2f && glm::length(glm::vec2(cam.Position.x - ground.Position.x, cam.Position.z - ground.Position.z)) > 0.5f)
+        {
+            leftEarly = true;
+        }
+    }
+    CHECK_FALSE(leftEarly); // lifts straight up before travelling
+    REQUIRE(map.IsSettled());
+    const FCameraSample overview = map.Compose(ground);
+    REQUIRE(same(overview, map.MapCamera()));
+    CHECK(map.Altitude() > 400.0f);
+
+    // Every corner of the area is in frame at 16:9.
+    Assets::Camera engineCam{};
+    FCameraRail::FillEngineCamera(overview, engineCam);
+    const glm::mat4 viewProj =
+        glm::perspectiveRH_NO(glm::radians(overview.FovDeg), 16.0f / 9.0f, 1.0f, 100000.0f) * engineCam.ModelView;
+    for (const glm::vec3& corner : {glm::vec3(-500, 0, -500), glm::vec3(500, 0, -500), glm::vec3(500, 0, 500), glm::vec3(-500, 0, 500)})
+    {
+        const glm::vec4 clip = viewProj * glm::vec4(corner, 1.0f);
+        REQUIRE(clip.w > 0.0f);
+        CHECK(std::abs(clip.x / clip.w) < 1.0f);
+        CHECK(std::abs(clip.y / clip.w) < 1.0f);
+    }
+
+    // Closing half-way and reopening is continuous: the camera only depends on the progress.
+    map.Close();
+    for (int i = 0; i < 40; ++i)
+    {
+        map.Update(1.0f / 120.0f, {});
+    }
+    const FCameraSample midway = map.Compose(ground);
+    map.Open();
+    REQUIRE(same(map.Compose(ground), midway));
+
+    // Fully closed: exactly the live ground camera again, even though the player moved meanwhile.
+    map.Close();
+    for (int i = 0; i < 400 && map.IsVisible(); ++i)
+    {
+        map.Update(1.0f / 120.0f, {});
+    }
+    ground.Position += glm::vec3(12.0f, 0.0f, -5.0f);
+    REQUIRE_FALSE(map.IsVisible());
+    REQUIRE(same(map.Compose(ground), ground));
 }
 
 TEST_CASE("FConvoySystem::EvaluateConvoyPose is pure and monotonic along authored heading", "[Unit][NextWandering]")

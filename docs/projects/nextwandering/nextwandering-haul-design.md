@@ -150,7 +150,7 @@ CN171 的料斗 `x -4.85..0.72`（车长方向）分 4 个货位，每个约 1.4
 | --- | --- |
 | `World/HaulBook.{hpp,cpp}` | 纯逻辑：合同状态、货舱、装卸规则、易碎货物损毁、JSON 读取。不依赖引擎，单测直接覆盖 |
 | `World/HaulWorld.{hpp,cpp}` | 引擎侧：绑定 `nw_site` / `nw_cargo` / `nw_state` / `we_part_ore_load` 节点，每帧摆放货物道具、切换世界状态和碰撞体、加油、中继台信标、生成小地图 |
-| `UI/WanderingHud.cpp` | 合同面板、装卸提示、追踪目标的世界标记、`M` 全图 |
+| `UI/WanderingHud.cpp` | 合同面板、装卸提示、追踪目标的世界标记、`M` 轨道全图的控制台标注（相机见 `Shot/OrbitalMap`） |
 | `NextWanderingGameInstance.cpp` | 下车留车、换车停车、每车油量、`T`/`J`/`M`/`B` 键、agent 查询 |
 
 原来的 `FFlintMission`（单一火石任务）由这两个类取代：抗震判定进 `FHaulBook`，加油和信标进 `FHaulWorld`。
@@ -162,7 +162,7 @@ CN171 的料斗 `x -4.85..0.72`（车长方向）分 4 个货位，每个约 1.4
 | `Drive` | `T` | 装货 / 卸货 / 退回仓库 |
 | `Drive` | `B` | 呼叫救援回车库（货物退回仓库） |
 | `Foot` / `Drive` | `J` | 切换追踪的合同 |
-| `Foot` / `Drive` | `M` | 打开 / 关闭全图 |
+| `Foot` / `Drive` | `M` | 镜头拉升到轨道全图 / 落回地面（见 [AGENT_GUIDE §8](../../AGENT_GUIDE/NextWandering.md)） |
 
 ### 6.4 验证
 

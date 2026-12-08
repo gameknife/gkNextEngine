@@ -58,7 +58,7 @@ namespace NextWandering
             out.Position = eye;
             out.Rotation = glm::normalize(glm::quat_cast(glm::inverse(view)));
             out.FovDeg = 68.0f;
-            out.FocalDistance = 14.0f;
+            out.FocalDistance = 18.0f;
             out.Aperture = 0.0f;
             return out;
         }

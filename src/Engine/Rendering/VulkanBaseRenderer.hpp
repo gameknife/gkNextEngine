@@ -55,6 +55,7 @@ namespace Vulkan
 {
     class AutoExposurePass;
     class BloomPass;
+    class DepthOfFieldPass;
     class MotionBlurPass;
 
     struct FFrameRenderSettings
@@ -789,6 +790,7 @@ namespace Vulkan
         LateToneMappingResources lateToneMapping_;
         std::unique_ptr<AutoExposurePass> autoExposure_;
         std::unique_ptr<BloomPass> bloom_;
+        std::unique_ptr<DepthOfFieldPass> depthOfField_;
         std::unique_ptr<MotionBlurPass> motionBlur_;
         AmbientCubePipelines ambient_;
         OverlayPipelines overlay_;

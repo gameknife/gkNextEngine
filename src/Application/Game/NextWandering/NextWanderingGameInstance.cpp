@@ -206,6 +206,8 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     cvars.SetDefaultFromString("r.post.halation", "0.06", &error);
     cvars.SetDefaultFromString("r.post.chromaticAberration", "0.45", &error);
     cvars.SetDefaultFromString("r.post.filmGrain", "0.028", &error);
+    cvars.SetDefaultFromString("r.dof.enable", "true", &error);
+    cvars.SetDefaultFromString("r.dof.anamorphicSqueeze", "1.8", &error);
     cvars.SetDefaultFromString("r.motionBlur", "true", &error);
     cvars.SetDefaultFromString("r.motionBlur.shutterMs", "20.8", &error);
     cvars.SetDefaultFromString("r.motionBlur.maxPixels", "96", &error);
@@ -224,6 +226,8 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                        "Render windblown snow in the ground-level views");
     cvars.RegisterBool("nw.cinemaGrade", true, &cinemaGrade_, NextCVar::ECVarFlags::None,
                        "Apply stage-driven ASC CDL and split-toning film color grading");
+    cvars.RegisterBool("nw.autoFocus", true, &autoFocus_, NextCVar::ECVarFlags::None,
+                       "Drive cinema focus distance and anamorphic DoF aperture per shot stage and gameplay camera");
     cvars.RegisterBool("nw.lock24fps", true, &lock24fps_, NextCVar::ECVarFlags::None,
                        "Lock Shot playback to 24 fps cinema cadence (off runs unlocked with 180-deg equivalent shutter)");
     cvars.RegisterBool("nw.infiniteFuel", false, &infiniteFuel_, NextCVar::ECVarFlags::None,
@@ -1589,6 +1593,83 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
     {
         renderCamera.Position -= stationOrigin_;
     }
+
+    if (autoFocus_ && renderCamera.Aperture <= 1.0e-4f)
+    {
+        if (mode_ == EMode::Shot)
+        {
+            const float t = shotClock_.ShotTime();
+            float leadTruckDist = 10.0f;
+            if (!levelIndex_.Transporters.empty() && levelIndex_.Transporters[0].Root)
+            {
+                const Assets::Node& lead = *levelIndex_.Transporters[0].Root;
+                // Focus on the front cab/grille of the 14 m CN171 rather than its rear-centered origin.
+                const glm::vec3 cabPos = lead.WorldTranslation() + lead.Rotation() * glm::vec3(3.6f, 2.2f, 0.0f);
+                leadTruckDist = std::clamp(glm::length(cabPos - renderCamera.Position), 5.0f, 38.0f);
+            }
+            float nozzleDist = 260.0f;
+            if (levelIndex_.NozzleNode)
+            {
+                nozzleDist = std::clamp(
+                    glm::length(levelIndex_.NozzleNode->WorldTranslation() - renderCamera.Position),
+                    80.0f, 700.0f);
+            }
+            float stationDist = 260.0f;
+            if (levelIndex_.StationHeroNode)
+            {
+                stationDist = std::clamp(
+                    glm::length(levelIndex_.StationHeroNode->WorldTranslation() - renderCamera.Position),
+                    65.0f, 900.0f);
+            }
+
+            // Stage-driven cinema focus puller:
+            //   0-4.5s  : track lead CN171 truck -> background cranes softly blurred with vertical oval bokeh
+            //   10-17s  : pit / BWE arch depth focus
+            //   26-29.5s: nozzle center focus
+            //   30-41s  : Earth at infinity (sharp planet & plasma needles)
+            //   43-54s  : Space Station ring focus -> background Earth & starfield gently separated
+            const float uYard = glm::smoothstep(3.8f, 6.0f, t);
+            const float uPit = glm::smoothstep(9.5f, 11.5f, t);
+            const float uClimb = glm::smoothstep(17.5f, 20.0f, t);
+            const float uNozzle = glm::smoothstep(25.2f, 26.8f, t);
+            const float uEarth = glm::smoothstep(29.6f, 30.8f, t);
+            const float uStation = glm::smoothstep(42.8f, 45.5f, t);
+
+            float focus = glm::mix(leadTruckDist, 42.0f, uYard);
+            focus = glm::mix(focus, 36.0f, uPit);
+            focus = glm::mix(focus, 85.0f, uClimb);
+            focus = glm::mix(focus, nozzleDist, uNozzle);
+            focus = glm::mix(focus, 10000.0f, uEarth);
+            focus = glm::mix(focus, stationDist, uStation);
+
+            float aperture = glm::mix(0.14f, 0.08f, uYard);
+            aperture = glm::mix(aperture, 0.14f, uPit);
+            aperture = glm::mix(aperture, 0.07f, uClimb);
+            aperture = glm::mix(aperture, 0.45f, uNozzle);
+            aperture = glm::mix(aperture, 0.0f, uEarth);
+            aperture = glm::mix(aperture, 5.5f, uStation);
+
+            renderCamera.FocalDistance = focus;
+            renderCamera.Aperture = aperture;
+        }
+        else if (mode_ == EMode::Drive)
+        {
+            const bool inCab = vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab;
+            renderCamera.FocalDistance = inCab ? 18.0f : std::max(vehicleCamera_.Distance(), 6.0f);
+            renderCamera.Aperture = inCab ? 0.042f : 0.12f;
+        }
+        else if (mode_ == EMode::Foot)
+        {
+            renderCamera.FocalDistance = std::clamp(suitPlayer_.CameraArm(), 2.0f, 12.0f);
+            renderCamera.Aperture = 0.035f;
+        }
+
+        if ((mode_ == EMode::Foot || mode_ == EMode::Drive) && orbitalMap_.IsVisible())
+        {
+            renderCamera.Aperture *= (1.0f - glm::smoothstep(0.0f, 0.45f, orbitalMap_.Progress()));
+        }
+    }
+
     NextWandering::FCameraRail::FillEngineCamera(renderCamera, outRenderCamera);
     return true;
 }

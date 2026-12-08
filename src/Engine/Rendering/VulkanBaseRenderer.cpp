@@ -40,6 +40,7 @@
 #include "Engine/Runtime/Profiling/ProfilerMacros.hpp"
 #include "Engine/Runtime/Profiling/TracyIntegration.hpp"
 #include "Engine/Rendering/PipelineCommon/CommonComputePipeline.hpp"
+#include "Engine/Rendering/PipelineCommon/DepthOfFieldPass.hpp"
 #include "Engine/Rendering/PipelineCommon/MotionBlurPass.hpp"
 #include "Engine/Rendering/PipelineCommon/VisibilityBufferLayout.hpp"
 #include "Engine/Rendering/PipelineCommon/RestirDI.hpp"
@@ -2090,6 +2091,7 @@ namespace Vulkan
         }
 
         overlay_.externalPasses.clear();
+        depthOfField_.reset();
         motionBlur_.reset();
 
         for ( auto& storageImage : bindless_.images )
@@ -3128,6 +3130,10 @@ namespace Vulkan
         {
             color = &motionBlur_->Output();
         }
+        else if (colorIndex == Assets::Bindless::RT_DOF_OUTPUT && depthOfField_)
+        {
+            color = &depthOfField_->Output();
+        }
         if (color == nullptr)
         {
             return;
@@ -3242,6 +3248,30 @@ namespace Vulkan
             deltaSeconds, settings, exposureEnabled) : 0;
 
         const bool effectsAllowed = !outputUbo.ShowHeatmap && outputUbo.GTAODebugMode == 0 && ctx_.globalTexturePool != nullptr;
+        const bool cinemaPostAllowed = effectsAllowed &&
+            !frameSettings_.offlineProgressivePathTracing &&
+            !GOption->ReferenceMode &&
+            outputUbo.BackgroundMode != static_cast<uint32_t>(Assets::EBackgroundMode::Studio);
+
+        if (cinemaPostAllowed && exposureView->IsPrimary() && settings.DepthOfFieldEnable &&
+            outputUbo.Aperture > 1.0e-4f && outputUbo.FocusDistance > 1.0e-3f &&
+            !frameSettings_.progressiveRendering)
+        {
+            if (!depthOfField_)
+            {
+                depthOfField_ = std::make_unique<DepthOfFieldPass>(SwapChain(), *ctx_.globalTexturePool);
+            }
+            TransitionViewImages(commandBuffer, *exposureView, {
+                {Assets::Bindless::RT_PREV_DEPTHBUFFER, PipelineCommon::ERenderStage::Compute,
+                 PipelineCommon::EResourceAccess::ShaderRead},
+            }, "depth of field guides");
+            const float maxCoC = settings.DepthOfFieldMaxCoC * (static_cast<float>(outputExtent.height) / 1080.0f);
+            depthOfField_->Execute(commandBuffer, inputIndex, inputExtent, outputUbo, sourceIsUpscaled,
+                                   maxCoC, settings.DepthOfFieldAnamorphicSqueeze);
+            inputIndex = Assets::Bindless::RT_DOF_OUTPUT;
+            inputExtent = outputExtent;
+        }
+
         const float shutterMs = settings.MotionBlurShutterMs * exposureView->MotionBlurShutterScale();
         if (effectsAllowed && exposureView->IsPrimary() && exposureView->AllowsMotionBlur() &&
             exposureView->State().hasTemporalHistory && logicRenderers_.current == ERT_PathTracing &&
@@ -3277,11 +3307,6 @@ namespace Vulkan
         {
             DrawLateHdrExternalPasses(commandBuffer, imageIndex, inputIndex, inputExtent, sourceIsUpscaled);
         }
-
-        const bool cinemaPostAllowed = effectsAllowed &&
-            !frameSettings_.offlineProgressivePathTracing &&
-            !GOption->ReferenceMode &&
-            outputUbo.BackgroundMode != static_cast<uint32_t>(Assets::EBackgroundMode::Studio);
 
         const FBloomResult bloomResult = bloom_ && effectsAllowed
             ? bloom_->Execute(commandBuffer, *ctx_.globalTexturePool, inputIndex, inputExtent,

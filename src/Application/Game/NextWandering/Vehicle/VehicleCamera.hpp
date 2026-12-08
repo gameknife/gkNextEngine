@@ -20,6 +20,7 @@ namespace NextWandering
         void Reset(const FTransporterVehicle& vehicle);
         void ToggleViewMode();
         EViewMode ViewMode() const { return mode_; }
+        float Distance() const { return distance_; }
         const char* ViewModeName() const { return mode_ == EViewMode::InCab ? "驾驶室视角" : "重卡越野视角"; }
 
         void AddOrbitDelta(float deltaX, float deltaY);

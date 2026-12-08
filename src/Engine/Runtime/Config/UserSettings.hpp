@@ -146,6 +146,9 @@ struct UserSettings final
     float PostHalation = 0.0f;
     float PostChromaticAberration = 0.0f;
     float PostFilmGrain = 0.0f;
+    bool DepthOfFieldEnable = false;
+    float DepthOfFieldAnamorphicSqueeze = 1.0f;
+    float DepthOfFieldMaxCoC = 14.0f;
     bool MotionBlurEnable = false;
     float MotionBlurShutterMs = 8.3f;
     float MotionBlurMaxPixels = 24.0f;

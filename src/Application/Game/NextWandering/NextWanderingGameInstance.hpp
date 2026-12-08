@@ -169,6 +169,7 @@ private:
     bool volumetricClouds_ = true;
     bool snowEnabled_ = true;
     bool cinemaGrade_ = true;
+    bool autoFocus_ = true;
     bool lock24fps_ = true;
     bool infiniteFuel_ = false;
     bool debugHud_ = false;

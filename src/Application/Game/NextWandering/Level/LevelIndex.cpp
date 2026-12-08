@@ -262,6 +262,16 @@ namespace NextWandering
                 }
                 idx.WinchAnchors.push_back({name, anchorPos, node});
             }
+            if (name == "we_prop_light_mast" || name == "we_prop_light_tower")
+            {
+                glm::vec3 lampPos = node->WorldTranslation() + glm::vec3(0.0f, 12.5f, 0.0f);
+                glm::vec3 bmin(0.0f), bmax(0.0f);
+                if (Assets::NodeUtils::GetSubtreeWorldBounds(scene, node.get(), bmin, bmax))
+                {
+                    lampPos = glm::vec3((bmin.x + bmax.x) * 0.5f, bmax.y - 0.55f, (bmin.z + bmax.z) * 0.5f);
+                }
+                idx.LightMasts.push_back(lampPos);
+            }
         }
 
         std::sort(idx.CameraKeys.begin(), idx.CameraKeys.end(),

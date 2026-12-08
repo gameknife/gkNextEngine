@@ -16,7 +16,7 @@ TEST_CASE("Atmosphere parameter layout matches the Slang contract", "[Unit][Atmo
     STATIC_REQUIRE(offsetof(Assets::FLocalCloudLayer, NoiseOffset) == 32);
     STATIC_REQUIRE(offsetof(Assets::FLocalCloudLayer, InnerLightRadiance) == 48);
     STATIC_REQUIRE(offsetof(Assets::FLocalCloudLayer, PlanetRadius) == 64);
-    STATIC_REQUIRE(sizeof(Assets::FAtmosphereParams) == 336);
+    STATIC_REQUIRE(sizeof(Assets::FAtmosphereParams) == 528);
     STATIC_REQUIRE(offsetof(Assets::FAtmosphereParams, RayleighScattering) == 0);
     STATIC_REQUIRE(offsetof(Assets::FAtmosphereParams, MieScattering) == 16);
     STATIC_REQUIRE(offsetof(Assets::FAtmosphereParams, OzoneAbsorption) == 48);
@@ -27,6 +27,7 @@ TEST_CASE("Atmosphere parameter layout matches the Slang contract", "[Unit][Atmo
     STATIC_REQUIRE(offsetof(Assets::FAtmosphereParams, FogHeightFalloff) == 144);
     STATIC_REQUIRE(offsetof(Assets::FAtmosphereParams, LocalClouds) == 160);
     STATIC_REQUIRE(offsetof(Assets::FAtmosphereParams, FogWindTime) == 320);
+    STATIC_REQUIRE(offsetof(Assets::FAtmosphereParams, VolumetricSpots) == 336);
 
     STATIC_REQUIRE(offsetof(Assets::UniformBufferObject, AtmosphereReserved0) ==
                    offsetof(Assets::UniformBufferObject, AtmosphereParams) + sizeof(uint64_t));

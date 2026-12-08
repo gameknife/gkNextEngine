@@ -13,6 +13,14 @@ public static const uint ATMOSPHERE_FLAG_HEIGHT_FOG = 1u << 2u;
 public static const uint ATMOSPHERE_FLAG_LOCAL_CLOUDS = 1u << 3u;
 public static const uint ATMOSPHERE_FLAG_VOLUMETRIC_SHADOW = 1u << 4u;
 public static const uint ATMOSPHERE_MAX_LOCAL_CLOUDS = 2u;
+public static const uint ATMOSPHERE_MAX_VOLUMETRIC_SPOTS = 4u;
+
+public struct ATMOS_ALIGN_16 FVolumetricSpotLight
+{
+    public float3 Origin;    public float Range;
+    public float3 Direction; public float CosHalfAngle;
+    public float3 Radiance;  public float FogGain;
+};
 
 // A world-aligned cloud deck or, with PlanetRadius > 0, a layer above a sphere.
 // Distances are in world units.
@@ -63,6 +71,8 @@ public struct ATMOS_ALIGN_16 FAtmosphereParams
     public float VolumetricMaxDistance;
     public float VolumetricScatteringG;
     public float GroundBlizzardStrength;
+
+    public FVolumetricSpotLight VolumetricSpots[ATMOSPHERE_MAX_VOLUMETRIC_SPOTS];
 };
 
 #ifndef __cplusplus

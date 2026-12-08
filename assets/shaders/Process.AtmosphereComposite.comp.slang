@@ -145,6 +145,83 @@ float3 CompositeVolumetricHeightFog(
     return scatter + transmittance * farColor;
 }
 
+float3 EvaluateVolumetricSpotCones(
+    FAtmosphereParams params, UniformBufferObject camera, int2 pixel,
+    float3 origin, float3 direction, float surfaceDistance, bool surface, float exposure)
+{
+    const float maxRay = surface ? min(surfaceDistance, 140.0f) : 140.0f;
+    if (maxRay <= 0.25f)
+    {
+        return float3(0.0f);
+    }
+    const float jitter = VolumetricJitter(pixel, camera.TotalFrames ^ 0x51f15e5u);
+    const float baseDensity = max(params.FogDensity, 0.004f);
+    float3 totalScatter = float3(0.0f);
+
+    [unroll]
+    for (uint s = 0u; s < ATMOSPHERE_MAX_VOLUMETRIC_SPOTS; ++s)
+    {
+        const FVolumetricSpotLight spot = params.VolumetricSpots[s];
+        if (spot.FogGain <= 1.0e-4f || spot.Range <= 0.5f)
+        {
+            continue;
+        }
+        // Tight bounding sphere around the spotlight cone for rapid rejection.
+        const float halfRange = spot.Range * 0.5f;
+        const float3 sphereCenter = spot.Origin + spot.Direction * halfRange;
+        const float sphereRadius = spot.Range * 0.60f;
+        const float3 oc = origin - sphereCenter;
+        const float b = dot(oc, direction);
+        const float c = dot(oc, oc) - sphereRadius * sphereRadius;
+        const float disc = b * b - c;
+        if (disc <= 0.0f)
+        {
+            continue;
+        }
+        const float root = sqrt(disc);
+        const float t0 = max(0.25f, -b - root);
+        const float t1 = min(maxRay, -b + root);
+        if (t1 <= t0 + 0.05f)
+        {
+            continue;
+        }
+
+        static const uint kConeSteps = 8u;
+        const float dt = (t1 - t0) / float(kConeSteps);
+        const float innerCos = lerp(spot.CosHalfAngle, 1.0f, 0.62f);
+        float3 coneAccum = float3(0.0f);
+        for (uint i = 0u; i < kConeSteps; ++i)
+        {
+            const float t = t0 + (float(i) + jitter) * dt;
+            const float3 pos = origin + direction * t;
+            const float3 fromLamp = pos - spot.Origin;
+            const float dist = length(fromLamp);
+            if (dist < 0.25f || dist > spot.Range)
+            {
+                continue;
+            }
+            const float3 lampDir = fromLamp / dist;
+            const float axisCos = dot(lampDir, spot.Direction);
+            if (axisCos <= spot.CosHalfAngle)
+            {
+                continue;
+            }
+            const float angular = smoothstep(spot.CosHalfAngle, innerCos, axisCos);
+            const float radialFade = 1.0f - smoothstep(spot.Range * 0.55f, spot.Range, dist);
+            const float invSq = 1.0f / (1.0f + 0.042f * dist * dist);
+            // Forward-peaked + side-visible phase so beams read cleanly both head-on and from the flank.
+            const float viewCos = saturate(dot(-direction, lampDir));
+            const float phase = 0.38f + 0.92f * pow(viewCos, 2.2f);
+            const float hDensity = baseDensity * exp(clamp(
+                -params.FogHeightFalloff * (pos.y - params.FogBaseHeight), -20.0f, 20.0f));
+            const float extinction = exp(-hDensity * t * 0.65f);
+            coneAccum += spot.Radiance * (angular * radialFade * invSq * phase * hDensity * dt * extinction);
+        }
+        totalScatter += coneAccum * (spot.FogGain * exposure);
+    }
+    return totalScatter;
+}
+
 float3 CompositeLocalClouds(FAtmosphereParams params, UniformBufferObject camera, int2 pixel,
                             float3 origin, float3 direction, float distance, bool surface,
                             float fogTransmittance, float exposure, float3 background)
@@ -339,6 +416,11 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
         {
             color = lerp(params.FogInscatteringColor * exposure, color, fogTransmittance);
         }
+    }
+
+    if ((params.Flags & ATMOSPHERE_FLAG_HEIGHT_FOG) != 0)
+    {
+        color += EvaluateVolumetricSpotCones(params, camera, pixel, cameraPosition, direction, distance, surface, exposure);
     }
 
     const uint debugMode = Bindless.GetGpuscene().CustomData2;

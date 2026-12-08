@@ -94,6 +94,8 @@ namespace NextWandering
         std::vector<FSiteMarker> Sites;
         std::vector<FCargoNode> Cargo;
         std::vector<FStateNode> States;
+        // Top lamp-head world positions of we_prop_light_mast / we_prop_light_tower nodes.
+        std::vector<glm::vec3> LightMasts;
 
         std::shared_ptr<Assets::Node> PortalGateNode;
         glm::vec3 PortalGateBasePos{0.0f};

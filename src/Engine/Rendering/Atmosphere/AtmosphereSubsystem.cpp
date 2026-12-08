@@ -301,6 +301,10 @@ namespace Rendering::Atmosphere
         params.VolumetricMaxDistance = std::max(source.VolumetricMaxDistance, 1.0f);
         params.VolumetricScatteringG = std::clamp(source.VolumetricScatteringG, 0.0f, 0.92f);
         params.GroundBlizzardStrength = std::max(source.GroundBlizzardStrength, 0.0f);
+        for (size_t i = 0; i < source.VolumetricSpots.size(); ++i)
+        {
+            params.VolumetricSpots[i] = source.VolumetricSpots[i];
+        }
         if (enabled)
         {
             for (size_t i = 0; i < source.LocalClouds.size(); ++i)

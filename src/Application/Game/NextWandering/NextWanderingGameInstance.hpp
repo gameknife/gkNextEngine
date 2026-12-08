@@ -20,6 +20,7 @@
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
 #include "Application/Game/NextWandering/World/EnginePlume.hpp"
 #include "Application/Game/NextWandering/World/HaulWorld.hpp"
+#include "Application/Game/NextWandering/World/RuntimeLights.hpp"
 #include "Application/Game/NextWandering/World/SceneMotion.hpp"
 #include "Application/Game/NextWandering/World/Snowfall.hpp"
 
@@ -130,6 +131,7 @@ private:
     NextWandering::FVehicleCamera vehicleCamera_;
     NextWandering::FWinchSystem winch_;
     NextWandering::FHaulWorld haul_;
+    NextWandering::FRuntimeLights runtimeLights_;
     NextWandering::FSceneMotion motion_;
     NextWandering::FWanderingHud hud_;
     NextWandering::FOrbitalMap orbitalMap_;
@@ -170,6 +172,7 @@ private:
     bool snowEnabled_ = true;
     bool cinemaGrade_ = true;
     bool autoFocus_ = true;
+    bool runtimeLightsEnabled_ = true;
     float cameraShake_ = 1.0f;
     bool lock24fps_ = true;
     bool infiniteFuel_ = false;

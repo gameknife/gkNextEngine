@@ -233,6 +233,8 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     cvars.RegisterFloat("nw.cameraShake", 1.0f, &cameraShake_, NextCVar::ECVarFlags::None,
                         "Scale deterministic shot airflow/ignition micro-shake and cab head spring inertia (0=rigid)",
                         nullptr, 0.0, 2.0);
+    cvars.RegisterBool("nw.runtimeLights", true, &runtimeLightsEnabled_, NextCVar::ECVarFlags::None,
+                       "Attach runtime dynamic truck headlights, light masts, nozzle ignition key light and headlight cones");
     cvars.RegisterBool("nw.lock24fps", true, &lock24fps_, NextCVar::ECVarFlags::None,
                        "Lock Shot playback to 24 fps cinema cadence (off runs unlocked with 180-deg equivalent shutter)");
     cvars.RegisterBool("nw.infiniteFuel", false, &infiniteFuel_, NextCVar::ECVarFlags::None,
@@ -433,7 +435,7 @@ void NextWanderingGameInstance::OnInit()
 void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<Assets::Node>>& nodes,
                                                    std::vector<Assets::Model>& models,
                                                    std::vector<Assets::FMaterial>& materials,
-                                                   std::vector<Assets::LightObject>& /*lights*/,
+                                                   std::vector<Assets::LightObject>& lights,
                                                    std::vector<Assets::AnimationTrack>& tracks)
 {
     sceneReady_ = false;
@@ -461,6 +463,7 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
     // Inject winter suit character rig & 3D winch steel cable before GPU primitive buffer sizing.
     suitPlayer_.InjectRigAssets(models, materials);
     winch_.InjectCableAsset(models, materials);
+    runtimeLights_.ReserveSlots(materials, lights);
 
     for (const std::shared_ptr<Assets::Node>& node : nodes)
     {
@@ -558,6 +561,9 @@ void NextWanderingGameInstance::OnSceneLoaded()
     UpdateShotStageVisuals(previousShotTime_, 0.0f);
     UpdateSnowfall(previousShotTime_, 0.0f, true);
     haul_.UpdateVisuals(scene, GetEngine().GetPhysicsEngine(), true, true, true, 0.0f);
+    runtimeLights_.Update(scene, levelIndex_, activeCamera_.Position, -1, true, false,
+                          (lastStageMask_ & 1u) != 0u, previousShotTime_, shotClock_.DecorTime(),
+                          runtimeLightsEnabled_);
     scene.MarkTransformDirty();
     sceneReady_ = true;
 
@@ -1583,6 +1589,10 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     // the truck bed follow this frame's interpolated hull transform without lagging a frame.
     haul_.UpdateVisuals(GetEngine().GetScene(), GetEngine().GetPhysicsEngine(), !roaming,
                         (lastStageMask_ & 1u) != 0u, lastStageMask_ != stageMaskBefore, dt);
+    const bool truckBraking = (mode_ == EMode::Drive) && (keyBack_ || keySpace_ || orbitalMap_.IsOpen());
+    runtimeLights_.Update(GetEngine().GetScene(), levelIndex_, activeCamera_.Position,
+                          ActiveTruck(), !roaming, truckBraking, (lastStageMask_ & 1u) != 0u,
+                          shotTime, shotClock_.DecorTime(), runtimeLightsEnabled_);
     UpdateSnowfall(shotTime, dt, warped || shotCut || (!frozen && !playingShot));
     GetEngine().GetScene().MarkTransformDirty();
 }

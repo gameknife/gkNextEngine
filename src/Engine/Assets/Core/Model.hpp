@@ -46,6 +46,7 @@ namespace Assets
             VolumetricScatteringG = 0.72f;
             GroundBlizzardStrength = 0.0f;
             LocalClouds = {};
+            VolumetricSpots = {};
         }
 
         glm::vec3 RayleighScattering{};
@@ -75,6 +76,7 @@ namespace Assets
         float VolumetricScatteringG = 0.72f;
         float GroundBlizzardStrength = 0.0f;
         std::array<FLocalCloudLayer, ATMOSPHERE_MAX_LOCAL_CLOUDS> LocalClouds{};
+        std::array<FVolumetricSpotLight, ATMOSPHERE_MAX_VOLUMETRIC_SPOTS> VolumetricSpots{};
     };
 
     inline constexpr float defaultCameraFarPlane = 10000.0f;

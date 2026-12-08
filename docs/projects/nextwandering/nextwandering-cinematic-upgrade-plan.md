@@ -1,7 +1,7 @@
 ---
 title: "NextWandering 电影质感画面升级实施计划"
 category: plan
-status: 进行中（P0 + P1 已全部完成，C2-1 进行中）
+status: 进行中（P0 + P1 + C2-1 已完成，C2-2 进行中）
 owner: NextWandering
 created: 2026-12-08
 last_updated: 2026-12-08
@@ -33,7 +33,7 @@ last_updated: 2026-12-08
 | P1 空间尺度、景深与体积光影 | `C1-1` | 已完成 | Post-Upscale 1.8x 椭圆散景景深（`Process.DepthOfField`）与代码层自动跟焦导演 |
 | P1 空间尺度、景深与体积光影 | `C1-2` | 已完成 | 4 级太阳 CSM 阴影体积雾（God Rays）、逆光米氏散射与地表平流吹雪密度场 |
 | P1 空间尺度、景深与体积光影 | `C1-3` | 已完成 | 确定性镜头气浪/机械共振/点火冲击波微震、“太空静默”反差与驾驶室头部弹簧惯性 |
-| P2 动态光源交互与材质粒子精修 | `C2-1` | 未开始 | 运行时自动挂灯（车灯/灯塔/喷口点火脉冲主光）与车头双聚光解析体积光锥 |
+| P2 动态光源交互与材质粒子精修 | `C2-1` | 已完成 | 运行时自动挂灯（车灯/灯塔/喷口点火脉冲主光）与车头双聚光解析体积光锥 |
 | P2 动态光源交互与材质粒子精修 | `C2-2` | 未开始 | 太空地球运行时派生海洋高光粗糙度与球壳瑞利晨昏线 + 极寒雪地冷色包裹/微晶闪烁 |
 | P2 动态光源交互与材质粒子精修 | `C2-3` | 未开始 | 8 轮动态卷雪尾流（Wheel Spray）、等离子光针 `RT_UPSCALER_REACTIVE` 保护与全量收口验收 |
 
@@ -149,7 +149,7 @@ last_updated: 2026-12-08
 ## P2：运行时动态灯光、行星/冰雪材质精修与车轮卷雪收口
 
 ### `C2-1` 实现运行时动态挂灯、车头双聚光体积光锥与喷口点火脉冲照明
-- **状态**：未开始
+- **状态**：已完成
 - **范围**：
   - 新建 `src/Application/Game/NextWandering/World/RuntimeLights.{hpp,cpp}`
   - `src/Application/Game/NextWandering/NextWanderingGameInstance.{hpp,cpp}`

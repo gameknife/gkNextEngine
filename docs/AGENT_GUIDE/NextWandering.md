@@ -3,7 +3,8 @@
 `NextWandering` 是基于 `gkNextEngine` 纯原生 C++ 与 SCAD 工作流打造的极地科幻交互式 Demo：将 54 秒"暴雪露天矿场 8×8 运矿重卡车队 → 堆取料机与塔吊 → 巨型斗轮挖掘机与履带拱门 → 红光斜坡传送带与北侧工业区 → 行星发动机基座巨构城、贴装甲塔身穿云 → 12 辐炽橙喷口与主光柱白屏 → 地球顶冠云海与成片发动机光针 → 整颗地球转入背阳面、太阳从边缘升起、星海银河 → 穿过四环领航员国际空间站并定格"一镜到底实时光追长镜头（逐秒对照参考片排布），与 ***SnowRunner* 风格 8×8 重型极地卡车越野（分动箱 `L/A/H/R` + `AWD` + `DiffLock` 互锁 + 多挂点物理绞盘 + 四态冰雪路况）与火石保障区 N-017 的合同运输地图** 融为一体，并支持任意时刻 `Tab` 定格下车探索与一键无损回轨。
 
 相关设计文档：[NextWandering 设计与 MVP](../projects/nextwandering/nextwandering-mvp-design.md)、
-[货运任务地图（SnowRunner 式合同运输）](../projects/nextwandering/nextwandering-haul-design.md)。
+[货运任务地图（SnowRunner 式合同运输）](../projects/nextwandering/nextwandering-haul-design.md)、
+[UI 重设计（视觉语言、组件与管理主界面）](../projects/nextwandering/nextwandering-ui-design.md)。
 
 ## 1. 架构与目录
 
@@ -14,7 +15,7 @@
   - `World/`：`FAtmosphere`（`ApplyForShot` 按 `Shot/ShotStages.hpp` 的阶段时间做暴雪白屏、工业区浓雾、穿云白屏、等离子白屏、地球侧光、入夜与空间站补光的平滑过渡）、`FEnginePlume`、`FConvoySystem`（按载具编排朝向 `baseRot * +X` 驱动车队/闸门/8 轮与 `RestoreTransporter` 无损复原）、`FSurfaceQuery`（四态极地路况逐轮分类）、`FHaulBook`（纯逻辑合同簿：合同前置与状态、各车货舱、装卸 / 退回 / 救援规则、易碎货物抗震，读 `contracts.json`，单测直接覆盖）、`FHaulWorld`（把合同簿绑到场景：判定圈、货物道具随车与交付后摆放、`nw_state` 结构切换并停放其静态碰撞体、加油点、中继台信标、小地图）、`FSceneMotion`（按 SCAD 里声明的 `anim_*` 参数驱动场景里会动的机器：斗轮、塔吊、矿料流、空间站轮盘与沿路线行驶的矿卡，见 §2"会动的部件"）。
   - `Player/`：`FSuitPlayer`（`BeforeSceneRebuild` 注入 `we_suit.scad` 防寒服 Rig；步行 3C 移植自 NextDayz：加速度积分移动、读实测速度的混合空间、倾斜弹簧、头部看向镜头、起跳 / 滞空 / 落地三段、相机臂防穿墙，见 §7；1 km 边界提示）。
   - `Vehicle/`：`FTransporterVehicle`（16.5 t 8×8 双前桥阿克曼转向、8 轮空间最近邻映射、分动箱 `R/N/L/A/H` 与 `DiffLock` 互锁、深雪 `-0.22 m` 车轮视觉下陷与雪阻）、`FVehicleCamera`（SnowRunner 低角度看胎视角 + `C` 键通透驾驶室球形方向盘视角）、`FWinchSystem`（4 车身挂点、射程锚点评分、`AddForceAtPosition` 受控偏心拉拔 `<= 1.4*m*g` + 绷紧防溜索 + 3D 拉伸钢缆渲染）。
-  - `UI/WanderingHud.{hpp,cpp}`：2.39:1 宽银幕遮幅、第 10 节拍（`t = 49..54s`）左下角红条"领航员国际空间站"中英双语标题牌、SnowRunner 双底角仪表集群（油耗 / 货舱与易碎货物完好度 / 挡位盘 / AWD / DIFF / 8 轮实时状态）、右上合同面板、站点装卸提示、追踪目标的世界标记（出屏时贴边箭头）、`M` 轨道全图的"领航员空间站 · 地表调度"控制台（投影到实时地形上的站点圈 / 信标 / 车辆 / 追踪航线、标题与遥测、指北针、全部合同、左下路况图，相机爬升时的上行链路横幅）以及绞盘锚点圆标。
+  - `UI/`（视觉语言与布局见 [UI 设计](../projects/nextwandering/nextwandering-ui-design.md)）：`Kit/` 是工业硬科幻 UI kit（`UiTheme` 颜色与字体、`UiDraw` 切角面板 / 键帽 / 仪表、`UiAnim` 动效、`NotificationFeed` 通知与里程碑横幅、`UiGlyphs.inl` 预烘焙字形）；`WanderingHud` 只按模式分发；`CinemaHud` 是长镜头的电影模式（遮幅、时间轴、节拍标题牌、关键帧条）；`GroundHud` 是驾驶 / 步行 HUD（双底角仪表、合同面板、交互提示、追踪目标的世界标记、`Esc` 操作说明、绞盘锚点圆标）；`MapConsole` 是 `M` 轨道全图上的管理主界面（见 §8）。
 
 ## 2. SCAD 资产与地形契约
 
@@ -67,7 +68,9 @@
 | `Drive` | `T` | 停稳（≤ 2 m/s）在站点圈内：装货 / 卸货交付 / 在来源仓库退回货物 |
 | `Drive` | `B` | 呼叫救援：车上的货退回各自仓库，车送回车库停车位 |
 | `Foot` / `Drive` | `J` / `M` | 切换追踪的合同 / 镜头拉升到轨道全图或落回地面 |
+| `Foot` / `Drive` | `Esc` | 显隐操作说明面板 |
 | 全图 | `WASD`·左键拖动 / `Q`/`E`·右键拖动 / 滚轮 / `Shift` / `M`·`Esc` | 平移 / 旋转与俯仰 / 缩放 / 加速 / 返回地面（车拉手刹、人原地站立，其余车和人的按键无效） |
+| 全图 | 左键点选 / `1`/`2`/`3` / `Enter` / `N` | 选中站点、合同或车辆（点空白处取消）/ 切换合同、车队、站点页签 / 详情卡主操作（追踪合同、驾驶这台、把站点的合同设为目标）/ 开关 N-017 保障进度卡 |
 
 长镜头会读取应用数据目录里的 `longtake.wav`（Windows 默认是 `%APPDATA%/gkNext/NextWandering/longtake.wav`）。
 配乐跟随 54 秒镜头时钟，支持暂停、跳节拍与循环。文件由本机提供，随游戏启动读取。
@@ -89,6 +92,10 @@
   （权重最大的 clip）、`footOnGround`、`footJump`（`none` / `up` / `air` / `down`）、`footSurface`（脚下路况码）、
   `cameraArm`（相机臂当前长度，被挡时变短）、`suitColor`。
 - **货运查询**：`contractsDone` / `contractsTotal`、`completed`（已完成合同 id，逗号分隔）、`tracked`（追踪中的合同）、`nextStop`（追踪合同的下一站：车上有它要的货就是交付点，否则是取货点）、`activeTruck`、`bayUsed`、`bayCargo`（货物 id 列表）、`nearSite`（所在判定圈）、`fuelOpen`（已开放的加油站点）、`mapOpen`、`mapProgress`（0 = 地面相机，1 = 已到全图机位）、`mapSettled`、`flintIntegrity`（易碎货物完好度）、`relayDelivered`（`first_flint` 是否完成）。
+- **界面查询**：`controlsOpen`（`Esc` 操作说明面板）、`cinemaUi`（长镜头的时间轴与关键帧条是否显示，暂停或拖动时出现）；
+  管理主界面有 `mapTab`（`contracts` / `fleet` / `sites`）、`mapSelected`（`site:<id>` / `contract:<id>` /
+  `truck:<n>` / `n017`，空 = 未选）、`mapHover`（光标下的地图标记，同样的键）、`mapFocusX` / `mapFocusZ`
+  （全图相机看的地面点，验证平移与"镜头定位"）、`n017Progress`（已完成合同 / 合同总数，0..1）。
 - **常用构建与验收**：
 
 ```powershell
@@ -98,6 +105,7 @@
 .\gnb.bat validate --script assets/agentscripts/nextwandering-smoke.agentscript.json
 .\gnb.bat validate --script assets/agentscripts/nextwandering-snow.agentscript.json
 .\gnb.bat validate --script assets/agentscripts/nextwandering-haul.agentscript.json
+.\gnb.bat validate --script assets/agentscripts/nextwandering-console.agentscript.json
 $env:PYTHONUTF8=1; python tools/nextwandering/align.py --beats 1-10 --frames 40 --ui
 $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "21.25,34.25,43.25" --frames 40 --ui
 $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,170,230>0,430,0" --frames 40
@@ -230,7 +238,22 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
   高处整片盆地是灰的。
 - **HUD**：`FOrbitalMapHud` 带进度和相机信息；`Overlay`（进度 0.8 之后）显示控制台，`Transit` 显示爬升中的
   上行链路横幅。全图可见时地面 HUD（仪表、合同面板、装卸提示、目标标记）全部隐藏。
-- **验证**：`nextwandering-haul` 第 6 段打开全图，等 `mapSettled` 后截图，断言相机高于 400 m、车速低于 2 km/h，
+- **管理主界面**（`UI/MapConsole`，布局见 [UI 设计 §4.4](../projects/nextwandering/nextwandering-ui-design.md)）：
+  顶栏（页签、遥测、可点的 N-017 进度）、左栏页签列表、右侧详情卡和路况图都是真正的 ImGui 窗口，会吃掉鼠标；
+  地图上的标记画在背景 draw list 上。界面不改游戏状态：`FWanderingHud::Draw` 返回 `FHudActions`
+  （切页签、选中、悬停、镜头定位、追踪合同、驾驶这台），游戏在 `Draw` 之后的 `ApplyHudActions` 里统一执行；
+  选中状态 `FMapConsoleState` 归游戏所有，关闭全图时保留，场景加载 / 卸载时清空。
+  - **点选规则**：悬停要求 `!io.WantCaptureMouse`（光标在面板上时不拾取地图）；点击是左键松开、按下不归 ImGui
+    窗口所有、且按下到松开移动不超过 4 px，超过就是拖动平移。平移从按下的位置算起（左键按下时记下光标）。
+  - **驾驶这台**：`BoardTruck` 换车，取消正在进行的相机交接，再 `Close()` 全图；轨道下降本身落到新车的追车相机上。
+  - **站点的主操作**：`FHaulBook::ContractForSite` 取追踪中且仍需要该站点的合同，否则取第一个有未完成任务经过
+    该站点的进行中合同。
+  - **合同的系统归属**：`contracts.json` 的 `systems` 列出 N-017 的保障系统，每个合同用 `system` 指向一个；
+    站点有 `kind`（决定图标）和 `code`（站牌编号）。未知 system 会让加载失败。
+  - **脚本里的点击**：ImGui 把一次按下 / 松开分散到几帧处理，点击之后用 `wait-until` 等 `game.mapSelected`，
+    不要紧跟 `assert`。新加中文界面文字后跑 `python3 tools/nextwandering/ui_glyphs.py` 重新烘焙字形。
+- **验证**：`nextwandering-console` 覆盖悬停 / 点选、面板上拖动不平移、地图拖动平移、三个页签、`Enter` 追踪合同、
+  站点镜头定位、`N` 保障进度、关闭后保留选中，以及从车队卡片"驾驶这台"换车落地；`nextwandering-haul` 第 6 段打开全图，等 `mapSettled` 后截图，断言相机高于 400 m、车速低于 2 km/h，
   关闭后等 `mapProgress` 归零并断言相机回到地面；单测
   `FOrbitalMap lifts the ground camera over the whole area and lands back on it` 覆盖爬升单调、先升后移、
   无滚转、四角入画、中途反向连续和落回实时地面相机。

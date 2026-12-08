@@ -1,7 +1,7 @@
 ---
 title: "NextWandering UI 重设计：工业硬科幻的游戏内界面与轨道管理主界面"
 category: project
-status: 实施中
+status: 已实施
 owner: NextWandering
 created: 2026-12-08
 last_updated: 2026-12-08
@@ -12,8 +12,8 @@ last_updated: 2026-12-08
 > 现在的 HUD 是"圆角矩形 + 细蓝边 + 一行行文字"，全部用 ImGui 默认的一号字体，看起来像调试面板。
 > 本文定下游戏内全部界面的视觉语言、组件和布局：驾驶 HUD、步行 HUD、交互提示、通知、长镜头的电影模式，
 > 以及以 3D 轨道全图为核心的**管理主界面**（合同板、车队、站点信息卡、N-017 全局进度）。
-> 执行顺序见 [UI 重设计计划](nextwandering-ui-plan.md)。轨道全图的相机机制见
-> [AGENT_GUIDE §8](../../AGENT_GUIDE/NextWandering.md)。
+> 已全部实施。轨道全图的相机机制、管理主界面的点选规则、agent 查询与键位见
+> [AGENT_GUIDE §3 / §4 / §8](../../AGENT_GUIDE/NextWandering.md)。
 
 ## 1. 原则
 
@@ -219,8 +219,14 @@ last_updated: 2026-12-08
 - 不做标题画面、暂停菜单、设置页（本轮范围是游戏内界面）。
 - 不改玩法规则；"驾驶这台"只是把已有的换车逻辑接到界面上。
 
+## 7. 已知不足
+
+- 绞盘锚点圆标显示的是节点内部 id（如 `we_prop_signal_1`），还没有面向玩家的名字。
+- 全图上合同任务弧线的"货物 d/n"标签可能压到变暗站点的名字；车辆编号偶尔压到站点名。
+- 前置未满足（锁定）的合同不在站点卡的"供应"里标出。
+- 里程碑横幅一次只显示一条，连续完成时排队依次出现。
+
 ## 相关文档
 
-- [UI 重设计计划](nextwandering-ui-plan.md)
 - [货运任务地图](nextwandering-haul-design.md) · [玩法扩展构想](nextwandering-gameplay-ideas.md)
 - [AGENT_GUIDE/NextWandering.md](../../AGENT_GUIDE/NextWandering.md)

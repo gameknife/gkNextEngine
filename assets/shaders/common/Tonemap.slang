@@ -38,15 +38,103 @@ public float3 LinearSrgbToHdr10(float3 linearSrgbNits)
     return LinearToST2084UE(LinearSrgbToBt2020(linearSrgbNits));
 }
 
+public float3 AgX_Inset(float3 color)
+{
+    static const float3x3 kAgXInsetMatrix = float3x3(
+        0.842479062253094f,  0.0784335999999992f, 0.0792237451477643f,
+        0.0423282422610123f, 0.878468636469772f,  0.0791661274605434f,
+        0.0423756549057051f, 0.0784336f,          0.879142973793104f);
+    return mul(kAgXInsetMatrix, max(color, float3(0.0f)));
+}
+
+public float3 AgX_Outset(float3 color)
+{
+    static const float3x3 kAgXOutsetMatrix = float3x3(
+        1.19687900512017f,   -0.0980208811401368f, -0.0990297440797205f,
+       -0.0528968517574562f,  1.15190312990417f,   -0.0989611768448433f,
+       -0.0529716355144438f, -0.0980434501171241f,  1.15107367264116f);
+    return mul(kAgXOutsetMatrix, color);
+}
+
+float3 AgX_DefaultContrastApprox(float3 x)
+{
+    float3 x2 = x * x;
+    float3 x4 = x2 * x2;
+    return + 15.5f    * x4 * x2
+           - 40.14f   * x4 * x
+           + 31.96f   * x4
+           - 6.868f   * x2 * x
+           + 0.4298f  * x2
+           + 0.1191f  * x
+           - 0.00232f;
+}
+
+// Blender / Troy Sobotka AgX tonemapper calibrated to the engine's linear-to-display
+// middle-grey anchor (0.62 -> ~0.49, matching GT_Tonemapping while preserving hue and
+// naturally desaturating extreme highlights to incandescent white).
+public float3 AgX_Tonemapping(float3 color)
+{
+    static const float kMinEv = -12.47393f;
+    static const float kMaxEv = 4.026069f;
+    float3 val = AgX_Inset(color);
+    val = clamp(log2(max(val, float3(1.0e-10f))), kMinEv, kMaxEv);
+    val = (val - kMinEv) / (kMaxEv - kMinEv);
+    val = AgX_DefaultContrastApprox(val);
+    val = saturate(AgX_Outset(val));
+    return pow(val, float3(2.2f, 2.2f, 2.2f));
+}
+
+// Stephen Hill ACES RRT+ODT fit (row-major, linear display output matching GT/AgX exposure).
+public float3 ACES_Tonemapping_Linear(float3 color)
+{
+    static const float3x3 m1 = float3x3(
+        0.59719f, 0.35458f, 0.04823f,
+        0.07600f, 0.90834f, 0.01566f,
+        0.02840f, 0.13383f, 0.83777f);
+    static const float3x3 m2 = float3x3(
+        1.60475f, -0.53108f, -0.07367f,
+       -0.10208f,  1.10813f, -0.00605f,
+       -0.00327f, -0.07276f,  1.07602f);
+    float3 v = mul(m1, max(color, float3(0.0f)));
+    float3 a = v * (v + 0.0245786f) - 0.000090537f;
+    float3 b = v * (0.983729f * v + 0.4329510f) + 0.238081f;
+    return saturate(mul(m2, a / b));
+}
+
 public float3 SceneColorToLinearSrgbNits(float3 color, float paperWhiteNit)
 {
     float3 mapped = GT_Tonemapping(color / 2000.0) * 2000.0;
     return mapped * paperWhiteNit / 230.0;
 }
 
+public float3 SceneColorToLinearSrgbNitsAgX(float3 color, float paperWhiteNit)
+{
+    // Apply AgX gamut inset prior to HDR shoulder compression so high-luminance
+    // orange/blue emitters naturally desaturate toward white without neon hue skew.
+    float3 inset = AgX_Inset(color);
+    float3 mapped = GT_Tonemapping(inset / 2000.0) * 2000.0;
+    float3 outset = max(AgX_Outset(mapped), float3(0.0f));
+    float luma = dot(outset, float3(0.2126f, 0.7152f, 0.0722f));
+    float desat = saturate((luma - 600.0f) / 1400.0f) * 0.45f;
+    float3 hdrColor = lerp(outset, float3(luma), desat);
+    return hdrColor * paperWhiteNit / 230.0;
+}
+
 public float3 EncodeHdrOutput(float3 color, float paperWhiteNit, uint outputMode)
 {
     float3 linearSrgbNits = SceneColorToLinearSrgbNits(color, paperWhiteNit);
+    if (outputMode == HDR_OUTPUT_MODE_EXTENDED_SRGB_LINEAR)
+    {
+        return linearSrgbNits / 203.0;
+    }
+    return LinearSrgbToHdr10(linearSrgbNits);
+}
+
+public float3 EncodeHdrOutputWithOperator(float3 color, float paperWhiteNit, uint outputMode, uint tonemapOperator)
+{
+    float3 linearSrgbNits = tonemapOperator == 1u
+        ? SceneColorToLinearSrgbNitsAgX(color, paperWhiteNit)
+        : SceneColorToLinearSrgbNits(color, paperWhiteNit);
     if (outputMode == HDR_OUTPUT_MODE_EXTENDED_SRGB_LINEAR)
     {
         return linearSrgbNits / 203.0;

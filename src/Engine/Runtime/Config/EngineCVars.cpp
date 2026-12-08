@@ -163,6 +163,11 @@ namespace NextCVar
         GK_CVAR_BOOL("r.bloom", settings, BloomEnable, false, ECVarFlags::Archive, "Enable linear HDR dual-filter bloom before tone mapping");
         GK_CVAR_FLOAT_RANGE("r.bloom.intensity", settings, BloomIntensity, 0.18f, ECVarFlags::Archive, "Linear HDR bloom blend intensity", 0.0, 2.0);
         GK_CVAR_FLOAT_RANGE("r.bloom.threshold", settings, BloomThreshold, 1.15f, ECVarFlags::Archive, "Bloom luminance threshold relative to display white", 0.0, 50.0);
+        GK_CVAR_INT_RANGE("r.tonemap.operator", settings, TonemapOperator, 0, ECVarFlags::Archive, "Tone mapping operator (0=GT, 1=AgX, 2=ACES)", 0, 2);
+        GK_CVAR_FLOAT_RANGE("r.post.vignette", settings, PostVignette, 0.0f, ECVarFlags::Archive, "Linear HDR optical vignette strength (0=off)", 0.0, 2.0);
+        GK_CVAR_FLOAT_RANGE("r.post.halation", settings, PostHalation, 0.0f, ECVarFlags::Archive, "Red-sensitive film halation strength around high-contrast highlights (0=off)", 0.0, 1.0);
+        GK_CVAR_FLOAT_RANGE("r.post.chromaticAberration", settings, PostChromaticAberration, 0.0f, ECVarFlags::Archive, "Outer-ring radial chromatic aberration pixel scale (0=off)", 0.0, 4.0);
+        GK_CVAR_FLOAT_RANGE("r.post.filmGrain", settings, PostFilmGrain, 0.0f, ECVarFlags::Archive, "Luminance-envelope temporal film grain intensity (0=off)", 0.0, 0.25);
         GK_CVAR_BOOL("r.motionBlur", settings, MotionBlurEnable, false, ECVarFlags::Archive, "Enable motion blur in the realtime PathTracing main view");
         GK_CVAR_FLOAT_RANGE("r.motionBlur.shutterMs", settings, MotionBlurShutterMs, 8.3f, ECVarFlags::Archive, "Motion blur shutter duration in milliseconds", 0.0, 50.0);
         GK_CVAR_FLOAT_RANGE("r.motionBlur.maxPixels", settings, MotionBlurMaxPixels, 24.0f, ECVarFlags::Archive, "Maximum motion blur span in output pixels at 1080p", 0.0, 128.0);

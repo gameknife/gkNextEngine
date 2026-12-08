@@ -52,6 +52,7 @@ namespace NextWandering
         static void Apply(Assets::Scene& scene, const FAtmosphereConfig& config);
         static void ApplyForShot(Assets::Scene& scene, const FAtmosphereConfig& config,
                                  float shotTimeSeconds, bool spaceTransitionEnabled,
-                                 const FShotSkyInputs& sky = {}, bool gameplay = false);
+                                 const FShotSkyInputs& sky = {}, bool gameplay = false,
+                                 bool cinemaGrade = true);
     };
 }

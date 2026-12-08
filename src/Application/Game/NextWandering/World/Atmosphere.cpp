@@ -144,6 +144,71 @@ namespace NextWandering
             env.Atmosphere.FogStartDistance = glm::mix(env.Atmosphere.FogStartDistance, 0.0f, amount);
             env.Atmosphere.FogMaxOpacity = glm::mix(env.Atmosphere.FogMaxOpacity, 0.985f, amount);
         }
+
+        Assets::ColorGradingSetting LerpGrading(const Assets::ColorGradingSetting& a,
+                                                const Assets::ColorGradingSetting& b, float t)
+        {
+            Assets::ColorGradingSetting out{};
+            out.Slope = glm::mix(a.Slope, b.Slope, t);
+            out.Offset = glm::mix(a.Offset, b.Offset, t);
+            out.Power = glm::mix(a.Power, b.Power, t);
+            out.Saturation = glm::mix(a.Saturation, b.Saturation, t);
+            out.ShadowTint = glm::mix(a.ShadowTint, b.ShadowTint, t);
+            out.HighlightTint = glm::mix(a.HighlightTint, b.HighlightTint, t);
+            out.SplitToneStrength = glm::mix(a.SplitToneStrength, b.SplitToneStrength, t);
+            out.VignetteScale = glm::mix(a.VignetteScale, b.VignetteScale, t);
+            out.Enabled = a.Enabled || b.Enabled;
+            return out;
+        }
+
+        Assets::ColorGradingSetting BuildCinemaGrade(float shotTimeSeconds, bool spaceTransitionEnabled)
+        {
+            // Stage 1: Polar heavy-industry ground look (cool steel-cyan shadows, crisp black floor,
+            // slightly desaturated documentary winter palette with warm vehicle/beacon highlights).
+            Assets::ColorGradingSetting ground{};
+            ground.Slope = glm::vec3(0.96f, 0.99f, 1.04f);
+            ground.Offset = glm::vec3(-0.002f, -0.001f, 0.000f);
+            ground.Power = glm::vec3(1.05f, 1.04f, 1.02f);
+            ground.Saturation = 0.90f;
+            ground.ShadowTint = glm::vec3(0.86f, 0.95f, 1.08f);
+            ground.HighlightTint = glm::vec3(1.06f, 1.01f, 0.94f);
+            ground.SplitToneStrength = 0.28f;
+            ground.VignetteScale = 1.0f;
+            ground.Enabled = true;
+
+            if (!spaceTransitionEnabled)
+            {
+                return ground;
+            }
+
+            // Stage 2: Cloud crossing & nozzle ignition (cold storm clouds vs fiery orange-white plasma).
+            Assets::ColorGradingSetting nozzle{};
+            nozzle.Slope = glm::vec3(1.02f, 0.99f, 0.98f);
+            nozzle.Offset = glm::vec3(-0.003f, -0.002f, -0.001f);
+            nozzle.Power = glm::vec3(1.07f, 1.06f, 1.05f);
+            nozzle.Saturation = 0.96f;
+            nozzle.ShadowTint = glm::vec3(0.82f, 0.92f, 1.08f);
+            nozzle.HighlightTint = glm::vec3(1.12f, 1.01f, 0.88f);
+            nozzle.SplitToneStrength = 0.38f;
+            nozzle.VignetteScale = 1.0f;
+            nozzle.Enabled = true;
+
+            // Stage 3: Stratosphere & deep space / station (IMAX 70mm pure-black zero-lift contrast).
+            Assets::ColorGradingSetting space{};
+            space.Slope = glm::vec3(1.00f, 1.01f, 1.04f);
+            space.Offset = glm::vec3(0.0f, 0.0f, 0.0f);
+            space.Power = glm::vec3(1.04f, 1.03f, 1.01f);
+            space.Saturation = 1.04f;
+            space.ShadowTint = glm::vec3(0.92f, 0.96f, 1.04f);
+            space.HighlightTint = glm::vec3(1.04f, 1.02f, 0.98f);
+            space.SplitToneStrength = 0.16f;
+            space.VignetteScale = 0.85f;
+            space.Enabled = true;
+
+            const float uNozzle = SmoothStep(24.5f, 26.5f, shotTimeSeconds);
+            const float uSpace = SmoothStep(ShotStages::kEarthSwap - 0.15f, ShotStages::kEarthSwap + 1.35f, shotTimeSeconds);
+            return LerpGrading(LerpGrading(ground, nozzle, uNozzle), space, uSpace);
+        }
     }
 
     FHeightFog FHeightFog::Read(const Assets::EnvironmentSetting& env)
@@ -173,7 +238,7 @@ namespace NextWandering
 
     void FAtmosphere::ApplyForShot(Assets::Scene& scene, const FAtmosphereConfig& config,
                                    float shotTimeSeconds, bool spaceTransitionEnabled,
-                                   const FShotSkyInputs& sky, bool gameplay)
+                                   const FShotSkyInputs& sky, bool gameplay, bool cinemaGrade)
     {
         using namespace ShotStages;
         Assets::EnvironmentSetting& env = scene.GetEnvSettings();
@@ -182,6 +247,8 @@ namespace NextWandering
         env.SkyIdx = config.SkyIdx;
         ApplyGround(env, config);
         ApplyLocalClouds(env.Atmosphere, sky);
+        env.ColorGrading = cinemaGrade ? BuildCinemaGrade(shotTimeSeconds, spaceTransitionEnabled)
+                                       : Assets::ColorGradingSetting{};
         if (!spaceTransitionEnabled)
         {
             if (gameplay && env.HeightFogEnabled)

@@ -1565,8 +1565,20 @@ namespace Vulkan
         }
         lateToneMapping_.inputImage.reset();
         lateToneMapping_.outputImage.reset();
+        lateToneMapping_.postParamsBuffer.reset();
+        lateToneMapping_.postParamsMemory.reset();
         lateToneMapping_.inputInitialized = false;
         lateToneMapping_.outputInitialized = false;
+        {
+            lateToneMapping_.postParamsBuffer = std::make_unique<Buffer>(
+                Device(), 128,
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                    VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
+            lateToneMapping_.postParamsMemory = std::make_unique<DeviceMemory>(
+                lateToneMapping_.postParamsBuffer->AllocateMemory(
+                    VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                    {.AllocateFlags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT}));
+        }
         {
             lateToneMapping_.inputImage = std::make_unique<RenderImage>(
                 Device(), frame_.swapChain->OutputExtent(), VK_FORMAT_R16G16B16A16_SFLOAT,
@@ -1667,7 +1679,7 @@ namespace Vulkan
                 kTemporalPostFilterPushConstantSize));
         }
         overlay_.toneMappingPipeline.reset(new PipelineCommon::ZeroBindCustomPushConstantPipeline(
-            SwapChain(), "assets/shaders/Process.TonemapAfterUpscaler.comp.slang.spv", 80));
+            SwapChain(), "assets/shaders/Process.TonemapAfterUpscaler.comp.slang.spv", 88));
         if (!autoExposure_)
         {
             autoExposure_ = std::make_unique<AutoExposurePass>(Device());
@@ -2108,6 +2120,8 @@ namespace Vulkan
         temporalPostFilter_.pongInitialized = false;
         lateToneMapping_.inputImage.reset();
         lateToneMapping_.outputImage.reset();
+        lateToneMapping_.postParamsBuffer.reset();
+        lateToneMapping_.postParamsMemory.reset();
         lateToneMapping_.inputInitialized = false;
         lateToneMapping_.outputInitialized = false;
         frame_.commandBuffers.reset();
@@ -3291,6 +3305,74 @@ namespace Vulkan
              .layout = VK_IMAGE_LAYOUT_GENERAL},
             "tone mapping after upscaler");
 
+        struct FPostProcessParamsGpu
+        {
+            glm::vec4 cdlSlopeSaturation;
+            glm::vec4 cdlOffsetSplitStrength;
+            glm::vec4 cdlPowerVignette;
+            glm::vec4 shadowTintHalation;
+            glm::vec4 highlightTintGrain;
+            glm::vec4 opticsParams;
+            glm::uvec4 flagsAndCounts;
+            glm::vec4 anamorphicTint;
+        };
+        static_assert(sizeof(FPostProcessParamsGpu) == 128);
+
+        const bool cinemaPostAllowed = effectsAllowed &&
+            !frameSettings_.offlineProgressivePathTracing &&
+            !GOption->ReferenceMode &&
+            outputUbo.BackgroundMode != static_cast<uint32_t>(Assets::EBackgroundMode::Studio);
+        const auto activeScene = GetSceneShared();
+        const Assets::ColorGradingSetting grading = (cinemaPostAllowed && activeScene != nullptr)
+            ? activeScene->GetEnvSettings().ColorGrading
+            : Assets::ColorGradingSetting{};
+        const uint32_t tonemapOperator = (outputUbo.ShowHeatmap || outputUbo.GTAODebugMode != 0)
+            ? 0u
+            : static_cast<uint32_t>(std::clamp(settings.TonemapOperator, 0, 2));
+        const float effectiveVignette = cinemaPostAllowed
+            ? std::max(0.0f, settings.PostVignette * grading.VignetteScale)
+            : 0.0f;
+        const float effectiveHalation = cinemaPostAllowed ? std::max(0.0f, settings.PostHalation) : 0.0f;
+        const float effectiveCA = cinemaPostAllowed ? std::max(0.0f, settings.PostChromaticAberration) : 0.0f;
+        const float effectiveGrain = cinemaPostAllowed ? std::max(0.0f, settings.PostFilmGrain) : 0.0f;
+        const uint32_t postFlags = (cinemaPostAllowed && grading.Enabled) ? 1u : 0u;
+
+        VkDeviceAddress postParamsAddress = 0;
+        if (lateToneMapping_.postParamsBuffer != nullptr)
+        {
+            const FPostProcessParamsGpu postParams{
+                glm::vec4(grading.Slope, grading.Saturation),
+                glm::vec4(grading.Offset, grading.SplitToneStrength),
+                glm::vec4(grading.Power, effectiveVignette),
+                glm::vec4(grading.ShadowTint, effectiveHalation),
+                glm::vec4(grading.HighlightTint, effectiveGrain),
+                glm::vec4(effectiveCA, 0.0f, 0.0f, 0.0f),
+                glm::uvec4(tonemapOperator, outputUbo.TotalFrames, 0u, postFlags),
+                glm::vec4(0.42f, 0.72f, 1.0f, 0.0f),
+            };
+            BufferMemoryBarrier::Insert(
+                commandBuffer,
+                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                VK_PIPELINE_STAGE_TRANSFER_BIT,
+                lateToneMapping_.postParamsBuffer->Handle(),
+                VK_ACCESS_SHADER_READ_BIT,
+                VK_ACCESS_TRANSFER_WRITE_BIT);
+            vkCmdUpdateBuffer(
+                commandBuffer,
+                lateToneMapping_.postParamsBuffer->Handle(),
+                0,
+                sizeof(FPostProcessParamsGpu),
+                &postParams);
+            BufferMemoryBarrier::Insert(
+                commandBuffer,
+                VK_PIPELINE_STAGE_TRANSFER_BIT,
+                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                lateToneMapping_.postParamsBuffer->Handle(),
+                VK_ACCESS_TRANSFER_WRITE_BIT,
+                VK_ACCESS_SHADER_READ_BIT);
+            postParamsAddress = lateToneMapping_.postParamsBuffer->GetDeviceAddress();
+        }
+
         struct FPushConstants
         {
             uint32_t inputIndex;
@@ -3312,8 +3394,9 @@ namespace Vulkan
             uint32_t bloomWidth;
             uint32_t bloomHeight;
             float bloomIntensity;
+            VkDeviceAddress postParamsAddress;
         };
-        static_assert(sizeof(FPushConstants) == 80);
+        static_assert(sizeof(FPushConstants) == 88);
 
         const FPushConstants pushConstants{
             inputIndex,
@@ -3335,6 +3418,7 @@ namespace Vulkan
             bloomResult.width,
             bloomResult.height,
             bloomResult.intensity,
+            postParamsAddress,
         };
         overlay_.toneMappingPipeline->BindPipeline(commandBuffer, &pushConstants, sourceViewBankBase);
         vkCmdDispatch(

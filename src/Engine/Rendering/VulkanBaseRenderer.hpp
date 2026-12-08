@@ -761,6 +761,9 @@ namespace Vulkan
         {
             std::unique_ptr<RenderImage> inputImage;
             std::unique_ptr<RenderImage> outputImage;
+            // Backing memory must outlive the buffer bound to it.
+            std::unique_ptr<DeviceMemory> postParamsMemory;
+            std::unique_ptr<Buffer> postParamsBuffer;
             bool inputInitialized = false;
             bool outputInitialized = false;
         };

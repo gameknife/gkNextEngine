@@ -103,6 +103,19 @@ namespace Assets
         Studio = 1,
     };
 
+    struct ColorGradingSetting
+    {
+        glm::vec3 Slope{1.0f, 1.0f, 1.0f};
+        glm::vec3 Offset{0.0f, 0.0f, 0.0f};
+        glm::vec3 Power{1.0f, 1.0f, 1.0f};
+        float Saturation = 1.0f;
+        glm::vec3 ShadowTint{1.0f, 1.0f, 1.0f};
+        glm::vec3 HighlightTint{1.0f, 1.0f, 1.0f};
+        float SplitToneStrength = 0.0f;
+        float VignetteScale = 1.0f;
+        bool Enabled = false;
+    };
+
     struct EnvironmentSetting
     {
         EnvironmentSetting()
@@ -128,6 +141,7 @@ namespace Assets
             SkyRotation = 0;
             SunRotation = 0.5f;   
             SunElevation = std::atan(0.75f);
+            ColorGrading = {};
         }
 
         glm::vec3 SunDirection() const 
@@ -195,6 +209,7 @@ namespace Assets
         glm::vec3 SunColor{1.0f};
         glm::vec3 SkyColor{1.0f};
         AtmosphereSetting Atmosphere;
+        ColorGradingSetting ColorGrading;
 
         std::vector<Camera> cameras;
     };

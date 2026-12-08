@@ -140,6 +140,11 @@ struct UserSettings final
     bool BloomEnable = false;
     float BloomIntensity = 0.18f;
     float BloomThreshold = 1.15f;
+    int32_t TonemapOperator = 0; // 0 = GT, 1 = AgX, 2 = ACES
+    float PostVignette = 0.0f;
+    float PostHalation = 0.0f;
+    float PostChromaticAberration = 0.0f;
+    float PostFilmGrain = 0.0f;
     bool MotionBlurEnable = false;
     float MotionBlurShutterMs = 8.3f;
     float MotionBlurMaxPixels = 24.0f;

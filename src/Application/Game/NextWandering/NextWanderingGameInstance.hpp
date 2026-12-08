@@ -168,6 +168,7 @@ private:
     bool plumeLockToShot_ = false;
     bool volumetricClouds_ = true;
     bool snowEnabled_ = true;
+    bool cinemaGrade_ = true;
     bool infiniteFuel_ = false;
     bool debugHud_ = false;
     float letterboxAlpha_ = 1.0f;

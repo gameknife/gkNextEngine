@@ -196,6 +196,11 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     cvars.SetDefaultFromString("r.bloom", "true", &error);
     cvars.SetDefaultFromString("r.bloom.intensity", "0.26", &error);
     cvars.SetDefaultFromString("r.bloom.threshold", "1.05", &error);
+    cvars.SetDefaultFromString("r.tonemap.operator", "1", &error);
+    cvars.SetDefaultFromString("r.post.vignette", "0.28", &error);
+    cvars.SetDefaultFromString("r.post.halation", "0.06", &error);
+    cvars.SetDefaultFromString("r.post.chromaticAberration", "0.45", &error);
+    cvars.SetDefaultFromString("r.post.filmGrain", "0.028", &error);
     cvars.SetDefaultFromString("r.motionBlur", "true", &error);
     cvars.SetDefaultFromString("r.motionBlur.shutterMs", "40", &error);
     cvars.SetDefaultFromString("r.motionBlur.maxPixels", "96", &error);
@@ -212,6 +217,8 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                        "Render the engine and Earth clouds as local volumes");
     cvars.RegisterBool("nw.snow", true, &snowEnabled_, NextCVar::ECVarFlags::None,
                        "Render windblown snow in the ground-level views");
+    cvars.RegisterBool("nw.cinemaGrade", true, &cinemaGrade_, NextCVar::ECVarFlags::None,
+                       "Apply stage-driven ASC CDL and split-toning film color grading");
     cvars.RegisterBool("nw.infiniteFuel", false, &infiniteFuel_, NextCVar::ECVarFlags::None,
                        "Disable diesel consumption while driving the 8x8 transporter");
     cvars.RegisterBool("nw.debugHud", false, &debugHud_, NextCVar::ECVarFlags::None,
@@ -1113,7 +1120,7 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float dt)
     sky.HasStationAxis = levelIndex_.HasStationAxis;
     sky.StationAxis = levelIndex_.StationAxis;
     const bool gameplay = mode_ == EMode::Foot || mode_ == EMode::Drive;
-    NextWandering::FAtmosphere::ApplyForShot(scene, config_.Atmosphere, shotTime, inShot, sky, gameplay);
+    NextWandering::FAtmosphere::ApplyForShot(scene, config_.Atmosphere, shotTime, inShot, sky, gameplay, cinemaGrade_);
     if (weatherHandoffSeconds_ > 0.0f)
     {
         const float weight = 1.0f - glm::smoothstep(0.0f, kWeatherHandoffSeconds, weatherHandoffSeconds_);
@@ -1126,6 +1133,7 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float dt)
         Assets::EnvironmentSetting& env = scene.GetEnvSettings();
         env.Atmosphere.FogDensity *= 1.0f - 0.8f * clear;
         env.Atmosphere.FogMaxOpacity *= 1.0f - 0.55f * clear;
+        env.ColorGrading.VignetteScale *= 1.0f - clear;
     }
 
     // Pure f(shotTime) layer visibility. One continuous camera: the ground layer (mine, industry,

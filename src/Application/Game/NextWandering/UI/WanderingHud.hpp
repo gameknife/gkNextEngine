@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Engine/Common/CoreMinimal.hpp"
+#include "Application/Game/NextWandering/UI/Kit/NotificationFeed.hpp"
+#include "Application/Game/NextWandering/UI/Kit/UiAnim.hpp"
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
 #include "Application/Game/NextWandering/World/HaulWorld.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
@@ -42,7 +44,8 @@ namespace NextWandering
         bool ShowHud = true;
         bool LiveScad = false;
         std::string LiveError;
-        std::string Toast;
+        // nw.debugHud: mode, beat and shot time for development; never part of the player UI.
+        bool DebugHud = false;
 
         // Foot scouting prompts
         bool NearTransporter = false;
@@ -89,6 +92,17 @@ namespace NextWandering
     class FWanderingHud
     {
     public:
-        void Draw(const FHudSnapshot& snapshot) const;
+        void Draw(const FHudSnapshot& snapshot);
+
+        void Notify(Ui::ENoticeKind kind, std::string title, std::string detail = {}, float seconds = 0.0f)
+        {
+            notices_.Push(kind, std::move(title), std::move(detail), seconds);
+        }
+        void ClearNotices() { notices_.Clear(); }
+        const std::string& LatestNotice() const { return notices_.LatestText(); }
+
+    private:
+        Ui::FUiAnim anim_;
+        Ui::FNotificationFeed notices_;
     };
 }

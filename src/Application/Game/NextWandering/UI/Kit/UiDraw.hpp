@@ -1,0 +1,63 @@
+#pragma once
+
+#include "Engine/Common/CoreMinimal.hpp"
+#include "Application/Game/NextWandering/UI/Kit/UiTheme.hpp"
+
+#include <string_view>
+
+#include <glm/glm.hpp>
+#include <imgui.h>
+
+namespace NextWandering::Ui
+{
+    // Drawing primitives of the NextWandering UI kit (design §3). All sizes are in reference
+    // pixels at 1080p unless the name says otherwise; the functions apply Px() themselves.
+
+    struct FPlateStyle
+    {
+        ImU32 Fill = Col::Plate;
+        ImU32 Outline = 0;         // 0 = no outline
+        ImU32 AccentBar = 0;       // 0 = no left accent bar
+        float Chamfer = 10.0f;     // top-right and bottom-left corner cut
+    };
+
+    // Chamfered plate (screen-space rect, already scaled).
+    void Plate(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, const FPlateStyle& style = {});
+
+    ImVec2 Measure(EFont role, std::string_view text, float sizeScale = 1.0f);
+    // Text in a font role; returns the advance width. `shadow` adds a soft 1 px drop shadow.
+    float Text(ImDrawList* dl, EFont role, ImVec2 pos, ImU32 colour, std::string_view text, float alpha,
+               bool shadow = false, float sizeScale = 1.0f);
+    // Wrapped text; returns its height.
+    float TextWrapped(ImDrawList* dl, EFont role, ImVec2 pos, ImU32 colour, std::string_view text, float wrapWidth,
+                      float alpha);
+    // Upper-case Latin caption with widened letter spacing (codes such as "CN171-11"); returns width.
+    float Caption(ImDrawList* dl, ImVec2 pos, ImU32 colour, std::string_view text, float alpha);
+    float CaptionWidth(std::string_view text);
+
+    // Keycap: a small raised square with the key's label; returns its width.
+    float Keycap(ImDrawList* dl, ImVec2 pos, std::string_view key, float alpha, bool active = false);
+    float KeycapWidth(std::string_view key);
+    // "[key] action" pair; returns the total width.
+    float KeyHint(ImDrawList* dl, ImVec2 pos, std::string_view key, std::string_view action, float alpha,
+                  ImU32 actionColour = Col::Text);
+    float KeyHintWidth(std::string_view key, std::string_view action);
+
+    // Segmented meter in a screen rect.
+    void SegmentMeter(ImDrawList* dl, ImVec2 min, ImVec2 max, float value, int segments, ImU32 fill, float alpha,
+                      ImU32 empty = IM_COL32(255, 255, 255, 30));
+
+    // Chinese title with a small English code after it; returns the line height.
+    float SectionTitle(ImDrawList* dl, ImVec2 pos, std::string_view title, std::string_view code, float alpha,
+                       ImU32 colour = Col::Text);
+
+    // 45-degree warning stripes with centred text.
+    void HazardBanner(ImDrawList* dl, ImVec2 min, ImVec2 max, std::string_view text, ImU32 stripe, float alpha);
+
+    // FontAwesome glyph (UTF-8, e.g. ICON_FA_WAREHOUSE) in the bold font, centred on `centre`.
+    void Icon(ImDrawList* dl, ImVec2 centre, std::string_view glyph, ImU32 colour, float alpha, float sizeScale = 1.0f);
+
+    // World -> screen through a view-projection (false when behind the camera or far off screen).
+    bool Project(const glm::vec3& world, const glm::mat4& viewProj, const ImGuiViewport* vp, ImVec2& out,
+                 float margin = 1.05f);
+}

@@ -1,0 +1,231 @@
+#include "Engine/Common/CoreMinimal.hpp"
+#include "Application/Game/NextWandering/UI/Kit/UiDraw.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cfloat>
+#include <cmath>
+#include <string>
+
+namespace NextWandering::Ui
+{
+    void Plate(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, const FPlateStyle& style)
+    {
+        const float c = std::min({Px(style.Chamfer), (max.x - min.x) * 0.3f, (max.y - min.y) * 0.3f});
+        const ImVec2 pts[6] = {
+            {min.x, min.y}, {max.x - c, min.y}, {max.x, min.y + c}, {max.x, max.y}, {min.x + c, max.y}, {min.x, max.y - c},
+        };
+        dl->AddConvexPolyFilled(pts, 6, Alpha(style.Fill, alpha));
+        if (style.Outline != 0)
+        {
+            dl->AddPolyline(pts, 6, Alpha(style.Outline, alpha), ImDrawFlags_Closed, std::max(1.0f, Px(1.0f)));
+        }
+        if (style.AccentBar != 0)
+        {
+            const float w = std::max(2.0f, Px(3.0f));
+            dl->AddRectFilled(ImVec2(min.x, min.y), ImVec2(min.x + w, max.y - c), Alpha(style.AccentBar, alpha));
+        }
+    }
+
+    ImVec2 Measure(EFont role, std::string_view text, float sizeScale)
+    {
+        ImFont* font = Font(role);
+        return font->CalcTextSizeA(Size(role) * sizeScale, FLT_MAX, 0.0f, text.data(), text.data() + text.size());
+    }
+
+    float Text(ImDrawList* dl, EFont role, ImVec2 pos, ImU32 colour, std::string_view text, float alpha, bool shadow,
+               float sizeScale)
+    {
+        if (text.empty())
+        {
+            return 0.0f;
+        }
+        ImFont* font = Font(role);
+        const float size = Size(role) * sizeScale;
+        if (shadow)
+        {
+            const float o = std::max(1.0f, Px(1.2f));
+            dl->AddText(font, size, ImVec2(pos.x + o, pos.y + o), Alpha(Col::Shadow, alpha), text.data(),
+                        text.data() + text.size());
+        }
+        dl->AddText(font, size, pos, Alpha(colour, alpha), text.data(), text.data() + text.size());
+        return font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.data(), text.data() + text.size()).x;
+    }
+
+    float TextWrapped(ImDrawList* dl, EFont role, ImVec2 pos, ImU32 colour, std::string_view text, float wrapWidth,
+                      float alpha)
+    {
+        if (text.empty())
+        {
+            return 0.0f;
+        }
+        ImFont* font = Font(role);
+        const float size = Size(role);
+        dl->AddText(font, size, pos, Alpha(colour, alpha), text.data(), text.data() + text.size(), wrapWidth);
+        return font->CalcTextSizeA(size, FLT_MAX, wrapWidth, text.data(), text.data() + text.size()).y;
+    }
+
+    namespace
+    {
+        constexpr float kCaptionTracking = 1.6f;
+
+        std::string Upper(std::string_view text)
+        {
+            std::string out(text);
+            for (char& ch : out)
+            {
+                ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+            }
+            return out;
+        }
+    }
+
+    float CaptionWidth(std::string_view text)
+    {
+        const std::string upper = Upper(text);
+        ImFont* font = Font(EFont::Caption);
+        const float size = Size(EFont::Caption);
+        float w = 0.0f;
+        for (char ch : upper)
+        {
+            w += font->CalcTextSizeA(size, FLT_MAX, 0.0f, &ch, &ch + 1).x + Px(kCaptionTracking);
+        }
+        return std::max(0.0f, w - Px(kCaptionTracking));
+    }
+
+    float Caption(ImDrawList* dl, ImVec2 pos, ImU32 colour, std::string_view text, float alpha)
+    {
+        const std::string upper = Upper(text);
+        ImFont* font = Font(EFont::Caption);
+        const float size = Size(EFont::Caption);
+        float x = pos.x;
+        for (char ch : upper)
+        {
+            dl->AddText(font, size, ImVec2(x, pos.y), Alpha(colour, alpha), &ch, &ch + 1);
+            x += font->CalcTextSizeA(size, FLT_MAX, 0.0f, &ch, &ch + 1).x + Px(kCaptionTracking);
+        }
+        return std::max(0.0f, x - pos.x - Px(kCaptionTracking));
+    }
+
+    float KeycapWidth(std::string_view key)
+    {
+        return std::max(Px(24.0f), Measure(EFont::Bold, key, 0.82f).x + Px(12.0f));
+    }
+
+    float Keycap(ImDrawList* dl, ImVec2 pos, std::string_view key, float alpha, bool active)
+    {
+        const float w = KeycapWidth(key);
+        const float h = Px(24.0f);
+        const ImVec2 max(pos.x + w, pos.y + h);
+        const float r = Px(3.0f);
+        dl->AddRectFilled(ImVec2(pos.x, pos.y + Px(2.0f)), ImVec2(max.x, max.y + Px(2.0f)),
+                          Alpha(IM_COL32(0, 0, 0, 150), alpha), r);
+        dl->AddRectFilled(pos, max, Alpha(active ? Col::Amber : IM_COL32(226, 232, 238, 240), alpha), r);
+        const ImVec2 ts = Measure(EFont::Bold, key, 0.82f);
+        dl->AddText(Font(EFont::Bold), Size(EFont::Bold) * 0.82f,
+                    ImVec2(pos.x + (w - ts.x) * 0.5f, pos.y + (h - ts.y) * 0.5f), Alpha(Col::Ink, alpha),
+                    key.data(), key.data() + key.size());
+        return w;
+    }
+
+    float KeyHintWidth(std::string_view key, std::string_view action)
+    {
+        return KeycapWidth(key) + Px(7.0f) + Measure(EFont::Body, action).x;
+    }
+
+    float KeyHint(ImDrawList* dl, ImVec2 pos, std::string_view key, std::string_view action, float alpha,
+                  ImU32 actionColour)
+    {
+        const float kw = Keycap(dl, pos, key, alpha);
+        const ImVec2 ts = Measure(EFont::Body, action);
+        const float tw = Text(dl, EFont::Body, ImVec2(pos.x + kw + Px(7.0f), pos.y + (Px(24.0f) - ts.y) * 0.5f),
+                              actionColour, action, alpha, true);
+        return kw + Px(7.0f) + tw;
+    }
+
+    void SegmentMeter(ImDrawList* dl, ImVec2 min, ImVec2 max, float value, int segments, ImU32 fill, float alpha,
+                      ImU32 empty)
+    {
+        segments = std::max(1, segments);
+        const float gap = std::max(1.0f, Px(3.0f));
+        const float w = (max.x - min.x - gap * static_cast<float>(segments - 1)) / static_cast<float>(segments);
+        const float v = std::clamp(value, 0.0f, 1.0f) * static_cast<float>(segments);
+        // Parallelogram segments, slanted like the plates' chamfer.
+        const float slant = std::min(w * 0.35f, (max.y - min.y) * 0.45f);
+        for (int i = 0; i < segments; ++i)
+        {
+            const float x0 = min.x + static_cast<float>(i) * (w + gap);
+            const float x1 = x0 + w;
+            const float f = std::clamp(v - static_cast<float>(i), 0.0f, 1.0f);
+            const ImVec2 quad[4] = {{x0 + slant, min.y}, {x1, min.y}, {x1 - slant, max.y}, {x0, max.y}};
+            dl->AddConvexPolyFilled(quad, 4, Alpha(empty, alpha));
+            if (f > 0.0f)
+            {
+                const float xf = x0 + (x1 - x0) * f;
+                const ImVec2 part[4] = {{std::min(x0 + slant, xf), min.y}, {xf, min.y}, {std::max(x0, xf - slant), max.y},
+                                        {x0, max.y}};
+                dl->AddConvexPolyFilled(part, 4, Alpha(fill, alpha));
+            }
+        }
+    }
+
+    float SectionTitle(ImDrawList* dl, ImVec2 pos, std::string_view title, std::string_view code, float alpha,
+                       ImU32 colour)
+    {
+        const ImVec2 ts = Measure(EFont::Bold, title);
+        Text(dl, EFont::Bold, pos, colour, title, alpha, true);
+        if (!code.empty())
+        {
+            const float ch = Measure(EFont::Caption, "A").y;
+            Caption(dl, ImVec2(pos.x + ts.x + Px(10.0f), pos.y + ts.y - ch - Px(2.0f)), Col::TextDim, code, alpha);
+        }
+        return ts.y;
+    }
+
+    void HazardBanner(ImDrawList* dl, ImVec2 min, ImVec2 max, std::string_view text, ImU32 stripe, float alpha)
+    {
+        dl->AddRectFilled(min, max, Alpha(IM_COL32(10, 10, 12, 220), alpha));
+        const float h = max.y - min.y;
+        const float band = Px(5.0f);
+        dl->PushClipRect(min, ImVec2(max.x, min.y + band), true);
+        for (float x = min.x - h; x < max.x + h; x += Px(14.0f))
+        {
+            dl->AddQuadFilled(ImVec2(x, min.y + band), ImVec2(x + Px(7.0f), min.y + band), ImVec2(x + Px(7.0f) + band, min.y),
+                              ImVec2(x + band, min.y), Alpha(stripe, alpha));
+        }
+        dl->PopClipRect();
+        dl->PushClipRect(ImVec2(min.x, max.y - band), max, true);
+        for (float x = min.x - h; x < max.x + h; x += Px(14.0f))
+        {
+            dl->AddQuadFilled(ImVec2(x, max.y), ImVec2(x + Px(7.0f), max.y), ImVec2(x + Px(7.0f) + band, max.y - band),
+                              ImVec2(x + band, max.y - band), Alpha(stripe, alpha));
+        }
+        dl->PopClipRect();
+        const ImVec2 ts = Measure(EFont::Bold, text);
+        Text(dl, EFont::Bold, ImVec2((min.x + max.x - ts.x) * 0.5f, (min.y + max.y - ts.y) * 0.5f), stripe, text, alpha);
+    }
+
+    void Icon(ImDrawList* dl, ImVec2 centre, std::string_view glyph, ImU32 colour, float alpha, float sizeScale)
+    {
+        const ImVec2 ts = Measure(EFont::Bold, glyph, sizeScale);
+        dl->AddText(Font(EFont::Bold), Size(EFont::Bold) * sizeScale, ImVec2(centre.x - ts.x * 0.5f, centre.y - ts.y * 0.5f),
+                    Alpha(colour, alpha), glyph.data(), glyph.data() + glyph.size());
+    }
+
+    bool Project(const glm::vec3& world, const glm::mat4& viewProj, const ImGuiViewport* vp, ImVec2& out, float margin)
+    {
+        const glm::vec4 clip = viewProj * glm::vec4(world, 1.0f);
+        if (clip.w <= 0.25f)
+        {
+            return false;
+        }
+        const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+        if (std::abs(ndc.x) > margin || std::abs(ndc.y) > margin)
+        {
+            return false;
+        }
+        out.x = vp->Pos.x + (ndc.x * 0.5f + 0.5f) * vp->Size.x;
+        out.y = vp->Pos.y + (0.5f - ndc.y * 0.5f) * vp->Size.y;
+        return true;
+    }
+}

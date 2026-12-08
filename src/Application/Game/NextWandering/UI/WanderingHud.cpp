@@ -1,6 +1,8 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/UI/WanderingHud.hpp"
 
+#include "Application/Game/NextWandering/UI/Kit/UiDraw.hpp"
+
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
@@ -699,13 +701,17 @@ namespace NextWandering
         }
     }
 
-    void FWanderingHud::Draw(const FHudSnapshot& snapshot) const
+    void FWanderingHud::Draw(const FHudSnapshot& snapshot)
     {
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         if (!vp || vp->Size.x <= 1.0f || vp->Size.y <= 1.0f)
         {
             return;
         }
+        const float dt = ImGui::GetIO().DeltaTime;
+        Ui::BeginFrame(vp);
+        anim_.BeginFrame(dt);
+        notices_.Update(dt);
         ImDrawList* draw = ImGui::GetBackgroundDrawList(const_cast<ImGuiViewport*>(vp));
 
         // 2.39:1 cinema letterbox bars during Shot mode (smoothly retracts on roam/drive).
@@ -786,7 +792,7 @@ namespace NextWandering
         const ImVec2 headerSize = ImGui::CalcTextSize(header.c_str());
         const ImVec2 boxMin(vp->Pos.x + pad, vp->Pos.y + pad);
         const ImVec2 boxMax(boxMin.x + headerSize.x + 22.0f, boxMin.y + headerSize.y + 14.0f);
-        if (!mapUp)
+        if (snapshot.DebugHud)
         {
             fg->AddRectFilled(boxMin, boxMax, IM_COL32(10, 16, 26, 200), 4.0f);
             fg->AddRect(boxMin, boxMax, IM_COL32(82, 168, 255, 165), 4.0f);
@@ -991,19 +997,11 @@ namespace NextWandering
 
         if (!snapshot.LiveError.empty())
         {
-            const std::string errText = "SCAD ERROR: " + snapshot.LiveError;
-            fg->AddText(ImVec2(vp->Pos.x + pad, boxMax.y + 10.0f), IM_COL32(255, 110, 90, 255), errText.c_str());
+            const std::string errText = "SCAD 错误：" + snapshot.LiveError;
+            const ImVec2 es = Ui::Measure(Ui::EFont::Bold, errText);
+            const ImVec2 e0(vp->Pos.x + (vp->Size.x - es.x) * 0.5f - Ui::Px(24.0f), vp->Pos.y + Ui::Px(18.0f));
+            Ui::HazardBanner(fg, e0, ImVec2(e0.x + es.x + Ui::Px(48.0f), e0.y + es.y + Ui::Px(22.0f)), errText, Ui::Col::Danger, 1.0f);
         }
-        else if (!snapshot.Toast.empty())
-        {
-            // Dark backing so it reads over snow; above the hint strip while the map covers the top-left.
-            const ImVec2 tsz = ImGui::CalcTextSize(snapshot.Toast.c_str());
-            const ImVec2 t0 = haul.ShowMap
-                ? ImVec2(vp->Pos.x + (vp->Size.x - tsz.x) * 0.5f, vp->Pos.y + vp->Size.y - 72.0f - tsz.y)
-                : ImVec2(vp->Pos.x + pad + 2.0f, boxMax.y + 12.0f);
-            fg->AddRectFilled(ImVec2(t0.x - 10.0f, t0.y - 6.0f), ImVec2(t0.x + tsz.x + 10.0f, t0.y + tsz.y + 6.0f),
-                              IM_COL32(10, 16, 26, 200), 4.0f);
-            fg->AddText(t0, IM_COL32(150, 228, 255, 255), snapshot.Toast.c_str());
-        }
+        notices_.Draw(fg, vp, 1.0f);
     }
 }

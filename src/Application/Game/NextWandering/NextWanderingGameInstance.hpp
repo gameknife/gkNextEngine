@@ -33,6 +33,7 @@ public:
 
     void ConfigureCVars(NextCVar::FCVarSystem& cvars) override;
     void RegisterAgentQueries(Runtime::Agent::FAgentQueryRegistry& reg) override;
+    void OnInitUI() override;
     void OnInit() override;
     void OnTick(double deltaSeconds) override;
     void OnDestroy() override;
@@ -150,6 +151,7 @@ private:
     bool volumetricClouds_ = true;
     bool snowEnabled_ = true;
     bool infiniteFuel_ = false;
+    bool debugHud_ = false;
     float letterboxAlpha_ = 1.0f;
 
     // Shared directional & driving input state
@@ -169,6 +171,4 @@ private:
     glm::dvec2 lastMouse_{0.0, 0.0};
     bool hasLastMouse_ = false;
 
-    std::string toast_;
-    float toastTimer_ = 0.0f;
 };

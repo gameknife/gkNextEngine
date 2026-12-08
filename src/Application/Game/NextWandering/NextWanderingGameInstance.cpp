@@ -4,6 +4,7 @@
 #include "Application/Game/NextWandering/Shot/ShotStages.hpp"
 #include "Application/Game/NextWandering/World/Atmosphere.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
+#include "Application/Game/NextWandering/UI/Kit/UiTheme.hpp"
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
 #include "Engine/Assets/GPU/UniformBuffer.hpp"
@@ -212,6 +213,8 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                        "Render windblown snow in the ground-level views");
     cvars.RegisterBool("nw.infiniteFuel", false, &infiniteFuel_, NextCVar::ECVarFlags::None,
                        "Disable diesel consumption while driving the 8x8 transporter");
+    cvars.RegisterBool("nw.debugHud", false, &debugHud_, NextCVar::ECVarFlags::None,
+                       "Show the development overlay (mode, beat, shot time) over the player UI");
     // Only records the request: moving the truck mid-cvar-write would race the physics tick.
     cvars.RegisterString("nw.debugWarp", "", &debugWarp_, NextCVar::ECVarFlags::None,
                          "Debug: warp the truck (Drive) or the suit (Foot) to a haul site id; from the film, "
@@ -765,7 +768,6 @@ void NextWanderingGameInstance::HaulInteract()
     SyncCargoLoad();
     if (!res.Completed.empty())
     {
-        std::string text;
         for (const std::string& id : res.Completed)
         {
             const int c = book.FindContract(id);
@@ -774,13 +776,11 @@ void NextWanderingGameInstance::HaulInteract()
                 continue;
             }
             const NextWandering::FContractDef& def = book.Contracts()[static_cast<size_t>(c)];
-            text += fmt::format("{}合同完成：{}{}{}", text.empty() ? "" : "\n", def.Title,
-                                def.Reward.empty() ? "" : " —— ", def.Reward);
+            hud_.Notify(NextWandering::Ui::ENoticeKind::Milestone, def.Title, def.Reward);
         }
-        PushToast(text, 6.0f);
         return;
     }
-    PushToast(res.Message, res.Ok ? 3.0f : 2.6f);
+    hud_.Notify(res.Ok ? NextWandering::Ui::ENoticeKind::Success : NextWandering::Ui::ENoticeKind::Warning, res.Message);
 }
 
 void NextWanderingGameInstance::RecoverToGarage()
@@ -1224,14 +1224,6 @@ uint32_t NextWanderingGameInstance::GetFrameRateLimit() const
 void NextWanderingGameInstance::OnTick(double deltaSeconds)
 {
     const float dt = static_cast<float>(std::min(deltaSeconds, 0.1));
-    if (toastTimer_ > 0.0f)
-    {
-        toastTimer_ = std::max(0.0f, toastTimer_ - dt);
-        if (toastTimer_ <= 0.0f)
-        {
-            toast_.clear();
-        }
-    }
 
     std::string reloadPath;
     if (liveWatcher_.Tick(dt, reloadPath))
@@ -1479,7 +1471,7 @@ bool NextWanderingGameInstance::OnRenderUI()
     snap.ShowHud = showHud_;
     snap.LiveScad = liveWatcher_.IsLive();
     snap.LiveError = liveWatcher_.LastError();
-    snap.Toast = toast_;
+    snap.DebugHud = debugHud_;
 
     snap.NearTransporter = (mode_ == EMode::Foot && nearTransporterIdx_ >= 0);
     snap.NearTransporterDist = nearTransporterDist_;
@@ -1935,6 +1927,19 @@ const char* NextWanderingGameInstance::ModeName() const
 
 void NextWanderingGameInstance::PushToast(std::string message, float seconds)
 {
-    toast_ = std::move(message);
-    toastTimer_ = seconds;
+    hud_.Notify(NextWandering::Ui::ENoticeKind::Info, std::move(message), {}, seconds);
+}
+
+void NextWanderingGameInstance::OnInitUI()
+{
+    NextGameInstanceBase::OnInitUI();
+    // Contract text goes into the bold fonts' glyph set; the UI's own strings are in UiGlyphs.inl.
+    std::vector<uint8_t> bytes;
+    std::string contracts;
+    if (Utilities::Package::FPackageFileSystem::GetInstance().LoadFile(kContractsPath, bytes))
+    {
+        contracts.assign(bytes.begin(), bytes.end());
+    }
+    const float uiScale = GetEngine().GetUiHost() ? GetEngine().GetUiHost()->GetUiScale() : 1.0f;
+    NextWandering::Ui::LoadFonts(uiScale, contracts);
 }

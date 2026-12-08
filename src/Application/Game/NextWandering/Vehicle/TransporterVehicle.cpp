@@ -386,6 +386,8 @@ namespace NextWandering
         const glm::vec3 up = pose.Rotation * glm::vec3(0.0f, 1.0f, 0.0f);
         bodyPos_ = pose.Position + up * (kChassisOriginHeight + 0.18f);
         bodyRot_ = glm::normalize(pose.Rotation);
+        renderBodyPos_ = bodyPos_;
+        renderBodyRot_ = bodyRot_;
 
         const FNextVehicleSettings settings = BuildVehicleSettings(bodyPos_, bodyRot_, cfg);
         vehicleId_ = physics->CreateWheeledVehicle(settings);
@@ -482,6 +484,8 @@ namespace NextWandering
         }
         bodyPos_ = lifted;
         bodyRot_ = glm::normalize(rot);
+        renderBodyPos_ = bodyPos_;
+        renderBodyRot_ = bodyRot_;
         currentSteer_ = 0.0f;
         currentThrottle_ = 0.0f;
         brakeHoldUntilRelease_ = false;
@@ -510,6 +514,9 @@ namespace NextWandering
 
         physics->GetVehicleTelemetry(vehicleId_, telemetry_);
         physics->GetVehicleBodyTransform(vehicleId_, bodyPos_, bodyRot_);
+        renderBodyPos_ = bodyPos_;
+        renderBodyRot_ = bodyRot_;
+        physics->GetVehicleInterpolatedBodyTransform(vehicleId_, renderBodyPos_, renderBodyRot_);
         forwardSpeed_ = telemetry_.forwardSpeed;
         handbrakeActive_ = input.Handbrake;
 
@@ -721,8 +728,8 @@ namespace NextWandering
         {
             return;
         }
-        nodes_.Root->SetTranslation(bodyPos_);
-        nodes_.Root->SetRotation(bodyRot_);
+        nodes_.Root->SetTranslation(renderBodyPos_);
+        nodes_.Root->SetRotation(renderBodyRot_);
 
         // Shift chassis & flint core down by kChassisOriginHeight so the SCAD z=0 visual hull
         // aligns with the bottom of the Jolt suspension wheels.
@@ -748,7 +755,7 @@ namespace NextWandering
             }
             glm::vec3 localPos(kAxleX[i / 2], -0.60f, (i % 2 == 0) ? -kHalfTrackZ : kHalfTrackZ);
             glm::quat localRot(1.0f, 0.0f, 0.0f, 0.0f);
-            if (physics->GetVehicleWheelLocalTransform(vehicleId_, i, localPos, localRot))
+            if (physics->GetVehicleInterpolatedWheelLocalTransform(vehicleId_, i, localPos, localRot))
             {
                 wheel->SetTranslation(localPos - glm::vec3(0.0f, wheelSinks_[i], 0.0f));
                 wheel->SetRotation(localRot);
@@ -768,6 +775,18 @@ namespace NextWandering
         };
         const int idx = ((hookIndex % kWinchHookCount) + kWinchHookCount) % kWinchHookCount;
         return bodyPos_ + bodyRot_ * kHooks[idx];
+    }
+
+    glm::vec3 FTransporterVehicle::RenderWinchHookWorldPos(int hookIndex) const
+    {
+        static constexpr glm::vec3 kHooks[kWinchHookCount] = {
+            {5.98f, 1.12f - kChassisOriginHeight, 0.0f},
+            {-5.70f, 1.16f - kChassisOriginHeight, 0.0f},
+            {0.20f, 1.48f - kChassisOriginHeight, -1.72f},
+            {0.20f, 1.48f - kChassisOriginHeight, 1.72f},
+        };
+        const int idx = ((hookIndex % kWinchHookCount) + kWinchHookCount) % kWinchHookCount;
+        return renderBodyPos_ + renderBodyRot_ * kHooks[idx];
     }
 
     const char* FTransporterVehicle::WinchHookName(int hookIndex)

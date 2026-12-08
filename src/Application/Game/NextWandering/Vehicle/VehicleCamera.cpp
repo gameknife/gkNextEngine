@@ -16,7 +16,7 @@ namespace NextWandering
         yawOffset_ = -0.22f;
         pitch_ = 0.22f;
         distance_ = 13.5f;
-        glm::vec3 fwd = vehicle.BodyRotation() * glm::vec3(1.0f, 0.0f, 0.0f);
+        glm::vec3 fwd = vehicle.RenderBodyRotation() * glm::vec3(1.0f, 0.0f, 0.0f);
         fwd.y = 0.0f;
         smoothedForward_ = glm::length(fwd) > 0.05f ? glm::normalize(fwd) : glm::vec3(0.0f, 0.0f, -1.0f);
         initialized_ = true;
@@ -41,8 +41,8 @@ namespace NextWandering
     FCameraSample FVehicleCamera::Update(float deltaSeconds, const FTransporterVehicle& vehicle)
     {
         const float dt = std::clamp(deltaSeconds, 1.0e-4f, 0.08f);
-        const glm::vec3 bodyPos = vehicle.BodyPosition();
-        const glm::quat bodyRot = vehicle.BodyRotation();
+        const glm::vec3 bodyPos = vehicle.RenderBodyPosition();
+        const glm::quat bodyRot = vehicle.RenderBodyRotation();
 
         if (mode_ == EViewMode::InCab)
         {
@@ -75,7 +75,8 @@ namespace NextWandering
             }
             else
             {
-                smoothedForward_ = glm::normalize(glm::mix(smoothedForward_, fwd, std::min(1.0f, dt * 3.5f)));
+                const float alpha = 1.0f - std::exp(-dt * 3.5f);
+                smoothedForward_ = glm::normalize(glm::mix(smoothedForward_, fwd, alpha));
             }
         }
 

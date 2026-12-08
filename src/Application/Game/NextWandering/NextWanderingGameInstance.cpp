@@ -1249,8 +1249,8 @@ void NextWanderingGameInstance::UpdateSnowfall(float shotTime, float dt, bool re
     snowfall_.HasTruck = driving;
     if (driving)
     {
-        snowfall_.TruckGround = vehicle_.GroundPosition();
-        snowfall_.TruckRotation = vehicle_.BodyRotation();
+        snowfall_.TruckGround = vehicle_.RenderGroundPosition();
+        snowfall_.TruckRotation = vehicle_.RenderBodyRotation();
     }
     else if (snowfall_.Strength > 0.0f)
     {
@@ -1367,8 +1367,6 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     plume_.Update(shotClock_.DecorTime());
     const uint32_t stageMaskBefore = lastStageMask_;
     UpdateShotStageVisuals(shotTime, dt);
-    haul_.UpdateVisuals(GetEngine().GetScene(), GetEngine().GetPhysicsEngine(), !roaming,
-                        (lastStageMask_ & 1u) != 0u, lastStageMask_ != stageMaskBefore, dt);
     refuelingNow_ = false;
 
     NextWandering::FCameraSample desiredCam = activeCamera_;
@@ -1514,6 +1512,10 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     }
 
     activeCamera_ = cameraHandoff_.Update(dt, desiredCam);
+    // Run after vehicle_.Tick / UpdateTruckBounds / haul_.TickDrive so cargo props riding in
+    // the truck bed follow this frame's interpolated hull transform without lagging a frame.
+    haul_.UpdateVisuals(GetEngine().GetScene(), GetEngine().GetPhysicsEngine(), !roaming,
+                        (lastStageMask_ & 1u) != 0u, lastStageMask_ != stageMaskBefore, dt);
     UpdateSnowfall(shotTime, dt, warped || shotCut || (!frozen && !playingShot));
     GetEngine().GetScene().MarkTransformDirty();
 }

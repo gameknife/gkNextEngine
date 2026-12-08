@@ -2530,6 +2530,10 @@ namespace Vulkan
         bool needAfterUpdateScene = false;
         {
             SCOPED_CPU_TIMER("update nodes");
+            // Finalize the async node-proxy snapshot kicked before DrawFrame so uploaded
+            // transforms, TLAS instances, motion vectors and buffer capacities match this
+            // frame's camera UBO instead of lagging one frame behind.
+            GetScene().EndUpdateNodes();
             needAfterUpdateScene = GetScene().GPUUpdateNodes();
         }
         {

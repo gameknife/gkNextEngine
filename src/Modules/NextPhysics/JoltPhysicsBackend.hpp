@@ -19,6 +19,7 @@ namespace Modules::Physics
         void Stop() override;
         void SetPaused(bool paused) override;
         bool IsPaused() const override { return paused_; }
+        float GetInterpolationAlpha() const override;
 
         NextBodyID CreateSphereBody(glm::vec3 position, float radius, NextMotionType motionType) override;
         NextBodyID CreateBoxBody(glm::vec3 position, glm::vec3 extent, NextMotionType motionType) override;
@@ -57,8 +58,12 @@ namespace Modules::Physics
         void SetVehicleAllWheelDrive(NextVehicleID vehicleID, bool enabled) override;
         bool GetVehicleTelemetry(NextVehicleID vehicleID, FNextVehicleTelemetry& telemetry) const override;
         bool GetVehicleBodyTransform(NextVehicleID vehicleID, glm::vec3& position, glm::quat& rotation) override;
+        bool GetVehicleInterpolatedBodyTransform(NextVehicleID vehicleID, glm::vec3& position,
+                                                 glm::quat& rotation) override;
         bool GetVehicleWheelLocalTransform(NextVehicleID vehicleID, int wheel, glm::vec3& position,
                                            glm::quat& rotation) override;
+        bool GetVehicleInterpolatedWheelLocalTransform(NextVehicleID vehicleID, int wheel, glm::vec3& position,
+                                                       glm::quat& rotation) override;
         NextBodyID GetVehicleWheelContactBody(NextVehicleID vehicleID, int wheel) override;
         void SetVehicleWheelFrictionScale(NextVehicleID vehicleID, int wheel, float longitudinal,
                                           float lateral) override;

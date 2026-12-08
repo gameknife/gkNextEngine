@@ -157,6 +157,9 @@ public:
     virtual void Stop() = 0;
     virtual void SetPaused(bool paused) = 0;
     virtual bool IsPaused() const = 0;
+    // Fraction in [0, 1] of the fixed simulation step remaining in the accumulator after the last
+    // step, used to interpolate dynamic/vehicle render poses smoothly across non-60Hz display rates.
+    virtual float GetInterpolationAlpha() const = 0;
     
     virtual NextBodyID CreateSphereBody(glm::vec3 position, float radius, NextMotionType motionType) = 0;
     virtual NextBodyID CreateBoxBody(glm::vec3 position, glm::vec3 extent, NextMotionType motionType) = 0;
@@ -203,8 +206,12 @@ public:
     virtual void SetVehicleAllWheelDrive(NextVehicleID vehicleID, bool enabled) = 0;
     virtual bool GetVehicleTelemetry(NextVehicleID vehicleID, FNextVehicleTelemetry& telemetry) const = 0;
     virtual bool GetVehicleBodyTransform(NextVehicleID vehicleID, glm::vec3& position, glm::quat& rotation) = 0;
+    virtual bool GetVehicleInterpolatedBodyTransform(NextVehicleID vehicleID, glm::vec3& position,
+                                                     glm::quat& rotation) = 0;
     virtual bool GetVehicleWheelLocalTransform(NextVehicleID vehicleID, int wheel, glm::vec3& position,
                                                glm::quat& rotation) = 0;
+    virtual bool GetVehicleInterpolatedWheelLocalTransform(NextVehicleID vehicleID, int wheel, glm::vec3& position,
+                                                           glm::quat& rotation) = 0;
     virtual NextBodyID GetVehicleWheelContactBody(NextVehicleID vehicleID, int wheel) = 0;
     virtual void SetVehicleWheelFrictionScale(NextVehicleID vehicleID, int wheel, float longitudinal,
                                               float lateral) = 0;

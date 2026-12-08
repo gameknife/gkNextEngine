@@ -104,6 +104,12 @@ namespace NextWandering
         glm::vec3 BodyPosition() const { return bodyPos_; }
         glm::quat BodyRotation() const { return bodyRot_; }
         glm::vec3 GroundPosition() const { return bodyPos_ - bodyRot_ * glm::vec3(0.0f, kChassisOriginHeight, 0.0f); }
+        glm::vec3 RenderBodyPosition() const { return renderBodyPos_; }
+        glm::quat RenderBodyRotation() const { return renderBodyRot_; }
+        glm::vec3 RenderGroundPosition() const
+        {
+            return renderBodyPos_ - renderBodyRot_ * glm::vec3(0.0f, kChassisOriginHeight, 0.0f);
+        }
         float ForwardSpeedMs() const { return forwardSpeed_; }
         float SpeedKmh() const { return std::abs(forwardSpeed_) * 3.6f; }
         float CurrentSteer() const { return currentSteer_; }
@@ -122,6 +128,7 @@ namespace NextWandering
 
         // Body-space winch hook points (front bumper, rear hitch, left rail, right rail).
         glm::vec3 WinchHookWorldPos(int hookIndex) const;
+        glm::vec3 RenderWinchHookWorldPos(int hookIndex) const;
         static const char* WinchHookName(int hookIndex);
         static constexpr int kWinchHookCount = 4;
 
@@ -142,6 +149,8 @@ namespace NextWandering
         FNextVehicleTelemetry telemetry_{};
         glm::vec3 bodyPos_{0.0f};
         glm::quat bodyRot_{1.0f, 0.0f, 0.0f, 0.0f};
+        glm::vec3 renderBodyPos_{0.0f};
+        glm::quat renderBodyRot_{1.0f, 0.0f, 0.0f, 0.0f};
         float forwardSpeed_ = 0.0f;
         float currentSteer_ = 0.0f;
         float currentThrottle_ = 0.0f;

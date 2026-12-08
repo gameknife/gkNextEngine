@@ -59,6 +59,15 @@ struct FJoltPhysicsBackend::FVehicleData
     std::vector<std::pair<float, float>> frictionScales;
     std::vector<bool> differentialDriven;
     float lastThrottle = 0.0f;
+
+    glm::vec3 prevBodyPos{0.0f};
+    glm::quat prevBodyRot{1.0f, 0.0f, 0.0f, 0.0f};
+    glm::vec3 currBodyPos{0.0f};
+    glm::quat currBodyRot{1.0f, 0.0f, 0.0f, 0.0f};
+    std::vector<glm::vec3> prevWheelLocalPos;
+    std::vector<glm::quat> prevWheelLocalRot;
+    std::vector<glm::vec3> currWheelLocalPos;
+    std::vector<glm::quat> currWheelLocalRot;
 };
 
 namespace
@@ -229,6 +238,41 @@ namespace
             glm::vec4(col1.GetX(), col1.GetY(), col1.GetZ(), col1.GetW()),
             glm::vec4(col2.GetX(), col2.GetY(), col2.GetZ(), col2.GetW()),
             glm::vec4(col3.GetX(), col3.GetY(), col3.GetZ(), col3.GetW()));
+    }
+
+    glm::quat SlerpShortest(const glm::quat& from, const glm::quat& to, float alpha)
+    {
+        glm::quat adjusted = to;
+        if (glm::dot(from, adjusted) < 0.0f)
+        {
+            adjusted = -adjusted;
+        }
+        return glm::normalize(glm::slerp(from, adjusted, alpha));
+    }
+
+    void SnapshotVehiclePose(const BodyInterface& bodyInterface, const VehicleConstraint& constraint,
+                             NextBodyID bodyID, glm::vec3& outBodyPos, glm::quat& outBodyRot,
+                             std::vector<glm::vec3>& outWheelPos, std::vector<glm::quat>& outWheelRot)
+    {
+        const BodyID joltBodyId = ToJoltBodyID(bodyID);
+        RVec3 pos;
+        Quat rot;
+        bodyInterface.GetPositionAndRotation(joltBodyId, pos, rot);
+        outBodyPos = {static_cast<float>(pos.GetX()), static_cast<float>(pos.GetY()), static_cast<float>(pos.GetZ())};
+        outBodyRot = glm::normalize(glm::quat(rot.GetW(), rot.GetX(), rot.GetY(), rot.GetZ()));
+
+        const uint wheelCount = static_cast<uint>(constraint.GetWheels().size());
+        outWheelPos.resize(wheelCount);
+        outWheelRot.resize(wheelCount);
+        for (uint wheelIndex = 0; wheelIndex < wheelCount; ++wheelIndex)
+        {
+            const Mat44 localMatrix = constraint.GetWheelLocalTransform(wheelIndex, Vec3::sAxisZ(), Vec3::sAxisY());
+            const Vec3 localPos = localMatrix.GetTranslation();
+            const Quat localRot = localMatrix.GetQuaternion();
+            outWheelPos[wheelIndex] = {localPos.GetX(), localPos.GetY(), localPos.GetZ()};
+            outWheelRot[wheelIndex] = glm::normalize(
+                glm::quat(localRot.GetW(), localRot.GetX(), localRot.GetY(), localRot.GetZ()));
+        }
     }
 
     glm::vec4 SelectDebugBodyColor(NextMotionType motionType, NextObjectLayer objectLayer, bool isActive, bool isValid)
@@ -575,6 +619,16 @@ void FJoltPhysicsBackend::KickTick(double deltaSeconds)
     accumulatedTime_ -= simulatedDelta;
 
     pendingDynamicBodyIds_ = dynamicBodyIds_;
+    std::vector<FVehicleData*> pendingVehicles;
+    pendingVehicles.reserve(vehicles_.size());
+    for (const auto& [vehicleId, vehicleData] : vehicles_)
+    {
+        (void)vehicleId;
+        if (vehicleData)
+        {
+            pendingVehicles.push_back(vehicleData.get());
+        }
+    }
     std::vector<FKinematicTarget> kinematicTargets;
     kinematicTargets.reserve(pendingKinematicTargets_.size());
     for (const auto& [bodyId, target] : pendingKinematicTargets_)
@@ -592,6 +646,7 @@ void FJoltPhysicsBackend::KickTick(double deltaSeconds)
     Tasks::TaskCoordinator::GetInstance()->AddNamedTask(
         Tasks::ENamedTaskThread::PHYSICS,
         [this, collisionSteps, optimizeBroadPhase, publishSleepingTransition,
+         pendingVehicles = std::move(pendingVehicles),
          kinematicTargets = std::move(kinematicTargets)](Tasks::ResTask&)
         {
             if (optimizeBroadPhase)
@@ -622,6 +677,18 @@ void FJoltPhysicsBackend::KickTick(double deltaSeconds)
             uint32_t errorMask = 0;
             for (int step = 0; step < collisionSteps; ++step)
             {
+                if (step + 1 == collisionSteps)
+                {
+                    // Snapshot each vehicle right before the final fixed step so [prev, curr] always
+                    // spans exactly one fixed step even when catching up multiple sub-steps.
+                    for (FVehicleData* vehicle : pendingVehicles)
+                    {
+                        SnapshotVehiclePose(bodyInterface, *vehicle->constraint, vehicle->bodyID,
+                                            vehicle->prevBodyPos, vehicle->prevBodyRot,
+                                            vehicle->prevWheelLocalPos, vehicle->prevWheelLocalRot);
+                    }
+                }
+
                 const float alpha = static_cast<float>(step + 1) / static_cast<float>(collisionSteps);
                 for (size_t targetIndex = 0; targetIndex < kinematicTargets.size(); ++targetIndex)
                 {
@@ -639,6 +706,12 @@ void FJoltPhysicsBackend::KickTick(double deltaSeconds)
                 const EPhysicsUpdateError updateError = context_->physicsSystem.Update(
                     static_cast<float>(kFixedDeltaTime), 1, &context_->tempAllocator, &context_->jobSystem);
                 errorMask |= static_cast<uint32_t>(updateError);
+            }
+            for (FVehicleData* vehicle : pendingVehicles)
+            {
+                SnapshotVehiclePose(bodyInterface, *vehicle->constraint, vehicle->bodyID,
+                                    vehicle->currBodyPos, vehicle->currBodyRot,
+                                    vehicle->currWheelLocalPos, vehicle->currWheelLocalRot);
             }
             pendingUpdate_.errorMask = errorMask;
             pendingUpdate_.activeBodyCount =
@@ -741,6 +814,11 @@ void FJoltPhysicsBackend::SetPaused(bool paused)
 {
     CompleteTick();
     paused_ = paused;
+}
+
+float FJoltPhysicsBackend::GetInterpolationAlpha() const
+{
+    return std::clamp(static_cast<float>(accumulatedTime_ / kFixedDeltaTime), 0.0f, 1.0f);
 }
 
 FNextPhysicsBodyStats FJoltPhysicsBackend::GetBodyStats() const
@@ -1473,6 +1551,13 @@ NextVehicleID FJoltPhysicsBackend::CreateWheeledVehicle(const FNextVehicleSettin
     });
     context_->physicsSystem.AddConstraint(constraint);
     context_->physicsSystem.AddStepListener(constraint);
+    SnapshotVehiclePose(bi, *constraint, data->bodyID,
+                        data->currBodyPos, data->currBodyRot,
+                        data->currWheelLocalPos, data->currWheelLocalRot);
+    data->prevBodyPos = data->currBodyPos;
+    data->prevBodyRot = data->currBodyRot;
+    data->prevWheelLocalPos = data->currWheelLocalPos;
+    data->prevWheelLocalRot = data->currWheelLocalRot;
     FNextPhysicsBody info{settings.initialPosition, settings.initialRotation, {}, ENextBodyShape::Box,
                           data->bodyID, NextMotionType::Dynamic};
     AddBodyInternal(info);
@@ -1561,6 +1646,21 @@ bool FJoltPhysicsBackend::GetVehicleBodyTransform(NextVehicleID id, glm::vec3& p
     position = {p.GetX(), p.GetY(), p.GetZ()}; rotation = glm::quat(q.GetW(), q.GetX(), q.GetY(), q.GetZ()); return true;
 }
 
+bool FJoltPhysicsBackend::GetVehicleInterpolatedBodyTransform(NextVehicleID id, glm::vec3& position, glm::quat& rotation)
+{
+    CompleteTick();
+    auto it = vehicles_.find(id);
+    if (it == vehicles_.end())
+    {
+        return false;
+    }
+    const FVehicleData& vehicle = *it->second;
+    const float alpha = GetInterpolationAlpha();
+    position = glm::mix(vehicle.prevBodyPos, vehicle.currBodyPos, alpha);
+    rotation = SlerpShortest(vehicle.prevBodyRot, vehicle.currBodyRot, alpha);
+    return true;
+}
+
 bool FJoltPhysicsBackend::GetVehicleWheelLocalTransform(NextVehicleID id, int wheel, glm::vec3& position, glm::quat& rotation)
 {
     CompleteTick();
@@ -1568,6 +1668,27 @@ bool FJoltPhysicsBackend::GetVehicleWheelLocalTransform(NextVehicleID id, int wh
     Mat44 m = it->second->constraint->GetWheelLocalTransform(static_cast<uint>(wheel), Vec3::sAxisZ(), Vec3::sAxisY());
     Vec3 p = m.GetTranslation(); Quat q = m.GetQuaternion(); position = {p.GetX(), p.GetY(), p.GetZ()};
     rotation = glm::quat(q.GetW(), q.GetX(), q.GetY(), q.GetZ()); return true;
+}
+
+bool FJoltPhysicsBackend::GetVehicleInterpolatedWheelLocalTransform(NextVehicleID id, int wheel, glm::vec3& position,
+                                                                    glm::quat& rotation)
+{
+    CompleteTick();
+    auto it = vehicles_.find(id);
+    if (it == vehicles_.end() || wheel < 0)
+    {
+        return false;
+    }
+    const FVehicleData& vehicle = *it->second;
+    const size_t idx = static_cast<size_t>(wheel);
+    if (idx >= vehicle.currWheelLocalPos.size() || idx >= vehicle.prevWheelLocalPos.size())
+    {
+        return false;
+    }
+    const float alpha = GetInterpolationAlpha();
+    position = glm::mix(vehicle.prevWheelLocalPos[idx], vehicle.currWheelLocalPos[idx], alpha);
+    rotation = SlerpShortest(vehicle.prevWheelLocalRot[idx], vehicle.currWheelLocalRot[idx], alpha);
+    return true;
 }
 
 NextBodyID FJoltPhysicsBackend::GetVehicleWheelContactBody(NextVehicleID id, int wheel)
@@ -1587,18 +1708,30 @@ void FJoltPhysicsBackend::SetVehicleWheelFrictionScale(NextVehicleID id, int whe
 
 void FJoltPhysicsBackend::SetVehicleBodyTransform(NextVehicleID id, const glm::vec3& p, const glm::quat& q)
 {
+    CompleteTick();
     auto it = vehicles_.find(id);
     if (it != vehicles_.end())
     {
-        SetBodyTransform(it->second->bodyID, p, q, true);
-        if (auto* ctrl = static_cast<WheeledVehicleController*>(it->second->constraint->GetController()))
+        FVehicleData& vehicle = *it->second;
+        SetBodyTransform(vehicle.bodyID, p, q, true);
+        if (auto* ctrl = static_cast<WheeledVehicleController*>(vehicle.constraint->GetController()))
         {
             ctrl->GetTransmission().Set(0, 0.0f);
             ctrl->GetEngine().SetCurrentRPM(ctrl->GetEngine().mMinRPM);
         }
-        for (Wheel* wheel : it->second->constraint->GetWheels())
+        for (Wheel* wheel : vehicle.constraint->GetWheels())
         {
             wheel->SetAngularVelocity(0.0f);
+        }
+        if (context_)
+        {
+            SnapshotVehiclePose(context_->physicsSystem.GetBodyInterface(), *vehicle.constraint, vehicle.bodyID,
+                                vehicle.currBodyPos, vehicle.currBodyRot,
+                                vehicle.currWheelLocalPos, vehicle.currWheelLocalRot);
+            vehicle.prevBodyPos = vehicle.currBodyPos;
+            vehicle.prevBodyRot = vehicle.currBodyRot;
+            vehicle.prevWheelLocalPos = vehicle.currWheelLocalPos;
+            vehicle.prevWheelLocalRot = vehicle.currWheelLocalRot;
         }
     }
 }

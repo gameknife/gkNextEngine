@@ -247,7 +247,7 @@ namespace NextWandering
         lastHookWorld_ = vehicle.WinchHookWorldPos(hookIndex_);
         lockedLength_ = glm::length(attachedAnchorPos_ - lastHookWorld_);
         currentLength_ = lockedLength_;
-        UpdateCableVisual(true, lastHookWorld_, attachedAnchorPos_);
+        UpdateCableVisual(true, vehicle.RenderWinchHookWorldPos(hookIndex_), attachedAnchorPos_);
 
         if (outStatus)
         {
@@ -324,7 +324,7 @@ namespace NextWandering
             }
         }
 
-        UpdateCableVisual(true, lastHookWorld_, attachedAnchorPos_);
+        UpdateCableVisual(true, vehicle.RenderWinchHookWorldPos(hookIndex_), attachedAnchorPos_);
     }
 
     void FWinchSystem::UpdateCableVisual(bool visible, const glm::vec3& a, const glm::vec3& b) const

@@ -727,3 +727,154 @@ TEST_CASE_METHOD(EngineTestFixture, "NextWandering 8x8 heavy truck grips road/sh
     physics->RemoveVehicle(truck);
     physics->RemoveBody(floor);
 }
+
+TEST_CASE_METHOD(EngineTestFixture, "Wheeled vehicle render pose interpolates smoothly across 120Hz and 45Hz frames",
+                 "[GPU][Integration][Physics][Vehicle][Wandering]")
+{
+    using namespace NextWandering;
+    auto* physics = engine_->GetPhysicsEngine();
+    REQUIRE(physics != nullptr);
+    physics->OnSceneStarted();
+
+    const NextBodyID floor =
+        physics->CreateBoxBody({0.0f, -0.5f, 0.0f}, {1200.0f, 0.5f, 1200.0f}, NextMotionType::Static);
+
+    const FVehicleConfig cfg{};
+    const FNextVehicleSettings settings = FTransporterVehicle::BuildVehicleSettings(
+        {0.0f, FTransporterVehicle::kChassisOriginHeight + 0.18f, 0.0f},
+        glm::quat(1.0f, 0.0f, 0.0f, 0.0f), cfg);
+    const NextVehicleID truck = physics->CreateWheeledVehicle(settings);
+    REQUIRE(truck != invalidNextVehicleId);
+    physics->SetVehicleAllWheelDrive(truck, true);
+    physics->SetVehicleInput(truck, {1.0f, 0.0f, 0.0f, 0.0f});
+
+    // Build steady cruising speed (~6+ m/s) at 60 Hz before switching to non-60Hz frame steps.
+    for (int step = 0; step < 150; ++step)
+    {
+        physics->Tick(1.0 / 60.0);
+    }
+    FNextVehicleTelemetry tel{};
+    REQUIRE(physics->GetVehicleTelemetry(truck, tel));
+    REQUIRE(tel.forwardSpeed > 5.0f);
+
+    // 1. 120 Hz frames (alternating 0 and 1 fixed physics steps): interpolated body X and wheel spin
+    //    must advance smoothly on EVERY frame, including the 0-physics-step half frames.
+    glm::vec3 prevRenderPos{};
+    glm::quat prevRenderRot{};
+    glm::vec3 prevWheelPos{};
+    glm::quat prevWheelRot{};
+    REQUIRE(physics->GetVehicleInterpolatedBodyTransform(truck, prevRenderPos, prevRenderRot));
+    REQUIRE(physics->GetVehicleInterpolatedWheelLocalTransform(truck, 0, prevWheelPos, prevWheelRot));
+
+    std::vector<float> steps120;
+    for (int frame = 0; frame < 20; ++frame)
+    {
+        physics->Tick(1.0 / 120.0);
+        glm::vec3 pos{};
+        glm::quat rot{};
+        glm::vec3 wPos{};
+        glm::quat wRot{};
+        REQUIRE(physics->GetVehicleInterpolatedBodyTransform(truck, pos, rot));
+        REQUIRE(physics->GetVehicleInterpolatedWheelLocalTransform(truck, 0, wPos, wRot));
+
+        const float dx = pos.x - prevRenderPos.x;
+        const float wheelDot = std::clamp(std::abs(glm::dot(prevWheelRot, wRot)), 0.0f, 1.0f);
+        const float wheelAngleDelta = 2.0f * std::acos(wheelDot);
+        INFO("120Hz frame " << frame << " dx=" << dx << " wheelAngleDelta=" << wheelAngleDelta);
+        CHECK(dx > 0.02f);
+        CHECK(wheelAngleDelta > 0.02f);
+        steps120.push_back(dx);
+
+        prevRenderPos = pos;
+        prevRenderRot = rot;
+        prevWheelPos = wPos;
+        prevWheelRot = wRot;
+    }
+    const float min120 = *std::min_element(steps120.begin(), steps120.end());
+    const float max120 = *std::max_element(steps120.begin(), steps120.end());
+    CHECK(max120 < min120 * 1.35f);
+
+    // 2. 45 Hz frames (alternating 1 and 2 fixed physics steps): interpolated displacement stays
+    //    strictly monotonic and smooth across single-step and double-step catch-up frames.
+    std::vector<float> steps45;
+    for (int frame = 0; frame < 18; ++frame)
+    {
+        physics->Tick(1.0 / 45.0);
+        glm::vec3 pos{};
+        glm::quat rot{};
+        REQUIRE(physics->GetVehicleInterpolatedBodyTransform(truck, pos, rot));
+        const float dx = pos.x - prevRenderPos.x;
+        INFO("45Hz frame " << frame << " dx=" << dx);
+        CHECK(dx > 0.05f);
+        steps45.push_back(dx);
+        prevRenderPos = pos;
+    }
+    const float min45 = *std::min_element(steps45.begin(), steps45.end());
+    const float max45 = *std::max_element(steps45.begin(), steps45.end());
+    CHECK(max45 < min45 * 1.35f);
+
+    // 3. Teleporting via SetVehicleBodyTransform resets interpolation immediately (no smear from old pose).
+    physics->Tick(1.0 / 120.0); // leave a non-zero sub-step remainder in the accumulator
+    const glm::vec3 warpPos(120.0f, 3.0f, -45.0f);
+    const glm::quat warpRot(1.0f, 0.0f, 0.0f, 0.0f);
+    physics->SetVehicleBodyTransform(truck, warpPos, warpRot);
+    glm::vec3 afterWarpPos{};
+    glm::quat afterWarpRot{};
+    REQUIRE(physics->GetVehicleInterpolatedBodyTransform(truck, afterWarpPos, afterWarpRot));
+    CHECK(glm::distance(afterWarpPos, warpPos) < 1.0e-4f);
+
+    physics->RemoveVehicle(truck);
+    physics->RemoveBody(floor);
+}
+
+TEST_CASE_METHOD(EngineTestFixture, "Scene node proxy upload reflects same-frame transform changes without 1-frame lag",
+                 "[GPU][Integration][Scene][Wandering]")
+{
+    auto findRenderableNode = [](Assets::Scene& scene) -> Assets::Node*
+    {
+        for (auto* render : scene.Components<Runtime::RenderComponent>())
+        {
+            if (render && render->GetOwner() && render->IsDrawable())
+            {
+                return render->GetOwner();
+            }
+        }
+        return nullptr;
+    };
+
+    engine_->RequestLoadScene({.filename = "assets/models/playground.glb"});
+    Assets::Node* node = nullptr;
+    for (int i = 0; i < 1200 && node == nullptr; ++i)
+    {
+        Simulate(1);
+        node = findRenderableNode(engine_->GetScene());
+    }
+    REQUIRE(node != nullptr);
+    Simulate(3);
+
+    Assets::Scene& scene = engine_->GetScene();
+    const glm::vec3 beforeWorld = node->WorldTranslation();
+    const glm::vec3 delta(2.25f, 0.0f, -1.5f);
+    node->SetTranslation(node->Translation() + delta);
+    node->RecalcTransform(true);
+    const glm::vec3 expectedWorld = node->WorldTranslation();
+    scene.MarkTransformDirty();
+
+    // A single frame tick must upload the new transform into the active GPU proxy snapshot.
+    Simulate(1);
+
+    const Assets::NodeProxy* matchedProxy = nullptr;
+    for (const Assets::NodeProxy& proxy : scene.GetNodeProxies())
+    {
+        if (proxy.instanceId == node->GetInstanceId())
+        {
+            matchedProxy = &proxy;
+            break;
+        }
+    }
+    REQUIRE(matchedProxy != nullptr);
+    const glm::vec3 renderedWorld(matchedProxy->worldTS[3]);
+    CHECK(glm::distance(renderedWorld, expectedWorld) < 1.0e-3f);
+    const glm::vec3 reprojectedPrev = glm::vec3(matchedProxy->combinedPrevTS * glm::vec4(renderedWorld, 1.0f));
+    CHECK(glm::distance(reprojectedPrev, beforeWorld) < 1.0e-3f);
+}

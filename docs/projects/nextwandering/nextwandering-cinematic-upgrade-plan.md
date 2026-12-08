@@ -1,7 +1,7 @@
 ---
 title: "NextWandering 电影质感画面升级实施计划"
 category: plan
-status: 进行中（P0 + C1-1 已完成，C1-2 进行中）
+status: 进行中（P0 + C1-1、C1-2 已完成，C1-3 进行中）
 owner: NextWandering
 created: 2026-12-08
 last_updated: 2026-12-08
@@ -31,7 +31,7 @@ last_updated: 2026-12-08
 | P0 基线、色彩与宽银幕光学底座 | `C0-2` | 已完成 | AgX 色貌映射、分段 ASC CDL / Split-Toning 调色、Halation、光学暗角、微色散与胶片颗粒 |
 | P0 基线、色彩与宽银幕光学底座 | `C0-3` | 已完成 | 变形宽银幕水平拉丝眩光（Anamorphic Streak）、分段自动曝光导演曲线与 180° 快门校准 |
 | P1 空间尺度、景深与体积光影 | `C1-1` | 已完成 | Post-Upscale 1.8x 椭圆散景景深（`Process.DepthOfField`）与代码层自动跟焦导演 |
-| P1 空间尺度、景深与体积光影 | `C1-2` | 未开始 | 4 级太阳 CSM 阴影体积雾（God Rays）、逆光米氏散射与地表平流吹雪密度场 |
+| P1 空间尺度、景深与体积光影 | `C1-2` | 已完成 | 4 级太阳 CSM 阴影体积雾（God Rays）、逆光米氏散射与地表平流吹雪密度场 |
 | P1 空间尺度、景深与体积光影 | `C1-3` | 未开始 | 确定性镜头气浪/机械共振/点火冲击波微震、“太空静默”反差与驾驶室头部弹簧惯性 |
 | P2 动态光源交互与材质粒子精修 | `C2-1` | 未开始 | 运行时自动挂灯（车灯/灯塔/喷口点火脉冲主光）与车头双聚光解析体积光锥 |
 | P2 动态光源交互与材质粒子精修 | `C2-2` | 未开始 | 太空地球运行时派生海洋高光粗糙度与球壳瑞利晨昏线 + 极寒雪地冷色包裹/微晶闪烁 |
@@ -110,7 +110,7 @@ last_updated: 2026-12-08
   - 抓图检查：`t = 1.5 s` 重卡近景锐利而远处矿山微柔并带竖椭圆光斑、`t = 50 s` 空间站结构锐利而背景地球/星点柔和分离、`InCab` 驾驶室近处球形方向盘与窗外雪原产生真实电影层次且无前景深度漏光伪影。
 
 ### `C1-2` 升级阴影体积雾（太阳 CSM God Rays）、各向异性散射与贴地平流吹雪
-- **状态**：未开始
+- **状态**：已完成
 - **范围**：
   - `assets/shaders/Process.AtmosphereComposite.comp.slang`、`assets/shaders/common/AtmosphereRay.slang`
   - `src/Engine/Rendering/Atmosphere/*`、`src/Engine/Runtime/Config/{UserSettings.hpp,EngineCVars.cpp}`

@@ -37,7 +37,11 @@ namespace Vulkan
             renderer_.DispatchClearPass(commandBuffer, imageIndex, isPrimaryView);
         if (HasAny(contract.prepasses, EViewPrepass::Visibility))
             renderer_.DispatchVisibilityPass(commandBuffer, imageIndex);
-        if (HasAny(contract.prepasses, EViewPrepass::CSM))
+        const bool needVolumetricSunCsm = isPrimaryView &&
+            renderer_.FrameSettings().userSettings.AtmosphereVolumetricShadow &&
+            renderer_.GetScene().GetEnvSettings().HeightFogEnabled &&
+            renderer_.GetScene().GetEnvSettings().HasSun;
+        if (HasAny(contract.prepasses, EViewPrepass::CSM) || needVolumetricSunCsm)
             renderer_.DispatchSunShadow(commandBuffer, imageIndex);
     }
 }

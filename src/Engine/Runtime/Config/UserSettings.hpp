@@ -128,6 +128,7 @@ struct UserSettings final
     bool AtmosphereEnable = true;
     float AtmosphereSkyViewLutScale = 1.0f;
     int AtmosphereDebugMode = 0;
+    bool AtmosphereVolumetricShadow = false;
 
     float PaperWhiteNit;
     bool AutoExposure = false;

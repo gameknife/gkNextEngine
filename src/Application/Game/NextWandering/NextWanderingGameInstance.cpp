@@ -197,10 +197,11 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     cvars.SetDefaultFromString("r.bloom.intensity", "0.26", &error);
     cvars.SetDefaultFromString("r.bloom.threshold", "1.05", &error);
     cvars.SetDefaultFromString("r.bloom.anamorphicIntensity", "0.14", &error);
-    cvars.SetDefaultFromString("r.autoExposure", "true", &error);
-    cvars.SetDefaultFromString("r.exposure.targetLuminance", "0.18", &error);
+    cvars.SetDefaultFromString("r.exposure.auto", "true", &error);
+    cvars.SetDefaultFromString("r.exposure.target", "0.18", &error);
     cvars.SetDefaultFromString("r.exposure.speedToLight", "3.6", &error);
     cvars.SetDefaultFromString("r.exposure.speedToDark", "1.1", &error);
+    cvars.SetDefaultFromString("r.atmosphere.volumetricShadow", "true", &error);
     cvars.SetDefaultFromString("r.tonemap.operator", "1", &error);
     cvars.SetDefaultFromString("r.post.vignette", "0.28", &error);
     cvars.SetDefaultFromString("r.post.halation", "0.06", &error);

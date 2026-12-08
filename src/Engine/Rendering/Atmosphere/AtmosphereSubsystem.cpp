@@ -286,6 +286,10 @@ namespace Rendering::Atmosphere
         if (environment.HeightFogEnabled && enabled)
         {
             params.Flags |= Assets::ATMOSPHERE_FLAG_HEIGHT_FOG;
+            if (renderer_.FrameSettings().userSettings.AtmosphereVolumetricShadow && environment.HasSun)
+            {
+                params.Flags |= Assets::ATMOSPHERE_FLAG_VOLUMETRIC_SHADOW;
+            }
         }
         params.FogInscatteringColor = source.FogInscatteringColor;
         params.FogDensity = std::max(source.FogDensity, 0.0f);
@@ -293,6 +297,10 @@ namespace Rendering::Atmosphere
         params.FogBaseHeight = source.FogBaseHeight;
         params.FogStartDistance = std::max(source.FogStartDistance, 0.0f);
         params.FogMaxOpacity = std::clamp(source.FogMaxOpacity, 0.0f, 1.0f);
+        params.FogWindTime = source.FogWindTime;
+        params.VolumetricMaxDistance = std::max(source.VolumetricMaxDistance, 1.0f);
+        params.VolumetricScatteringG = std::clamp(source.VolumetricScatteringG, 0.0f, 0.92f);
+        params.GroundBlizzardStrength = std::max(source.GroundBlizzardStrength, 0.0f);
         if (enabled)
         {
             for (size_t i = 0; i < source.LocalClouds.size(); ++i)

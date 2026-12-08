@@ -5,6 +5,146 @@ import Shader.ShadingScheduler;
 
 #include "common/AtmosphereRay.slang"
 
+uint VolumetricPcg(uint v)
+{
+    uint state = v * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+// Per-frame dynamic PCG jitter avoids static Bayer/R2 patterns that non-RR upscalers lock as flicker.
+float VolumetricJitter(int2 pixel, uint frame)
+{
+    const uint h = VolumetricPcg(uint(pixel.x) * 1973u + uint(pixel.y) * 9277u + frame * 26699u);
+    return float(h) * (1.0f / 4294967296.0f);
+}
+
+float SampleVolumetricSunShadow(UniformBufferObject camera, float3 worldPos, float viewDist)
+{
+    if (!camera.HasSun)
+    {
+        return 1.0f;
+    }
+    uint c = 3u;
+    if (viewDist < camera.CascadeSplits.x)
+    {
+        c = 0u;
+    }
+    else if (viewDist < camera.CascadeSplits.y)
+    {
+        c = 1u;
+    }
+    else if (viewDist < camera.CascadeSplits.z)
+    {
+        c = 2u;
+    }
+
+    const float4 lightPos = mul(camera.SunCascadeViewProjection[c], float4(worldPos, 1.0f));
+    if (abs(lightPos.w) < 1.0e-6f)
+    {
+        return 1.0f;
+    }
+    const float3 proj = lightPos.xyz / lightPos.w;
+    const float2 uv = proj.xy * 0.5f + 0.5f;
+    if (any(uv < float2(0.0f)) || any(uv > float2(1.0f)) || proj.z < 0.0f || proj.z > 1.0f)
+    {
+        return 1.0f;
+    }
+    const float closest = Bindless.GetShadowMap(int(c)).SampleLevel(uv, 0).r;
+    const float bias = max(camera.CascadeTexelWorldSize[c] * 1.5f, 0.05f) /
+        max(camera.CascadeDepthRange[c], 1.0f);
+    return (proj.z - bias) > closest ? 0.0f : 1.0f;
+}
+
+float3 CompositeVolumetricHeightFog(
+    FAtmosphereParams params, UniformBufferObject camera, int2 pixel,
+    float3 origin, float3 direction, float distance, bool surface,
+    float fogTransmittance, float exposure, float3 background)
+{
+    const float3 baseFogRad = params.FogInscatteringColor * exposure;
+    const float maxDist = max(params.VolumetricMaxDistance, 1.0f);
+    const float tStart = max(params.FogStartDistance, 0.0f);
+    const float tEnd = surface ? min(distance, maxDist) : maxDist;
+    if (tEnd <= tStart + 0.25f || params.FogDensity <= 0.0f)
+    {
+        return lerp(baseFogRad, background, fogTransmittance);
+    }
+
+    const float3 sunDir = normalize(camera.SunDirection.xyz);
+    const float cosTheta = dot(direction, sunDir);
+    const float g = clamp(params.VolumetricScatteringG, 0.0f, 0.92f);
+    // Normalize Henyey-Greenstein so isotropic average = 1.0, clamped to keep direct sun silver-edged.
+    const float hgNorm = min(4.0f * 3.14159265f * Atmosphere.MiePhase(cosTheta, g), 4.0f);
+    const float3 sunTint = lerp(float3(1.0f),
+        normalize(max(camera.SunColor.rgb, float3(0.01f))) * 1.73205f, 0.45f);
+    const float3 ambientFogRad = baseFogRad * float3(0.56f, 0.60f, 0.68f);
+    const float3 sunlitFogRad = baseFogRad * sunTint * lerp(0.52f, 1.48f, saturate((hgNorm - 0.18f) / 2.8f));
+
+    const float3 camForward = normalize(mul(camera.ModelViewInverse, float4(0.0f, 0.0f, -1.0f, 0.0f)).xyz);
+    const float jitter = VolumetricJitter(pixel, camera.TotalFrames);
+    static const uint kSteps = 16u;
+    const float span = tEnd - tStart;
+
+    float3 scatter = float3(0.0f);
+    float transmittance = 1.0f;
+    const float minTransmittance = 1.0f - params.FogMaxOpacity;
+    const bool groundBlizzard = params.GroundBlizzardStrength > 1.0e-3f && params.FogHeightFalloff > 1.0e-4f;
+    const float3 wind = float3(7.4f, -1.65f, 2.2f);
+
+    for (uint i = 0u; i < kSteps; ++i)
+    {
+        const float f0 = float(i) / float(kSteps);
+        const float f1 = float(i + 1u) / float(kSteps);
+        const float u0 = pow(f0, 1.65f);
+        const float u1 = pow(f1, 1.65f);
+        const float t0 = tStart + span * u0;
+        const float t1 = tStart + span * u1;
+        const float dt = t1 - t0;
+        const float t = lerp(t0, t1, jitter);
+        const float3 pos = origin + direction * t;
+
+        float density = params.FogDensity * exp(clamp(
+            -params.FogHeightFalloff * (pos.y - params.FogBaseHeight), -80.0f, 80.0f));
+        if (groundBlizzard)
+        {
+            const float h = pos.y - params.FogBaseHeight;
+            if (h > -10.0f && h < 16.0f)
+            {
+                const float groundMask =
+                    (1.0f - smoothstep(0.0f, 8.0f, max(h, 0.0f))) * smoothstep(-10.0f, -1.0f, h);
+                const float3 np = (pos - wind * params.FogWindTime) * 0.065f;
+                const float n = CloudNoise(np) * 0.65f +
+                    CloudNoise(np * 2.3f + float3(5.2f, 1.7f, 9.1f)) * 0.35f;
+                density *= max(0.25f, 1.0f + groundMask * params.GroundBlizzardStrength * (n * 1.55f - 0.45f));
+            }
+        }
+
+        const float opticalDepth = max(density * dt, 0.0f);
+        if (opticalDepth > 1.0e-6f)
+        {
+            const float viewDist = max(dot(pos - origin, camForward), 0.0f);
+            const float sunVis = SampleVolumetricSunShadow(camera, pos, viewDist);
+            const float3 stepRad = ambientFogRad + sunlitFogRad * sunVis;
+            const float stepT = exp(-opticalDepth);
+            const float nextT = max(transmittance * stepT, minTransmittance);
+            const float deltaT = max(transmittance - nextT, 0.0f);
+            scatter += deltaT * stepRad;
+            transmittance = nextT;
+            if (transmittance <= minTransmittance + 1.0e-4f)
+            {
+                break;
+            }
+        }
+    }
+
+    // Seamlessly stitch analytical height fog beyond VolumetricMaxDistance.
+    const float nearAnalyticT = HeightFogTransmittance(params, origin, direction, tEnd, false);
+    const float farT = saturate(fogTransmittance / max(nearAnalyticT, 1.0e-6f));
+    const float3 farRad = baseFogRad * lerp(0.90f, 1.25f, saturate((hgNorm - 0.25f) / 2.8f));
+    const float3 farColor = lerp(farRad, background, farT);
+    return scatter + transmittance * farColor;
+}
+
 float3 CompositeLocalClouds(FAtmosphereParams params, UniformBufferObject camera, int2 pixel,
                             float3 origin, float3 direction, float distance, bool surface,
                             float fogTransmittance, float exposure, float3 background)
@@ -26,6 +166,11 @@ float3 CompositeLocalClouds(FAtmosphereParams params, UniformBufferObject camera
     }
     if (start >= end)
     {
+        if ((params.Flags & ATMOSPHERE_FLAG_VOLUMETRIC_SHADOW) != 0 && fogTransmittance < 1.0f)
+        {
+            return CompositeVolumetricHeightFog(params, camera, pixel, origin, direction, distance, surface,
+                                                fogTransmittance, exposure, background);
+        }
         return lerp(fogRadiance, background, fogTransmittance);
     }
 
@@ -185,7 +330,15 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
     }
     else if (fogTransmittance < 1.0f)
     {
-        color = lerp(params.FogInscatteringColor * exposure, color, fogTransmittance);
+        if ((params.Flags & ATMOSPHERE_FLAG_VOLUMETRIC_SHADOW) != 0)
+        {
+            color = CompositeVolumetricHeightFog(params, camera, pixel, cameraPosition, direction, distance, surface,
+                                                 fogTransmittance, exposure, color);
+        }
+        else
+        {
+            color = lerp(params.FogInscatteringColor * exposure, color, fogTransmittance);
+        }
     }
 
     const uint debugMode = Bindless.GetGpuscene().CustomData2;

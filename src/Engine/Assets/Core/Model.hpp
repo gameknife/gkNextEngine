@@ -41,6 +41,10 @@ namespace Assets
             FogBaseHeight = 0.0f;
             FogStartDistance = 0.0f;
             FogMaxOpacity = 0.95f;
+            FogWindTime = 0.0f;
+            VolumetricMaxDistance = 420.0f;
+            VolumetricScatteringG = 0.72f;
+            GroundBlizzardStrength = 0.0f;
             LocalClouds = {};
         }
 
@@ -66,6 +70,10 @@ namespace Assets
         float FogBaseHeight{};
         float FogStartDistance{};
         float FogMaxOpacity{};
+        float FogWindTime = 0.0f;
+        float VolumetricMaxDistance = 420.0f;
+        float VolumetricScatteringG = 0.72f;
+        float GroundBlizzardStrength = 0.0f;
         std::array<FLocalCloudLayer, ATMOSPHERE_MAX_LOCAL_CLOUDS> LocalClouds{};
     };
 

@@ -11,6 +11,7 @@ public static const uint ATMOSPHERE_FLAG_SKY = 1u << 0u;
 public static const uint ATMOSPHERE_FLAG_AERIAL_PERSPECTIVE = 1u << 1u;
 public static const uint ATMOSPHERE_FLAG_HEIGHT_FOG = 1u << 2u;
 public static const uint ATMOSPHERE_FLAG_LOCAL_CLOUDS = 1u << 3u;
+public static const uint ATMOSPHERE_FLAG_VOLUMETRIC_SHADOW = 1u << 4u;
 public static const uint ATMOSPHERE_MAX_LOCAL_CLOUDS = 2u;
 
 // A world-aligned cloud deck or, with PlanetRadius > 0, a layer above a sphere.
@@ -56,6 +57,12 @@ public struct ATMOS_ALIGN_16 FAtmosphereParams
     public float FogStartDistance;      public float FogMaxOpacity;
 
     public FLocalCloudLayer LocalClouds[ATMOSPHERE_MAX_LOCAL_CLOUDS];
+
+    // Placed after LocalClouds so dynamic per-frame wind time never invalidates static sky LUTs.
+    public float FogWindTime;
+    public float VolumetricMaxDistance;
+    public float VolumetricScatteringG;
+    public float GroundBlizzardStrength;
 };
 
 #ifndef __cplusplus

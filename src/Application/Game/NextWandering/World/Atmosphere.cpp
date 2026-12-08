@@ -247,6 +247,12 @@ namespace NextWandering
         env.SkyIdx = config.SkyIdx;
         ApplyGround(env, config);
         ApplyLocalClouds(env.Atmosphere, sky);
+        env.Atmosphere.FogWindTime = sky.CloudTime;
+        env.Atmosphere.VolumetricMaxDistance = 420.0f;
+        env.Atmosphere.VolumetricScatteringG = 0.72f;
+        env.Atmosphere.GroundBlizzardStrength = spaceTransitionEnabled
+            ? (1.0f - SmoothStep(18.0f, 24.5f, shotTimeSeconds)) * 0.85f
+            : 0.75f;
         env.ColorGrading = cinemaGrade ? BuildCinemaGrade(shotTimeSeconds, spaceTransitionEnabled)
                                        : Assets::ColorGradingSetting{};
         if (!spaceTransitionEnabled)

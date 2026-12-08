@@ -121,6 +121,7 @@ namespace NextCVar
         GK_CVAR_BOOL("r.atmosphere.enable", settings, AtmosphereEnable, true, ECVarFlags::Archive, "Master switch for the procedural atmosphere; off falls every consumer back to the IBL sky");
         GK_CVAR_FLOAT_RANGE("r.atmosphere.skyViewLutScale", settings, AtmosphereSkyViewLutScale, 1.0f, ECVarFlags::Archive, "Sky-view LUT resolution scale", 0.25, 2.0);
         GK_CVAR_INT_RANGE("r.atmosphere.debugMode", settings, AtmosphereDebugMode, 0, ECVarFlags::None, "Atmosphere debug mode (0=off,1=in-scatter,2=transmittance,3=sky LUT)", 0, 3);
+        GK_CVAR_BOOL("r.atmosphere.volumetricShadow", settings, AtmosphereVolumetricShadow, false, ECVarFlags::Archive, "Enable 4-cascade sun CSM shadowed volumetric height fog (God Rays) and Mie forward scattering");
         GK_CVAR_UINT_CB("r.upscaler.qualityMode", settings, SuperResolution, 5, ECVarFlags::Archive, "Upscaler quality mode (0=Quality,1=Balanced,2=Performance,3=Ultra Performance,4=Native/DLAA,5=Auto)", std::bind(ApplyUpscalerIfPossible, engine));
         GK_CVAR_INT_CB("r.upscaler.type", settings, UpscalerType, 4, ECVarFlags::Archive, "Upscaler type (0=None,1=DLSS,2=DLSS Ray Reconstruction,3=FidelityFX FSR,4=Native TAAU,5=SGSR2)", std::bind(ApplyUpscalerIfPossible, engine));
         GK_CVAR_FLOAT_RANGE("r.taau.historyWeight", settings, NativeTAAUHistoryWeight, 0.97f, ECVarFlags::Archive, "Native TAAU stable-history blend weight", 0.5, 0.98);

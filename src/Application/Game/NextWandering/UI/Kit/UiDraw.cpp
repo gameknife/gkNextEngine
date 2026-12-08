@@ -143,6 +143,40 @@ namespace NextWandering::Ui
         return kw + Px(7.0f) + tw;
     }
 
+    namespace
+    {
+        constexpr float kKeyStripGap = 22.0f;
+    }
+
+    float KeyStripWidth(std::span<const FKeyHintItem> items)
+    {
+        float w = 0.0f;
+        for (const FKeyHintItem& item : items)
+        {
+            w += KeyHintWidth(item.Key, item.Action);
+        }
+        return w + Px(kKeyStripGap) * static_cast<float>(items.empty() ? 0 : items.size() - 1);
+    }
+
+    void KeyStrip(ImDrawList* dl, float centreX, float top, std::span<const FKeyHintItem> items, float alpha, bool backing)
+    {
+        if (items.empty() || alpha <= 0.0f)
+        {
+            return;
+        }
+        const float w = KeyStripWidth(items);
+        float x = centreX - w * 0.5f;
+        if (backing)
+        {
+            Plate(dl, ImVec2(x - Px(12.0f), top - Px(6.0f)), ImVec2(x + w + Px(12.0f), top + Px(30.0f)), alpha,
+                  FPlateStyle{.Chamfer = 8.0f});
+        }
+        for (const FKeyHintItem& item : items)
+        {
+            x += KeyHint(dl, ImVec2(x, top), item.Key, item.Action, alpha, Col::TextDim) + Px(kKeyStripGap);
+        }
+    }
+
     void SegmentMeter(ImDrawList* dl, ImVec2 min, ImVec2 max, float value, int segments, ImU32 fill, float alpha,
                       ImU32 empty)
     {

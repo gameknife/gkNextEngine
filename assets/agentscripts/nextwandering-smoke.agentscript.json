@@ -81,6 +81,16 @@
     { "type": "wait-frames", "n": 40 },
     { "type": "assert", "query": "game.shotTime", "op": "gt", "value": 5.8 },
     { "type": "screenshot", "out": "screenshots/nw_smoke_return_shot", "ui": true },
+    { "type": "key", "code": "SPACE" },
+    { "type": "assert", "query": "game.paused", "op": "eq", "value": true },
+    { "type": "assert", "query": "game.cinemaUi", "op": "eq", "value": true },
+    { "type": "wait-frames", "n": 20 },
+    { "type": "screenshot", "out": "screenshots/nw_smoke_shot_paused", "ui": true },
+    { "type": "key", "code": "SPACE" },
+    { "type": "assert", "query": "game.paused", "op": "eq", "value": false },
+    { "type": "wait-until", "query": "game.cinemaUi", "op": "eq", "value": false },
+    { "type": "wait-frames", "n": 30 },
+    { "type": "screenshot", "out": "screenshots/nw_smoke_shot_clean", "ui": true },
 
     { "type": "log", "message": "8. Suit 3C: white suit, walk -> jog -> sprint on the measured speed, then a running jump" },
     { "type": "cvar", "name": "nw.suitColor", "set": "white" },
@@ -110,6 +120,15 @@
     { "type": "wait-until", "query": "game.footSpeed", "op": "lt", "value": 0.2, "timeoutMs": 4000 },
     { "type": "wait-until", "query": "game.footJump", "op": "eq", "value": "none", "timeoutMs": 2000 },
     { "type": "wait-frames", "n": 20 },
-    { "type": "screenshot", "out": "screenshots/nw_smoke_suit_idle", "ui": true }
+    { "type": "screenshot", "out": "screenshots/nw_smoke_suit_idle", "ui": true },
+
+    { "type": "log", "message": "9. Back on the rail: the closing station title card" },
+    { "type": "key", "code": "TAB" },
+    { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },
+    { "type": "cvar", "name": "nw.shotTime", "set": 52.5 },
+    { "type": "wait-until", "query": "game.cinemaUi", "op": "eq", "value": false },
+    { "type": "wait-ms", "ms": 900 },
+    { "type": "screenshot", "out": "screenshots/nw_smoke_station_title", "ui": true },
+    { "type": "cvar", "name": "nw.shotTime", "set": -1.0 }
   ]
 }

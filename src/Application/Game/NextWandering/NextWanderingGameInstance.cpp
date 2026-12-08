@@ -240,6 +240,8 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     });
     reg.Add("beat", [this]() { return static_cast<int64_t>(shotClock_.CurrentBeat()); });
     reg.Add("paused", [this]() { return shotClock_.IsPaused(); });
+    // Cinema timeline + key hints are up (paused, or input in the last 3 s).
+    reg.Add("cinemaUi", [this]() { return CinemaUiVisible(); });
     reg.Add("shotMusicPlaying", [this]()
     {
         NextAudio* audio = GetEngine().GetAudio();
@@ -431,6 +433,7 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
 void NextWanderingGameInstance::OnSceneLoaded()
 {
     liveWatcher_.OnSceneLoaded();
+    cinemaInputAge_ = 0.0f; // show the cinema key hints once at the start
     Assets::Scene& scene = GetEngine().GetScene();
     NextWandering::FAtmosphere::Apply(scene, config_.Atmosphere);
 
@@ -742,7 +745,6 @@ void NextWanderingGameInstance::ReturnToShotLossless()
     cameraHandoff_.Begin(activeCamera_, 0.65f);
     orbitalMap_.Reset();
     mode_ = EMode::Shot;
-    PushToast("返回长镜头");
 }
 
 void NextWanderingGameInstance::HaulInteract()
@@ -1245,6 +1247,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         ApplyDebugWarp(pendingWarp_);
     }
 
+    cinemaInputAge_ += dt;
     const bool frozen = (mode_ != EMode::Shot);
     const float timeBeforeTick = shotClock_.ShotTime();
     shotClock_.Tick(dt, frozen);
@@ -1461,6 +1464,8 @@ bool NextWanderingGameInstance::OnRenderUI()
     snap.ShotDuration = shotClock_.Duration();
     snap.Beat = shotClock_.CurrentBeat();
     snap.BeatCount = static_cast<int>(config_.Shot.BeatTimes.size());
+    snap.BeatTimes = config_.Shot.BeatTimes;
+    snap.CinemaUi = CinemaUiVisible();
     snap.StationTitleAlpha = (mode_ == EMode::Shot && shotClock_.ShotTime() >= 49.0f)
         ? std::clamp((shotClock_.ShotTime() - 49.0f) / 1.8f, 0.0f, 1.0f)
         : 0.0f;
@@ -1544,6 +1549,10 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     const bool down = event.type == SDL_EVENT_KEY_DOWN;
     const bool repeat = event.key.repeat != 0;
     const SDL_Keycode key = event.key.key;
+    if (down)
+    {
+        cinemaInputAge_ = 0.0f;
+    }
 
     if ((mode_ == EMode::Foot || mode_ == EMode::Drive) && orbitalMap_.IsOpen())
     {
@@ -1835,6 +1844,7 @@ bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 {
     if (mode_ == EMode::Shot)
     {
+        cinemaInputAge_ = 0.0f;
         return false;
     }
     if (event.button.button == SDL_BUTTON_RIGHT)
@@ -1859,7 +1869,18 @@ bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 {
     const bool mapDrag = orbitalMap_.IsOpen() && (rmbDown_ || lmbDown_);
-    if (mode_ == EMode::Shot || (!rmbDown_ && !mapDrag))
+    if (mode_ == EMode::Shot)
+    {
+        // Moving the mouse over the long take brings up its timeline, like a video player.
+        const glm::dvec2 cur(xpos, ypos);
+        if (glm::length(cur - lastShotMouse_) > 2.0)
+        {
+            cinemaInputAge_ = 0.0f;
+        }
+        lastShotMouse_ = cur;
+        return false;
+    }
+    if (!rmbDown_ && !mapDrag)
     {
         return false;
     }
@@ -1901,6 +1922,11 @@ bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 
 bool NextWanderingGameInstance::OnScroll(double /*xoffset*/, double yoffset)
 {
+    if (mode_ == EMode::Shot)
+    {
+        cinemaInputAge_ = 0.0f;
+        return false;
+    }
     if (mode_ == EMode::FreeCam)
     {
         freeCam_.AdjustSpeed(static_cast<float>(yoffset));
@@ -1934,6 +1960,11 @@ const char* NextWanderingGameInstance::ModeName() const
     case EMode::Shot:
     default:             return "shot";
     }
+}
+
+bool NextWanderingGameInstance::CinemaUiVisible() const
+{
+    return mode_ == EMode::Shot && (shotClock_.IsPaused() || cinemaInputAge_ < kCinemaUiSeconds);
 }
 
 std::string NextWanderingGameInstance::TruckCode(int index) const

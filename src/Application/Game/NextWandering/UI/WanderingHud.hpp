@@ -36,6 +36,9 @@ namespace NextWandering
         float ShotDuration = 54.0f;
         int Beat = 1;
         int BeatCount = 10;
+        std::vector<float> BeatTimes;
+        // Cinema timeline and key hints: paused, or input in the last few seconds.
+        bool CinemaUi = false;
         float StationTitleAlpha = 0.0f;
         bool Paused = false;
         bool Letterbox = true;

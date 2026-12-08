@@ -3,6 +3,7 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/UI/Kit/UiTheme.hpp"
 
+#include <span>
 #include <string_view>
 
 #include <glm/glm.hpp>
@@ -42,6 +43,17 @@ namespace NextWandering::Ui
     float KeyHint(ImDrawList* dl, ImVec2 pos, std::string_view key, std::string_view action, float alpha,
                   ImU32 actionColour = Col::Text);
     float KeyHintWidth(std::string_view key, std::string_view action);
+
+    // A row of key hints, e.g. [Space] 暂停   [Tab] 下车勘路.
+    struct FKeyHintItem
+    {
+        std::string_view Key;
+        std::string_view Action;
+    };
+    float KeyStripWidth(std::span<const FKeyHintItem> items);
+    // Centred on `centreX`, top at `top`; `backing` puts it on a plate (over the bright scene).
+    void KeyStrip(ImDrawList* dl, float centreX, float top, std::span<const FKeyHintItem> items, float alpha,
+                  bool backing = true);
 
     // Segmented meter in a screen rect.
     void SegmentMeter(ImDrawList* dl, ImVec2 min, ImVec2 max, float value, int segments, ImU32 fill, float alpha,

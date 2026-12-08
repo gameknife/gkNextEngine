@@ -1,6 +1,7 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/UI/WanderingHud.hpp"
 
+#include "Application/Game/NextWandering/UI/CinemaHud.hpp"
 #include "Application/Game/NextWandering/UI/GroundHud.hpp"
 #include "Application/Game/NextWandering/UI/Kit/UiDraw.hpp"
 
@@ -577,13 +578,14 @@ namespace NextWandering
         ImDrawList* draw = ImGui::GetBackgroundDrawList(const_cast<ImGuiViewport*>(vp));
 
         // 2.39:1 cinema letterbox bars during Shot mode (smoothly retracts on roam/drive).
+        float barH = 0.0f;
         if (snapshot.Letterbox && snapshot.LetterboxAlpha > 0.01f && snapshot.LetterboxAspect > 1.0f)
         {
             const float currentAspect = vp->Size.x / vp->Size.y;
             if (currentAspect < snapshot.LetterboxAspect)
             {
                 const float targetH = vp->Size.x / snapshot.LetterboxAspect;
-                const float barH = ((vp->Size.y - targetH) * 0.5f) * std::clamp(snapshot.LetterboxAlpha, 0.0f, 1.0f);
+                barH = ((vp->Size.y - targetH) * 0.5f) * std::clamp(snapshot.LetterboxAlpha, 0.0f, 1.0f);
                 const ImU32 black = IM_COL32(0, 0, 0, 255);
                 draw->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + barH), black);
                 draw->AddRectFilled(ImVec2(vp->Pos.x, vp->Pos.y + vp->Size.y - barH),
@@ -637,21 +639,13 @@ namespace NextWandering
             Ui::DrawGroundHud(fg, vp, snapshot, viewProj, anim_);
         }
 
-        // Finale space-station title card (fades in during Beat 10, t = 49..54s).
-        if (snapshot.ModeName == "shot" && snapshot.StationTitleAlpha > 0.02f)
+        if (snapshot.ModeName == "shot")
         {
-            const uint8_t a = static_cast<uint8_t>(std::clamp(snapshot.StationTitleAlpha, 0.0f, 1.0f) * 252.0f);
-            const float baseX = vp->Pos.x + vp->Size.x * 0.068f;
-            const float baseY = vp->Pos.y + vp->Size.y * 0.665f;
-            ImFont* font = ImGui::GetFont();
-            const float titleSize = std::max(30.0f, vp->Size.y * 0.048f);
-            const float subSize = std::max(13.5f, vp->Size.y * 0.0195f);
-            fg->AddRectFilled(ImVec2(baseX, baseY), ImVec2(baseX + 6.5f, baseY + titleSize + subSize + 12.0f),
-                              IM_COL32(236, 40, 32, a), 1.0f);
-            fg->AddText(font, titleSize, ImVec2(baseX + 18.0f, baseY - 2.0f),
-                        IM_COL32(246, 250, 255, a), "领航员国际空间站");
-            fg->AddText(font, subSize, ImVec2(baseX + 19.0f, baseY + titleSize + 6.0f),
-                        IM_COL32(204, 218, 236, a), "THE NAVIGATION PLATFORM INTERNATIONAL SPACE STATION");
+            Ui::DrawCinemaHud(fg, vp, snapshot, barH, anim_);
+        }
+        else if (snapshot.ModeName == "freecam")
+        {
+            Ui::DrawFreeCamHints(fg, vp, 1.0f);
         }
 
         if (mapUp && snapshot.HasCamera)
@@ -666,28 +660,14 @@ namespace NextWandering
             }
         }
 
-        // Bottom hint strip (cinema, free camera and the map; on the ground Esc has the full list).
-        const char* hint = nullptr;
-        if (snapshot.ModeName == "shot")
-        {
-            hint = "[Space] 暂停   [Left/Right] ±1s   [1-9] 跳节拍   [Tab] 定格下车勘路   [F9] 调镜";
-        }
-        else if (snapshot.ModeName == "freecam")
-        {
-            hint = "[WASD/QE] 移动   [右键] 视角   [滚轮] 速度   [K] 记录关键帧到SCAD   [F9] 返回镜头";
-        }
+        // Map controls (the map console replaces this in W7-4).
         if (mapUp && snapshot.Map.Overlay > 0.3f)
         {
-            hint = "[WASD/左键拖动] 平移   [Q/E/右键拖动] 旋转俯仰   [滚轮] 缩放   [Shift] 加速   [J] 切换合同   [M] 返回地面";
-        }
-        if (hint)
-        {
-            const ImVec2 hintSize = ImGui::CalcTextSize(hint);
-            const ImVec2 hintPos(vp->Pos.x + (vp->Size.x - hintSize.x) * 0.5f, vp->Pos.y + vp->Size.y - 34.0f);
-            fg->AddRectFilled(ImVec2(hintPos.x - 12.0f, hintPos.y - 5.0f),
-                              ImVec2(hintPos.x + hintSize.x + 12.0f, hintPos.y + hintSize.y + 5.0f),
-                              IM_COL32(10, 16, 26, 175), 4.0f);
-            fg->AddText(hintPos, IM_COL32(195, 215, 238, 235), hint);
+            static constexpr Ui::FKeyHintItem kMapKeys[] = {
+                {"WASD", "平移"}, {"Q / E", "旋转"}, {"右键拖动", "旋转俯仰"}, {"滚轮", "缩放"}, {"J", "切换合同"}, {"M", "返回地面"},
+            };
+            Ui::KeyStrip(fg, vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y - Ui::Px(52.0f), kMapKeys,
+                         std::clamp((snapshot.Map.Overlay - 0.3f) / 0.7f, 0.0f, 1.0f));
         }
 
         if (!snapshot.LiveError.empty())

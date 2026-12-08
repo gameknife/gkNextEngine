@@ -67,6 +67,7 @@ private:
     const char* ModeName() const;
     void PushToast(std::string message, float seconds = 2.6f);
     std::string TruckCode(int index) const;
+    bool CinemaUiVisible() const;
     void ClearInputState();
 
     void EnterFootRoam();
@@ -129,6 +130,10 @@ private:
     NextWandering::FCameraSample activeCamera_{};
     std::string shotMusicPath_;
     float previousShotTime_ = 0.0f;
+    // Seconds since the last key / mouse input; the cinema timeline shows for kCinemaUiSeconds after it.
+    static constexpr float kCinemaUiSeconds = 3.0f;
+    float cinemaInputAge_ = 1.0e6f;
+    glm::dvec2 lastShotMouse_{0.0};
     bool sceneReady_ = false;
     bool showHud_ = true;
     bool showControls_ = false; // Esc key reference

@@ -319,6 +319,7 @@ namespace NextWandering
                 }
                 const std::string& pName = p->GetName();
                 if (StartsWith(pName, "we_player_suit") || StartsWith(pName, "we_winch_cable") ||
+                    StartsWith(pName, "nw_wheel_ridge_") ||
                     StartsWith(pName, "camkey_") || StartsWith(pName, "campath_"))
                 {
                     return true;

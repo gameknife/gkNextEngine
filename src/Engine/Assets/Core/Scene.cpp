@@ -4,6 +4,7 @@
 #include <meshoptimizer.h>
 #include "Engine/Assets/GPU/TextureImage.hpp"
 #include "Engine/Common/CoreMinimal.hpp"
+#include "Engine/Assets/GPU/GroundMarkAtlas.hpp"
 #include "Engine/Assets/Core/Model.hpp"
 #include "Engine/Options.hpp"
 #include "Engine/Runtime/Subsystems/NextPhysics.hpp"
@@ -26,6 +27,27 @@
 
 namespace Assets
 {
+    FGroundMarkAtlas& Scene::EditGroundMarks()
+    {
+        if (!groundMarks_)
+        {
+            groundMarks_ = std::make_unique<FGroundMarkAtlas>();
+        }
+        return *groundMarks_;
+    }
+
+    uint64_t Scene::GroundMarkAddress() const
+    {
+        return groundMarks_ ? groundMarks_->Address() : 0;
+    }
+
+    void Scene::UploadGroundMarks(const Vulkan::Device& device)
+    {
+        if (groundMarks_)
+        {
+            groundMarks_->Upload(device);
+        }
+    }
     namespace
     {
         const Assets::EnvironmentSetting& DefaultEnvironmentSettings()

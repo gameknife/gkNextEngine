@@ -125,6 +125,8 @@ namespace NextWandering
         const std::array<float, kWheelCount>& WheelSlips() const { return wheelSlips_; }
         const std::array<float, kWheelCount>& WheelSinks() const { return wheelSinks_; }
         const std::array<bool, kWheelCount>& WheelContacts() const { return wheelContacts_; }
+        const FNextVehicleTelemetry& Telemetry() const { return telemetry_; }
+        uint32_t PoseRevision() const { return poseRevision_; }
 
         // Body-space winch hook points (front bumper, rear hitch, left rail, right rail).
         glm::vec3 WinchHookWorldPos(int hookIndex) const;
@@ -136,6 +138,7 @@ namespace NextWandering
         void ApplyVisuals(NextPhysics* physics) const;
 
         bool active_ = false;
+        uint32_t poseRevision_ = 0;
         int transporterIndex_ = -1;
         NextVehicleID vehicleId_ = invalidNextVehicleId;
         FTransporterNodeSet nodes_{};

@@ -23,6 +23,7 @@ namespace Runtime
 
 namespace Assets
 {
+    class FGroundMarkAtlas;
     struct SceneRebuildProfile
     {
         float totalMs = 0.0f;
@@ -202,6 +203,9 @@ namespace Assets
         void StartUpdateNodes();
         bool EndUpdateNodes();
         bool GPUUpdateNodes();
+        FGroundMarkAtlas& EditGroundMarks();
+        uint64_t GroundMarkAddress() const;
+        void UploadGroundMarks(const Vulkan::Device& device);
         // Request the current node-proxy snapshot to be uploaded on this frame. This is for
         // camera-relative presentation nodes that have already patched nodeProxiesBackup and
         // must not wait for the normal asynchronous scene update handoff.
@@ -344,6 +348,7 @@ namespace Assets
 
         std::unique_ptr<Vulkan::Buffer> sceneDynamicBuffer_;
         std::unique_ptr<Vulkan::DeviceMemory> sceneDynamicBufferMemory_;
+        std::unique_ptr<FGroundMarkAtlas> groundMarks_;
 
         std::unique_ptr<Vulkan::Buffer> offsetBuffer_;
         std::unique_ptr<Vulkan::DeviceMemory> offsetBufferMemory_;

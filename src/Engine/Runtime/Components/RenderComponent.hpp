@@ -65,6 +65,9 @@ namespace Runtime
         uint32_t GetOutlineFlags() const { return outlineFlags_; }
         void ClearOutlineFlags() { outlineFlags_ = RenderOutlineFlags::none; }
 
+        void SetGroundMarkLayer(uint32_t layer) { groundMarkLayer_ = layer; }
+        uint32_t GetGroundMarkLayer() const { return groundMarkLayer_; }
+
         bool ToggleVisible()
         {
             visible_ = !visible_;
@@ -109,5 +112,6 @@ namespace Runtime
         bool receiveGI_ = true;
         int32_t skinIndex_ = -1;
         uint32_t outlineFlags_ = RenderOutlineFlags::none;
+        uint32_t groundMarkLayer_ = 0;
     };
 }

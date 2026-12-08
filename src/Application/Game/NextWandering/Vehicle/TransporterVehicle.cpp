@@ -420,6 +420,8 @@ namespace NextWandering
 
     void FTransporterVehicle::Exit(NextPhysics* physics)
     {
+        ++poseRevision_;
+        telemetry_.wheelGround.clear();
         if (physics && vehicleId_ != invalidNextVehicleId)
         {
             physics->RemoveVehicle(vehicleId_);
@@ -472,6 +474,8 @@ namespace NextWandering
 
     void FTransporterVehicle::Recover(NextPhysics* physics, const glm::vec3& groundPos, const glm::quat& rot)
     {
+        ++poseRevision_;
+        telemetry_.wheelGround.clear();
         if (!active_ || !physics || vehicleId_ == invalidNextVehicleId)
         {
             return;
@@ -589,7 +593,8 @@ namespace NextWandering
             physics->GetVehicleWheelLocalTransform(vehicleId_, i, wLocalPos, wLocalRot);
 
             const glm::vec3 wWorldPos = bodyPos_ + bodyRot_ * wLocalPos;
-            const NextBodyID contactBody = physics->GetVehicleWheelContactBody(vehicleId_, i);
+            const NextBodyID contactBody = static_cast<size_t>(i) < telemetry_.wheelGround.size()
+                ? telemetry_.wheelGround[static_cast<size_t>(i)].Body : NextBodyID{};
             // A wheel off the ground keeps the surface it last touched and does not vote: sampling the
             // terrain below it would read a gully floor through a bridge deck.
             const bool touching = !contactBody.IsInvalid();

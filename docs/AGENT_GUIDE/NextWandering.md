@@ -99,6 +99,7 @@
   - 另默认启用 `r.camera.farPlane = 2000000`。
 - **动态模糊**：播放长镜头时默认开启 `r.motionBlur`，`r.motionBlur.shutterMs` 按标准 180° 电影快门校准为 `20.8 ms`，空间站收尾从 49.8 秒起平滑收至 `14 ms`；`Drive` 模式采用随转向角速度衰减的克制快门（经 `RenderView::SetMotionBlurMaxPixelsScale` 抑制镜头急转眩晕）。`r.motionBlur.maxPixels` 默认将拖影全长限制在 1080p 下 96 px，并按输出高度缩放。暂停、锁定时间轴与切换首帧会跳过运动模糊。
 - **雪、车轮卷雪与雾**：雪花以世界坐标生成，在升采样、景深与场景动态模糊之后、Bloom 之前绘入 HDR，按场景深度遮挡并随镜头运动拉出拖影；活跃移动或打滑的 CN171 运载车额外在 8 轮后方喷出受暴风雪切变与前照灯/刹车尾灯染色的软体积卷雪尾流（`nw.wheelSpray`）。开场和坑底雪势最强，贴塔爬升时逐渐退出。`Tab` 切换玩法时，雾从当前密度过渡到 `gameplayFogDensity`，`gameplayFogStartDistance` 给路面近处留出视距。`game.snowIntensity` / `game.fogDensity` 可用于验证。
+- **动态车辙**由玩家车逐轮的物理接触写入场景分块，浅雪、深雪和压实雪路分别留痕。浅雪和深雪在近处用共享网格摆出隆起的雪脊，远处保留地表材质压痕。后轴沿旧辙行驶时复用已摆好的雪脊，横切旧雪脊会局部压低，桥面和裸冰跳过。车辙保留到场景重建，整套效果只参与渲染。`nw.wheelTrackGeometry=false` 可查看纯材质效果，`game.wheelTrackTiles`、`game.wheelTrackStrokes`、`game.wheelTrackRidges` 与 `game.wheelTrackCutRidges` 可用于验证。为后续泥地准备的 `track_surface="mud"` 模块元数据可让该模块下的 `gk_terrain` 使用泥槽材质和泥脊。
 - **Agent Queries**（`game.*`）：`mode`、`shotTime`、`beat`、`paused`、`camKeyCount`、`convoyCount`、`liveRebuilds`、`nearTransporter`、`gearMode`、`awd`、`diffLock`、`surface`、`speedKmh`、`fuel`、`winchAttached`、`winchHook`、`winchCandidates`、`winchTargetZ`（F 此刻会挂上的锚点世界 Z，射程内没有时为 0）、`cameraView`、`playerX`、`playerZ`、`groundY`（脚下地面高度），以及当前相机世界坐标 `camX`、`camY`、`camZ`（对位时确认机位）；场景动态有 `motionParts`（会动的部件数）、
   `motionVehicles`（沿路线行驶的车数）、`vehicle0Travel`（第一辆车的里程，长镜头里等于 `anim_phase + anim_speed × shotTime`）。
 - **步行查询**：`footGait`（`idle` / `walk` / `jog` / `sprint`，按输入）、`footSpeed`（实测水平速度 m/s）、`footAnim`

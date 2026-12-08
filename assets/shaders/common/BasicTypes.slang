@@ -311,12 +311,21 @@ public struct ALIGN_16 UniformBufferObject
     // cascade instead of growing with the cascade's footprint and depth range.
     public float4 CascadeTexelWorldSize;
     public float4 CascadeDepthRange;
+
+    public uint64_t GroundMarkAtlas; // zero when the scene has no painted ground marks
 };
 
 // reserved2's low bits are outline state; the upper UNORM16 stores 1 - main opacity.
 // Zero-initialized proxies remain opaque without changing the shared GPU layout.
 public static const uint NODE_PROXY_MAIN_TRANSPARENCY_SHIFT = 16u;
 public static const uint NODE_PROXY_MAIN_TRANSPARENCY_MAX = 65535u;
+public static const uint NODE_PROXY_GROUND_MARK_LAYER_SHIFT = 4u;
+public static const uint NODE_PROXY_GROUND_MARK_LAYER_MASK = 4095u;
+
+public static const uint GROUND_MARK_TILE_PIXELS = 64u;
+public static const uint GROUND_MARK_MAX_TILES = 4096u;
+public static const uint GROUND_MARK_TABLE_SIZE = 8192u;
+public static const float GROUND_MARK_TEXELS_PER_METER = 8.0f;
 
 public struct ALIGN_16 NodeProxy
 {
@@ -334,7 +343,7 @@ public struct ALIGN_16 NodeProxy
     public uint excludeFromAS;  // 1 for non-first sections of multi-section models: only
                                 // section 0 becomes a TLAS instance (its BLAS covers the model)
     public uint reserved1;
-    public uint reserved2;      // outline flags [0:2], visibility transparency [16:31]
+    public uint reserved2;      // outline flags [0:2], ground mark layer [4:15], visibility transparency [16:31]
 };
 
 #ifndef __cplusplus

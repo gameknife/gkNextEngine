@@ -341,6 +341,8 @@ namespace Assets
             const uint32_t transparency = static_cast<uint32_t>(
                 (1.0f - renderComponent_->GetMainOpacity()) * NODE_PROXY_MAIN_TRANSPARENCY_MAX + 0.5f);
             proxy.reserved2 = transparency << NODE_PROXY_MAIN_TRANSPARENCY_SHIFT;
+            proxy.reserved2 |= (renderComponent_->GetGroundMarkLayer() & NODE_PROXY_GROUND_MARK_LAYER_MASK)
+                               << NODE_PROXY_GROUND_MARK_LAYER_SHIFT;
             const auto& mats = renderComponent_->GetMaterials();
             for ( int i = 0; i < 16; i++ )
             {

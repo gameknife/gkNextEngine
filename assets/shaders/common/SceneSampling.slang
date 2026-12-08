@@ -165,7 +165,63 @@ namespace Common
         return saturate(albedo);
     }
 
-    public void FetchGBuffer(inout Vertex inVertex, in Material inMaterial, in NodeProxy proxy, float3 rayDir, out float4 outAlbedo, out float4 outNormal)
+    uint FindGroundMarkTile(uint4* table, uint layer, int2 tile)
+    {
+        uint hash = (uint(tile.x) * 0x8da6b343u) ^ (uint(tile.y) * 0xd8163841u) ^ (layer * 0xcb1ab31fu);
+        hash ^= hash >> 16u;
+        uint slot = hash & (GROUND_MARK_TABLE_SIZE - 1u);
+        for (;;)
+        {
+            const uint4 entry = table[slot];
+            if (entry.w == 0u || (all(entry.xy == uint2(tile)) && entry.z == layer))
+            {
+                return entry.w;
+            }
+            slot = (slot + 1u) & (GROUND_MARK_TABLE_SIZE - 1u);
+        }
+    }
+
+    float2 LoadGroundMark(uint* pixels, uint tile, int2 p)
+    {
+        if (tile == 0u)
+        {
+            return float2(0.0f);
+        }
+        const uint index = (tile - 1u) * GROUND_MARK_TILE_PIXELS * GROUND_MARK_TILE_PIXELS +
+            uint(p.y) * GROUND_MARK_TILE_PIXELS + uint(p.x);
+        const uint value = (pixels[index >> 2u] >> ((index & 3u) * 8u)) & 255u;
+        const float strength = float(value & 127u) / 127.0f;
+        return (value & 128u) != 0u ? float2(0.0f, strength) : float2(strength, 0.0f);
+    }
+
+    public float2 SampleGroundMark(uint64_t atlas, uint layer, float2 position)
+    {
+        if (atlas == 0 || layer == 0u)
+        {
+            return float2(0.0f);
+        }
+        const float2 grid = position * GROUND_MARK_TEXELS_PER_METER - 0.5f;
+        const int2 basePixel = int2(floor(grid));
+        const int tileSize = int(GROUND_MARK_TILE_PIXELS);
+        const int2 tile = int2(floor(float2(basePixel) / float(tileSize)));
+        const int2 local = basePixel - tile * tileSize;
+        uint4* table = (uint4*)atlas;
+        uint* pixels = (uint*)(atlas + uint64_t(GROUND_MARK_TABLE_SIZE * 16u));
+        const uint page = FindGroundMarkTile(table, layer, tile);
+        const bool crossesX = local.x == tileSize - 1;
+        const bool crossesZ = local.y == tileSize - 1;
+        const uint pageX = crossesX ? FindGroundMarkTile(table, layer, tile + int2(1, 0)) : page;
+        const uint pageZ = crossesZ ? FindGroundMarkTile(table, layer, tile + int2(0, 1)) : page;
+        const uint pageXZ = crossesX && crossesZ ? FindGroundMarkTile(table, layer, tile + int2(1)) :
+            crossesX ? pageX : pageZ;
+        const int x1 = crossesX ? 0 : local.x + 1;
+        const int z1 = crossesZ ? 0 : local.y + 1;
+        const float2 f = frac(grid);
+        return lerp(lerp(LoadGroundMark(pixels, page, local), LoadGroundMark(pixels, pageX, int2(x1, local.y)), f.x),
+                    lerp(LoadGroundMark(pixels, pageZ, int2(local.x, z1)), LoadGroundMark(pixels, pageXZ, int2(x1, z1)), f.x), f.y);
+    }
+
+    public bool FetchGBuffer(inout Vertex inVertex, in Material inMaterial, in NodeProxy proxy, float3 rayDir, out float4 outAlbedo, out float4 outNormal)
     {
         outAlbedo = inMaterial.Diffuse;
 
@@ -183,6 +239,16 @@ namespace Common
         {
             float4 mra = Bindless.GetSampleTexture(inMaterial.MRATextureId).SampleLevel(inVertex.TexCoord, 0);
             roughness = roughness * mra.g;
+        }
+        const uint groundLayer = (proxy.reserved2 >> NODE_PROXY_GROUND_MARK_LAYER_SHIFT) & NODE_PROXY_GROUND_MARK_LAYER_MASK;
+        const uint64_t markAtlas = Bindless.GetGpuscene().Camera[0].GroundMarkAtlas;
+        bool marked = false;
+        if (groundLayer != 0u && markAtlas != 0 && inVertex.Normal.y > 0.35f)
+        {
+            const float2 mark = SampleGroundMark(markAtlas, groundLayer, inVertex.Position.xz);
+            marked = any(mark > 0.0f);
+            outAlbedo.rgb *= 1.0f - mark.x * float3(0.42f, 0.35f, 0.28f) - mark.y * float3(0.38f, 0.43f, 0.48f);
+            roughness *= 1.0f - mark.x * 0.36f - mark.y * 0.66f;
         }
 
         // Normal map handling
@@ -216,6 +282,7 @@ namespace Common
         {
             outNormal = float4(inVertex.Normal.rgb, roughness);
         }
+        return marked;
     }
 
     float3 EvaluateSHWithBandWeights(

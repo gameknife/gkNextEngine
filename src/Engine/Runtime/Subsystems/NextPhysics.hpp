@@ -123,6 +123,13 @@ struct FNextVehicleInput
     float handbrake = 0.0f;
 };
 
+struct FNextWheelContact
+{
+    NextBodyID Body;
+    glm::vec3 Position{0.0f};
+    glm::vec3 Normal{0.0f, 1.0f, 0.0f};
+};
+
 struct FNextVehicleTelemetry
 {
     int gear = 0;
@@ -134,6 +141,7 @@ struct FNextVehicleTelemetry
     std::vector<bool> wheelContact;
     std::vector<float> wheelAngularVelocity;
     std::vector<float> wheelSteerAngle;
+    std::vector<FNextWheelContact> wheelGround;
 };
 
 class NextPhysics

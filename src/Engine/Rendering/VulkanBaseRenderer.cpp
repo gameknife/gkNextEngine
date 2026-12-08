@@ -2551,6 +2551,7 @@ namespace Vulkan
             // frame's camera UBO instead of lagging one frame behind.
             GetScene().EndUpdateNodes();
             needAfterUpdateScene = GetScene().GPUUpdateNodes();
+            GetScene().UploadGroundMarks(*ctx_.device);
         }
         {
             SCOPED_CPU_TIMER("prepare gpudriven");

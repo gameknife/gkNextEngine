@@ -136,6 +136,7 @@ namespace Vulkan
         }
 
         FillCameraMatrices(ubo, request.camera, request.extent);
+        ubo.GroundMarkAtlas = request.scene.GroundMarkAddress();
         if (request.fillSunCascades)
         {
             FillSunCascades(ubo, request.scene.GetEnvSettings(), request.camera, request.cascadeDistance);

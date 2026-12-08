@@ -23,6 +23,7 @@
 #include "Application/Game/NextWandering/World/RuntimeLights.hpp"
 #include "Application/Game/NextWandering/World/SceneMotion.hpp"
 #include "Application/Game/NextWandering/World/Snowfall.hpp"
+#include "Application/Game/NextWandering/World/WheelTracks.hpp"
 
 #include <string>
 
@@ -122,6 +123,7 @@ private:
     NextWandering::FEnginePlume plume_;
     NextWandering::FShotPlasma shotPlasma_{};
     NextWandering::FSnowfall snowfall_{};
+    NextWandering::FWheelTracks wheelTracks_;
     NextWandering::FHeightFog handoffFog_{};
     float weatherHandoffSeconds_ = 0.0f;
     float handoffSnowStrength_ = 0.0f;
@@ -171,6 +173,7 @@ private:
     bool volumetricClouds_ = true;
     bool snowEnabled_ = true;
     bool wheelSprayEnabled_ = true;
+    bool wheelTrackGeometry_ = true;
     bool cinemaGrade_ = true;
     bool autoFocus_ = true;
     bool runtimeLightsEnabled_ = true;

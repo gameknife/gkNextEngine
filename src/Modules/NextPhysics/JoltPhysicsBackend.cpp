@@ -1626,6 +1626,7 @@ bool FJoltPhysicsBackend::GetVehicleTelemetry(NextVehicleID id, FNextVehicleTele
     telemetry.wheelContact.clear();
     telemetry.wheelAngularVelocity.clear();
     telemetry.wheelSteerAngle.clear();
+    telemetry.wheelGround.clear();
     for (const Wheel* wheel : it->second->constraint->GetWheels())
     {
         const auto* wheeled = static_cast<const WheelWV*>(wheel);
@@ -1633,6 +1634,16 @@ bool FJoltPhysicsBackend::GetVehicleTelemetry(NextVehicleID id, FNextVehicleTele
         telemetry.wheelContact.push_back(wheel->HasContact());
         telemetry.wheelAngularVelocity.push_back(wheel->GetAngularVelocity());
         telemetry.wheelSteerAngle.push_back(wheel->GetSteerAngle());
+        FNextWheelContact ground{};
+        if (wheel->HasContact())
+        {
+            const RVec3 p = wheel->GetContactPosition();
+            const Vec3 n = wheel->GetContactNormal();
+            ground = {FromJoltBodyID(wheel->GetContactBodyID()),
+                      {static_cast<float>(p.GetX()), static_cast<float>(p.GetY()), static_cast<float>(p.GetZ())},
+                      {n.GetX(), n.GetY(), n.GetZ()}};
+        }
+        telemetry.wheelGround.push_back(ground);
     }
     return true;
 }

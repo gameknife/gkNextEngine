@@ -13,6 +13,7 @@
 #include "Engine/Assets/Core/Model.hpp"
 #include "Engine/Assets/Data/Material.hpp"
 #include "Engine/Assets/Data/RigAsset.hpp"
+#include "Engine/Assets/GPU/GroundMarkAtlas.hpp"
 #include "Engine/Runtime/Components/TerrainComponent.hpp"
 #include "Engine/Runtime/Scene/SceneBuilder.hpp"
 #include "Gameplay/Rig/RigLayeredAnimator.h"
@@ -31,6 +32,26 @@
 #include <vector>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
+
+TEST_CASE("Ground marks cross tile seams without leaking to other ground layers", "[Unit][NextWandering]")
+{
+    Assets::FGroundMarkAtlas atlas;
+    CHECK(atlas.Sample(1, {0.0f, 0.0f}) == 0.0f);
+    atlas.Stamp(1, {-8.4f, -0.2f}, {-7.6f, -0.2f}, 0.6f, 0.9f, Assets::FGroundMarkAtlas::EKind::Snow);
+    CHECK(atlas.TileCount() >= 2);
+    CHECK(atlas.Sample(1, {-8.01f, -0.2f}) == Catch::Approx(atlas.Sample(1, {-7.99f, -0.2f})).margin(0.01f));
+    CHECK(atlas.Sample(1, {-8.0f, -0.2f}) > 0.8f);
+    CHECK(atlas.Sample(1, {-8.0f, 0.5f}) == 0.0f);
+    CHECK(atlas.Sample(2, {-8.0f, -0.2f}) == 0.0f);
+
+    atlas.Stamp(1, {-8.0f, -0.2f}, {-8.0f, -0.2f}, 0.6f, 0.3f, Assets::FGroundMarkAtlas::EKind::Snow);
+    CHECK(atlas.Sample(1, {-8.0f, -0.2f}) > 0.8f);
+    atlas.Stamp(2, {-8.0f, -0.2f}, {-8.0f, -0.2f}, 0.6f, 0.6f, Assets::FGroundMarkAtlas::EKind::Mud);
+    CHECK(atlas.Sample(2, {-8.0f, -0.2f}) == Catch::Approx(0.6f).margin(0.01f));
+    atlas.Clear();
+    CHECK(atlas.TileCount() == 0);
+    CHECK(atlas.Sample(1, {-8.0f, -0.2f}) == 0.0f);
+}
 
 TEST_CASE("FShotClock tracks beats, pause, freeze, forced time and decorative time", "[Unit][NextWandering]")
 {

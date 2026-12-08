@@ -603,7 +603,7 @@ public struct FPathTracingRenderer{
                 FBounceResult bounce = ScatterAndTrace(tracer, vertexStart, direction, RayColor,
                                                        RandomSeed_, suppressDiffuseEmitter,
                                                        suppressSpecularEmitter,
-                                                       hasPrimarySurface_ && b == 0);
+                                                       (hasPrimarySurface_ || hasPrimaryGroundMark_) && b == 0);
 
                 if (b == 0)
                 {
@@ -731,7 +731,7 @@ public struct FPathTracingRenderer{
         FinalSpecularHitDist /= float(sample);
 
         Material primaryMaterial = Bindless.GetGpuscene().GetMaterial(hitPrimaryVertex_.MaterialIndex);
-        FBSDFContext primaryContext = hasPrimarySurface_
+        FBSDFContext primaryContext = (hasPrimarySurface_ || hasPrimaryGroundMark_)
             ? BuildBSDFContextFromSurface(hitPrimaryVertex_.Position, hitPrimaryVertex_.Normal,
                                           primaryRayDir_, primaryMaterial, primaryAlbedo_.rgb,
                                           primaryRoughness_, primaryMetalness_)
@@ -838,8 +838,13 @@ public struct FPathTracingRenderer{
             float2 motion = Common.CalculateMotionVector(Camera, hitPrimaryNode_, hitPrimaryVertex_);
             primaryMotionPixels_ = motion * size_;
             float4 gbuffer = float4(0, 0, 0, 0);
-            Common.FetchGBuffer(hitPrimaryVertex_, material, hitPrimaryNode_, primaryRayDir_, primaryAlbedo_, gbuffer);
+            hasPrimaryGroundMark_ = Common.FetchGBuffer(hitPrimaryVertex_, material, hitPrimaryNode_, primaryRayDir_, primaryAlbedo_, gbuffer);
             outputContext = BuildBSDFContext(hitPrimaryVertex_, material, primaryRayDir_);
+            if (hasPrimaryGroundMark_)
+            {
+                outputContext.BaseColor = primaryAlbedo_.rgb;
+                outputContext.PerceptualRoughness = gbuffer.a;
+            }
             primaryRoughness_ = outputContext.PerceptualRoughness;
             primaryMetalness_ = outputContext.Metalness;
 
@@ -987,6 +992,7 @@ public struct FPathTracingRenderer{
         primaryRoughness_ = 0.0f;
         primaryMetalness_ = 0.0f;
         hasPrimarySurface_ = false;
+        hasPrimaryGroundMark_ = false;
         // Treated as converged unless PrimaryHit derives a real age (e.g. the SHARC update pass,
         // which writes no outputs, never boosts its sample count).
         primaryHistoryAge_ = Surface.kHistoryAgeMax;
@@ -1024,6 +1030,7 @@ public struct FPathTracingRenderer{
     float primaryRoughness_;
     float primaryMetalness_;
     bool hasPrimarySurface_;
+    bool hasPrimaryGroundMark_;
     uint primaryHistoryAge_;
 
     RWTexture2D<float4> OutAlbedo;

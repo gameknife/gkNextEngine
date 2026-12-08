@@ -357,6 +357,8 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                        "Render windblown snow in the ground-level views");
     cvars.RegisterBool("nw.wheelSpray", true, &wheelSprayEnabled_, NextCVar::ECVarFlags::None,
                        "Render 8-wheel snow rooster-tail spray plumes behind active moving transporters");
+    cvars.RegisterBool("nw.wheelTrackGeometry", true, &wheelTrackGeometry_, NextCVar::ECVarFlags::None,
+                       "Render nearby snow and mud ridges over the world-space wheel marks");
     cvars.RegisterBool("nw.cinemaGrade", true, &cinemaGrade_, NextCVar::ECVarFlags::None,
                        "Apply stage-driven ASC CDL and split-toning film color grading");
     cvars.RegisterBool("nw.autoFocus", true, &autoFocus_, NextCVar::ECVarFlags::None,
@@ -391,6 +393,11 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("mode", [this]() -> std::string { return ModeName(); });
     reg.Add("shotTime", [this]() { return static_cast<double>(shotClock_.ShotTime()); });
     reg.Add("snowIntensity", [this]() { return static_cast<double>(snowfall_.Strength); });
+    reg.Add("wheelTrackTiles", [this]() { return static_cast<double>(wheelTracks_.TileCount()); });
+    reg.Add("wheelTrackStrokes", [this]() { return static_cast<double>(wheelTracks_.StrokeCount()); });
+    reg.Add("wheelTrackReusedStrokes", [this]() { return static_cast<double>(wheelTracks_.ReusedStrokeCount()); });
+    reg.Add("wheelTrackRidges", [this]() { return static_cast<double>(wheelTracks_.VisibleRidges()); });
+    reg.Add("wheelTrackCutRidges", [this]() { return static_cast<double>(wheelTracks_.CutRidgeCount()); });
     reg.Add("fogDensity", [this]()
     {
         return sceneReady_ ? static_cast<double>(NextWandering::FHeightFog::Read(GetEngine().GetScene().GetEnvSettings()).Density) : 0.0;
@@ -595,6 +602,7 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
     suitPlayer_.InjectRigAssets(models, materials);
     winch_.InjectCableAsset(models, materials);
     EnhancePolarSnowMaterials(materials);
+    wheelTracks_.InjectAssets(nodes, models, materials);
     runtimeLights_.ReserveSlots(materials, lights);
 
     for (const std::shared_ptr<Assets::Node>& node : nodes)
@@ -622,6 +630,7 @@ void NextWanderingGameInstance::OnSceneLoaded()
     NextWandering::FAtmosphere::Apply(scene, config_.Atmosphere);
 
     levelIndex_ = NextWandering::FLevelIndex::Build(scene, config_.Shot.PathName);
+    wheelTracks_.Bind(scene, levelIndex_.Terrains);
     cameraRail_.SetKeys(levelIndex_.CameraKeys);
     orbitLayers_.clear();
     stationOrigin_ = glm::vec3(0.0f);
@@ -712,6 +721,7 @@ void NextWanderingGameInstance::OnSceneLoaded()
 
 void NextWanderingGameInstance::OnSceneUnloaded()
 {
+    wheelTracks_.Clear();
     shotPlasma_ = {};
     snowfall_ = {};
     sceneReady_ = false;
@@ -1757,6 +1767,11 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
                           ActiveTruck(), !roaming, truckBraking, (lastStageMask_ & 1u) != 0u,
                           shotTime, shotClock_.DecorTime(), runtimeLightsEnabled_);
     UpdateSnowfall(shotTime, dt, warped || shotCut || (!frozen && !playingShot));
+    if (roaming)
+    {
+        wheelTracks_.Record(vehicle_, config_.Vehicle.WheelWidth, config_.Vehicle.WheelRadius);
+    }
+    wheelTracks_.UpdateVisuals(activeCamera_.Position, wheelTrackGeometry_ && (lastStageMask_ & 1u) != 0u);
     GetEngine().GetScene().MarkTransformDirty();
 }
 

@@ -51,6 +51,8 @@ namespace NextWandering
         bool NearTransporter = false;
         float NearTransporterDist = 999.0f;
         bool NearBoundary = false;
+        std::string TruckCode = "CN171-11"; // the truck being driven, or the one parked for the suit
+        bool ShowControls = false;          // Esc key reference
 
         // SnowRunner 8x8 driving cluster
         bool Driving = false;

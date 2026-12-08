@@ -332,6 +332,7 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     // 0 = ground camera, 1 = the camera has arrived over the map.
     reg.Add("mapProgress", [this]() { return static_cast<double>(orbitalMap_.Progress()); });
     reg.Add("mapSettled", [this]() { return orbitalMap_.IsSettled(); });
+    reg.Add("controlsOpen", [this]() { return showControls_; });
     reg.Add("groundY", [this]() { return static_cast<double>(PlayerGround().y); });
     reg.Add("cameraView", [this]() -> std::string
             { return vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab ? "cab" : "orbit"; });
@@ -595,7 +596,8 @@ void NextWanderingGameInstance::EnterFootRoam()
     cameraHandoff_.Begin(activeCamera_, 0.65f);
     suitPlayer_.Spawn(GetEngine().GetPhysicsEngine(), spawnPos, spawnYaw);
     mode_ = EMode::Foot;
-    PushToast("镜头已定格 —— 防寒服着陆勘路，靠近运载车按 [E] 驾驶 / [J] 切换合同 / [Tab] 返回长镜头");
+    PushToast("镜头已定格 · 着陆勘路", 3.2f);
+    PushToast("按 Esc 查看操作说明", 3.2f);
 }
 
 int NextWanderingGameInstance::FindNearestTruck(const glm::vec3& worldPos, float maxDistance, float& outDistance) const
@@ -690,14 +692,12 @@ void NextWanderingGameInstance::TryBoardNearestTransporter()
     const int idx = FindNearestTruck(suitPlayer_.Position(), 12.0f, dist);
     if (idx < 0)
     {
-        PushToast("附近没有 CN171-11 运载车（靠近车体 12 m 内按 [E]）");
+        PushToast("附近 12 m 内没有运载车");
         return;
     }
     if (BoardTruck(idx))
     {
-        const NextWandering::FTransporterNodeSet* rig = convoy_.GetTransporter(idx);
-        PushToast(fmt::format("已接管 CN171-11 ({}) —— [T] 装卸货 [B] 呼叫救援 [1-4] 分动箱 [Q] AWD [X] 差速锁 [F/V/G] 绞盘",
-                              rig ? rig->Id : std::string("?")));
+        PushToast(fmt::format("已接管 {}", TruckCode(idx)));
     }
 }
 
@@ -723,7 +723,7 @@ void NextWanderingGameInstance::ExitVehicleToFoot()
     const glm::vec3 viewForward = activeCamera_.Rotation * glm::vec3(0.0f, 0.0f, -1.0f);
     suitPlayer_.Spawn(GetEngine().GetPhysicsEngine(), footPos, std::atan2(-viewForward.x, -viewForward.z));
     mode_ = EMode::Foot;
-    PushToast("已下车步行勘路，车辆拉手刹原地待命 —— [E] 上车 / [Tab] 无损返回长镜头");
+    PushToast("已下车 · 车辆拉手刹待命");
 }
 
 void NextWanderingGameInstance::ReturnToShotLossless()
@@ -742,7 +742,7 @@ void NextWanderingGameInstance::ReturnToShotLossless()
     cameraHandoff_.Begin(activeCamera_, 0.65f);
     orbitalMap_.Reset();
     mode_ = EMode::Shot;
-    PushToast(fmt::format("无损回归长镜头轨道 (t={:.2f}s)", shotClock_.ShotTime()));
+    PushToast("返回长镜头");
 }
 
 void NextWanderingGameInstance::HaulInteract()
@@ -755,12 +755,12 @@ void NextWanderingGameInstance::HaulInteract()
     const NextWandering::FSiteMarker* site = haul_.SiteAt(vehicle_.GroundPosition());
     if (!site)
     {
-        PushToast("不在任何站点的作业圈内（开进地上的发光圈再按 [T]）");
+        PushToast("不在站点作业圈内");
         return;
     }
     if (std::abs(vehicle_.ForwardSpeedMs()) > kHaulMaxSpeedMs)
     {
-        PushToast("请先停稳再装卸");
+        PushToast("先停稳再装卸");
         return;
     }
     NextWandering::FHaulBook& book = haul_.Book();
@@ -1476,6 +1476,13 @@ bool NextWanderingGameInstance::OnRenderUI()
     snap.NearTransporter = (mode_ == EMode::Foot && nearTransporterIdx_ >= 0);
     snap.NearTransporterDist = nearTransporterDist_;
     snap.NearBoundary = (mode_ == EMode::Foot && suitPlayer_.IsNearBoundary());
+    snap.ShowControls = showControls_;
+    {
+        const int truck = mode_ == EMode::Foot && nearTransporterIdx_ >= 0 ? nearTransporterIdx_
+                          : ActiveTruck() >= 0                             ? ActiveTruck()
+                                                                           : playerTruckIdx_;
+        snap.TruckCode = TruckCode(std::max(0, truck));
+    }
 
     if (mode_ == EMode::Drive && vehicle_.IsActive())
     {
@@ -1573,8 +1580,11 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         if (down && !repeat && !winch_.IsAttached())
         {
             std::string status;
-            winch_.TryAttach(vehicle_, &status);
-            PushToast(status);
+            // The winch panel shows a successful hook; only say why it failed.
+            if (!winch_.TryAttach(vehicle_, &status))
+            {
+                hud_.Notify(NextWandering::Ui::ENoticeKind::Warning, status);
+            }
         }
         return true;
     }
@@ -1598,6 +1608,12 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     if (key == SDLK_H)
     {
         showHud_ = !showHud_;
+        return true;
+    }
+    // Esc: key reference while on the ground (F1-F4 belong to the engine's debug panels).
+    if (key == SDLK_ESCAPE && (mode_ == EMode::Foot || mode_ == EMode::Drive))
+    {
+        showControls_ = !showControls_;
         return true;
     }
 
@@ -1698,26 +1714,25 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         if (key == SDLK_Q)
         {
             vehicle_.ToggleAwd();
-            PushToast(vehicle_.Drivetrain().Awd ? "全轮驱动 AWD 已开启 (8x8)" : "全轮驱动 AWD 已关闭 (8x4)");
             return true;
         }
         if (key == SDLK_X)
         {
             std::string reason;
-            vehicle_.TryToggleDiffLock(&reason);
-            PushToast(reason);
+            if (!vehicle_.TryToggleDiffLock(&reason))
+            {
+                hud_.Notify(NextWandering::Ui::ENoticeKind::Warning, reason);
+            }
             return true;
         }
         if (key == SDLK_C)
         {
             vehicleCamera_.ToggleViewMode();
-            PushToast(fmt::format("切换视角: {}", vehicleCamera_.ViewModeName()));
             return true;
         }
         if (key == SDLK_V)
         {
             winch_.CycleHook(vehicle_);
-            PushToast(fmt::format("切换绞盘挂点: {}", winch_.HookName()));
             return true;
         }
         if (key == SDLK_G)
@@ -1725,25 +1740,22 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             if (winch_.IsAttached())
             {
                 winch_.Detach();
-                PushToast("绞盘已脱钩");
             }
             return true;
         }
-        if (key == SDLK_1) { vehicle_.SetGear(NextWandering::EGearMode::Low); PushToast("分动箱: 低速脱困挡 [L]"); return true; }
-        if (key == SDLK_2) { vehicle_.SetGear(NextWandering::EGearMode::Auto); PushToast("分动箱: 自动挡 [A]"); return true; }
-        if (key == SDLK_3) { vehicle_.SetGear(NextWandering::EGearMode::High); PushToast("分动箱: 高速挡 [H]"); return true; }
-        if (key == SDLK_4) { vehicle_.SetGear(NextWandering::EGearMode::Reverse); PushToast("分动箱: 倒挡 [R]"); return true; }
-        if (key == SDLK_5) { vehicle_.SetGear(NextWandering::EGearMode::Neutral); PushToast("分动箱: 空挡 [N]"); return true; }
+        if (key == SDLK_1) { vehicle_.SetGear(NextWandering::EGearMode::Low); return true; }
+        if (key == SDLK_2) { vehicle_.SetGear(NextWandering::EGearMode::Auto); return true; }
+        if (key == SDLK_3) { vehicle_.SetGear(NextWandering::EGearMode::High); return true; }
+        if (key == SDLK_4) { vehicle_.SetGear(NextWandering::EGearMode::Reverse); return true; }
+        if (key == SDLK_5) { vehicle_.SetGear(NextWandering::EGearMode::Neutral); return true; }
         if (key == SDLK_UP)
         {
             vehicle_.ShiftUp();
-            PushToast(fmt::format("分动箱: [{}]", vehicle_.Drivetrain().GearShortName()));
             return true;
         }
         if (key == SDLK_DOWN)
         {
             vehicle_.ShiftDown();
-            PushToast(fmt::format("分动箱: [{}]", vehicle_.Drivetrain().GearShortName()));
             return true;
         }
         if (key == SDLK_R)
@@ -1757,7 +1769,6 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             const glm::vec3 right = glm::normalize(glm::cross(fwd, glm::vec3(0.0f, 1.0f, 0.0f)));
             const glm::quat upright = glm::normalize(glm::quat_cast(glm::mat3(fwd, glm::vec3(0.0f, 1.0f, 0.0f), right)));
             vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos, upright);
-            PushToast("已完成原地救援扶正");
             return true;
         }
         return false;
@@ -1923,6 +1934,12 @@ const char* NextWanderingGameInstance::ModeName() const
     case EMode::Shot:
     default:             return "shot";
     }
+}
+
+std::string NextWanderingGameInstance::TruckCode(int index) const
+{
+    // Convoy hull numbers: the player's lead truck is CN171-11, the rest follow on.
+    return fmt::format("CN171-{:02d}", 11 + std::max(0, index));
 }
 
 void NextWanderingGameInstance::PushToast(std::string message, float seconds)

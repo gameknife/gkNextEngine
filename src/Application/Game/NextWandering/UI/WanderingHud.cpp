@@ -1,6 +1,7 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/UI/WanderingHud.hpp"
 
+#include "Application/Game/NextWandering/UI/GroundHud.hpp"
 #include "Application/Game/NextWandering/UI/Kit/UiDraw.hpp"
 
 #include <algorithm>
@@ -15,22 +16,6 @@ namespace NextWandering
 {
     namespace
     {
-        ImU32 WheelColorFor(ESurfaceType surface, float slip)
-        {
-            if (slip > 1.25f)
-            {
-                return IM_COL32(255, 118, 66, 240);
-            }
-            switch (surface)
-            {
-            case ESurfaceType::DeepSnow:    return IM_COL32(130, 210, 255, 240);
-            case ESurfaceType::BlackIce:    return IM_COL32(160, 140, 255, 240);
-            case ESurfaceType::ShallowSnow: return IM_COL32(195, 215, 232, 220);
-            case ESurfaceType::PackedRoad:
-            default:                        return IM_COL32(120, 224, 156, 230);
-            }
-        }
-
         bool ProjectToViewport(const glm::vec3& worldPos, const glm::mat4& viewProj,
                                const ImGuiViewport* vp, ImVec2& outScreen)
         {
@@ -79,131 +64,8 @@ namespace NextWandering
             }
         }
 
-        std::string JoinCounted(const std::vector<std::string>& items)
-        {
-            std::vector<std::pair<std::string, int>> counted;
-            for (const std::string& it : items)
-            {
-                auto found = std::find_if(counted.begin(), counted.end(), [&](const auto& p) { return p.first == it; });
-                if (found != counted.end())
-                {
-                    ++found->second;
-                }
-                else
-                {
-                    counted.emplace_back(it, 1);
-                }
-            }
-            std::string out;
-            for (const auto& [name, n] : counted)
-            {
-                out += (out.empty() ? "" : "、") + (n > 1 ? fmt::format("{} x{}", name, n) : name);
-            }
-            return out;
-        }
-
-        void DrawBox(ImDrawList* dl, ImVec2 p0, ImVec2 p1, ImU32 border, float rounding = 6.0f)
-        {
-            dl->AddRectFilled(p0, p1, kPanelBg, rounding);
-            dl->AddRect(p0, p1, border, rounding);
-        }
-
         // Objective diamond above the tracked site, or an arrow on the screen edge pointing the way.
-        void DrawObjectiveMarker(ImDrawList* fg, const ImGuiViewport* vp, const glm::mat4& viewProj,
-                                 const glm::mat4& view, const FHaulHud& haul)
-        {
-            const glm::vec3 world = haul.TargetPosition + glm::vec3(0.0f, 14.0f, 0.0f);
-            const std::string label = fmt::format("{}  {:.0f} m", haul.TargetName, haul.TargetDistance);
-            ImVec2 scr{};
-            if (ProjectToViewport(world, viewProj, vp, scr))
-            {
-                fg->AddQuadFilled(ImVec2(scr.x, scr.y - 11.0f), ImVec2(scr.x + 11.0f, scr.y), ImVec2(scr.x, scr.y + 11.0f),
-                                  ImVec2(scr.x - 11.0f, scr.y), IM_COL32(20, 60, 80, 150));
-                fg->AddQuad(ImVec2(scr.x, scr.y - 11.0f), ImVec2(scr.x + 11.0f, scr.y), ImVec2(scr.x, scr.y + 11.0f),
-                            ImVec2(scr.x - 11.0f, scr.y), kTargetCyan, 2.2f);
-                fg->AddLine(ImVec2(scr.x, scr.y + 12.0f), ImVec2(scr.x, scr.y + 34.0f), IM_COL32(92, 224, 255, 120), 1.5f);
-                fg->AddText(ImVec2(scr.x + 16.0f, scr.y - 8.0f), kTargetCyan, label.c_str());
-                return;
-            }
-            const glm::vec3 v = glm::vec3(view * glm::vec4(world, 1.0f)); // view space: +x right, +y up, -z ahead
-            glm::vec2 dir(v.x, v.z > 0.0f ? 0.0f : v.y * 0.35f);
-            if (glm::length(dir) < 1.0e-3f)
-            {
-                dir = glm::vec2(0.0f, -1.0f);
-            }
-            dir = glm::normalize(dir);
-            const ImVec2 centre(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f);
-            const float hx = vp->Size.x * 0.5f - 46.0f;
-            const float hy = vp->Size.y * 0.5f - 90.0f;
-            const float t = std::min(std::abs(dir.x) > 1.0e-4f ? hx / std::abs(dir.x) : 1.0e6f,
-                                     std::abs(dir.y) > 1.0e-4f ? hy / std::abs(dir.y) : 1.0e6f);
-            const glm::vec2 s(dir.x, -dir.y); // screen y grows downwards
-            const ImVec2 tip(centre.x + s.x * t, centre.y + s.y * t);
-            const glm::vec2 perp(-s.y, s.x);
-            fg->AddTriangleFilled(tip, ImVec2(tip.x - s.x * 16.0f + perp.x * 9.0f, tip.y - s.y * 16.0f + perp.y * 9.0f),
-                                  ImVec2(tip.x - s.x * 16.0f - perp.x * 9.0f, tip.y - s.y * 16.0f - perp.y * 9.0f), kTargetCyan);
-            const ImVec2 lsz = ImGui::CalcTextSize(label.c_str());
-            // Label centre inward of the arrow, far enough that the text clears the arrow body.
-            const float back = 26.0f + std::abs(s.x) * lsz.x * 0.5f + std::abs(s.y) * lsz.y * 0.5f;
-            const float lx = std::clamp(tip.x - s.x * back - lsz.x * 0.5f, vp->Pos.x + 8.0f, vp->Pos.x + vp->Size.x - lsz.x - 8.0f);
-            const float ly = std::clamp(tip.y - s.y * back - lsz.y * 0.5f, vp->Pos.y + 8.0f, vp->Pos.y + vp->Size.y - lsz.y - 8.0f);
-            fg->AddText(ImVec2(lx, ly), kTargetCyan, label.c_str());
-        }
-
         // Top-right: the tracked contract and its tasks.
-        void DrawContractPanel(ImDrawList* fg, const ImGuiViewport* vp, float pad, const FHaulHud& haul)
-        {
-            struct FLine
-            {
-                std::string Text;
-                ImU32 Color;
-            };
-            std::vector<FLine> lines;
-            lines.push_back({fmt::format("运输合同 {}/{}      [J] 切换  [M] 全图", haul.ContractsDone, haul.ContractsTotal), kTextDim});
-            const FHaulHudContract* tracked = nullptr;
-            for (const FHaulHudContract& c : haul.Contracts)
-            {
-                if (c.Tracked)
-                {
-                    tracked = &c;
-                }
-            }
-            if (tracked)
-            {
-                lines.push_back({fmt::format("> {}", tracked->Title), kAmber});
-                for (const FHaulHudTask& task : tracked->Tasks)
-                {
-                    lines.push_back({fmt::format("   {}{}", task.Text, task.Done ? "  完成" : ""), task.Done ? kDoneGreen : kTextMain});
-                }
-                if (haul.HasTarget)
-                {
-                    lines.push_back({haul.TargetInRange ? fmt::format("   已到达：{}", haul.TargetName)
-                                                        : fmt::format("   前往：{}  {:.0f} m", haul.TargetName, haul.TargetDistance),
-                                     kTargetCyan});
-                }
-            }
-            else
-            {
-                lines.push_back({haul.ContractsDone >= haul.ContractsTotal ? "N-017 全部合同已完成" : "没有追踪中的合同",
-                                 haul.ContractsDone >= haul.ContractsTotal ? kDoneGreen : kTextMain});
-            }
-            float w = 0.0f;
-            const float lh = ImGui::GetTextLineHeight() + 5.0f;
-            for (const FLine& l : lines)
-            {
-                w = std::max(w, ImGui::CalcTextSize(l.Text.c_str()).x);
-            }
-            const ImVec2 p1(vp->Pos.x + vp->Size.x - pad, vp->Pos.y + pad + 14.0f + lh * static_cast<float>(lines.size()));
-            const ImVec2 p0(p1.x - w - 26.0f, vp->Pos.y + pad);
-            DrawBox(fg, p0, p1, tracked ? kAmber : kPanelBorder, 5.0f);
-            float y = p0.y + 8.0f;
-            for (const FLine& l : lines)
-            {
-                fg->AddText(ImVec2(p0.x + 13.0f, y), l.Color, l.Text.c_str());
-                y += lh;
-            }
-        }
-
         ImU32 WithAlpha(ImU32 col, float alpha)
         {
             const float a = static_cast<float>((col >> IM_COL32_A_SHIFT) & 0xFFu) * std::clamp(alpha, 0.0f, 1.0f);
@@ -749,36 +611,6 @@ namespace NextWandering
         // The orbital map replaces the ground HUD (markers, clusters, prompts) while it is up.
         const bool mapUp = haul.Roaming && haul.ShowMap;
 
-        // World-space SnowRunner winch anchor rings while driving.
-        if (snapshot.Driving && snapshot.HasCamera && !mapUp)
-        {
-            for (const FWinchAnchorCandidate& cand : snapshot.WinchCandidates)
-            {
-                ImVec2 screenPos{};
-                if (!ProjectToViewport(cand.WorldPos, viewProj, vp, screenPos))
-                {
-                    continue;
-                }
-                const bool highlight = cand.IsAttached || cand.IsSelected;
-                const float radius = cand.IsAttached ? 11.0f : (cand.IsSelected ? 9.5f : 6.5f);
-                const ImU32 ringCol = cand.IsAttached
-                    ? IM_COL32(255, 196, 56, 250)
-                    : (cand.IsSelected ? IM_COL32(115, 224, 255, 240) : IM_COL32(220, 232, 245, 165));
-                fg->AddCircle(screenPos, radius, ringCol, 20, highlight ? 2.4f : 1.5f);
-                fg->AddCircleFilled(screenPos, 2.5f, ringCol, 12);
-                if (highlight)
-                {
-                    const std::string tag = fmt::format("{} {:.0f}m", cand.Label, cand.Distance);
-                    fg->AddText(ImVec2(screenPos.x + radius + 5.0f, screenPos.y - 7.0f), ringCol, tag.c_str());
-                }
-            }
-        }
-
-        if (haul.Roaming && haul.HasTarget && !haul.TargetInRange && snapshot.HasCamera && !haul.ShowMap)
-        {
-            DrawObjectiveMarker(fg, vp, viewProj, snapshot.CameraView, haul);
-        }
-
         // Top-left cinema / mode status pill.
         const char* modeLabel = "CINEMA";
         if (snapshot.ModeName == "freecam") modeLabel = "FREECAM (F9)";
@@ -799,146 +631,10 @@ namespace NextWandering
             fg->AddText(ImVec2(boxMin.x + 11.0f, boxMin.y + 7.0f), IM_COL32(228, 240, 255, 255), header.c_str());
         }
 
-        // Top-right: tracked contract.
+        // Driving / on-foot HUD (tracker, compass, vehicle, cluster, prompts); the map replaces it.
         if (haul.Roaming && !mapUp)
         {
-            DrawContractPanel(fg, vp, pad, haul);
-        }
-
-        // Site ring under the truck: what [T] does here.
-        if (snapshot.Driving && !haul.SiteName.empty() && !mapUp)
-        {
-            const std::string prompt = haul.Prompt.empty() ? haul.SiteName : fmt::format("{}  ·  {}", haul.SiteName, haul.Prompt);
-            const ImVec2 psz = ImGui::CalcTextSize(prompt.c_str());
-            const ImVec2 p0(vp->Pos.x + (vp->Size.x - psz.x) * 0.5f - 16.0f, vp->Pos.y + vp->Size.y * 0.70f);
-            const ImVec2 p1(p0.x + psz.x + 32.0f, p0.y + psz.y + 16.0f);
-            DrawBox(fg, p0, p1, haul.PromptReady ? kAmber : kPanelBorder);
-            fg->AddText(ImVec2(p0.x + 16.0f, p0.y + 8.0f), haul.PromptReady ? IM_COL32(255, 232, 170, 255) : kTextDim,
-                        prompt.c_str());
-        }
-
-        // Foot scouting interaction banner.
-        if (snapshot.NearTransporter && !mapUp)
-        {
-            const std::string prompt = fmt::format("按 [E] 登上 CN171-11 重型 8x8 运载车 ({:.1f} m)", snapshot.NearTransporterDist);
-            const ImVec2 psz = ImGui::CalcTextSize(prompt.c_str());
-            const ImVec2 p0(vp->Pos.x + (vp->Size.x - psz.x) * 0.5f - 16.0f, vp->Pos.y + vp->Size.y * 0.76f);
-            fg->AddRectFilled(p0, ImVec2(p0.x + psz.x + 32.0f, p0.y + psz.y + 16.0f), IM_COL32(14, 24, 38, 220), 6.0f);
-            fg->AddRect(p0, ImVec2(p0.x + psz.x + 32.0f, p0.y + psz.y + 16.0f), IM_COL32(255, 196, 72, 230), 6.0f);
-            fg->AddText(ImVec2(p0.x + 16.0f, p0.y + 8.0f), IM_COL32(255, 232, 170, 255), prompt.c_str());
-        }
-        if (snapshot.NearBoundary && !mapUp)
-        {
-            const char* warn = "警告：已接近 1 km 极寒暴风雪安全作业边界";
-            const ImVec2 wsz = ImGui::CalcTextSize(warn);
-            const ImVec2 w0(vp->Pos.x + (vp->Size.x - wsz.x) * 0.5f, vp->Pos.y + 62.0f);
-            fg->AddText(w0, IM_COL32(255, 128, 72, 255), warn);
-        }
-
-        // SnowRunner-inspired dual-corner driving cluster.
-        if (snapshot.Driving && !mapUp)
-        {
-            // Bottom-left: Fuel + L/min burn + Flint Core integrity + Surface + Speed.
-            const ImVec2 blMax(vp->Pos.x + pad + 330.0f, vp->Pos.y + vp->Size.y - 52.0f);
-            const ImVec2 blMin(vp->Pos.x + pad, blMax.y - 138.0f);
-            fg->AddRectFilled(blMin, blMax, IM_COL32(10, 16, 26, 208), 6.0f);
-            fg->AddRect(blMin, blMax, IM_COL32(82, 168, 255, 145), 6.0f);
-
-            const float fuelFrac = std::clamp(snapshot.FuelLiters / std::max(1.0f, snapshot.FuelCapacity), 0.0f, 1.0f);
-            const std::string fuelTxt = fmt::format("FUEL  {:.0f}/{:.0f} L  ({:.1f} L/m){}",
-                                                    snapshot.FuelLiters, snapshot.FuelCapacity, snapshot.FuelBurnLPerMin,
-                                                    snapshot.RefuelingNow ? "  [补油中]" : "");
-            fg->AddText(ImVec2(blMin.x + 12.0f, blMin.y + 10.0f),
-                        snapshot.RefuelingNow ? IM_COL32(128, 255, 168, 255) : IM_COL32(228, 240, 255, 255),
-                        fuelTxt.c_str());
-            const ImVec2 bar0(blMin.x + 12.0f, blMin.y + 30.0f);
-            const ImVec2 bar1(blMax.x - 12.0f, blMin.y + 39.0f);
-            fg->AddRectFilled(bar0, bar1, IM_COL32(28, 38, 52, 220), 3.0f);
-            const ImU32 fuelCol = fuelFrac < 0.2f ? IM_COL32(255, 92, 68, 240) : IM_COL32(255, 188, 66, 240);
-            fg->AddRectFilled(bar0, ImVec2(bar0.x + (bar1.x - bar0.x) * fuelFrac, bar1.y), fuelCol, 3.0f);
-
-            // Bay: what the truck carries; the bar is fragile-cargo integrity, else how full the bay is.
-            const std::string items = JoinCounted(haul.BayItems);
-            const std::string bayTxt = haul.HasFragile
-                ? fmt::format("货舱 {}/{}  {}  易碎 {:.0f}%", haul.BayUsed, haul.BayCapacity, items, haul.FragileIntegrity)
-                : fmt::format("货舱 {}/{}  {}", haul.BayUsed, haul.BayCapacity, items.empty() ? "空" : items);
-            fg->AddText(ImVec2(blMin.x + 12.0f, blMin.y + 48.0f), IM_COL32(138, 224, 255, 255), bayTxt.c_str());
-            const ImVec2 fbar0(blMin.x + 12.0f, blMin.y + 68.0f);
-            const ImVec2 fbar1(blMax.x - 12.0f, blMin.y + 77.0f);
-            fg->AddRectFilled(fbar0, fbar1, IM_COL32(28, 38, 52, 220), 3.0f);
-            const float bayFrac = haul.HasFragile
-                ? std::clamp(haul.FragileIntegrity / 100.0f, 0.0f, 1.0f)
-                : std::clamp(static_cast<float>(haul.BayUsed) / static_cast<float>(std::max(1, haul.BayCapacity)), 0.0f, 1.0f);
-            const ImU32 bayCol = haul.HasFragile ? (haul.FragileIntegrity < 40.0f ? IM_COL32(255, 92, 68, 240) : IM_COL32(78, 212, 255, 240))
-                                                 : IM_COL32(150, 176, 204, 230);
-            if (bayFrac > 0.01f)
-            {
-                fg->AddRectFilled(fbar0, ImVec2(fbar0.x + (fbar1.x - fbar0.x) * bayFrac, fbar1.y), bayCol, 3.0f);
-            }
-
-            const std::string surfTxt = fmt::format("路况: {}  |  {}", snapshot.SurfaceName, snapshot.CameraViewName);
-            fg->AddText(ImVec2(blMin.x + 12.0f, blMin.y + 90.0f), IM_COL32(180, 222, 255, 255), surfTxt.c_str());
-            const std::string spdTxt = fmt::format("速度: {:4.1f} km/h   RPM: {:.0f}", snapshot.SpeedKmh, snapshot.Rpm);
-            fg->AddText(ImVec2(blMin.x + 12.0f, blMin.y + 111.0f), IM_COL32(205, 222, 240, 240), spdTxt.c_str());
-
-            // Bottom-right: Transfer case gate (R N L A H) + AWD/DIFF/PARK + Winch + 8-wheel diagram.
-            const ImVec2 brMax(vp->Pos.x + vp->Size.x - pad, vp->Pos.y + vp->Size.y - 52.0f);
-            const ImVec2 brMin(brMax.x - 362.0f, brMax.y - 138.0f);
-            fg->AddRectFilled(brMin, brMax, IM_COL32(10, 16, 26, 208), 6.0f);
-            fg->AddRect(brMin, brMax, IM_COL32(82, 168, 255, 145), 6.0f);
-
-            static constexpr const char* kGears[5] = {"R", "N", "L", "A", "H"};
-            for (int i = 0; i < 5; ++i)
-            {
-                const bool active = (snapshot.GearCode == kGears[i]);
-                const ImVec2 g0(brMin.x + 12.0f + i * 34.0f, brMin.y + 12.0f);
-                const ImVec2 g1(g0.x + 28.0f, g0.y + 26.0f);
-                fg->AddRectFilled(g0, g1, active ? IM_COL32(255, 174, 48, 240) : IM_COL32(26, 36, 52, 210), 4.0f);
-                fg->AddText(ImVec2(g0.x + 9.0f, g0.y + 5.0f),
-                            active ? IM_COL32(14, 18, 24, 255) : IM_COL32(175, 195, 218, 230), kGears[i]);
-            }
-
-            auto drawLamp = [&](float x, float y, const char* label, bool on, ImU32 onCol)
-            {
-                const ImVec2 p0(x, y);
-                const ImVec2 p1(x + 56.0f, y + 22.0f);
-                fg->AddRectFilled(p0, p1, on ? onCol : IM_COL32(24, 34, 48, 200), 4.0f);
-                fg->AddText(ImVec2(x + 11.0f, y + 4.0f),
-                            on ? IM_COL32(12, 18, 24, 255) : IM_COL32(140, 160, 182, 200), label);
-            };
-            drawLamp(brMin.x + 12.0f, brMin.y + 46.0f, "AWD", snapshot.Awd, IM_COL32(92, 216, 255, 245));
-            drawLamp(brMin.x + 74.0f, brMin.y + 46.0f, "DIFF", snapshot.DiffLock, IM_COL32(255, 178, 56, 245));
-            drawLamp(brMin.x + 136.0f, brMin.y + 46.0f, "PARK", snapshot.Handbrake, IM_COL32(255, 96, 80, 245));
-
-            // Winch status readout
-            const std::string winchTxt = snapshot.WinchAttached
-                ? fmt::format("绞盘: {} -> {} ({:.1f}m){}", snapshot.WinchHookName, snapshot.WinchTargetLabel,
-                              snapshot.WinchLength, snapshot.WinchReeling ? " [绞收]" : " [绷紧]")
-                : fmt::format("绞盘: {} (射程内 {} 锚点)", snapshot.WinchHookName, snapshot.WinchCandidates.size());
-            fg->AddText(ImVec2(brMin.x + 12.0f, brMin.y + 78.0f),
-                        snapshot.WinchAttached ? IM_COL32(255, 210, 88, 255) : IM_COL32(165, 198, 228, 230),
-                        winchTxt.c_str());
-
-            fg->AddText(ImVec2(brMin.x + 12.0f, brMin.y + 98.0f), IM_COL32(145, 178, 210, 215),
-                        "1-4:L/A/H/R  Q:AWD  X:DIFF");
-            fg->AddText(ImVec2(brMin.x + 12.0f, brMin.y + 115.0f), IM_COL32(145, 178, 210, 215),
-                        "F:挂钩/绞收  V:换挂点  G:脱钩  C:视角");
-
-            // 8-wheel mini schematic (4 axles x 2 sides).
-            const float cx = brMax.x - 42.0f;
-            const float topY = brMin.y + 22.0f;
-            fg->AddRect(ImVec2(cx - 14.0f, topY + 2.0f), ImVec2(cx + 14.0f, topY + 92.0f), IM_COL32(90, 125, 160, 160), 2.0f);
-            for (int axle = 0; axle < 4; ++axle)
-            {
-                const float wy = topY + 7.0f + axle * 23.0f;
-                for (int side = 0; side < 2; ++side)
-                {
-                    const int idx = axle * 2 + side;
-                    const float wx = side == 0 ? (cx - 24.0f) : (cx + 15.0f);
-                    const ImU32 col = WheelColorFor(snapshot.WheelSurfaces[idx], snapshot.WheelSlips[idx]);
-                    fg->AddRectFilled(ImVec2(wx, wy), ImVec2(wx + 9.0f, wy + 16.0f), col, 2.0f);
-                }
-            }
+            Ui::DrawGroundHud(fg, vp, snapshot, viewProj, anim_);
         }
 
         // Finale space-station title card (fades in during Beat 10, t = 49..54s).
@@ -970,30 +666,29 @@ namespace NextWandering
             }
         }
 
-        // Bottom hint strip.
-        const char* hint = "[Space] 暂停   [Left/Right] ±1s   [1-9] 跳节拍   [Tab] 定格下车勘路   [F9] 调镜";
-        if (snapshot.ModeName == "freecam")
+        // Bottom hint strip (cinema, free camera and the map; on the ground Esc has the full list).
+        const char* hint = nullptr;
+        if (snapshot.ModeName == "shot")
+        {
+            hint = "[Space] 暂停   [Left/Right] ±1s   [1-9] 跳节拍   [Tab] 定格下车勘路   [F9] 调镜";
+        }
+        else if (snapshot.ModeName == "freecam")
         {
             hint = "[WASD/QE] 移动   [右键] 视角   [滚轮] 速度   [K] 记录关键帧到SCAD   [F9] 返回镜头";
-        }
-        else if (snapshot.ModeName == "foot")
-        {
-            hint = "[WASD] 慢跑   [Ctrl] 慢走   [Shift] 冲刺   [Space] 跳跃   [E] 上车驾驶   [J] 切换合同   [M] 全图   [Tab] 无损返回镜头";
-        }
-        else if (snapshot.ModeName == "drive")
-        {
-            hint = "[WASD] 驾驶   [T] 装卸货   [B] 呼叫救援   [J] 切换合同   [M] 全图   [E] 下车   [Tab] 无损回轨";
         }
         if (mapUp && snapshot.Map.Overlay > 0.3f)
         {
             hint = "[WASD/左键拖动] 平移   [Q/E/右键拖动] 旋转俯仰   [滚轮] 缩放   [Shift] 加速   [J] 切换合同   [M] 返回地面";
         }
-        const ImVec2 hintSize = ImGui::CalcTextSize(hint);
-        const ImVec2 hintPos(vp->Pos.x + (vp->Size.x - hintSize.x) * 0.5f, vp->Pos.y + vp->Size.y - 34.0f);
-        fg->AddRectFilled(ImVec2(hintPos.x - 12.0f, hintPos.y - 5.0f),
-                          ImVec2(hintPos.x + hintSize.x + 12.0f, hintPos.y + hintSize.y + 5.0f),
-                          IM_COL32(10, 16, 26, 175), 4.0f);
-        fg->AddText(hintPos, IM_COL32(195, 215, 238, 235), hint);
+        if (hint)
+        {
+            const ImVec2 hintSize = ImGui::CalcTextSize(hint);
+            const ImVec2 hintPos(vp->Pos.x + (vp->Size.x - hintSize.x) * 0.5f, vp->Pos.y + vp->Size.y - 34.0f);
+            fg->AddRectFilled(ImVec2(hintPos.x - 12.0f, hintPos.y - 5.0f),
+                              ImVec2(hintPos.x + hintSize.x + 12.0f, hintPos.y + hintSize.y + 5.0f),
+                              IM_COL32(10, 16, 26, 175), 4.0f);
+            fg->AddText(hintPos, IM_COL32(195, 215, 238, 235), hint);
+        }
 
         if (!snapshot.LiveError.empty())
         {
@@ -1002,6 +697,8 @@ namespace NextWandering
             const ImVec2 e0(vp->Pos.x + (vp->Size.x - es.x) * 0.5f - Ui::Px(24.0f), vp->Pos.y + Ui::Px(18.0f));
             Ui::HazardBanner(fg, e0, ImVec2(e0.x + es.x + Ui::Px(48.0f), e0.y + es.y + Ui::Px(22.0f)), errText, Ui::Col::Danger, 1.0f);
         }
+        const float controls = anim_.Fade("controls", snapshot.ShowControls && haul.Roaming && !mapUp, 0.15f, 0.15f);
+        Ui::DrawControlsOverlay(fg, vp, snapshot, controls);
         notices_.Draw(fg, vp, 1.0f);
     }
 }

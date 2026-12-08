@@ -419,6 +419,7 @@ namespace NextWandering
         out.SiteName.clear();
         out.Prompt.clear();
         out.PromptReady = false;
+        out.PromptActionable = false;
         if (const FSiteMarker* site = SiteAt(playerGround))
         {
             out.SiteName = book_.SiteName(site->Id);
@@ -432,7 +433,8 @@ namespace NextWandering
                 {
                     message.erase(0, out.SiteName.size() + 1); // the banner already names the site
                 }
-                out.Prompt = preview.Ok ? fmt::format("{}[T] {}", stopped ? "" : "停稳后 ", message) : message;
+                out.Prompt = message;
+                out.PromptActionable = preview.Ok;
             }
         }
 

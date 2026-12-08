@@ -10,8 +10,9 @@ namespace NextWandering::Ui
     // screen takes its colours from here; nothing else writes IM_COL32 literals for UI chrome.
     namespace Col
     {
-        constexpr ImU32 Plate = IM_COL32(13, 17, 22, 204);
-        constexpr ImU32 PlateRaised = IM_COL32(24, 32, 42, 224);
+        // Near-opaque: UI blends in linear space, so a lighter alpha washes out over snow.
+        constexpr ImU32 Plate = IM_COL32(13, 17, 22, 236);
+        constexpr ImU32 PlateRaised = IM_COL32(24, 32, 42, 242);
         constexpr ImU32 Hairline = IM_COL32(255, 255, 255, 36);
         constexpr ImU32 Text = IM_COL32(233, 238, 242, 255);
         constexpr ImU32 TextDim = IM_COL32(142, 154, 166, 255);

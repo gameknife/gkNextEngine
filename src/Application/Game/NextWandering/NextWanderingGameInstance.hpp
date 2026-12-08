@@ -66,6 +66,7 @@ private:
 
     const char* ModeName() const;
     void PushToast(std::string message, float seconds = 2.6f);
+    std::string TruckCode(int index) const;
     void ClearInputState();
 
     void EnterFootRoam();
@@ -130,6 +131,7 @@ private:
     float previousShotTime_ = 0.0f;
     bool sceneReady_ = false;
     bool showHud_ = true;
+    bool showControls_ = false; // Esc key reference
     int nearTransporterIdx_ = -1;
     float nearTransporterDist_ = 999.0f;
     uint32_t lastStageMask_ = 0xFFFFFFFFu;

@@ -66,6 +66,12 @@
     { "type": "assert", "query": "game.cameraView", "op": "eq", "value": "cab" },
     { "type": "wait-frames", "n": 15 },
     { "type": "screenshot", "out": "screenshots/nw_smoke_cab", "ui": true },
+    { "type": "key", "code": "ESCAPE" },
+    { "type": "assert", "query": "game.controlsOpen", "op": "eq", "value": true },
+    { "type": "wait-frames", "n": 15 },
+    { "type": "screenshot", "out": "screenshots/nw_smoke_controls", "ui": true },
+    { "type": "key", "code": "ESCAPE" },
+    { "type": "assert", "query": "game.controlsOpen", "op": "eq", "value": false },
 
     { "type": "log", "message": "7. Lossless Tab return to cinema long-take rail" },
     { "type": "key", "code": "TAB" },

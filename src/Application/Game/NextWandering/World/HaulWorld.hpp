@@ -98,8 +98,9 @@ namespace NextWandering
 
         // Site ring the player (or their truck) is in, and what T would do there.
         std::string SiteName;
-        std::string Prompt;
-        bool PromptReady = false;
+        std::string Prompt;            // what T does here (or why it does nothing)
+        bool PromptActionable = false; // T would act here once the truck is stopped
+        bool PromptReady = false;      // ... and it is stopped
 
         bool HasTarget = false;
         bool TargetInRange = false; // already inside the target's ring

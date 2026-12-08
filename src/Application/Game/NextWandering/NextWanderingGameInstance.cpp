@@ -62,14 +62,102 @@ namespace
 
         const float radius = models[render->GetModelId()].GetLocalAABBMax().y;
         const uint32_t texture = Assets::GlobalTexturePool::LoadTexture(earthAlbedo, /*srgb=*/true);
+
+        // Derive an in-memory ocean/ice/land MRA texture directly from the satellite Blue Marble pixels
+        // (zero disk asset modification): oceans get crisp ~0.21 specular roughness, ice ~0.65, land ~0.86.
+        int32_t mraTextureId = -1;
+        if (auto* pool = Assets::GlobalTexturePool::GetInstance())
+        {
+            if (auto* decoder = Assets::GlobalTexturePool::GetDecodeProvider())
+            {
+                std::vector<uint8_t> rawBytes;
+                Assets::FDecodedLdrTexture decoded{};
+                auto* pkg = Utilities::Package::FPackageFileSystem::TryGetInstance();
+                if (pkg && pkg->LoadFile(earthAlbedo, rawBytes) && !rawBytes.empty() &&
+                    decoder->DecodeLdrTexture(earthAlbedo, "image/jpeg", rawBytes.data(), rawBytes.size(),
+                                              /*srgb=*/false, /*supportsBCTextures=*/false, decoded) &&
+                    decoded.Width > 0 && decoded.Height > 0 &&
+                    decoded.Pixels.size() >= static_cast<size_t>(decoded.Width) * static_cast<size_t>(decoded.Height) * 4u)
+                {
+                    const int32_t width = decoded.Width;
+                    const int32_t height = decoded.Height;
+                    const size_t pixelCount = static_cast<size_t>(width) * static_cast<size_t>(height);
+                    std::vector<float> roughField(pixelCount, 0.86f);
+                    for (size_t i = 0; i < pixelCount; ++i)
+                    {
+                        const float r = decoded.Pixels[i * 4u + 0u] / 255.0f;
+                        const float g = decoded.Pixels[i * 4u + 1u] / 255.0f;
+                        const float b = decoded.Pixels[i * 4u + 2u] / 255.0f;
+                        const float luma = (r + g + b) / 3.0f;
+                        const float chromaSpan = std::max({r, g, b}) - std::min({r, g, b});
+                        const float blueLead = b - std::max(r, g * 0.96f);
+                        const float darkWater = (1.0f - glm::smoothstep(0.04f, 0.14f, luma)) *
+                            glm::smoothstep(0.004f, 0.03f, b - r);
+                        const float oceanMask = std::clamp(
+                            std::max(glm::smoothstep(0.045f, 0.14f, blueLead) * (1.0f - glm::smoothstep(0.36f, 0.54f, luma)),
+                                     darkWater),
+                            0.0f, 1.0f);
+                        const float iceMask = glm::smoothstep(0.58f, 0.78f, luma) *
+                            (1.0f - glm::smoothstep(0.08f, 0.20f, chromaSpan));
+                        float roughness = glm::mix(0.86f, 0.28f, oceanMask);
+                        roughness = glm::mix(roughness, 0.65f, iceMask);
+                        roughField[i] = roughness;
+                    }
+                    // Smooth out JPEG 8x8 block boundaries in the derived roughness field via separable box blur.
+                    std::vector<float> blurTemp(pixelCount, 0.86f);
+                    for (int32_t y = 0; y < height; ++y)
+                    {
+                        const size_t row = static_cast<size_t>(y) * static_cast<size_t>(width);
+                        for (int32_t x = 0; x < width; ++x)
+                        {
+                            float sum = 0.0f;
+                            for (int32_t dx = -3; dx <= 3; ++dx)
+                            {
+                                const int32_t sx = (x + dx + width) % width;
+                                sum += roughField[row + static_cast<size_t>(sx)];
+                            }
+                            blurTemp[row + static_cast<size_t>(x)] = sum / 7.0f;
+                        }
+                    }
+                    std::vector<uint8_t> mraPixels(pixelCount * 4u);
+                    for (int32_t y = 0; y < height; ++y)
+                    {
+                        for (int32_t x = 0; x < width; ++x)
+                        {
+                            float sum = 0.0f;
+                            for (int32_t dy = -3; dy <= 3; ++dy)
+                            {
+                                const int32_t sy = std::clamp(y + dy, 0, height - 1);
+                                sum += blurTemp[static_cast<size_t>(sy) * static_cast<size_t>(width) + static_cast<size_t>(x)];
+                            }
+                            const float roughness = sum / 7.0f;
+                            const size_t idx = (static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)) * 4u;
+                            mraPixels[idx + 0u] = 255u;
+                            mraPixels[idx + 1u] = static_cast<uint8_t>(std::clamp(roughness * 255.0f, 0.0f, 255.0f));
+                            mraPixels[idx + 2u] = 0u;
+                            mraPixels[idx + 3u] = 255u;
+                        }
+                    }
+                    mraTextureId = static_cast<int32_t>(pool->RequestNewRawTextureAsync(
+                        "nw_earth_ocean_mra", static_cast<uint32_t>(decoded.Width),
+                        static_cast<uint32_t>(decoded.Height), /*srgb=*/false,
+                        mraPixels.data(), mraPixels.size()));
+                }
+            }
+        }
+
         render->SetModelId(static_cast<uint32_t>(models.size()));
         models.push_back(Assets::FProcModel::CreateSphere(glm::vec3(0.0f), radius, 192, 96));
         auto materialSlots = render->GetMaterials();
         materialSlots[0] = static_cast<uint32_t>(materials.size());
         // Lift the low-reflectance satellite colours under the shot's side lighting.
         const glm::vec3 albedoGain(2.55f, 2.65f, 3.4f);
-        materials.push_back({Assets::Material::Lambertian(albedoGain, static_cast<int32_t>(texture)),
-                             "Earth Blue Marble"});
+        Assets::Material earthMat = Assets::Material::Mixture(albedoGain, 1.0f, static_cast<int32_t>(texture));
+        earthMat.MRATextureId = mraTextureId;
+        earthMat.Metalness = 0.0f;
+        earthMat.RefractionIndex = 1.48f;
+        earthMat.RefractionIndex2 = 1.48f;
+        materials.push_back({earthMat, "Earth Blue Marble"});
         render->SetMaterials(materialSlots);
 
         // Place the North Atlantic under the engine crown so the pullback reveals coastal
@@ -81,6 +169,47 @@ namespace
         const glm::vec3 east(std::cos(longitude), 0.0f, -std::sin(longitude));
         const glm::mat3 globeAxes(east, radial, glm::cross(east, radial));
         node.SetRotation(node.Rotation() * glm::quat_cast(glm::transpose(globeAxes)));
+    }
+
+    void EnhancePolarSnowMaterials(std::vector<Assets::FMaterial>& materials)
+    {
+        for (Assets::FMaterial& entry : materials)
+        {
+            Assets::Material& m = entry.gpuMaterial_;
+            if (m.MaterialModel == Assets::Material::Enum::DiffuseLight ||
+                m.MaterialModel == Assets::Material::Enum::Dielectric ||
+                m.MaterialModel == Assets::Material::Enum::Metallic)
+            {
+                continue;
+            }
+            if (entry.name_ == "Earth Blue Marble")
+            {
+                continue;
+            }
+            std::string lower = entry.name_;
+            std::transform(lower.begin(), lower.end(), lower.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            const bool namedSnow = lower.find("snow") != std::string::npos ||
+                                   lower.find("ice") != std::string::npos ||
+                                   lower.find("frost") != std::string::npos ||
+                                   lower.find("terrain") != std::string::npos;
+            const glm::vec3 c(m.Diffuse);
+            const bool brightNeutralCold =
+                c.r > 0.62f && c.g > 0.64f && c.b > 0.66f &&
+                c.b >= c.r * 0.96f && m.Metalness < 0.08f && m.Fuzziness >= 0.70f;
+            if (!namedSnow && !brightNeutralCold)
+            {
+                continue;
+            }
+            m.MaterialModel = Assets::Material::Enum::Mixture;
+            m.Metalness = 0.0f;
+            m.Fuzziness = std::clamp(m.Fuzziness, 0.72f, 0.92f);
+            m.RefractionIndex = 1.31f;
+            m.RefractionIndex2 = 1.31f;
+            // Negative Reserved2 enables cold glacial cyan subsurface wrap + near-field micro-crystal glint in BSDF.slang.
+            m.Reserved2 = -0.35f;
+            m.Reserved3 = std::max(m.Reserved3, 0.24f);
+        }
     }
 
     bool IsNoCollisionModule(const std::string& name)
@@ -463,6 +592,7 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
     // Inject winter suit character rig & 3D winch steel cable before GPU primitive buffer sizing.
     suitPlayer_.InjectRigAssets(models, materials);
     winch_.InjectCableAsset(models, materials);
+    EnhancePolarSnowMaterials(materials);
     runtimeLights_.ReserveSlots(materials, lights);
 
     for (const std::shared_ptr<Assets::Node>& node : nodes)

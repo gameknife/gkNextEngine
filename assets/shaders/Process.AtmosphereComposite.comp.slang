@@ -222,6 +222,68 @@ float3 EvaluateVolumetricSpotCones(
     return totalScatter;
 }
 
+float3 EvaluatePlanetaryAtmosphereLimb(
+    FAtmosphereParams params, UniformBufferObject camera,
+    float3 origin, float3 direction, float distance, bool surface, float exposure)
+{
+    float3 limbScatter = float3(0.0f);
+    const float3 sunDir = normalize(camera.SunDirection.xyz);
+    const float cosSun = dot(direction, sunDir);
+    const float mieForward = pow(saturate(cosSun), 6.0f);
+
+    [unroll]
+    for (uint i = 0u; i < ATMOSPHERE_MAX_LOCAL_CLOUDS; ++i)
+    {
+        const FLocalCloudLayer cloud = params.LocalClouds[i];
+        if (cloud.PlanetRadius <= 0.0f || cloud.Extinction <= 0.0f)
+        {
+            continue;
+        }
+        const float R = cloud.PlanetRadius;
+        const float outerR = R * 1.058f;
+        const float3 relOrigin = origin - cloud.Center;
+        const float closestT = -dot(relOrigin, direction);
+        const float3 closestPt = relOrigin + direction * closestT;
+        const float impactDist = length(closestPt);
+
+        // Case A: Ray grazes the spherical atmosphere corona above the planet horizon.
+        if (!surface && closestT > 0.0f && impactDist >= R * 0.992f && impactDist < outerR)
+        {
+            const float altFrac = saturate((impactDist - R) / (outerR - R));
+            const float shellProfile = exp(-altFrac * 3.2f) * (1.0f - smoothstep(0.72f, 1.0f, altFrac));
+            const float3 radial = closestPt / max(impactDist, 1.0f);
+            const float sunUp = dot(radial, sunDir);
+            const float dayLit = smoothstep(-0.24f, 0.35f, sunUp);
+            const float sunsetBand = smoothstep(-0.28f, -0.02f, sunUp) * (1.0f - smoothstep(0.08f, 0.42f, sunUp));
+            const float3 rayleighBlue = float3(0.10f, 0.42f, 1.0f);
+            const float3 terminatorAmber = float3(1.0f, 0.38f, 0.10f);
+            const float3 limbTint = lerp(rayleighBlue, terminatorAmber, sunsetBand * 0.62f);
+            const float sunBoost = 1.0f + 1.4f * mieForward * smoothstep(-0.18f, 0.25f, sunUp);
+            limbScatter += limbTint * (shellProfile * dayLit * sunBoost * 54.0f * exposure);
+        }
+
+        // Case B: Ray hits the planet surface -> add grazing atmospheric Rayleigh veil & sunset terminator tint.
+        if (surface)
+        {
+            const float3 hitRel = relOrigin + direction * distance;
+            const float hitRadius = length(hitRel);
+            if (abs(hitRadius - R) < R * 0.045f)
+            {
+                const float3 surfaceN = hitRel / max(hitRadius, 1.0f);
+                const float grazing = pow(1.0f - saturate(dot(surfaceN, -direction)), 3.4f);
+                const float sunUp = dot(surfaceN, sunDir);
+                const float dayLit = smoothstep(-0.22f, 0.30f, sunUp);
+                const float sunsetBand = smoothstep(-0.25f, 0.0f, sunUp) * (1.0f - smoothstep(0.08f, 0.38f, sunUp));
+                const float3 rayleighBlue = float3(0.14f, 0.46f, 1.0f);
+                const float3 terminatorAmber = float3(1.0f, 0.38f, 0.10f);
+                const float3 veilColor = lerp(rayleighBlue, terminatorAmber, sunsetBand * 0.72f);
+                limbScatter += veilColor * ((grazing * 0.78f + sunsetBand * 0.20f) * dayLit * 68.0f * exposure);
+            }
+        }
+    }
+    return limbScatter;
+}
+
 float3 CompositeLocalClouds(FAtmosphereParams params, UniformBufferObject camera, int2 pixel,
                             float3 origin, float3 direction, float distance, bool surface,
                             float fogTransmittance, float exposure, float3 background)
@@ -404,6 +466,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
     {
         color = CompositeLocalClouds(params, camera, pixel, cameraPosition, direction, distance, surface,
                                      fogTransmittance, exposure, color);
+        color += EvaluatePlanetaryAtmosphereLimb(params, camera, cameraPosition, direction, distance, surface, exposure);
     }
     else if (fogTransmittance < 1.0f)
     {

@@ -91,7 +91,7 @@ public float3 BSDFDielectricF0(float eta)
 
 public float MaterialSubsurface(Material material)
 {
-    return material.MaterialModel == MaterialMixture ? saturate(material.Reserved2) : 0.0f;
+    return material.MaterialModel == MaterialMixture ? clamp(material.Reserved2, -1.0f, 1.0f) : 0.0f;
 }
 
 public float MaterialSheen(Material material)
@@ -99,30 +99,68 @@ public float MaterialSheen(Material material)
     return material.MaterialModel == MaterialMixture ? saturate(material.Reserved3) : 0.0f;
 }
 
-// Light that wraps past the terminator has crossed flesh or wax: warm and red-shifted.
-// The diffuse result is albedo-demodulated, so this tint multiplies the surface color.
+// Light that wraps past the terminator has crossed flesh/wax (positive subsurface -> warm red-amber)
+// or polar snow/ice (negative subsurface -> glacial cyan-blue). The diffuse result is albedo-demodulated.
 public static const float3 BSDF_SUBSURFACE_TINT = float3(1.0f, 0.42f, 0.30f);
+public static const float3 BSDF_COLD_SUBSURFACE_TINT = float3(0.58f, 0.84f, 1.0f);
 
 // Replaces saturate(N.L) in a diffuse term. Energy-conserving wrap,
-// saturate((N.L + w) / (1 + w)^2) with w = 0.45 * subsurface, whose extra light near and
-// past the terminator carries BSDF_SUBSURFACE_TINT. Exactly saturate(N.L) at zero.
+// saturate((N.L + w) / (1 + w)^2) with w = 0.45 * |subsurface|. Exactly saturate(N.L) at zero.
 public float3 BSDFWrappedDiffuseCosine(float cosL, float subsurface)
 {
     const float lit = saturate(cosL);
-    if (subsurface <= 0.0f)
+    const float amount = abs(subsurface);
+    if (amount <= 0.0f)
     {
         return float3(lit);
     }
-    const float w = 0.45f * subsurface;
+    const float w = 0.45f * amount;
     const float wrapped = saturate((cosL + w) / ((1.0f + w) * (1.0f + w)));
     const float band = max(wrapped - lit, 0.0f);
-    return float3(wrapped) - band * (float3(1.0f) - BSDF_SUBSURFACE_TINT);
+    const float3 tint = subsurface >= 0.0f ? BSDF_SUBSURFACE_TINT : BSDF_COLD_SUBSURFACE_TINT;
+    return float3(wrapped) - band * (float3(1.0f) - tint);
 }
 
 // Lowest N.L that still receives wrapped diffuse light.
 public float BSDFWrapLimit(float subsurface)
 {
-    return -0.45f * subsurface;
+    return -0.45f * abs(subsurface);
+}
+
+float SnowGlintHash(float3 p)
+{
+    p = frac(p * 0.3183099f + float3(0.1f, 0.2f, 0.3f));
+    p *= 17.0f;
+    return frac(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+// Scale-adaptive polar snow micro-crystal glint: sparkles gently under near headlights & sunlight,
+// and cleanly attenuates to zero with distance so far mountains never shimmer.
+float3 EvaluateSnowMicroGlint(FBSDFContext context, float3 N, float3 H, float NoL)
+{
+    if (context.Subsurface >= -0.01f || NoL <= 0.02f)
+    {
+        return float3(0.0f);
+    }
+    const float3 camPos = mul(Bindless.GetGpuscene().Camera[0].ModelViewInverse, float4(0.0f, 0.0f, 0.0f, 1.0f)).xyz;
+    const float dist = length(context.Position - camPos);
+    const float distFade = 1.0f - smoothstep(10.0f, 40.0f, dist);
+    if (distFade <= 1.0e-4f)
+    {
+        return float3(0.0f);
+    }
+    const float3 cell = floor(context.Position * 12.0f);
+    const float h0 = SnowGlintHash(cell);
+    const float h1 = SnowGlintHash(cell + float3(19.3f, 7.1f, 31.7f));
+    const float h2 = SnowGlintHash(cell + float3(41.9f, 13.7f, 5.3f));
+    const float3 upRef = abs(N.y) < 0.99f ? float3(0.0f, 1.0f, 0.0f) : float3(1.0f, 0.0f, 0.0f);
+    const float3 t = normalize(cross(upRef, N));
+    const float3 b = cross(N, t);
+    const float3 microN = normalize(N + (t * (h0 - 0.5f) + b * (h1 - 0.5f)) * 0.42f);
+    const float spec = pow(max(dot(microN, H), 0.0f), 190.0f);
+    const float densityMask = smoothstep(0.58f, 0.96f, h2);
+    const float strength = abs(context.Subsurface) * distFade * densityMask * 0.55f;
+    return float3(0.86f, 0.95f, 1.0f) * (spec * strength);
 }
 
 // Fabric micro-fibre sheen: radiance per unit incident radiance, added on top of the
@@ -332,7 +370,7 @@ public FBSDFEval EvaluateSurfaceBSDF(FBSDFContext context, float3 wi)
     const float D = BSDFDistributionGGX(NoH, context.PerceptualRoughness);
     const float G = BSDFGeometrySmithCorrelated(NoV, NoL, context.PerceptualRoughness);
 
-    result.Specular = (D * G * F) / max(4.0f * NoV * NoL, 1e-7f);
+    result.Specular = (D * G * F) / max(4.0f * NoV * NoL, 1e-7f) + EvaluateSnowMicroGlint(context, N, H, NoL);
     result.SpecularPdf = D * NoH / max(4.0f * VoH, 1e-7f);
     result.Flags |= BSDF_LOBE_REFLECTION;
     if (context.PerceptualRoughness <= BSDF_DELTA_ROUGHNESS)

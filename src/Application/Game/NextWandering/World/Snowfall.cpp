@@ -21,6 +21,7 @@ namespace NextWandering
         constexpr uint32_t farGridSize = 25;
         constexpr uint32_t flakeCount = nearGridSize * nearGridSize * nearGridSize +
             middleGridSize * middleGridSize * middleGridSize + farGridSize * farGridSize * farGridSize;
+        constexpr uint32_t wheelSprayCount = 8u * 48u;
         constexpr VkShaderStageFlags shaderStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
         struct alignas(16) FSnowPushConstants
@@ -32,8 +33,9 @@ namespace NextWandering
             glm::vec4 Weather;
             glm::vec4 TruckGround;
             glm::vec4 TruckRotation;
+            glm::vec4 WheelSpray; // strength, forward speed (m/s), avg wheel slip, brake light boost
         };
-        static_assert(sizeof(FSnowPushConstants) == 80);
+        static_assert(sizeof(FSnowPushConstants) == 96);
 
         class FSnowfallPass final : public Vulkan::IExternalRenderPass
         {
@@ -98,7 +100,9 @@ namespace NextWandering
 
             bool HasLateHdrContent() const override
             {
-                return pipeline_ != VK_NULL_HANDLE && State().Strength > 0.001f;
+                const FSnowfall& snow = State();
+                return pipeline_ != VK_NULL_HANDLE &&
+                    (snow.Strength > 0.001f || (snow.HasTruck && snow.WheelSprayStrength > 0.001f));
             }
 
             void ExecuteLateHdr(VkCommandBuffer commandBuffer, uint32_t imageIndex,
@@ -122,6 +126,7 @@ namespace NextWandering
                     .Weather = {snow.Strength, shutterScale, resolved ? 1.0f : 0.0f, 0.0f},
                     .TruckGround = glm::vec4(snow.TruckGround, snow.HasTruck ? 1.0f : 0.0f),
                     .TruckRotation = {snow.TruckRotation.x, snow.TruckRotation.y, snow.TruckRotation.z, snow.TruckRotation.w},
+                    .WheelSpray = {snow.WheelSprayStrength, snow.TruckSpeedMs, snow.WheelSlip, snow.BrakeLight},
                 };
                 const VkRect2D rect{{0, 0}, extent};
                 const VkViewport viewport{0.0f, 0.0f, static_cast<float>(extent.width), static_cast<float>(extent.height), 0.0f, 1.0f};
@@ -137,7 +142,9 @@ namespace NextWandering
                 vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
                 vkCmdSetScissor(commandBuffer, 0, 1, &rect);
                 vkCmdPushConstants(commandBuffer, layout_->Handle(), shaderStages, 0, sizeof(push), &push);
-                vkCmdDraw(commandBuffer, 6, flakeCount, 0, 0);
+                const uint32_t instanceCount = flakeCount +
+                    (snow.HasTruck && snow.WheelSprayStrength > 0.001f ? wheelSprayCount : 0u);
+                vkCmdDraw(commandBuffer, 6, instanceCount, 0, 0);
                 vkCmdEndRenderPass(commandBuffer);
             }
 

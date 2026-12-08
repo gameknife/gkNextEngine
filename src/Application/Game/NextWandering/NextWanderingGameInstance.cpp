@@ -355,6 +355,8 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                        "Render the engine and Earth clouds as local volumes");
     cvars.RegisterBool("nw.snow", true, &snowEnabled_, NextCVar::ECVarFlags::None,
                        "Render windblown snow in the ground-level views");
+    cvars.RegisterBool("nw.wheelSpray", true, &wheelSprayEnabled_, NextCVar::ECVarFlags::None,
+                       "Render 8-wheel snow rooster-tail spray plumes behind active moving transporters");
     cvars.RegisterBool("nw.cinemaGrade", true, &cinemaGrade_, NextCVar::ECVarFlags::None,
                        "Apply stage-driven ASC CDL and split-toning film color grading");
     cvars.RegisterBool("nw.autoFocus", true, &autoFocus_, NextCVar::ECVarFlags::None,
@@ -1415,10 +1417,29 @@ void NextWanderingGameInstance::UpdateSnowfall(float shotTime, float dt, bool re
     snowfall_.ShutterScale = continuous ? std::min(3.0f, shutter / elapsed) : 0.0f;
 
     snowfall_.HasTruck = driving;
+    snowfall_.WheelSprayStrength = 0.0f;
+    snowfall_.TruckSpeedMs = 0.0f;
+    snowfall_.WheelSlip = 0.0f;
+    snowfall_.BrakeLight = 0.0f;
     if (driving)
     {
         snowfall_.TruckGround = vehicle_.RenderGroundPosition();
         snowfall_.TruckRotation = vehicle_.RenderBodyRotation();
+        float slipSum = 0.0f;
+        for (float s : vehicle_.WheelSlips())
+        {
+            slipSum += std::clamp(std::abs(s), 0.0f, 1.0f);
+        }
+        const float avgSlip = slipSum / static_cast<float>(NextWandering::FTransporterVehicle::kWheelCount);
+        const float speed = vehicle_.ForwardSpeedMs();
+        const float speedFactor = glm::smoothstep(1.8f, 10.5f, std::abs(speed));
+        const float slipFactor = glm::smoothstep(0.12f, 0.70f, avgSlip);
+        snowfall_.TruckSpeedMs = speed;
+        snowfall_.WheelSlip = avgSlip;
+        snowfall_.BrakeLight = (keyBack_ || vehicle_.HandbrakeActive()) ? 1.0f : 0.35f;
+        snowfall_.WheelSprayStrength = (wheelSprayEnabled_ && lowAltitude > 0.0f)
+            ? std::clamp(std::max(speedFactor, slipFactor * 0.85f), 0.0f, 1.0f)
+            : 0.0f;
     }
     else if (snowfall_.Strength > 0.0f)
     {
@@ -1430,6 +1451,18 @@ void NextWanderingGameInstance::UpdateSnowfall(float shotTime, float dt, bool re
             snowfall_.HasTruck = true;
             snowfall_.TruckGround = pose.Position;
             snowfall_.TruckRotation = pose.Rotation;
+            const auto* rig = convoy_.GetTransporter(truck);
+            const bool rolling = rig != nullptr && rig->CruiseSpeed > 0.5f &&
+                !convoy_.IsParked(truck) &&
+                pose.DistanceTraveled < NextWandering::FConvoySystem::kMaxTravelMeters - 0.1f;
+            if (wheelSprayEnabled_ && rolling)
+            {
+                const float speed = rig->CruiseSpeed;
+                snowfall_.TruckSpeedMs = speed;
+                snowfall_.WheelSlip = 0.18f;
+                snowfall_.BrakeLight = 0.30f;
+                snowfall_.WheelSprayStrength = glm::smoothstep(1.5f, 8.0f, speed) * lowAltitude;
+            }
         }
     }
 }

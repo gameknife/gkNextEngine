@@ -170,6 +170,7 @@ private:
     bool plumeLockToShot_ = false;
     bool volumetricClouds_ = true;
     bool snowEnabled_ = true;
+    bool wheelSprayEnabled_ = true;
     bool cinemaGrade_ = true;
     bool autoFocus_ = true;
     bool runtimeLightsEnabled_ = true;

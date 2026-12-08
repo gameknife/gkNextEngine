@@ -308,8 +308,19 @@ void main(uint3 pixel : SV_DispatchThreadID, uint3 tile : SV_GroupID, uint threa
     if (any(emission > 0.0f))
     {
         const float exposure = max(camera.PaperWhiteNit / 40000.0f, 1.0e-6f);
+        const float3 added = emission * exposure;
         RWTexture2D<float4> sceneColor = Bindless.GetStorageTexture<float4>(sceneSlot);
         const float4 scene = sceneColor[pixel.xy];
-        sceneColor[pixel.xy] = float4(scene.rgb + emission * exposure, scene.a);
+        sceneColor[pixel.xy] = float4(scene.rgb + added, scene.a);
+
+        // Protect thin sub-pixel planetary engine needles from temporal upscaler smearing/dimming.
+        const float peak = max(added.r, max(added.g, added.b));
+        const float reactiveBoost = clamp(peak * 0.6f, 0.0f, 0.85f);
+        if (reactiveBoost > 0.01f)
+        {
+            const int reactiveSlot = Bindless.ViewRT(push.ViewHeader.y, Bindless.RT_UPSCALER_REACTIVE);
+            RWTexture2D<float> reactiveMask = Bindless.GetStorageTexture<float>(reactiveSlot);
+            reactiveMask[pixel.xy] = max(reactiveMask[pixel.xy], reactiveBoost);
+        }
     }
 }

@@ -75,6 +75,9 @@ namespace NextWandering
                     {Assets::Bindless::RT_SCENE_COLOR, Vulkan::PipelineCommon::ERenderStage::Compute,
                      Vulkan::PipelineCommon::EResourceAccess::ShaderRead | Vulkan::PipelineCommon::EResourceAccess::ShaderWrite,
                      VK_IMAGE_LAYOUT_GENERAL},
+                    {Assets::Bindless::RT_UPSCALER_REACTIVE, Vulkan::PipelineCommon::ERenderStage::Compute,
+                     Vulkan::PipelineCommon::EResourceAccess::ShaderRead | Vulkan::PipelineCommon::EResourceAccess::ShaderWrite,
+                     VK_IMAGE_LAYOUT_GENERAL},
                     {Assets::Bindless::RT_PREV_DEPTHBUFFER, Vulkan::PipelineCommon::ERenderStage::Compute,
                      Vulkan::PipelineCommon::EResourceAccess::ShaderRead, VK_IMAGE_LAYOUT_GENERAL},
                 }, "NextWandering plasma");

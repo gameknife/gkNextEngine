@@ -4,15 +4,16 @@
 
 相关设计文档：[NextWandering 设计与 MVP](../projects/nextwandering/nextwandering-mvp-design.md)、
 [货运任务地图（SnowRunner 式合同运输）](../projects/nextwandering/nextwandering-haul-design.md)、
-[UI 重设计（视觉语言、组件与管理主界面）](../projects/nextwandering/nextwandering-ui-design.md)。
+[UI 重设计（视觉语言、组件与管理主界面）](../projects/nextwandering/nextwandering-ui-design.md)、
+[电影质感画面升级设计（零场景资产修改）](../projects/nextwandering/nextwandering-cinematic-upgrade-design.md)（已实施）。
 
 ## 1. 架构与目录
 
 - **纯原生 C++ 子应用**：`src/Application/Game/NextWandering/`（`gk_add_application` 链接 `ScadLoader` 与 `NextGameplay`，不依赖任何 C# / `.NET` 运行时）。
   - `NextWanderingGameInstance.{hpp,cpp}`：主状态机（`Shot` / `FreeCam` / `Foot` / `Drive`）、CVar 注册、`RegisterAgentQueries` 与输入分发；下车留车、换车停车、每车油量与货运按键（`T`/`B`/`J`/`M`）。
-  - `Shot/`：`FShotClock`（`shotTime` 与 `decorTime` 双时钟分离，定格时尾焰持续脉动）、`FCameraRail`（路径形状与节奏分离求解：向心 Catmull-Rom 定形状，弧长对时间做 PCHIP 单调插值定节奏，速度 C1 连续、中途 key 不刹车；朝向用按时间加权角速度的四元数 Bezier）、`FCameraHandoff`（模式间平滑飞镜）、`FFreeCam`（`F9` 自由调镜 + `K` 追加关键帧至 `.scad`）、`FOrbitalMap`（`M` 轨道全图：见 §8）。
+  - `Shot/`：`FShotClock`（`shotTime` 与 `decorTime` 双时钟分离，定格时尾焰持续脉动）、`FCameraRail`（路径形状与节奏分离求解：向心 Catmull-Rom 定形状，弧长对时间做 PCHIP 单调插值定节奏，速度 C1 连续、中途 key 不刹车；朝向用按时间加权角速度的四元数 Bezier）、`FCameraShake`（确定性气浪/斗轮机共振/点火冲击波微震，太空 `t >= 30.5 s` 严格归零）、`FCameraHandoff`（模式间平滑飞镜）、`FFreeCam`（`F9` 自由调镜 + `K` 追加关键帧至 `.scad`）、`FOrbitalMap`（`M` 轨道全图：见 §8）。
   - `Level/`：`FLevelIndex`（扫描 `camkey_*`、`we_veh_transport`、`we_part_portal_gate`、`we_part_plume`、`we_road_ice_bridge` 物理体、`we_bldg_relay_pad`、`we_veh_fuel_tanker`、宇宙阶段节点 `we_sky_cloud_ring`/`we_mega_nozzle`/`we_sky_earth_arc`/`we_sky_earth_limb`/`we_sky_sun`/`we_sky_stars`/`we_sky_station_hero`、地面层可见性隔离集合 `GroundStageNodes`、全部 `winch = true` 锚点，以及货运地图的 `nw_site` / `nw_cargo` / `nw_state` / `deck` 节点与 `nw_bridge_wreck` 冰体）、`FLiveScadWatcher`（0.25 s 轮询源码改动并经 `FindSceneSourceCheck` 预检后热重建）。
-  - `World/`：`FAtmosphere`（`ApplyForShot` 按 `Shot/ShotStages.hpp` 的阶段时间做暴雪白屏、工业区浓雾、穿云白屏、等离子白屏、地球侧光、入夜与空间站补光的平滑过渡）、`FEnginePlume`、`FConvoySystem`（按载具编排朝向 `baseRot * +X` 驱动车队/闸门/8 轮与 `RestoreTransporter` 无损复原）、`FSurfaceQuery`（四态极地路况逐轮分类）、`FHaulBook`（纯逻辑合同簿：合同前置与状态、各车货舱、装卸 / 退回 / 救援规则、易碎货物抗震，读 `contracts.json`，单测直接覆盖）、`FHaulWorld`（把合同簿绑到场景：判定圈、货物道具随车与交付后摆放、`nw_state` 结构切换并停放其静态碰撞体、加油点、中继台信标、小地图）、`FSceneMotion`（按 SCAD 里声明的 `anim_*` 参数驱动场景里会动的机器：斗轮、塔吊、矿料流、空间站轮盘与沿路线行驶的矿卡，见 §2"会动的部件"）。
+  - `World/`：`FAtmosphere`（`ApplyForShot` 按 `Shot/ShotStages.hpp` 的阶段时间做暴雪白屏、工业区浓雾、穿云白屏、等离子白屏、地球侧光、入夜与空间站补光的平滑过渡，同时驱动三段电影 ASC CDL / Split-Toning 调色与分段自动曝光导演曲线）、`FRuntimeLights`（`BeforeSceneRebuild` 预分配固定动态光源槽位：活跃运载车双前照灯/刹车尾灯/火石芯背光、近距照明塔投光、喷口点火脉冲主光，并向大气合成输出 4 路车头解析体积光锥）、`FEnginePlume`、`FSnowfall`（三层世界空间风雪 + 8 轮动态卷雪尾流）、`FConvoySystem`（按载具编排朝向 `baseRot * +X` 驱动车队/闸门/8 轮与 `RestoreTransporter` 无损复原）、`FSurfaceQuery`（四态极地路况逐轮分类）、`FHaulBook`（纯逻辑合同簿：合同前置与状态、各车货舱、装卸 / 退回 / 救援规则、易碎货物抗震，读 `contracts.json`，单测直接覆盖）、`FHaulWorld`（把合同簿绑到场景：判定圈、货物道具随车与交付后摆放、`nw_state` 结构切换并停放其静态碰撞体、加油点、中继台信标、小地图）、`FSceneMotion`（按 SCAD 里声明的 `anim_*` 参数驱动场景里会动的机器：斗轮、塔吊、矿料流、空间站轮盘与沿路线行驶的矿卡，见 §2"会动的部件"）。
   - `Player/`：`FSuitPlayer`（`BeforeSceneRebuild` 注入 `we_suit.scad` 防寒服 Rig；步行 3C 移植自 NextDayz：加速度积分移动、读实测速度的混合空间、倾斜弹簧、头部看向镜头、起跳 / 滞空 / 落地三段、相机臂防穿墙，见 §7；作业边界提示与夹紧，边界是 `gameplay.json` 的 `bounds` 矩形）。
   - `Vehicle/`：`FTransporterVehicle`（16.5 t 8×8 双前桥阿克曼转向、8 轮空间最近邻映射、分动箱 `R/N/L/A/H` 与 `DiffLock` 互锁、深雪 `-0.22 m` 车轮视觉下陷与雪阻）、`FVehicleCamera`（SnowRunner 低角度看胎视角 + `C` 键通透驾驶室球形方向盘视角）、`FWinchSystem`（4 车身挂点、射程锚点评分、`AddForceAtPosition` 受控偏心拉拔 `<= 1.4*m*g` + 绷紧防溜索 + 3D 拉伸钢缆渲染）。
   - `UI/`（视觉语言与布局见 [UI 设计](../projects/nextwandering/nextwandering-ui-design.md)）：`Kit/` 是工业硬科幻 UI kit（`UiTheme` 颜色与字体、`UiDraw` 切角面板 / 键帽 / 仪表、`UiAnim` 动效、`NotificationFeed` 通知与里程碑横幅、`UiGlyphs.inl` 预烘焙字形）；`WanderingHud` 只按模式分发；`CinemaHud` 是长镜头的电影模式（遮幅、时间轴、节拍标题牌、关键帧条）；`GroundHud` 是驾驶 / 步行 HUD（双底角仪表、合同面板、交互提示、追踪目标的世界标记、`Esc` 操作说明、绞盘锚点圆标）；`MapConsole` 是 `M` 轨道全图上的管理主界面（见 §8）。
@@ -81,12 +82,23 @@
 - **CVar**：`nw.shotTime`（`>=0` 锁定时间轴）、`nw.letterbox`（2.39:1 宽银幕开关）、`nw.plumeLockToShot`、`nw.infiniteFuel`、
   `nw.volumetricClouds`（默认开启，关闭后显示塔身、喷口和地球的网格云，可在同一机位对照）、
   `nw.snow`（默认开启，关闭可单独对照雾效）、
+  `nw.wheelSpray`（默认开启，8 轮高速/打滑卷雪尾流与前照灯/尾灯散射染色）、
+  `nw.cinemaGrade`（默认开启，按阶段应用极地冷蓝 / 喷口炙热 / 深空冷峻三段 ASC CDL 与 Split-Toning 调色）、
+  `nw.autoFocus`（默认开启，按长镜头阶段与驾驶/步行机位驱动 1.8x 变形散景焦平面与光圈，轨道全图自动退隐）、
+  `nw.cameraShake`（默认 `1.0`，缩放确定性镜头气浪/共振/点火冲击波微震与 `InCab` 二阶弹簧头部惯性；`0` 为完全刚性便于像素级对位）、
+  `nw.runtimeLights`（默认开启，控制运行时车灯/灯塔/喷口点火脉冲主光与车头双聚光体积光锥）、
+  `nw.lock24fps`（默认开启，长镜头锁 24 fps 电影节律；关闭时解锁帧率并保持 180° 等效快门）、
   `nw.debugWarp`（调试传送：站点 id —— 驾驶时把车放到站点、步行时把人放到站点旁、其余模式切到自由相机俯拍该站点；
   `@x,y[,heading]` —— 驾驶时把车放到 SCAD 坐标点，heading 为从正东逆时针的角度；
   `#x,y,z>tx,ty,tz` —— 从长镜头或自由相机把自由相机放到 SCAD 坐标点并看向目标点，用来俯拍检查排布）、
-  `nw.suitColor`（防寒服主色 `red` / `white`，默认 `red`，立即换色不重建场景），另默认启用 `r.camera.farPlane = 2000000` 与线性 HDR Bloom (`r.bloom = true`)。
-- **动态模糊**：播放长镜头时默认开启 `r.motionBlur`，`r.motionBlur.shutterMs` 默认 40 ms，空间站收尾从 49.8 秒起平滑收至 26 ms。`r.motionBlur.maxPixels` 默认将拖影全长限制在 1080p 下 96 px，并按输出高度缩放。暂停、锁定时间轴与切换首帧会跳过运动模糊。
-- **雪与雾**：雪花以世界坐标生成，在升采样和场景动态模糊之后、Bloom 之前绘入 HDR，按场景深度遮挡并随镜头运动拉出拖影。开场和坑底雪势最强，贴塔爬升时逐渐退出。`Tab` 切换玩法时，雾从当前密度过渡到 `gameplayFogDensity`，`gameplayFogStartDistance` 给路面近处留出视距。`game.snowIntensity` / `game.fogDensity` 可用于验证。
+  `nw.suitColor`（防寒服主色 `red` / `white`，默认 `red`，立即换色不重建场景）。
+- **电影渲染管线默认 CVar（仅在 `NextWanderingGameInstance::ConfigureCVars` 开启，非 NextWandering 应用保持默认关闭/旧行为）**：
+  - 色彩与光学后期：`r.tonemap.operator = 1`（`0=GT`, `1=AgX`, `2=ACES`）、`r.post.vignette = 0.28`（线性 $\cos^4\theta$ 暗角，随 `OrbitalMap` 展开归零）、`r.post.halation = 0.06`（红敏层光晕）、`r.post.chromaticAberration = 0.45`（外圈切向微色散）、`r.post.filmGrain = 0.028`（暗部保护双频时域颗粒）、`r.bloom = true`、`r.bloom.anamorphicIntensity = 0.14`（3 级水平宽核变形拉丝眩光）；
+  - 曝光、景深与体积雾：`r.exposure.auto = true`（`r.exposure.target = 0.18`，配合 `FAtmosphere::ComputeExposureDirector` 分段 EV 护栏，深空限制 `MaxEV <= 0.12`）、`r.dof.enable = true`（`r.dof.anamorphicSqueeze = 1.8`，Post-Upscale 半分辨率 CoC + 32-tap Vogel 椭圆散景）、`r.atmosphere.volumetricShadow = true`（16 步动态 PCG 抖动 4 级 CSM 体积阴影与地表 `0–8 m` 平流吹雪密度场；`PathTracing` 在高度雾 + 太阳 + 体积阴影激活时按需触发 `DispatchSunShadow`）；
+  - 护栏契约：所有新增电影后期在 `GOption->ReferenceMode`、`offlineProgressivePathTracing`、`ShowHeatmap`、`GTAODebugMode != 0` 与 `Studio` 环境下自动旁路；不污染 `RT_SINGLE_DIFFUSE` / `RT_SINGLE_SPECULAR`；`Process.NextWanderingPlasma` 同步抬高 `RT_UPSCALER_REACTIVE` 保护地球 300 根细微发动机光针；`BSDF.slang` 中 `Material::Reserved2 < 0` 启用极地雪面冰青色包裹与近场微晶高光（`10–40 m` 衰减归零），正值暖肤色 SSS 保持兼容；`ConfigureEarthSurface` 运行时在内存中由 `nextwandering_earth.jpg` 派生平滑海洋/冰盖/陆地 MRA 粗糙度贴图并叠加球壳瑞利大气边缘层。
+  - 另默认启用 `r.camera.farPlane = 2000000`。
+- **动态模糊**：播放长镜头时默认开启 `r.motionBlur`，`r.motionBlur.shutterMs` 按标准 180° 电影快门校准为 `20.8 ms`，空间站收尾从 49.8 秒起平滑收至 `14 ms`；`Drive` 模式采用随转向角速度衰减的克制快门（经 `RenderView::SetMotionBlurMaxPixelsScale` 抑制镜头急转眩晕）。`r.motionBlur.maxPixels` 默认将拖影全长限制在 1080p 下 96 px，并按输出高度缩放。暂停、锁定时间轴与切换首帧会跳过运动模糊。
+- **雪、车轮卷雪与雾**：雪花以世界坐标生成，在升采样、景深与场景动态模糊之后、Bloom 之前绘入 HDR，按场景深度遮挡并随镜头运动拉出拖影；活跃移动或打滑的 CN171 运载车额外在 8 轮后方喷出受暴风雪切变与前照灯/刹车尾灯染色的软体积卷雪尾流（`nw.wheelSpray`）。开场和坑底雪势最强，贴塔爬升时逐渐退出。`Tab` 切换玩法时，雾从当前密度过渡到 `gameplayFogDensity`，`gameplayFogStartDistance` 给路面近处留出视距。`game.snowIntensity` / `game.fogDensity` 可用于验证。
 - **Agent Queries**（`game.*`）：`mode`、`shotTime`、`beat`、`paused`、`camKeyCount`、`convoyCount`、`liveRebuilds`、`nearTransporter`、`gearMode`、`awd`、`diffLock`、`surface`、`speedKmh`、`fuel`、`winchAttached`、`winchHook`、`winchCandidates`、`winchTargetZ`（F 此刻会挂上的锚点世界 Z，射程内没有时为 0）、`cameraView`、`playerX`、`playerZ`、`groundY`（脚下地面高度），以及当前相机世界坐标 `camX`、`camY`、`camZ`（对位时确认机位）；场景动态有 `motionParts`（会动的部件数）、
   `motionVehicles`（沿路线行驶的车数）、`vehicle0Travel`（第一辆车的里程，长镜头里等于 `anim_phase + anim_speed × shotTime`）。
 - **步行查询**：`footGait`（`idle` / `walk` / `jog` / `sprint`，按输入）、`footSpeed`（实测水平速度 m/s）、`footAnim`

@@ -125,7 +125,8 @@
   [货运任务地图（火石保障区 N-017 合同运输）](projects/nextwandering/nextwandering-haul-design.md)（均已实施；
   现行架构、资产契约、键位与验证见 [AGENT_GUIDE/NextWandering.md](AGENT_GUIDE/NextWandering.md)） ·
   [玩法扩展构想](projects/nextwandering/nextwandering-gameplay-ideas.md)（脑暴落盘，待选题） ·
-  [UI 重设计](projects/nextwandering/nextwandering-ui-design.md)（已实施）
+  [UI 重设计](projects/nextwandering/nextwandering-ui-design.md)（已实施） ·
+  [电影质感画面升级设计（零资产修改）](projects/nextwandering/nextwandering-cinematic-upgrade-design.md)（已实施）
 - [ScadStudio](projects/scad-studio/architecture.md) ·
   [ScadLibrary AI 实现](projects/scadlibrary/ai-authoring.md) ·
   [StudioSim](projects/studio-sim/architecture.md) ·

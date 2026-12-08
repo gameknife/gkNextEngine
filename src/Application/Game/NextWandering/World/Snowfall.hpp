@@ -14,6 +14,10 @@ namespace NextWandering
         glm::vec3 TruckGround{0.0f};
         glm::quat TruckRotation{1.0f, 0.0f, 0.0f, 0.0f};
         bool HasTruck = false;
+        float WheelSprayStrength = 0.0f;
+        float TruckSpeedMs = 0.0f;
+        float WheelSlip = 0.0f;
+        float BrakeLight = 0.0f;
     };
 
     void RegisterSnowfallPass();

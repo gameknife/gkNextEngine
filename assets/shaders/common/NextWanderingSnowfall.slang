@@ -10,6 +10,7 @@ struct SnowPushConstants
     float4 Weather; // strength, shutter scale, resolved color, reserved
     float4 TruckGround; // xyz origin at wheel bottoms, w enabled
     float4 TruckRotation;
+    float4 WheelSpray; // strength, forward speed (m/s), avg wheel slip, brake light boost
 };
 
 [[vk::push_constant]] ConstantBuffer<SnowPushConstants> push;

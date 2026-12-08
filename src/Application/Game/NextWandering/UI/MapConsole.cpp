@@ -268,6 +268,19 @@ namespace NextWandering::Ui
             return clicked;
         }
 
+        // Card section header: Chinese title, English code, hairline; returns the next y.
+        float ConsoleSection(ImDrawList* dl, float x, float w, float y, std::string_view title, std::string_view code, float a)
+        {
+            y += Px(14.0f);
+            const ImVec2 ts = Measure(EFont::Body, title);
+            Text(dl, EFont::Body, ImVec2(x, y), Col::TextDim, title, a);
+            const float capH = Measure(EFont::Caption, "A").y;
+            Caption(dl, ImVec2(x + ts.x + Px(8.0f), y + ts.y - capH - Px(2.0f)), IM_COL32(110, 120, 132, 255), code, a);
+            y += ts.y + Px(4.0f);
+            dl->AddLine(ImVec2(x, y), ImVec2(x + w, y), Alpha(Col::Hairline, a));
+            return y + Px(6.0f);
+        }
+
         ImU32 ConsoleSurfaceColour(uint8_t cell)
         {
             switch (cell)
@@ -732,6 +745,31 @@ namespace NextWandering::Ui
                     : 0.0f;
                 const ImVec2 rc(max.x - Px(42.0f), midY);
                 const float rr = Px(19.0f);
+                const std::string pct = fmt::format("{:.0f}%", frac * 100.0f);
+                const ImVec2 ps = Measure(EFont::Bold, pct);
+                const ImVec2 ls = Measure(EFont::Bold, "N-017 保障");
+                const std::string done = fmt::format("{} / {} CONTRACTS", s.Haul.ContractsDone, s.Haul.ContractsTotal);
+                const float px = rc.x - rr - Px(14.0f);
+                const float blockW = std::max(ps.x + Px(10.0f) + ls.x, CaptionWidth(done));
+                {
+                    // The whole progress block opens the N-017 card (key N).
+                    const bool open = s.Console.Selected == "n017";
+                    const ImVec2 b0(px - blockW - Px(12.0f), min.y + Px(9.0f));
+                    const ImVec2 b1(max.x - Px(10.0f), max.y - Px(9.0f));
+                    bool hot = false;
+                    if (ConsoleHit("##n017", b0, b1, &hot))
+                    {
+                        out.Select = open ? std::string() : std::string("n017");
+                    }
+                    if (open || hot)
+                    {
+                        dl->AddRectFilled(b0, b1, Alpha(Col::PlateRaised, a * (open ? 1.0f : 0.7f)));
+                    }
+                    if (open)
+                    {
+                        dl->AddRectFilled(ImVec2(b0.x, b1.y - Px(3.0f)), b1, Alpha(Col::Amber, a));
+                    }
+                }
                 dl->AddCircle(rc, rr, Alpha(IM_COL32(255, 255, 255, 40), a), 48, Px(4.0f));
                 if (frac > 0.0f)
                 {
@@ -740,18 +778,13 @@ namespace NextWandering::Ui
                     dl->PathStroke(Alpha(Col::Amber, a), ImDrawFlags_None, Px(4.0f));
                 }
                 Icon(dl, rc, ICON_FA_FIRE_FLAME_CURVED, Col::Amber, a, 0.66f);
-                const std::string pct = fmt::format("{:.0f}%", frac * 100.0f);
-                const ImVec2 ps = Measure(EFont::Bold, pct);
-                const float px = rc.x - rr - Px(14.0f);
                 const float py = midY - (ps.y + Px(2.0f) + capH) * 0.5f;
                 Text(dl, EFont::Bold, ImVec2(px - ps.x, py), Col::Text, pct, a);
-                const ImVec2 ls = Measure(EFont::Bold, "N-017 保障");
                 Text(dl, EFont::Bold, ImVec2(px - ps.x - Px(10.0f) - ls.x, py), Col::TextDim, "N-017 保障", a);
-                const std::string done = fmt::format("{} / {} CONTRACTS", s.Haul.ContractsDone, s.Haul.ContractsTotal);
                 Caption(dl, ImVec2(px - CaptionWidth(done), py + ps.y + Px(2.0f)), Col::TextDim, done, a);
 
                 // Telemetry left of it.
-                const float sep = px - std::max(ps.x + Px(10.0f) + ls.x, CaptionWidth(done)) - Px(24.0f);
+                const float sep = px - blockW - Px(24.0f);
                 dl->AddLine(ImVec2(sep, min.y + Px(14.0f)), ImVec2(sep, max.y - Px(14.0f)), Alpha(Col::Hairline, a));
                 const std::string tele1 = fmt::format("ORBITAL FEED  ALT {:.2f} KM", s.Map.Altitude / 1000.0f);
                 const std::string tele2 = fmt::format("FOCUS E{:+04.0f} N{:+04.0f}", s.Map.Focus.x, -s.Map.Focus.z);
@@ -1104,18 +1137,116 @@ namespace NextWandering::Ui
                 y += Measure(EFont::Body, kind).y + Px(10.0f);
                 dl->AddLine(ImVec2(x, y), ImVec2(x + w, y), Alpha(Col::Hairline, a));
                 y = ConsoleInfoRow(dl, x, w, y, "距离", ConsoleDistance(ConsoleFlatDistance(site->Position, haul.PlayerPosition)), Col::Text, a);
-                y = ConsoleInfoRow(dl, x, w, y, "加油", site->HasFuel ? (site->FuelOpen ? "开放" : "尚未开放") : "无",
-                                   site->FuelOpen ? Col::Ok : Col::TextDim, a);
-                if (site->Target)
+                std::string fuel = "无";
+                ImU32 fuelCol = Col::TextDim;
+                if (site->HasFuel)
                 {
-                    y = ConsoleInfoRow(dl, x, w, y, "追踪合同", "下一站", Col::Nav, a);
+                    fuel = site->FuelOpen ? "开放" : (site->FuelRequires.empty() ? "尚未开放" : "完成「" + site->FuelRequires + "」后开放");
+                    fuelCol = site->FuelOpen ? Col::Ok : Col::TextDim;
                 }
+                y = ConsoleInfoRow(dl, x, w, y, "加油", fuel, fuelCol, a);
+
+                const float lineH = Measure(EFont::Body, "国").y;
+                if (!site->Supplies.empty())
+                {
+                    y = ConsoleSection(dl, x, w, y, "供应", "SUPPLY", a);
+                    for (const FHaulHudSupply& sup : site->Supplies)
+                    {
+                        const float nw = Text(dl, EFont::Body, ImVec2(x, y), Col::Text, sup.CargoName, a);
+                        if (sup.Fragile)
+                        {
+                            Text(dl, EFont::Body, ImVec2(x + nw + Px(8.0f), y), Col::Danger, "易碎", a);
+                        }
+                        const std::string stock = sup.Stock < 0 ? std::string("不限量")
+                                                : sup.Stock == 0 ? std::string("已运空")
+                                                                 : fmt::format("库存 {}", sup.Stock);
+                        const ImVec2 ss = Measure(EFont::Body, stock);
+                        Text(dl, EFont::Body, ImVec2(x + w - ss.x, y), sup.Stock == 0 ? Col::TextDim : Col::Text, stock, a);
+                        y += lineH + Px(8.0f);
+                    }
+                }
+                if (!site->Demands.empty())
+                {
+                    y = ConsoleSection(dl, x, w, y, "需求", "DEMAND", a);
+                    for (const FHaulHudDemand& d : site->Demands)
+                    {
+                        const bool done = d.Delivered >= d.Count;
+                        const bool locked = d.State == EContractState::Locked;
+                        Icon(dl, ImVec2(x + Px(8.0f), y + lineH * 0.5f), done ? ICON_FA_SQUARE_CHECK : ICON_FA_SQUARE,
+                             done ? Col::Ok : Col::TextDim, a, 0.7f);
+                        Text(dl, EFont::Body, ImVec2(x + Px(24.0f), y), locked ? Col::TextDim : Col::Text, d.CargoName, a);
+                        const std::string count = fmt::format("{}/{}", d.Delivered, d.Count);
+                        const ImVec2 cs = Measure(EFont::Bold, count);
+                        Text(dl, EFont::Bold, ImVec2(x + w - cs.x, y - Px(1.0f)), done ? Col::Ok : (locked ? Col::TextDim : Col::Text), count, a);
+                        y += lineH + Px(2.0f);
+                        const std::string from = locked ? d.ContractTitle + " · 未解锁" : d.ContractTitle;
+                        Text(dl, EFont::Body, ImVec2(x + Px(24.0f), y), IM_COL32(110, 120, 132, 255), from, a, false, 0.86f);
+                        y += lineH * 0.86f + Px(8.0f);
+                    }
+                }
+                if (!site->Changes.empty())
+                {
+                    y = ConsoleSection(dl, x, w, y, "完成后", "WORLD", a);
+                    for (const FHaulHudChange& c : site->Changes)
+                    {
+                        Icon(dl, ImVec2(x + Px(8.0f), y + lineH * 0.5f), c.Done ? ICON_FA_CIRCLE_CHECK : ICON_FA_CARET_RIGHT,
+                             c.Done ? Col::Ok : Col::Nav, a, 0.7f);
+                        y += TextWrapped(dl, EFont::Body, ImVec2(x + Px(24.0f), y), c.Done ? Col::TextDim : Col::Nav, c.Text, w - Px(24.0f), a) +
+                             Px(6.0f);
+                    }
+                }
+
                 y += Px(16.0f);
-                if (ConsoleButton(dl, "##card_site_locate", ImVec2(x, y), ImVec2(x + w, y + bh), "镜头定位", "", false, true, a))
+                const float pw = std::floor(w * 0.62f);
+                const bool canTarget = !site->TargetContract.empty() && !site->TargetTracked;
+                const char* targetLabel = site->TargetContract.empty() ? "暂无任务" : (site->TargetTracked ? "已在追踪路线上" : "设为目标");
+                if (ConsoleButton(dl, "##card_site_target", ImVec2(x, y), ImVec2(x + pw - Px(4.0f), y + bh), targetLabel,
+                                  canTarget ? "Enter" : "", true, canTarget, a))
+                {
+                    out.TrackContract = site->TargetContract;
+                }
+                if (ConsoleButton(dl, "##card_site_locate", ImVec2(x + pw + Px(4.0f), y), ImVec2(x + w, y + bh), "镜头定位", "", false, true, a))
                 {
                     out.FocusSite = site->Id;
                 }
                 y += bh;
+                return y + Px(18.0f) - min.y;
+            }
+
+            if (key == "n017")
+            {
+                const float capH = Measure(EFont::Caption, "A").y;
+                Caption(dl, ImVec2(x, y), Col::TextDim, "N-017 STAGING AREA", a);
+                y += capH + Px(6.0f);
+                y += TextWrapped(dl, EFont::Bold, ImVec2(x, y), Col::Text, "N-017 行星发动机保障区", headW, a) + Px(10.0f);
+                const float frac = haul.ContractsTotal > 0 ? static_cast<float>(haul.ContractsDone) / static_cast<float>(haul.ContractsTotal) : 0.0f;
+                const std::string pct = fmt::format("{:.0f}%", frac * 100.0f);
+                const ImVec2 ps = Measure(EFont::Heading, pct);
+                Text(dl, EFont::Heading, ImVec2(x, y), Col::Amber, pct, a);
+                const std::string sub = fmt::format("已完成合同 {} / {}", haul.ContractsDone, haul.ContractsTotal);
+                const ImVec2 ss = Measure(EFont::Body, sub);
+                Text(dl, EFont::Body, ImVec2(x + ps.x + Px(14.0f), y + (ps.y - ss.y) * 0.5f), Col::TextDim, sub, a);
+                y += ps.y + Px(6.0f);
+                SegmentMeter(dl, ImVec2(x, y), ImVec2(x + w, y + Px(10.0f)), frac, std::max(1, haul.ContractsTotal), Col::Amber, a);
+                y += Px(12.0f);
+
+                y = ConsoleSection(dl, x, w, y, "保障区系统", "SYSTEMS", a);
+                for (const FHaulHudSystem& sys : haul.Systems)
+                {
+                    const bool restored = sys.Total > 0 && sys.Done >= sys.Total;
+                    const float nw = Text(dl, EFont::Bold, ImVec2(x, y), sys.Started ? Col::Text : Col::TextDim, sys.Name, a);
+                    const float nh = Measure(EFont::Bold, sys.Name).y;
+                    Caption(dl, ImVec2(x + nw + Px(8.0f), y + nh - capH - Px(3.0f)), IM_COL32(110, 120, 132, 255), sys.Code, a);
+                    const char* state = restored ? "已恢复" : (sys.Started ? "抢修中" : "待启动");
+                    ConsoleBadge(dl, x + w, y + Px(1.0f), state, restored ? Col::Ok : (sys.Started ? Col::Text : Col::TextDim), a);
+                    y += nh + Px(6.0f);
+                    SegmentMeter(dl, ImVec2(x, y), ImVec2(x + w, y + Px(6.0f)),
+                                 sys.Total > 0 ? static_cast<float>(sys.Done) / static_cast<float>(sys.Total) : 0.0f,
+                                 std::max(1, sys.Total), restored ? Col::Ok : Col::Text, a);
+                    y += Px(18.0f);
+                }
+                y += Px(4.0f);
+                y += TextWrapped(dl, EFont::Body, ImVec2(x, y), Col::TextDim, "全部系统恢复后，N-017 转入点火准备。", w, a);
                 return y + Px(18.0f) - min.y;
             }
 
@@ -1339,7 +1470,7 @@ namespace NextWandering::Ui
         ConsoleCompass(bg, ImVec2(o.x + W - m - Px(40.0f), o.y + H - m - Px(40.0f)), viewProj, vp, s.Map, a);
 
         static constexpr FKeyHintItem kMapKeys[] = {
-            {"WASD", "平移"}, {"Q / E", "旋转"}, {"右键拖动", "俯仰"}, {"滚轮", "缩放"}, {"左键", "选择"}, {"M", "返回地面"},
+            {"WASD", "平移"}, {"Q / E", "旋转"}, {"右键拖动", "俯仰"}, {"滚轮", "缩放"}, {"左键", "选择"}, {"N", "保障进度"}, {"M", "返回地面"},
         };
         KeyStrip(fg, o.x + W * 0.5f, o.y + H - Px(52.0f), kMapKeys, std::clamp((a - 0.3f) / 0.7f, 0.0f, 1.0f));
     }

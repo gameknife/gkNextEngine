@@ -61,6 +61,40 @@ namespace NextWandering
         int Count = 1;
     };
 
+    // Site card (map console): what the site hands out, what it is waiting for, what finishing
+    // that changes in the world.
+    struct FHaulHudSupply
+    {
+        std::string CargoName;
+        int Stock = -1; // props waiting at the depot; -1 = bulk, unlimited
+        bool Fragile = false;
+    };
+
+    struct FHaulHudDemand
+    {
+        std::string ContractTitle;
+        std::string CargoName;
+        int Delivered = 0;
+        int Count = 1;
+        EContractState State = EContractState::Locked;
+    };
+
+    struct FHaulHudChange
+    {
+        std::string Text; // the contract's reward line
+        bool Done = false;
+    };
+
+    // One N-017 staging-area system and the contracts that restore it.
+    struct FHaulHudSystem
+    {
+        std::string Name;
+        std::string Code;
+        int Done = 0;
+        int Total = 0;
+        bool Started = false; // a contract of it is active or done
+    };
+
     struct FHaulHudContract
     {
         std::string Id;
@@ -68,6 +102,7 @@ namespace NextWandering
         std::string Brief;
         std::string Reward;
         std::string Requires; // titles of the contracts that unlock it, joined
+        std::string SystemName;
         EContractState State = EContractState::Locked;
         bool Tracked = false;
         std::vector<FHaulHudTask> Tasks;
@@ -84,7 +119,13 @@ namespace NextWandering
         float Radius = 15.0f;
         bool HasFuel = false; // a fuel point, open or not yet
         bool FuelOpen = false;
+        std::string FuelRequires; // title of the contract that opens it
         bool Target = false;
+        std::vector<FHaulHudSupply> Supplies;
+        std::vector<FHaulHudDemand> Demands;
+        std::vector<FHaulHudChange> Changes;
+        std::string TargetContract; // what "设为目标" would track (FHaulBook::ContractForSite); empty = nothing
+        bool TargetTracked = false; // ... and it is already the tracked one
     };
 
     struct FHaulHudTruck
@@ -105,6 +146,7 @@ namespace NextWandering
         int ContractsDone = 0;
         int ContractsTotal = 0;
         std::vector<FHaulHudContract> Contracts;
+        std::vector<FHaulHudSystem> Systems;
 
         int BayUsed = 0;
         int BayCapacity = 4;

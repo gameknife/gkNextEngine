@@ -77,6 +77,16 @@ namespace NextWandering
             sites_.push_back(std::move(def));
         }
 
+        systems_.clear();
+        for (const auto& s : root.value("systems", nlohmann::json::array()))
+        {
+            FSystemDef def{};
+            def.Id = JsonString(s, "id");
+            def.Name = JsonString(s, "name", def.Id);
+            def.Code = JsonString(s, "code");
+            systems_.push_back(std::move(def));
+        }
+
         contracts_.clear();
         for (const auto& c : root.value("contracts", nlohmann::json::array()))
         {
@@ -85,6 +95,7 @@ namespace NextWandering
             def.Title = JsonString(c, "title", def.Id);
             def.Brief = JsonString(c, "brief");
             def.Reward = JsonString(c, "reward");
+            def.System = JsonString(c, "system");
             for (const auto& r : c.value("requires", nlohmann::json::array()))
             {
                 def.Requires.push_back(r.get<std::string>());
@@ -107,6 +118,11 @@ namespace NextWandering
             if (c.Id.empty() || c.Tasks.empty())
             {
                 return fail(fmt::format("contract '{}' needs an id and at least one task", c.Id));
+            }
+            if (!c.System.empty() &&
+                std::none_of(systems_.begin(), systems_.end(), [&](const FSystemDef& s) { return s.Id == c.System; }))
+            {
+                return fail(fmt::format("contract '{}' belongs to unknown system '{}'", c.Id, c.System));
             }
             for (const std::string& r : c.Requires)
             {
@@ -261,6 +277,36 @@ namespace NextWandering
     {
         const FSiteDef* s = Site(siteId);
         return s && s->Fuel && (s->FuelRequires.empty() || IsDone(s->FuelRequires));
+    }
+
+    int FHaulBook::ContractForSite(std::string_view siteId) const
+    {
+        for (int c : ContractOrder()) // tracked first, then the rest in order
+        {
+            const FContractDef& def = contracts_[static_cast<size_t>(c)];
+            for (size_t t = 0; t < def.Tasks.size(); ++t)
+            {
+                const FTaskDef& task = def.Tasks[t];
+                if ((task.From == siteId || task.To == siteId) && Delivered(c, static_cast<int>(t)) < task.Count)
+                {
+                    return c;
+                }
+            }
+        }
+        return -1;
+    }
+
+    int FHaulBook::DepotStock(std::string_view siteId, std::string_view cargo) const
+    {
+        const FCargoTypeDef* type = CargoType(cargo);
+        if (type && type->Bulk)
+        {
+            return -1;
+        }
+        return static_cast<int>(std::count_if(instances_.begin(), instances_.end(), [&](const FCargoInstance& inst)
+        {
+            return inst.Type == cargo && inst.Home == siteId && inst.Where == ECargoLocation::Depot;
+        }));
     }
 
     void FHaulBook::CycleTracked()

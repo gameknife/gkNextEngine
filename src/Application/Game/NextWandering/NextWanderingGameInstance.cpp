@@ -343,6 +343,12 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("mapHover", [this]() -> std::string { return mapHover_; });
     reg.Add("mapFocusX", [this]() { return static_cast<double>(orbitalMap_.Focus().x); });
     reg.Add("mapFocusZ", [this]() { return static_cast<double>(orbitalMap_.Focus().z); });
+    // N-017 staging-area progress: completed contracts / all contracts, 0..1.
+    reg.Add("n017Progress", [this]()
+            {
+                const size_t total = haul_.Book().Contracts().size();
+                return total > 0 ? static_cast<double>(haul_.Book().DoneCount()) / static_cast<double>(total) : 0.0;
+            });
     reg.Add("groundY", [this]() { return static_cast<double>(PlayerGround().y); });
     reg.Add("cameraView", [this]() -> std::string
             { return vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab ? "cab" : "orbit"; });
@@ -1613,6 +1619,15 @@ void NextWanderingGameInstance::MapPrimaryAction()
     {
         DriveTruckFromMap(std::atoi(sel.c_str() + 6));
     }
+    else if (sel.rfind("site:", 0) == 0)
+    {
+        // 设为目标: track the contract that needs this site.
+        const NextWandering::FHaulBook& book = haul_.Book();
+        if (const int c = book.ContractForSite(sel.substr(5)); c >= 0)
+        {
+            TrackContractFromMap(book.Contracts()[static_cast<size_t>(c)].Id);
+        }
+    }
 }
 
 void NextWanderingGameInstance::TrackContractFromMap(const std::string& id)
@@ -1943,6 +1958,7 @@ bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat
     case SDLK_3: mapConsole_.Tab = NextWandering::EMapTab::Sites; return true;
     case SDLK_RETURN:
     case SDLK_KP_ENTER: MapPrimaryAction(); return true;
+    case SDLK_N: mapConsole_.Selected = mapConsole_.Selected == "n017" ? std::string() : std::string("n017"); return true;
     // Truck and suit keys (T, E, F, B, gears...) do nothing from orbit.
     default: return false;
     }

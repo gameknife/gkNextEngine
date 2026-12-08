@@ -24,9 +24,17 @@
     { "id": "ridge_obs", "name": "西脊观测站", "kind": "observatory", "code": "OBS-RIDGE", "fuel": true, "fuelRequires": "ridge_station" },
     { "id": "tanker", "name": "东线补给油罐车", "kind": "tanker", "code": "TANKER-E", "fuel": true }
   ],
+  "systems": [
+    { "id": "flint", "name": "火石供应", "code": "FLINT SUPPLY" },
+    { "id": "east_grid", "name": "东线电力", "code": "EAST GRID" },
+    { "id": "west_line", "name": "西线交通", "code": "WEST LINE" },
+    { "id": "shaft_heat", "name": "升降井供暖", "code": "SHAFT HEAT" },
+    { "id": "ridge_watch", "name": "西脊观测", "code": "RIDGE WATCH" }
+  ],
   "contracts": [
     {
       "id": "first_flint",
+      "system": "flint",
       "title": "首班火石",
       "brief": "N-017 满负荷前的第一批火石。车队出发时已装满，开到3号中继台卸货。",
       "reward": "中继台信标点亮，开放加油",
@@ -34,6 +42,7 @@
     },
     {
       "id": "east_power",
+      "system": "east_grid",
       "title": "东线复电",
       "brief": "暴风刮倒了东线E2电塔。从仓库运电缆盘和绝缘子过去抢修。",
       "reward": "E2电塔立起，东线恢复供电",
@@ -44,6 +53,7 @@
     },
     {
       "id": "west_bridge",
+      "system": "west_line",
       "title": "西线架桥",
       "brief": "西线冰桥塌进了冰蚀沟。把两段钢桁梁运到北桥头，工程队架新桥。",
       "reward": "新钢桥通车，西线不必再下沟",
@@ -51,6 +61,7 @@
     },
     {
       "id": "shaft_heat",
+      "system": "shaft_heat",
       "title": "升降井供暖",
       "brief": "3号升降井地表站的供暖管冻裂了。从仓库运两段保温管回站。",
       "reward": "地表站供暖恢复",
@@ -58,6 +69,7 @@
     },
     {
       "id": "stranded_core",
+      "system": "flint",
       "title": "抛锚车点火芯",
       "brief": "东线深雪槽里抛锚的运载车卸下了点火芯。把它完好送到中继台，路上别磕碰。",
       "reward": "中继台信标再次加强",
@@ -66,6 +78,7 @@
     },
     {
       "id": "ridge_station",
+      "system": "ridge_watch",
       "title": "西脊观测站",
       "brief": "西脊观测站断电失联。从地表站带一组聚变电池和防寒给养上山。",
       "reward": "观测站恢复值守，开放加油",
@@ -77,6 +90,7 @@
     },
     {
       "id": "flint_quota",
+      "system": "flint",
       "title": "火石配额",
       "brief": "发动机点火前还差两车火石。去1号装车站装满，送到中继台。",
       "reward": "N-017 火石配额完成",

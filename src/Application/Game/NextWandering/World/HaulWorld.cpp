@@ -395,6 +395,13 @@ namespace NextWandering
             hc.Reward = def.Reward;
             hc.State = book_.State(c);
             hc.Tracked = (c == book_.Tracked());
+            for (const FSystemDef& sys : book_.Systems())
+            {
+                if (sys.Id == def.System)
+                {
+                    hc.SystemName = sys.Name;
+                }
+            }
             for (const std::string& req : def.Requires)
             {
                 const int r = book_.FindContract(req);
@@ -418,6 +425,23 @@ namespace NextWandering
                 hc.Tasks.push_back(std::move(ht));
             }
             out.Contracts.push_back(std::move(hc));
+        }
+
+        out.Systems.clear();
+        for (const FSystemDef& sys : book_.Systems())
+        {
+            FHaulHudSystem hs{sys.Name, sys.Code};
+            for (int c = 0; c < static_cast<int>(book_.Contracts().size()); ++c)
+            {
+                if (book_.Contracts()[static_cast<size_t>(c)].System != sys.Id)
+                {
+                    continue;
+                }
+                ++hs.Total;
+                hs.Done += book_.State(c) == EContractState::Done ? 1 : 0;
+                hs.Started |= book_.State(c) != EContractState::Locked;
+            }
+            out.Systems.push_back(std::move(hs));
         }
 
         out.BayCapacity = book_.BayCapacity();
@@ -476,6 +500,42 @@ namespace NextWandering
                 hs.Category = def->Kind;
                 hs.Code = def->Code;
                 hs.HasFuel = def->Fuel;
+                if (const int req = book_.FindContract(def->FuelRequires); req >= 0)
+                {
+                    hs.FuelRequires = book_.Contracts()[static_cast<size_t>(req)].Title;
+                }
+            }
+            for (int c = 0; c < static_cast<int>(book_.Contracts().size()); ++c)
+            {
+                const FContractDef& def = book_.Contracts()[static_cast<size_t>(c)];
+                const EContractState state = book_.State(c);
+                bool dropsHere = false;
+                for (size_t ti = 0; ti < def.Tasks.size(); ++ti)
+                {
+                    const FTaskDef& task = def.Tasks[ti];
+                    if (task.From == s.Id && state != EContractState::Done &&
+                        std::none_of(hs.Supplies.begin(), hs.Supplies.end(),
+                                     [&](const FHaulHudSupply& x) { return x.CargoName == book_.CargoName(task.Cargo); }))
+                    {
+                        const FCargoTypeDef* type = book_.CargoType(task.Cargo);
+                        hs.Supplies.push_back({book_.CargoName(task.Cargo), book_.DepotStock(s.Id, task.Cargo), type && type->Fragile});
+                    }
+                    if (task.To == s.Id)
+                    {
+                        dropsHere = true;
+                        hs.Demands.push_back({def.Title, book_.CargoName(task.Cargo),
+                                              std::min(book_.Delivered(c, static_cast<int>(ti)), task.Count), task.Count, state});
+                    }
+                }
+                if (dropsHere && !def.Reward.empty())
+                {
+                    hs.Changes.push_back({def.Reward, state == EContractState::Done});
+                }
+            }
+            if (const int c = book_.ContractForSite(s.Id); c >= 0)
+            {
+                hs.TargetContract = book_.Contracts()[static_cast<size_t>(c)].Id;
+                hs.TargetTracked = (c == book_.Tracked());
             }
             hs.Position = s.Position;
             hs.Radius = s.Radius;

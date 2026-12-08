@@ -30,6 +30,14 @@ namespace NextWandering
         std::string FuelRequires;
     };
 
+    // A system of the N-017 staging area (fuel supply, east grid...) that contracts restore.
+    struct FSystemDef
+    {
+        std::string Id;
+        std::string Name;
+        std::string Code; // FLINT SUPPLY
+    };
+
     struct FTaskDef
     {
         std::string Cargo;
@@ -44,6 +52,7 @@ namespace NextWandering
         std::string Title;
         std::string Brief;
         std::string Reward;
+        std::string System; // FSystemDef id; empty = none
         std::vector<std::string> Requires;
         std::vector<FTaskDef> Tasks;
     };
@@ -118,6 +127,7 @@ namespace NextWandering
         const std::vector<std::string>& BeaconContracts() const { return beaconContracts_; }
         const std::vector<FContractDef>& Contracts() const { return contracts_; }
         const std::vector<FSiteDef>& Sites() const { return sites_; }
+        const std::vector<FSystemDef>& Systems() const { return systems_; }
         const FCargoTypeDef* CargoType(std::string_view id) const;
         const FSiteDef* Site(std::string_view id) const;
         std::string SiteName(std::string_view id) const;
@@ -130,6 +140,11 @@ namespace NextWandering
         bool IsDone(std::string_view id) const;
         int DoneCount() const;
         bool IsFuelOpen(std::string_view siteId) const;
+        // Contract the map's "设为目标" tracks for a site: the tracked one if it still needs the site
+        // (as pickup or drop), else the first active contract that does; -1 when none.
+        int ContractForSite(std::string_view siteId) const;
+        // Props of this cargo type waiting at their home depot (bulk: -1, unlimited).
+        int DepotStock(std::string_view siteId, std::string_view cargo) const;
 
         int Tracked() const { return tracked_; }
         void CycleTracked();
@@ -188,6 +203,7 @@ namespace NextWandering
         std::vector<FCargoTypeDef> cargoTypes_;
         std::vector<FSiteDef> sites_;
         std::vector<FContractDef> contracts_;
+        std::vector<FSystemDef> systems_;
 
         std::vector<FContractProgress> progress_;
         std::vector<FCargoInstance> instances_;

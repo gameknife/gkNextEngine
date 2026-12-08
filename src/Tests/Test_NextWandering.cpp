@@ -652,6 +652,42 @@ TEST_CASE("FHaulBook points the tracked contract at its next pickup or drop", "[
     CHECK(book.NextStop(2) != "pylon");       // tracking moved on to another active contract
 }
 
+TEST_CASE("FHaulBook picks the contract a site card targets and counts depot stock", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FHaulBook book = MakeHaulBook();
+    // first_flint is tracked and does not touch the warehouse: the first active contract that does.
+    CHECK(book.ContractForSite("warehouse") == book.FindContract("power"));
+    CHECK(book.ContractForSite("relay3") == book.FindContract("first_flint"));
+    CHECK(book.ContractForSite("garage") == -1);
+    // The tracked contract wins when it needs the site too.
+    book.SetTracked(book.FindContract("bridge"));
+    CHECK(book.ContractForSite("warehouse") == book.FindContract("bridge"));
+    // Locked contracts are not offered; finishing a task drops it from the site's offers.
+    CHECK(book.ContractForSite("stranded") == -1);
+
+    CHECK(book.DepotStock("warehouse", "girder") == 2);
+    CHECK(book.DepotStock("loader", "flint_bulk") == -1);
+    REQUIRE(book.Interact(1, "warehouse").Ok); // a girder leaves the depot
+    CHECK(book.DepotStock("warehouse", "girder") == 1);
+}
+
+TEST_CASE("FHaulBook reads staging-area systems and rejects contracts of unknown systems", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FHaulBook book;
+    std::string error;
+    REQUIRE(book.LoadJson(R"({"cargo":[{"id":"a"}],"sites":[{"id":"s"}],
+        "systems":[{"id":"grid","name":"Grid","code":"EAST GRID"}],
+        "contracts":[{"id":"c","system":"grid","tasks":[{"cargo":"a","from":"s","to":"s"}]}]})", &error));
+    REQUIRE(book.Systems().size() == 1);
+    CHECK(book.Systems()[0].Code == "EAST GRID");
+    CHECK(book.Contracts()[0].System == "grid");
+    CHECK_FALSE(book.LoadJson(R"({"cargo":[{"id":"a"}],"sites":[{"id":"s"}],
+        "contracts":[{"id":"c","system":"nope","tasks":[{"cargo":"a","from":"s","to":"s"}]}]})", &error));
+    CHECK(error.find("unknown system") != std::string::npos);
+}
+
 TEST_CASE("FHaulBook returns cargo home, and recovery empties the bay", "[Unit][NextWandering]")
 {
     using namespace NextWandering;

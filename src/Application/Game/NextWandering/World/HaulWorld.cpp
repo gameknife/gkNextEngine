@@ -395,13 +395,27 @@ namespace NextWandering
             hc.Reward = def.Reward;
             hc.State = book_.State(c);
             hc.Tracked = (c == book_.Tracked());
+            for (const std::string& req : def.Requires)
+            {
+                const int r = book_.FindContract(req);
+                hc.Requires += (hc.Requires.empty() ? "" : "、") +
+                               (r >= 0 ? book_.Contracts()[static_cast<size_t>(r)].Title : req);
+            }
             for (size_t t = 0; t < def.Tasks.size(); ++t)
             {
                 const FTaskDef& task = def.Tasks[t];
                 const int done = std::min(book_.Delivered(c, static_cast<int>(t)), task.Count);
-                hc.Tasks.push_back({fmt::format("{} {}/{}  {} 至 {}", book_.CargoName(task.Cargo), done, task.Count,
-                                                book_.SiteName(task.From), book_.SiteName(task.To)),
-                                    done >= task.Count});
+                FHaulHudTask ht{};
+                ht.CargoName = book_.CargoName(task.Cargo);
+                ht.From = task.From;
+                ht.To = task.To;
+                ht.FromName = book_.SiteName(task.From);
+                ht.ToName = book_.SiteName(task.To);
+                ht.Delivered = done;
+                ht.Count = task.Count;
+                ht.Done = done >= task.Count;
+                ht.Text = fmt::format("{} {}/{}  {} 至 {}", ht.CargoName, done, task.Count, ht.FromName, ht.ToName);
+                hc.Tasks.push_back(std::move(ht));
             }
             out.Contracts.push_back(std::move(hc));
         }
@@ -457,6 +471,12 @@ namespace NextWandering
             hs.Id = s.Id;
             hs.Name = book_.SiteName(s.Id);
             hs.Kind = s.Kind;
+            if (const FSiteDef* def = book_.Site(s.Id))
+            {
+                hs.Category = def->Kind;
+                hs.Code = def->Code;
+                hs.HasFuel = def->Fuel;
+            }
             hs.Position = s.Position;
             hs.Radius = s.Radius;
             hs.FuelOpen = book_.IsFuelOpen(s.Id);

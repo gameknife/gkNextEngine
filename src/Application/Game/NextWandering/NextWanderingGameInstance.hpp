@@ -92,6 +92,8 @@ private:
     void ToggleOrbitalMap();
     // Keys while the map is up: the player stands still and WASD/QE fly the map instead.
     bool OnMapKey(SDL_Keycode key, bool down, bool repeat);
+    // Requests from the map console (tab, selection, camera focus), applied after the HUD draws.
+    void ApplyHudActions(const NextWandering::FHudActions& actions);
     void SyncCargoLoad();
     // Truck whose bay the HUD and queries show: the one in play, else the one driven last.
     int HaulTruck() const;
@@ -125,6 +127,8 @@ private:
     NextWandering::FSceneMotion motion_;
     NextWandering::FWanderingHud hud_;
     NextWandering::FOrbitalMap orbitalMap_;
+    NextWandering::FMapConsoleState mapConsole_; // tab and selection; kept while the map is closed
+    std::string mapHover_;                       // marker under the cursor on the map
 
     EMode mode_ = EMode::Shot;
     NextWandering::FCameraSample activeCamera_{};

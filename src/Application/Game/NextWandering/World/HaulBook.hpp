@@ -23,6 +23,8 @@ namespace NextWandering
     {
         std::string Id;
         std::string Name;
+        std::string Kind; // map icon category: shaft, yard, depot, relay, power, bridge, wreck, observatory, tanker
+        std::string Code; // short English code shown beside the name (RELAY-3)
         bool Fuel = false;
         // Contract that must be done before the fuel point opens (empty = always open).
         std::string FuelRequires;

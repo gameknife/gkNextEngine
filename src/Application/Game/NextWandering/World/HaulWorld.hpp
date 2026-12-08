@@ -50,8 +50,15 @@ namespace NextWandering
     // What the HUD shows of the haul: built once per frame by FHaulWorld::BuildHud.
     struct FHaulHudTask
     {
-        std::string Text;
+        std::string Text; // "钢桁梁段 1/2  工业区综合仓库 至 西线断桥工地"
         bool Done = false;
+        std::string CargoName;
+        std::string From; // site ids
+        std::string To;
+        std::string FromName;
+        std::string ToName;
+        int Delivered = 0;
+        int Count = 1;
     };
 
     struct FHaulHudContract
@@ -60,6 +67,7 @@ namespace NextWandering
         std::string Title;
         std::string Brief;
         std::string Reward;
+        std::string Requires; // titles of the contracts that unlock it, joined
         EContractState State = EContractState::Locked;
         bool Tracked = false;
         std::vector<FHaulHudTask> Tasks;
@@ -69,18 +77,26 @@ namespace NextWandering
     {
         std::string Id;
         std::string Name;
-        std::string Kind;
+        std::string Kind;     // marker role from the level (garage, load, deliver, fuel): map colour
+        std::string Category; // contracts.json kind (relay, bridge, ...): map icon
+        std::string Code;     // RELAY-3
         glm::vec3 Position{0.0f};
         float Radius = 15.0f;
+        bool HasFuel = false; // a fuel point, open or not yet
         bool FuelOpen = false;
         bool Target = false;
     };
 
     struct FHaulHudTruck
     {
+        int Index = 0;
+        std::string Code; // CN171-11
         glm::vec3 Position{0.0f};
         float Heading = 0.0f; // radians on the map: 0 = east, counter-clockwise towards north
-        bool Player = false;
+        bool Player = false;  // the truck the player drives, or left parked on foot
+        bool Active = false;  // being driven right now
+        float FuelFraction = 1.0f;
+        int BayUsed = 0;
     };
 
     struct FHaulHud

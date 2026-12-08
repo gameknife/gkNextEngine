@@ -70,6 +70,8 @@ namespace NextWandering
             FSiteDef def{};
             def.Id = JsonString(s, "id");
             def.Name = JsonString(s, "name", def.Id);
+            def.Kind = JsonString(s, "kind");
+            def.Code = JsonString(s, "code");
             def.Fuel = s.value("fuel", false);
             def.FuelRequires = JsonString(s, "fuelRequires");
             sites_.push_back(std::move(def));

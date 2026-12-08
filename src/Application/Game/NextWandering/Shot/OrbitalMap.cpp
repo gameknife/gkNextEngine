@@ -103,8 +103,8 @@ namespace NextWandering
         {
             // A fresh pull-up always frames the whole area north-up; reopening mid-descent keeps
             // the view the player had.
-            // Slightly east of the centre: the area sits left of the contract column on the right.
-            const glm::vec2 c = (areaMin_ + areaMax_) * 0.5f + glm::vec2((areaMax_.x - areaMin_.x) * 0.07f, 0.0f);
+            // Slightly west of the centre: the area sits right of the console's left column.
+            const glm::vec2 c = (areaMin_ + areaMax_) * 0.5f - glm::vec2((areaMax_.x - areaMin_.x) * 0.05f, 0.0f);
             focusGoal_ = focus_ = glm::vec3(c.x, groundY_, c.y);
             yawGoal_ = yaw_ = 0.0f;
             pitchGoal_ = pitch_ = glm::radians(kDefaultPitchDeg);
@@ -186,6 +186,16 @@ namespace NextWandering
         const glm::vec3 fwdFlat(std::sin(yaw_), 0.0f, -std::cos(yaw_));
         const glm::vec3 right(std::cos(yaw_), 0.0f, std::sin(yaw_));
         focusGoal_ += (-right * dx + fwdFlat * (dy / std::max(0.3f, std::sin(pitch_)))) * perPixel;
+    }
+
+    void FOrbitalMap::FlyTo(const glm::vec3& ground)
+    {
+        if (!open_)
+        {
+            return;
+        }
+        // Update() clamps it to the area margin.
+        focusGoal_ = glm::vec3(ground.x, groundY_, ground.z);
     }
 
     void FOrbitalMap::AdjustZoom(float wheel)

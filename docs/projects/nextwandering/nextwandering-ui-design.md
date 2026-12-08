@@ -155,7 +155,8 @@ last_updated: 2026-12-08
   [WASD] 平移  [Q][E] 旋转  [滚轮] 缩放  [左键] 选择  [M] 返回地面
 ```
 
-- **顶栏**：标题、三个页签（`1`/`2`/`3` 或点击切换）、右侧 N-017 保障进度环（点击展开全局进度）。
+- **顶栏**：标题、三个页签（`1`/`2`/`3` 或点击切换，键帽画在页签上）、轨道影像遥测（视高、焦点坐标、
+  上行链路格）、右侧 N-017 保障进度环（已完成合同 / 全部合同；点击展开全局进度在 W7-6）。
 - **左栏（页签内容）**：
   - **合同板**：卡片列表（状态徽标：进行中 / 已完成 / 未解锁 + 前置条件）。点选卡片：地图高亮相关站点，
     画出每个任务的取货 → 交付航线，右侧显示合同详情。
@@ -163,7 +164,11 @@ last_updated: 2026-12-08
     详情卡有"驾驶这台"，直接切换到这台车并关闭地图（镜头从轨道落到它的追车视角）。
   - **设施**：站点列表，按类别分组，点选同站点卡。
 - **地图上的标注**：站点改为类别图标（FontAwesome：仓库、加油、电力、桥、观测、升降井），悬停放大并显示
-  名称，点击选中（地图上的点击用"按下与抬起位移 < 4 px"区分拖动）；车辆箭头可点选。
+  名称，点击选中（地图上的点击用"按下与抬起位移 < 4 px"区分拖动）；车辆箭头可点选。点空地取消选中。
+  左栏点站点 / 车辆行时镜头滑到它上方（`FOrbitalMap::FlyTo`），地图上点选不移动镜头。
+  标注画在背景绘制层，压在面板窗口下面；路况图也是窗口，在它上面按下同样不会拖动地图。
+- **右侧详情卡**随选中项出现（右上角 × 关闭），通知队列让到详情卡左边；选中项在关闭地图后保留。
+- **底部键位条**：`[WASD] 平移 [Q/E] 旋转 [右键拖动] 俯仰 [滚轮] 缩放 [左键] 选择 [M] 返回地面`。
 - **右侧详情卡**：
   - **站点**：名称与编号、类别、能提供的货物（及库存）、需要运来的货物（哪个合同、已交 x/y）、
     完成后世界会怎样变化、加油是否开放；按钮"设为目标"（追踪需要这个站点的第一个进行中合同）。
@@ -182,15 +187,21 @@ last_updated: 2026-12-08
 
 - `UI/Kit/`：主题、字体、组件、动效、通知队列（纯绘制，可单测的部分只有布局计算和 tween）。
 - `UI/WanderingHud.{hpp,cpp}`：只负责按模式调度各界面；`FHudSnapshot` 仍是游戏 → UI 的唯一数据契约。
-- `UI/GroundHud.cpp`（驾驶 / 步行）、`UI/CinemaHud.cpp`、`UI/MapConsole.cpp`（管理主界面，含 ImGui 窗口）。
-- **UI → 游戏的动作**：`Draw()` 返回 `FHudActions`（`TrackContract`、`FocusSite`、`FocusTruck`、
-  `DriveTruck`、`SelectTab`），由游戏实例在下一帧执行。UI 不直接改游戏状态。
+- `UI/GroundHud.cpp`（驾驶 / 步行）、`UI/CinemaHud.cpp`、`UI/MapConsole.cpp`（管理主界面：地图标注、
+  顶栏 / 左栏 / 路况图 / 详情卡四个 ImGui 窗口、拾取，以及镜头爬升时的"轨道影像接入"横幅）。
+- **UI → 游戏的动作**：`Draw()` 返回 `FHudActions`（`SelectTab`、`Select`、`Hover`、`FocusSite`、
+  `FocusTruck`；W7-5 加 `TrackContract`、`DriveTruck`），游戏实例在 `Draw()` 之后立即执行。UI 不直接改游戏状态。
 - **输入**：管理主界面的面板是真正的 ImGui 窗口，悬停时 `WantCaptureMouse` 为真，引擎不把鼠标交给游戏，
-  所以拖动地图和点面板互不干扰；地图上的点选在 UI 层用 ImGui 的鼠标状态判定。
+  所以拖动地图和点面板互不干扰；地图上的点选在 UI 层用 ImGui 的鼠标状态判定（`MouseDownOwned` 为假、
+  `MouseDragMaxDistanceSqr` ≤ 4² 的左键抬起算点击）。窗口都带 `NoNav`，点过面板也不会抢走键盘。
+  地图左键平移从按下点开始算位移，所以只有一个移动事件的拖动也会平移。
 - **选中状态**（页签、选中的站点 / 合同 / 车）保存在 `FMapConsoleState`，地图关闭时保留，场景重建时清空。
-- **新增数据**：`contracts.json` 的 `systems`（id、名称、英文编号）与合同的 `system`；站点的 `kind`
-  （图标类别）和 `code`（英文编号）。`FHaulBook` 读入，旧字段不变。
-- **Agent 查询**：`mapTab`、`mapSelected`（`site:<id>` / `contract:<id>` / `truck:<n>`）、`n017Progress`。
+- **新增数据**：站点的 `kind`（图标类别：`shaft`、`yard`、`depot`、`relay`、`power`、`bridge`、`wreck`、
+  `observatory`、`tanker`）和 `code`（英文编号，如 `RELAY-3`）；地图颜色仍按关卡里 `nw_site` 的角色
+  （车库 / 装货 / 交付 / 加油）。W7-6 再加 `systems`（id、名称、英文编号）与合同的 `system`。`FHaulBook` 读入，旧字段不变。
+- **Agent 查询**：`mapTab`（`contracts` / `fleet` / `sites`）、`mapSelected`（`site:<id>` / `contract:<id>` /
+  `truck:<n>`，空 = 未选）、`mapHover`（光标下的标注）、`mapFocusX` / `mapFocusZ`（俯视中心，验证拖动用）、
+  `n017Progress`（W7-6）。`nextwandering-console` 脚本覆盖点选、面板不拖动地图、页签与镜头飞行。
 
 ## 6. 不做的事
 

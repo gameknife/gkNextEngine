@@ -34,14 +34,15 @@ namespace NextWandering::Ui
         void Push(ENoticeKind kind, std::string title, std::string detail = {}, float seconds = 0.0f);
         void Update(float deltaSeconds);
         void Clear();
-        void Draw(ImDrawList* dl, const ImGuiViewport* vp, float alpha) const;
+        // rightInset: screen pixels the feed keeps clear on the right (the map console's detail card).
+        void Draw(ImDrawList* dl, const ImGuiViewport* vp, float alpha, float rightInset = 0.0f) const;
 
         const std::string& LatestText() const { return latest_; }
 
     private:
         static constexpr size_t kMaxFeed = 4;
 
-        void DrawFeed(ImDrawList* dl, const ImGuiViewport* vp, float alpha) const;
+        void DrawFeed(ImDrawList* dl, const ImGuiViewport* vp, float alpha, float rightInset) const;
         void DrawMilestone(ImDrawList* dl, const ImGuiViewport* vp, const FNotice& n, float alpha) const;
 
         std::deque<FNotice> feed_;       // newest first

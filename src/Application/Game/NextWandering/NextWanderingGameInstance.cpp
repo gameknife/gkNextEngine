@@ -335,6 +335,13 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("mapProgress", [this]() { return static_cast<double>(orbitalMap_.Progress()); });
     reg.Add("mapSettled", [this]() { return orbitalMap_.IsSettled(); });
     reg.Add("controlsOpen", [this]() { return showControls_; });
+    // Map console: tab, selection ("site:<id>" / "contract:<id>" / "truck:<n>") and the marker
+    // under the cursor; the view centre for drag checks.
+    reg.Add("mapTab", [this]() -> std::string { return NextWandering::MapTabName(mapConsole_.Tab); });
+    reg.Add("mapSelected", [this]() -> std::string { return mapConsole_.Selected; });
+    reg.Add("mapHover", [this]() -> std::string { return mapHover_; });
+    reg.Add("mapFocusX", [this]() { return static_cast<double>(orbitalMap_.Focus().x); });
+    reg.Add("mapFocusZ", [this]() { return static_cast<double>(orbitalMap_.Focus().z); });
     reg.Add("groundY", [this]() { return static_cast<double>(PlayerGround().y); });
     reg.Add("cameraView", [this]() -> std::string
             { return vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab ? "cab" : "orbit"; });
@@ -490,6 +497,8 @@ void NextWanderingGameInstance::OnSceneLoaded()
         }
         orbitalMap_.Reset();
         orbitalMap_.SetArea(mm.Min, mm.Max, sum / static_cast<float>(n));
+        mapConsole_ = {};
+        mapHover_.clear();
     }
     motion_.Bind(scene, GetEngine().GetPhysicsEngine(), levelIndex_.Terrains);
     truckFuel_.assign(convoy_.Count(), -1.0f);
@@ -539,6 +548,8 @@ void NextWanderingGameInstance::OnSceneUnloaded()
     cameraRail_.Clear();
     cameraHandoff_.Cancel();
     orbitalMap_.Reset();
+    mapConsole_ = {};
+    mapHover_.clear();
     mode_ = EMode::Shot;
 }
 
@@ -851,7 +862,18 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
         const glm::vec3 pos = live ? vehicle_.GroundPosition() : convoy_.CurrentPose(i).Position;
         const glm::quat rot = live ? vehicle_.BodyRotation() : convoy_.CurrentPose(i).Rotation;
         const glm::vec3 fwd = rot * glm::vec3(1.0f, 0.0f, 0.0f);
-        out.Trucks.push_back({pos, std::atan2(-fwd.z, fwd.x), i == HaulTruck()});
+        NextWandering::FHaulHudTruck truck{};
+        truck.Index = i;
+        truck.Code = TruckCode(i);
+        truck.Position = pos;
+        truck.Heading = std::atan2(-fwd.z, fwd.x);
+        truck.Player = (i == HaulTruck());
+        truck.Active = live;
+        const float capacity = std::max(1.0f, vehicle_.FuelCapacity());
+        const float stored = static_cast<size_t>(i) < truckFuel_.size() ? truckFuel_[static_cast<size_t>(i)] : -1.0f;
+        truck.FuelFraction = live ? vehicle_.FuelLiters() / capacity : (stored < 0.0f ? 1.0f : stored / capacity);
+        truck.BayUsed = haul_.Book().BayUsedSlots(i);
+        out.Trucks.push_back(std::move(truck));
     }
 }
 
@@ -1529,6 +1551,7 @@ bool NextWanderingGameInstance::OnRenderUI()
         snap.Map.Focus = orbitalMap_.Focus();
         snap.Map.Yaw = orbitalMap_.Yaw();
         snap.Map.Altitude = activeCamera_.Position.y - orbitalMap_.GroundY();
+        snap.Console = mapConsole_;
         Assets::Camera tmpCam{};
         NextWandering::FCameraRail::FillEngineCamera(activeCamera_, tmpCam);
         snap.HasCamera = true;
@@ -1536,8 +1559,38 @@ bool NextWanderingGameInstance::OnRenderUI()
         snap.CameraFovDeg = tmpCam.FieldOfView;
     }
 
-    hud_.Draw(snap);
+    ApplyHudActions(hud_.Draw(snap));
     return true;
+}
+
+void NextWanderingGameInstance::ApplyHudActions(const NextWandering::FHudActions& actions)
+{
+    const bool console = sceneReady_ && (mode_ == EMode::Foot || mode_ == EMode::Drive) && orbitalMap_.IsOpen();
+    mapHover_ = console ? actions.Hover : std::string();
+    if (!console)
+    {
+        return;
+    }
+    if (actions.SelectTab)
+    {
+        mapConsole_.Tab = *actions.SelectTab;
+    }
+    if (actions.Select)
+    {
+        mapConsole_.Selected = *actions.Select;
+    }
+    if (!actions.FocusSite.empty())
+    {
+        if (const NextWandering::FSiteMarker* site = haul_.FindSite(actions.FocusSite))
+        {
+            orbitalMap_.FlyTo(site->Position);
+        }
+    }
+    if (actions.FocusTruck >= 0 && actions.FocusTruck < static_cast<int>(convoy_.Count()))
+    {
+        orbitalMap_.FlyTo(actions.FocusTruck == ActiveTruck() ? vehicle_.GroundPosition()
+                                                              : convoy_.CurrentPose(actions.FocusTruck).Position);
+    }
 }
 
 bool NextWanderingGameInstance::OnKey(SDL_Event& event)
@@ -1835,6 +1888,9 @@ bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat
     case SDLK_J: CycleTrackedContract(); return true;
     case SDLK_H: showHud_ = !showHud_; return true;
     case SDLK_TAB: ReturnToShotLossless(); return true;
+    case SDLK_1: mapConsole_.Tab = NextWandering::EMapTab::Contracts; return true;
+    case SDLK_2: mapConsole_.Tab = NextWandering::EMapTab::Fleet; return true;
+    case SDLK_3: mapConsole_.Tab = NextWandering::EMapTab::Sites; return true;
     // Truck and suit keys (T, E, F, B, gears...) do nothing from orbit.
     default: return false;
     }
@@ -1856,7 +1912,9 @@ bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
     if (event.button.button == SDL_BUTTON_LEFT && orbitalMap_.IsOpen())
     {
         lmbDown_ = (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
-        hasLastMouse_ = false;
+        // The pan starts from the press point, so the first motion event already moves the map.
+        lastMouse_ = glm::dvec2(event.button.x, event.button.y);
+        hasLastMouse_ = lmbDown_;
         return true;
     }
     if (event.button.button == SDL_BUTTON_LEFT)

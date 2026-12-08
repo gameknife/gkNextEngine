@@ -1,0 +1,1191 @@
+#include "Engine/Common/CoreMinimal.hpp"
+#include "Application/Game/NextWandering/UI/MapConsole.hpp"
+
+#include "Application/Game/NextWandering/UI/Kit/UiDraw.hpp"
+#include "Application/Game/NextWandering/UI/WanderingHud.hpp"
+
+#include <ThirdParty/fontawesome/IconsFontAwesome6.h>
+
+#include <algorithm>
+#include <cfloat>
+#include <cmath>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <fmt/format.h>
+
+namespace NextWandering
+{
+    const char* MapTabName(EMapTab tab)
+    {
+        switch (tab)
+        {
+        case EMapTab::Fleet: return "fleet";
+        case EMapTab::Sites: return "sites";
+        case EMapTab::Contracts:
+        default:             return "contracts";
+        }
+    }
+}
+
+namespace NextWandering::Ui
+{
+    namespace
+    {
+        // Layout, 1080p reference pixels. Helpers carry a Console prefix: the unity build merges
+        // the anonymous namespaces of the UI sources.
+        constexpr float kConsoleMargin = 24.0f;
+        constexpr float kConsoleGap = 12.0f;
+        constexpr float kConsoleTopBarH = 66.0f;
+        constexpr float kConsoleLeftW = 372.0f;
+        constexpr float kConsoleCardW = 384.0f;
+        constexpr float kConsoleChart = 196.0f;
+        constexpr float kConsoleChartBlockH = kConsoleChart + 60.0f;
+        constexpr float kConsoleBeaconM = 28.0f; // site badge height above the ground ring (metres)
+        constexpr float kConsoleClickPx = 4.0f;  // press-to-release travel that still counts as a click
+
+        constexpr ImGuiWindowFlags kConsoleWindowFlags =
+            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+            ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoFocusOnAppearing |
+            ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollWithMouse;
+
+        struct FConsoleMarker
+        {
+            std::string Key;
+            ImVec2 Pos{};
+            float Radius = 0.0f;
+        };
+
+        ImU32 ConsoleRoleColour(const std::string& role)
+        {
+            if (role == "garage") return Col::SiteGarage;
+            if (role == "fuel") return Col::SiteFuel;
+            if (role == "deliver") return Col::SiteDeliver;
+            return Col::SiteLoad;
+        }
+
+        const char* ConsoleRoleName(const std::string& role)
+        {
+            if (role == "garage") return "车库";
+            if (role == "fuel") return "加油点";
+            if (role == "deliver") return "交付点";
+            return "装货点";
+        }
+
+        const char* ConsoleCategoryIcon(const std::string& category)
+        {
+            if (category == "shaft") return ICON_FA_ELEVATOR;
+            if (category == "yard") return ICON_FA_CUBES_STACKED;
+            if (category == "depot") return ICON_FA_WAREHOUSE;
+            if (category == "relay") return ICON_FA_TOWER_BROADCAST;
+            if (category == "power") return ICON_FA_BOLT;
+            if (category == "bridge") return ICON_FA_BRIDGE;
+            if (category == "wreck") return ICON_FA_TRUCK_MONSTER;
+            if (category == "observatory") return ICON_FA_TOWER_OBSERVATION;
+            if (category == "tanker") return ICON_FA_TRUCK_DROPLET;
+            return ICON_FA_LOCATION_DOT;
+        }
+
+        const char* ConsoleCategoryName(const std::string& category)
+        {
+            if (category == "shaft") return "升降井地表站";
+            if (category == "yard") return "火石装车站";
+            if (category == "depot") return "物资仓库";
+            if (category == "relay") return "火石中继台";
+            if (category == "power") return "电力设施";
+            if (category == "bridge") return "桥梁工地";
+            if (category == "wreck") return "抛锚车辆";
+            if (category == "observatory") return "观测站";
+            if (category == "tanker") return "补给油罐车";
+            return "站点";
+        }
+
+        std::string ConsoleDistance(float metres)
+        {
+            return metres >= 1000.0f ? fmt::format("{:.1f} km", metres / 1000.0f) : fmt::format("{:.0f} m", metres);
+        }
+
+        float ConsoleFlatDistance(const glm::vec3& a, const glm::vec3& b)
+        {
+            return glm::length(glm::vec2(a.x - b.x, a.z - b.z));
+        }
+
+        const FHaulHudSite* ConsoleFindSite(const FHaulHud& haul, std::string_view id)
+        {
+            for (const FHaulHudSite& s : haul.Sites)
+            {
+                if (s.Id == id) return &s;
+            }
+            return nullptr;
+        }
+
+        const FHaulHudContract* ConsoleFindContract(const FHaulHud& haul, std::string_view id)
+        {
+            for (const FHaulHudContract& c : haul.Contracts)
+            {
+                if (c.Id == id) return &c;
+            }
+            return nullptr;
+        }
+
+        const FHaulHudTruck* ConsoleFindTruck(const FHaulHud& haul, std::string_view index)
+        {
+            for (const FHaulHudTruck& t : haul.Trucks)
+            {
+                if (std::to_string(t.Index) == index) return &t;
+            }
+            return nullptr;
+        }
+
+        int ConsoleTasksDone(const FHaulHudContract& c)
+        {
+            return static_cast<int>(std::count_if(c.Tasks.begin(), c.Tasks.end(), [](const FHaulHudTask& t) { return t.Done; }));
+        }
+
+        // ---------------------------------------------------------------------------------------
+        // ImGui plumbing: bare windows the console draws into itself.
+
+        bool ConsoleBeginWindow(const char* id, ImVec2 min, ImVec2 max)
+        {
+            ImGui::SetNextWindowPos(min, ImGuiCond_Always);
+            ImGui::SetNextWindowSize(ImVec2(std::max(8.0f, max.x - min.x), std::max(8.0f, max.y - min.y)), ImGuiCond_Always);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+            const bool open = ImGui::Begin(id, nullptr, kConsoleWindowFlags);
+            ImGui::PopStyleVar(3);
+            return open;
+        }
+
+        // Invisible hit area over a screen rect of the current window; true when clicked.
+        bool ConsoleHit(const char* id, ImVec2 min, ImVec2 max, bool* hovered)
+        {
+            ImGui::SetCursorScreenPos(min);
+            const bool clicked = ImGui::InvisibleButton(id, ImVec2(std::max(1.0f, max.x - min.x), std::max(1.0f, max.y - min.y)));
+            const bool hot = ImGui::IsItemHovered();
+            if (hot)
+            {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            }
+            if (hovered)
+            {
+                *hovered = hot;
+            }
+            return clicked;
+        }
+
+        // ---------------------------------------------------------------------------------------
+        // Small pieces
+
+        float ConsoleBadge(ImDrawList* dl, float right, float top, std::string_view text, ImU32 col, float a)
+        {
+            const ImVec2 ts = Measure(EFont::Body, text, 0.86f);
+            const ImVec2 min(right - ts.x - Px(14.0f), top);
+            const ImVec2 max(right, top + ts.y + Px(4.0f));
+            dl->AddRectFilled(min, max, Alpha(col, a * 0.16f));
+            dl->AddRect(min, max, Alpha(col, a * 0.8f), 0.0f, 0, std::max(1.0f, Px(1.0f)));
+            Text(dl, EFont::Body, ImVec2(min.x + Px(7.0f), top + Px(2.0f)), col, text, a, false, 0.86f);
+            return max.x - min.x;
+        }
+
+        void ConsoleRowBack(ImDrawList* dl, ImVec2 min, ImVec2 max, bool selected, bool hovered, float a)
+        {
+            if (selected)
+            {
+                Plate(dl, min, max, a, FPlateStyle{.Fill = Col::PlateRaised, .Outline = Col::Amber, .Chamfer = 6.0f});
+            }
+            else if (hovered)
+            {
+                Plate(dl, min, max, a, FPlateStyle{.Fill = Col::PlateRaised, .Chamfer = 6.0f});
+            }
+            else
+            {
+                dl->AddLine(ImVec2(min.x + Px(8.0f), max.y), ImVec2(max.x - Px(8.0f), max.y), Alpha(Col::Hairline, a));
+            }
+        }
+
+        void ConsoleSiteBadge(ImDrawList* dl, ImVec2 c, float r, ImU32 col, const char* icon, float a, bool selected,
+                              float pulse)
+        {
+            if (selected)
+            {
+                dl->AddCircle(c, r + Px(5.0f) + Px(3.0f) * pulse, Alpha(Col::Amber, a * (1.0f - 0.5f * pulse)), 32,
+                              std::max(1.0f, Px(2.0f)));
+            }
+            dl->AddCircleFilled(c, r, Alpha(Col::Plate, a), 28);
+            dl->AddCircle(c, r, Alpha(selected ? Col::Amber : col, a), 28, std::max(1.0f, Px(selected ? 2.4f : 1.6f)));
+            Icon(dl, c, icon, col, a, r / Size(EFont::Bold));
+        }
+
+        void ConsoleLabel(ImDrawList* dl, ImVec2 pos, EFont font, ImU32 col, std::string_view text, float a)
+        {
+            const ImVec2 ts = Measure(font, text);
+            dl->AddRectFilled(ImVec2(pos.x - Px(5.0f), pos.y - Px(1.0f)), ImVec2(pos.x + ts.x + Px(5.0f), pos.y + ts.y + Px(1.0f)),
+                              Alpha(Col::Plate, a * 0.86f));
+            Text(dl, font, pos, col, text, a);
+        }
+
+        // Label / value line of the detail card; returns the next y.
+        float ConsoleInfoRow(ImDrawList* dl, float x, float w, float y, std::string_view label, std::string_view value,
+                             ImU32 valueCol, float a)
+        {
+            Text(dl, EFont::Body, ImVec2(x, y + Px(5.0f)), Col::TextDim, label, a);
+            const ImVec2 vs = Measure(EFont::Body, value);
+            Text(dl, EFont::Body, ImVec2(x + w - vs.x, y + Px(5.0f)), valueCol, value, a);
+            const float bottom = y + Px(32.0f);
+            dl->AddLine(ImVec2(x, bottom), ImVec2(x + w, bottom), Alpha(Col::Hairline, a));
+            return bottom;
+        }
+
+        ImU32 ConsoleSurfaceColour(uint8_t cell)
+        {
+            switch (cell)
+            {
+            case FHaulMinimap::Road: return IM_COL32(204, 170, 118, 255);
+            case FHaulMinimap::Ice:  return IM_COL32(132, 118, 222, 255);
+            case FHaulMinimap::Deep: return IM_COL32(98, 118, 146, 255);
+            case FHaulMinimap::Pit:  return IM_COL32(22, 26, 38, 255);
+            case FHaulMinimap::High: return IM_COL32(66, 72, 86, 255);
+            case FHaulMinimap::Shallow:
+            default:                 return IM_COL32(168, 186, 206, 255);
+            }
+        }
+
+        // ---------------------------------------------------------------------------------------
+        // Map markings (background draw list: under the console windows, over the live terrain)
+
+        void ConsoleWorldLine(ImDrawList* dl, const ImGuiViewport* vp, const glm::mat4& viewProj, const glm::vec3& from,
+                              const glm::vec3& to, int pieces, ImU32 col, float thickness)
+        {
+            ImVec2 prev{};
+            bool hasPrev = Project(from, viewProj, vp, prev);
+            for (int i = 1; i <= pieces; ++i)
+            {
+                ImVec2 cur{};
+                const bool ok = Project(glm::mix(from, to, static_cast<float>(i) / static_cast<float>(pieces)), viewProj, vp, cur);
+                if (ok && hasPrev)
+                {
+                    dl->AddLine(prev, cur, col, thickness);
+                }
+                prev = cur;
+                hasPrev = ok;
+            }
+        }
+
+        bool ConsoleGroundRing(const ImGuiViewport* vp, const glm::mat4& viewProj, const glm::vec3& centre, float radius,
+                               int pieces, std::vector<ImVec2>& out)
+        {
+            out.clear();
+            for (int i = 0; i < pieces; ++i)
+            {
+                const float t = static_cast<float>(i) / static_cast<float>(pieces) * 6.2831853f;
+                ImVec2 p{};
+                if (!Project(centre + glm::vec3(std::cos(t) * radius, 0.0f, std::sin(t) * radius), viewProj, vp, p))
+                {
+                    return false;
+                }
+                out.push_back(p);
+            }
+            return true;
+        }
+
+        std::vector<FConsoleMarker> ConsoleCollectMarkers(const ImGuiViewport* vp, const glm::mat4& viewProj, const FHaulHud& haul)
+        {
+            std::vector<FConsoleMarker> markers;
+            for (const FHaulHudSite& s : haul.Sites)
+            {
+                ImVec2 p{};
+                if (Project(s.Position + glm::vec3(0.0f, kConsoleBeaconM, 0.0f), viewProj, vp, p))
+                {
+                    markers.push_back({"site:" + s.Id, p, Px(17.0f)});
+                }
+            }
+            for (const FHaulHudTruck& t : haul.Trucks)
+            {
+                ImVec2 p{};
+                if (Project(t.Position, viewProj, vp, p))
+                {
+                    markers.push_back({"truck:" + std::to_string(t.Index), p, Px(15.0f)});
+                }
+            }
+            return markers;
+        }
+
+        std::string ConsolePick(const std::vector<FConsoleMarker>& markers, ImVec2 mouse)
+        {
+            std::string best;
+            float bestD = FLT_MAX;
+            for (const FConsoleMarker& m : markers)
+            {
+                const float d = std::hypot(mouse.x - m.Pos.x, mouse.y - m.Pos.y);
+                if (d <= m.Radius && d < bestD)
+                {
+                    bestD = d;
+                    best = m.Key;
+                }
+            }
+            return best;
+        }
+
+        void ConsoleDrawMap(ImDrawList* dl, const ImGuiViewport* vp, const glm::mat4& viewProj, const FHudSnapshot& s,
+                            const std::string& hover, const std::string& selected, float a)
+        {
+            const FHaulHud& haul = s.Haul;
+            const FOrbitalMapHud& map = s.Map;
+            const ImVec2 o = vp->Pos;
+            const float w = vp->Size.x;
+            const float h = vp->Size.y;
+            const float time = static_cast<float>(ImGui::GetTime());
+            const float pulse = 0.5f + 0.5f * std::sin(time * 4.0f);
+
+            // Console glass: a cold tint and faint scanlines over the live image.
+            dl->AddRectFilled(o, ImVec2(o.x + w, o.y + h), Alpha(IM_COL32(6, 16, 30, 72), a));
+            for (float y = o.y + std::fmod(time * 18.0f, 3.0f); y < o.y + h; y += 3.0f)
+            {
+                dl->AddLine(ImVec2(o.x, y), ImVec2(o.x + w, y), Alpha(IM_COL32(150, 210, 255, 7), a));
+            }
+
+            // Survey grid every 100 m on the mean ground plane, and the work-area boundary.
+            const float gy = map.GroundY;
+            const glm::vec2 lo = map.AreaMin;
+            const glm::vec2 hi = map.AreaMax;
+            const ImU32 gridCol = Alpha(IM_COL32(113, 212, 255, 30), a);
+            for (float x = std::ceil(lo.x / 100.0f) * 100.0f; x <= hi.x + 0.1f; x += 100.0f)
+            {
+                ConsoleWorldLine(dl, vp, viewProj, {x, gy, lo.y}, {x, gy, hi.y}, 24, gridCol, 1.0f);
+            }
+            for (float z = std::ceil(lo.y / 100.0f) * 100.0f; z <= hi.y + 0.1f; z += 100.0f)
+            {
+                ConsoleWorldLine(dl, vp, viewProj, {lo.x, gy, z}, {hi.x, gy, z}, 24, gridCol, 1.0f);
+            }
+            const glm::vec3 corners[4] = {{lo.x, gy, lo.y}, {hi.x, gy, lo.y}, {hi.x, gy, hi.y}, {lo.x, gy, hi.y}};
+            for (int i = 0; i < 4; ++i)
+            {
+                ConsoleWorldLine(dl, vp, viewProj, corners[i], corners[(i + 1) % 4], 32, Alpha(Col::Nav, a * 0.66f), Px(1.8f));
+            }
+            if (ImVec2 c{}; Project(corners[3], viewProj, vp, c))
+            {
+                Text(dl, EFont::Body, ImVec2(c.x + Px(8.0f), c.y + Px(4.0f)), Col::Nav, "安全作业边界", a, true);
+            }
+
+            // Route from the player to the tracked site (straight, dashed, flowing).
+            glm::vec3 playerPos = haul.PlayerPosition;
+            for (const FHaulHudTruck& t : haul.Trucks)
+            {
+                if (t.Active)
+                {
+                    playerPos = t.Position;
+                }
+            }
+            if (haul.HasTarget && !haul.TargetInRange)
+            {
+                ImVec2 p{};
+                ImVec2 q{};
+                if (Project(playerPos, viewProj, vp, p) && Project(haul.TargetPosition, viewProj, vp, q))
+                {
+                    const float len = std::hypot(q.x - p.x, q.y - p.y);
+                    const int dashes = std::max(1, static_cast<int>(len / Px(16.0f)));
+                    const float phase = std::fmod(time * 1.6f, 1.0f);
+                    for (int i = 0; i < dashes; ++i)
+                    {
+                        const float t0 = (static_cast<float>(i) + phase) / static_cast<float>(dashes);
+                        const float t1 = std::min(1.0f, t0 + 0.5f / static_cast<float>(dashes));
+                        dl->AddLine(ImVec2(p.x + (q.x - p.x) * t0, p.y + (q.y - p.y) * t0),
+                                    ImVec2(p.x + (q.x - p.x) * t1, p.y + (q.y - p.y) * t1), Alpha(Col::Nav, a * 0.85f),
+                                    Px(2.2f));
+                    }
+                    // Distance on the route's midpoint, nudged off the line (perpendicular).
+                    const float nl = std::max(1.0f, len);
+                    const ImVec2 mid((p.x + q.x) * 0.5f + (q.y - p.y) / nl * Px(16.0f), (p.y + q.y) * 0.5f - (q.x - p.x) / nl * Px(16.0f));
+                    const std::string dist = ConsoleDistance(haul.TargetDistance);
+                    const ImVec2 ds = Measure(EFont::Bold, dist);
+                    if (len > ds.x * 3.0f)
+                    {
+                        ConsoleLabel(dl, ImVec2(mid.x - ds.x * 0.5f, mid.y - ds.y * 0.5f), EFont::Bold, Col::Nav, dist, a);
+                    }
+                }
+            }
+
+            // Sites: ground ring, beacon line, category badge, name.
+            std::vector<ImVec2> ring;
+            for (const FHaulHudSite& site : haul.Sites)
+            {
+                const std::string key = "site:" + site.Id;
+                const bool hot = (key == hover);
+                const bool sel = (key == selected);
+                const ImU32 col = ConsoleRoleColour(site.Kind);
+                ImVec2 g{};
+                ImVec2 t{};
+                if (!Project(site.Position, viewProj, vp, g) ||
+                    !Project(site.Position + glm::vec3(0.0f, kConsoleBeaconM, 0.0f), viewProj, vp, t))
+                {
+                    continue;
+                }
+                const float radius = std::max(6.0f, site.Radius);
+                if (ConsoleGroundRing(vp, viewProj, site.Position, radius, 28, ring))
+                {
+                    dl->AddConvexPolyFilled(ring.data(), static_cast<int>(ring.size()), Alpha(col, a * (hot || sel ? 0.32f : 0.18f)));
+                    dl->AddPolyline(ring.data(), static_cast<int>(ring.size()), Alpha(sel ? Col::Amber : col, a * 0.9f),
+                                    ImDrawFlags_Closed, Px(1.6f));
+                }
+                if (site.Target && ConsoleGroundRing(vp, viewProj, site.Position, radius * (1.35f + 0.35f * pulse), 32, ring))
+                {
+                    dl->AddPolyline(ring.data(), static_cast<int>(ring.size()), Alpha(Col::Nav, a * (1.0f - 0.6f * pulse)),
+                                    ImDrawFlags_Closed, Px(2.2f));
+                }
+                dl->AddLine(g, t, Alpha(col, a * 0.75f), Px(1.5f));
+                const float r = Px(hot || sel ? 17.0f : 13.0f);
+                ConsoleSiteBadge(dl, t, r, col, ConsoleCategoryIcon(site.Category), a, sel, pulse);
+
+                const float lx = t.x + r + Px(9.0f);
+                const float nameH = Measure(hot || sel ? EFont::Bold : EFont::Body, site.Name).y;
+                const float ly = t.y - nameH * 0.5f;
+                ConsoleLabel(dl, ImVec2(lx, ly), hot || sel ? EFont::Bold : EFont::Body, hot || sel ? Col::Text : IM_COL32(206, 214, 222, 255),
+                             site.Name, a);
+                float below = ly + nameH + Px(4.0f);
+                if ((hot || sel) && !site.Code.empty())
+                {
+                    Caption(dl, ImVec2(lx, below), Col::TextDim, site.Code, a);
+                    below += Measure(EFont::Caption, "A").y + Px(3.0f);
+                }
+                if (site.Target)
+                {
+                    ConsoleLabel(dl, ImVec2(lx, below), EFont::Body, Col::Nav, "当前目标", a);
+                }
+            }
+
+            // Trucks: chevrons along their heading, hull code beside.
+            for (const FHaulHudTruck& tr : haul.Trucks)
+            {
+                const std::string key = "truck:" + std::to_string(tr.Index);
+                const bool hot = (key == hover);
+                const bool sel = (key == selected);
+                const glm::vec3 fwd(std::cos(tr.Heading), 0.0f, -std::sin(tr.Heading));
+                ImVec2 c{};
+                ImVec2 ahead{};
+                if (!Project(tr.Position, viewProj, vp, c) || !Project(tr.Position + fwd * 10.0f, viewProj, vp, ahead))
+                {
+                    continue;
+                }
+                glm::vec2 dir(ahead.x - c.x, ahead.y - c.y);
+                dir = glm::length(dir) > 1.0e-3f ? glm::normalize(dir) : glm::vec2(0.0f, -1.0f);
+                const glm::vec2 n(-dir.y, dir.x);
+                const float len = Px(tr.Player ? 12.0f : 9.0f) * (hot ? 1.25f : 1.0f);
+                const ImU32 col = tr.Player ? Col::Amber : IM_COL32(205, 215, 228, 255);
+                const ImVec2 tip(c.x + dir.x * len, c.y + dir.y * len);
+                const ImVec2 l(c.x - dir.x * len * 0.7f + n.x * len * 0.7f, c.y - dir.y * len * 0.7f + n.y * len * 0.7f);
+                const ImVec2 rr(c.x - dir.x * len * 0.7f - n.x * len * 0.7f, c.y - dir.y * len * 0.7f - n.y * len * 0.7f);
+                dl->AddTriangleFilled(tip, l, rr, Alpha(col, a));
+                dl->AddTriangle(tip, l, rr, Alpha(IM_COL32(0, 0, 0, 200), a), 1.2f);
+                if (sel)
+                {
+                    dl->AddCircle(c, Px(18.0f) + Px(4.0f) * pulse, Alpha(Col::Amber, a * 0.9f), 28, Px(2.0f));
+                }
+                else if (tr.Player)
+                {
+                    dl->AddCircle(c, Px(17.0f) + Px(4.0f) * pulse, Alpha(col, a * 0.5f), 28, Px(1.5f));
+                }
+                if (tr.Player || hot || sel)
+                {
+                    const float capH = Measure(EFont::Caption, "A").y;
+                    const ImVec2 lp(c.x + Px(22.0f), c.y - capH * 0.5f);
+                    const float cw = CaptionWidth(tr.Code);
+                    dl->AddRectFilled(ImVec2(lp.x - Px(5.0f), lp.y - Px(3.0f)), ImVec2(lp.x + cw + Px(5.0f), lp.y + capH + Px(3.0f)),
+                                      Alpha(Col::Plate, a * 0.86f));
+                    Caption(dl, lp, tr.Player ? Col::Amber : Col::Text, tr.Code, a);
+                }
+            }
+            if (haul.PlayerOnFoot)
+            {
+                if (ImVec2 c{}; Project(haul.PlayerPosition, viewProj, vp, c))
+                {
+                    dl->AddCircleFilled(c, Px(4.5f), Alpha(Col::Text, a), 12);
+                    dl->AddCircle(c, Px(9.0f) + Px(4.0f) * pulse, Alpha(Col::Text, a * 0.8f), 16, Px(1.5f));
+                    ConsoleLabel(dl, ImVec2(c.x + Px(16.0f), c.y - Px(10.0f)), EFont::Bold, Col::Text, "你", a);
+                }
+            }
+        }
+
+        // Where north is on screen.
+        void ConsoleCompass(ImDrawList* dl, ImVec2 cc, const glm::mat4& viewProj, const ImGuiViewport* vp,
+                            const FOrbitalMapHud& map, float a)
+        {
+            const float r = Px(26.0f);
+            dl->AddCircleFilled(cc, r, Alpha(Col::Plate, a), 32);
+            dl->AddCircle(cc, r, Alpha(Col::Hairline, a), 32, Px(1.4f));
+            glm::vec2 dir(0.0f, -1.0f);
+            ImVec2 f{};
+            ImVec2 nth{};
+            if (Project(map.Focus, viewProj, vp, f, 4.0f) && Project(map.Focus + glm::vec3(0.0f, 0.0f, -60.0f), viewProj, vp, nth, 4.0f))
+            {
+                const glm::vec2 v(nth.x - f.x, nth.y - f.y);
+                if (glm::length(v) > 1.0e-3f)
+                {
+                    dir = glm::normalize(v);
+                }
+            }
+            const glm::vec2 n(-dir.y, dir.x);
+            const float arm = r * 0.76f;
+            const float half = r * 0.22f;
+            dl->AddTriangleFilled(ImVec2(cc.x + dir.x * arm, cc.y + dir.y * arm), ImVec2(cc.x + n.x * half, cc.y + n.y * half),
+                                  ImVec2(cc.x - n.x * half, cc.y - n.y * half), Alpha(Col::Danger, a));
+            dl->AddTriangleFilled(ImVec2(cc.x - dir.x * arm, cc.y - dir.y * arm), ImVec2(cc.x - n.x * half, cc.y - n.y * half),
+                                  ImVec2(cc.x + n.x * half, cc.y + n.y * half), Alpha(Col::TextDim, a));
+            const float capH = Measure(EFont::Caption, "N").y;
+            Caption(dl, ImVec2(cc.x + dir.x * (r + Px(10.0f)) - CaptionWidth("N") * 0.5f, cc.y + dir.y * (r + Px(10.0f)) - capH * 0.5f),
+                    Col::Text, "N", a);
+        }
+
+        // ---------------------------------------------------------------------------------------
+        // Console panels
+
+        void ConsoleTopBar(ImVec2 min, ImVec2 max, const FHudSnapshot& s, float a, FHudActions& out)
+        {
+            if (ConsoleBeginWindow("##nw_console_top", min, max))
+            {
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                Plate(dl, min, max, a);
+                const float midY = (min.y + max.y) * 0.5f;
+
+                // Title: the same red bar as the film's station title card.
+                const float tx = min.x + Px(18.0f);
+                const float titleScale = 0.8f;
+                const char* title = "领航员空间站 · 地表调度";
+                const float titleH = Measure(EFont::Heading, title, titleScale).y;
+                const float capH = Measure(EFont::Caption, "A").y;
+                const float blockH = titleH + Px(2.0f) + capH;
+                const float ty = midY - blockH * 0.5f;
+                dl->AddRectFilled(ImVec2(tx, ty + Px(2.0f)), ImVec2(tx + Px(5.0f), ty + blockH), Alpha(Col::Danger, a));
+                Text(dl, EFont::Heading, ImVec2(tx + Px(16.0f), ty - Px(2.0f)), Col::Text, title, a, false, titleScale);
+                Caption(dl, ImVec2(tx + Px(17.0f), ty + titleH + Px(2.0f)), Col::TextDim, "NAVIGATION PLATFORM / SURFACE OPS", a);
+
+                // Tabs, centred.
+                struct FTab
+                {
+                    EMapTab Tab;
+                    const char* Key;
+                    const char* Label;
+                    const char* Id;
+                };
+                static constexpr FTab kTabs[] = {
+                    {EMapTab::Contracts, "1", "合同", "##tab_contracts"},
+                    {EMapTab::Fleet, "2", "车队", "##tab_fleet"},
+                    {EMapTab::Sites, "3", "设施", "##tab_sites"},
+                };
+                const float tabW = Px(148.0f);
+                float x = (min.x + max.x) * 0.5f - tabW * 1.5f;
+                for (const FTab& tab : kTabs)
+                {
+                    const bool active = (s.Console.Tab == tab.Tab);
+                    const ImVec2 t0(x + Px(3.0f), min.y + Px(9.0f));
+                    const ImVec2 t1(x + tabW - Px(3.0f), max.y - Px(9.0f));
+                    bool hot = false;
+                    if (ConsoleHit(tab.Id, t0, t1, &hot) && !active)
+                    {
+                        out.SelectTab = tab.Tab;
+                    }
+                    if (active || hot)
+                    {
+                        dl->AddRectFilled(t0, t1, Alpha(Col::PlateRaised, a * (active ? 1.0f : 0.7f)));
+                    }
+                    if (active)
+                    {
+                        dl->AddRectFilled(ImVec2(t0.x, t1.y - Px(3.0f)), t1, Alpha(Col::Amber, a));
+                    }
+                    const float kw = KeycapWidth(tab.Key);
+                    const ImVec2 ls = Measure(EFont::Bold, tab.Label);
+                    const float cx = (t0.x + t1.x) * 0.5f - (kw + Px(10.0f) + ls.x) * 0.5f;
+                    Keycap(dl, ImVec2(cx, midY - Px(12.0f)), tab.Key, a, active);
+                    Text(dl, EFont::Bold, ImVec2(cx + kw + Px(10.0f), midY - ls.y * 0.5f), active || hot ? Col::Text : Col::TextDim,
+                         tab.Label, a);
+                    x += tabW;
+                }
+
+                // Right: N-017 progress ring.
+                const float frac = s.Haul.ContractsTotal > 0
+                    ? static_cast<float>(s.Haul.ContractsDone) / static_cast<float>(s.Haul.ContractsTotal)
+                    : 0.0f;
+                const ImVec2 rc(max.x - Px(42.0f), midY);
+                const float rr = Px(19.0f);
+                dl->AddCircle(rc, rr, Alpha(IM_COL32(255, 255, 255, 40), a), 48, Px(4.0f));
+                if (frac > 0.0f)
+                {
+                    const float a0 = -1.5707963f;
+                    dl->PathArcTo(rc, rr, a0, a0 + 6.2831853f * frac, 48);
+                    dl->PathStroke(Alpha(Col::Amber, a), ImDrawFlags_None, Px(4.0f));
+                }
+                Icon(dl, rc, ICON_FA_FIRE_FLAME_CURVED, Col::Amber, a, 0.66f);
+                const std::string pct = fmt::format("{:.0f}%", frac * 100.0f);
+                const ImVec2 ps = Measure(EFont::Bold, pct);
+                const float px = rc.x - rr - Px(14.0f);
+                const float py = midY - (ps.y + Px(2.0f) + capH) * 0.5f;
+                Text(dl, EFont::Bold, ImVec2(px - ps.x, py), Col::Text, pct, a);
+                const ImVec2 ls = Measure(EFont::Bold, "N-017 保障");
+                Text(dl, EFont::Bold, ImVec2(px - ps.x - Px(10.0f) - ls.x, py), Col::TextDim, "N-017 保障", a);
+                const std::string done = fmt::format("{} / {} CONTRACTS", s.Haul.ContractsDone, s.Haul.ContractsTotal);
+                Caption(dl, ImVec2(px - CaptionWidth(done), py + ps.y + Px(2.0f)), Col::TextDim, done, a);
+
+                // Telemetry left of it.
+                const float sep = px - std::max(ps.x + Px(10.0f) + ls.x, CaptionWidth(done)) - Px(24.0f);
+                dl->AddLine(ImVec2(sep, min.y + Px(14.0f)), ImVec2(sep, max.y - Px(14.0f)), Alpha(Col::Hairline, a));
+                const std::string tele1 = fmt::format("ORBITAL FEED  ALT {:.2f} KM", s.Map.Altitude / 1000.0f);
+                const std::string tele2 = fmt::format("FOCUS E{:+04.0f} N{:+04.0f}", s.Map.Focus.x, -s.Map.Focus.z);
+                const float teleW = std::max(CaptionWidth(tele1), CaptionWidth(tele2));
+                const float tlx = sep - Px(20.0f) - teleW;
+                Caption(dl, ImVec2(tlx, midY - capH - Px(3.0f)), Col::TextDim, tele1, a);
+                Caption(dl, ImVec2(tlx, midY + Px(3.0f)), Col::TextDim, tele2, a);
+                // Uplink bars.
+                const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 4.0f);
+                const float bx0 = tlx - Px(46.0f);
+                for (int i = 0; i < 5; ++i)
+                {
+                    const float bh = Px(5.0f + 3.0f * static_cast<float>(i));
+                    const bool lit = i < 4 || pulse > 0.5f;
+                    dl->AddRectFilled(ImVec2(bx0 + Px(7.0f) * i, midY + Px(9.0f) - bh), ImVec2(bx0 + Px(7.0f) * i + Px(4.0f), midY + Px(9.0f)),
+                                      Alpha(lit ? Col::Ok : IM_COL32(60, 80, 100, 200), a));
+                }
+            }
+            ImGui::End();
+        }
+
+        float ConsoleContractRows(ImDrawList* dl, float x0, float x1, float y, const FHaulHud& haul, const std::string& selected,
+                                  float a, FHudActions& out)
+        {
+            int i = 0;
+            for (const FHaulHudContract& c : haul.Contracts)
+            {
+                const std::string key = "contract:" + c.Id;
+                const float h = Px(62.0f);
+                const ImVec2 rmin(x0, y);
+                const ImVec2 rmax(x1, y + h);
+                bool hot = false;
+                if (ConsoleHit(fmt::format("##contract{}", i++).c_str(), rmin, rmax, &hot))
+                {
+                    out.Select = key;
+                }
+                ConsoleRowBack(dl, rmin, rmax, key == selected, hot, a);
+                if (c.Tracked)
+                {
+                    dl->AddRectFilled(ImVec2(rmin.x, rmin.y + Px(6.0f)), ImVec2(rmin.x + Px(3.0f), rmax.y - Px(6.0f)), Alpha(Col::Amber, a));
+                }
+                const bool locked = c.State == EContractState::Locked;
+                const bool doneState = c.State == EContractState::Done;
+                const char* badge = doneState ? "已完成" : (locked ? "未解锁" : (c.Tracked ? "追踪中" : "进行中"));
+                const ImU32 badgeCol = doneState ? Col::Ok : (locked ? Col::TextDim : (c.Tracked ? Col::Amber : Col::Text));
+                const float bw = ConsoleBadge(dl, rmax.x - Px(12.0f), y + Px(9.0f), badge, badgeCol, a);
+                dl->PushClipRect(rmin, ImVec2(rmax.x - Px(16.0f) - bw, rmax.y), true);
+                Text(dl, EFont::Bold, ImVec2(x0 + Px(16.0f), y + Px(8.0f)), locked ? Col::TextDim : Col::Text, c.Title, a);
+                dl->PopClipRect();
+                std::string line;
+                if (locked)
+                {
+                    line = "需先完成：" + c.Requires;
+                }
+                else if (doneState)
+                {
+                    line = c.Reward;
+                }
+                else
+                {
+                    line = fmt::format("任务 {}/{}", ConsoleTasksDone(c), c.Tasks.size());
+                    for (const FHaulHudTask& t : c.Tasks)
+                    {
+                        if (!t.Done)
+                        {
+                            line += fmt::format(" · {} 送往 {}", t.CargoName, t.ToName);
+                            break;
+                        }
+                    }
+                }
+                dl->PushClipRect(rmin, ImVec2(rmax.x - Px(12.0f), rmax.y), true);
+                Text(dl, EFont::Body, ImVec2(x0 + Px(16.0f), y + Px(35.0f)), Col::TextDim, line, a);
+                dl->PopClipRect();
+                y += h + Px(4.0f);
+            }
+            return y;
+        }
+
+        float ConsoleFleetRows(ImDrawList* dl, float x0, float x1, float y, const FHaulHud& haul, const std::string& selected,
+                               float a, FHudActions& out)
+        {
+            for (const FHaulHudTruck& t : haul.Trucks)
+            {
+                const std::string key = "truck:" + std::to_string(t.Index);
+                const float h = Px(66.0f);
+                const ImVec2 rmin(x0, y);
+                const ImVec2 rmax(x1, y + h);
+                bool hot = false;
+                if (ConsoleHit(fmt::format("##truck{}", t.Index).c_str(), rmin, rmax, &hot))
+                {
+                    out.Select = key;
+                    out.FocusTruck = t.Index;
+                }
+                ConsoleRowBack(dl, rmin, rmax, key == selected, hot, a);
+                const ImU32 iconCol = t.Player ? Col::Amber : Col::TextDim;
+                Icon(dl, ImVec2(x0 + Px(26.0f), y + Px(21.0f)), ICON_FA_TRUCK, iconCol, a, 0.8f);
+                Text(dl, EFont::Bold, ImVec2(x0 + Px(50.0f), y + Px(9.0f)), Col::Text, t.Code, a);
+                const char* status = t.Active ? "驾驶中" : (t.Player ? "本车 · 停放" : "待命");
+                ConsoleBadge(dl, rmax.x - Px(12.0f), y + Px(10.0f), status, t.Active ? Col::Amber : (t.Player ? Col::Text : Col::TextDim), a);
+
+                const float ly = y + Px(40.0f);
+                const float capH = Measure(EFont::Caption, "A").y;
+                const float fw = Caption(dl, ImVec2(x0 + Px(50.0f), ly + Px(2.0f)), Col::TextDim, "FUEL", a);
+                const float mx = x0 + Px(50.0f) + fw + Px(8.0f);
+                SegmentMeter(dl, ImVec2(mx, ly + Px(2.0f) + capH * 0.5f - Px(4.0f)), ImVec2(mx + Px(80.0f), ly + Px(2.0f) + capH * 0.5f + Px(4.0f)),
+                             t.FuelFraction, 10, t.FuelFraction < 0.2f ? Col::Danger : Col::Text, a);
+                const std::string bay = fmt::format("货舱 {}/{}", t.BayUsed, haul.BayCapacity);
+                const float bodyH = Measure(EFont::Body, bay).y;
+                Text(dl, EFont::Body, ImVec2(mx + Px(96.0f), ly + Px(2.0f) + capH * 0.5f - bodyH * 0.5f), Col::TextDim, bay, a);
+                if (!t.Active)
+                {
+                    const std::string dist = ConsoleDistance(ConsoleFlatDistance(t.Position, haul.PlayerPosition));
+                    const ImVec2 ds = Measure(EFont::Body, dist);
+                    Text(dl, EFont::Body, ImVec2(rmax.x - Px(12.0f) - ds.x, ly + Px(2.0f) + capH * 0.5f - ds.y * 0.5f), Col::TextDim, dist, a);
+                }
+                y += h + Px(4.0f);
+            }
+            return y;
+        }
+
+        float ConsoleSiteRows(ImDrawList* dl, float x0, float x1, float y, const FHaulHud& haul, const std::string& selected,
+                              float a, FHudActions& out)
+        {
+            static constexpr const char* kRoles[] = {"garage", "load", "deliver", "fuel"};
+            for (const char* role : kRoles)
+            {
+                bool header = false;
+                for (const FHaulHudSite& site : haul.Sites)
+                {
+                    if (site.Kind != role)
+                    {
+                        continue;
+                    }
+                    if (!header)
+                    {
+                        header = true;
+                        Text(dl, EFont::Body, ImVec2(x0 + Px(8.0f), y + Px(8.0f)), ConsoleRoleColour(role), ConsoleRoleName(role), a);
+                        y += Px(34.0f);
+                    }
+                    const std::string key = "site:" + site.Id;
+                    const float h = Px(50.0f);
+                    const ImVec2 rmin(x0, y);
+                    const ImVec2 rmax(x1, y + h);
+                    bool hot = false;
+                    if (ConsoleHit(("##" + key).c_str(), rmin, rmax, &hot))
+                    {
+                        out.Select = key;
+                        out.FocusSite = site.Id;
+                    }
+                    ConsoleRowBack(dl, rmin, rmax, key == selected, hot, a);
+                    ConsoleSiteBadge(dl, ImVec2(x0 + Px(24.0f), y + h * 0.5f), Px(14.0f), ConsoleRoleColour(site.Kind),
+                                     ConsoleCategoryIcon(site.Category), a, false, 0.0f);
+                    Text(dl, EFont::Bold, ImVec2(x0 + Px(48.0f), y + Px(5.0f)), Col::Text, site.Name, a);
+                    Caption(dl, ImVec2(x0 + Px(49.0f), y + Px(30.0f)), Col::TextDim, site.Code, a);
+
+                    const std::string dist = ConsoleDistance(ConsoleFlatDistance(site.Position, haul.PlayerPosition));
+                    const ImVec2 ds = Measure(EFont::Body, dist);
+                    float rx = rmax.x - Px(12.0f) - ds.x;
+                    Text(dl, EFont::Body, ImVec2(rx, y + (h - ds.y) * 0.5f), Col::TextDim, dist, a);
+                    if (site.FuelOpen)
+                    {
+                        rx -= Px(22.0f);
+                        Icon(dl, ImVec2(rx + Px(8.0f), y + h * 0.5f), ICON_FA_GAS_PUMP, Col::SiteFuel, a, 0.7f);
+                    }
+                    if (site.Target)
+                    {
+                        rx -= Px(22.0f);
+                        Icon(dl, ImVec2(rx + Px(8.0f), y + h * 0.5f), ICON_FA_CROSSHAIRS, Col::Nav, a, 0.7f);
+                    }
+                    y += h + Px(2.0f);
+                }
+            }
+            return y;
+        }
+
+        void ConsoleLeftPanel(ImVec2 min, ImVec2 max, const FHudSnapshot& s, float a, FHudActions& out)
+        {
+            if (ConsoleBeginWindow("##nw_console_left", min, max))
+            {
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                Plate(dl, min, max, a);
+                const FHaulHud& haul = s.Haul;
+                const char* title = "合同板";
+                const char* code = "CONTRACTS";
+                std::string summary = fmt::format("{}/{} 完成", haul.ContractsDone, haul.ContractsTotal);
+                if (s.Console.Tab == EMapTab::Fleet)
+                {
+                    title = "车队";
+                    code = "CN171 FLEET";
+                    summary = fmt::format("{} 台", haul.Trucks.size());
+                }
+                else if (s.Console.Tab == EMapTab::Sites)
+                {
+                    title = "设施";
+                    code = "SITES";
+                    summary = fmt::format("{} 处", haul.Sites.size());
+                }
+                const float hx = min.x + Px(18.0f);
+                const float hy = min.y + Px(14.0f);
+                dl->AddRectFilled(ImVec2(min.x, hy + Px(2.0f)), ImVec2(min.x + Px(3.0f), hy + Px(24.0f)), Alpha(Col::Amber, a));
+                SectionTitle(dl, ImVec2(hx, hy), title, code, a);
+                const ImVec2 ss = Measure(EFont::Body, summary);
+                Text(dl, EFont::Body, ImVec2(max.x - Px(18.0f) - ss.x, hy + Px(3.0f)), Col::TextDim, summary, a);
+                const float listTop = min.y + Px(52.0f);
+                dl->AddLine(ImVec2(min.x + Px(12.0f), listTop - Px(2.0f)), ImVec2(max.x - Px(12.0f), listTop - Px(2.0f)), Alpha(Col::Hairline, a));
+
+                ImGui::SetCursorScreenPos(ImVec2(min.x, listTop));
+                const ImVec2 listSize(max.x - min.x, std::max(Px(40.0f), max.y - Px(8.0f) - listTop));
+                if (ImGui::BeginChild("##rows", listSize, ImGuiChildFlags_None,
+                                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav))
+                {
+                    ImDrawList* cl = ImGui::GetWindowDrawList();
+                    const ImVec2 origin = ImGui::GetCursorScreenPos();
+                    const float x0 = origin.x + Px(10.0f);
+                    const float x1 = origin.x + listSize.x - Px(10.0f);
+                    float y = origin.y + Px(4.0f);
+                    switch (s.Console.Tab)
+                    {
+                    case EMapTab::Fleet: y = ConsoleFleetRows(cl, x0, x1, y, haul, s.Console.Selected, a, out); break;
+                    case EMapTab::Sites: y = ConsoleSiteRows(cl, x0, x1, y, haul, s.Console.Selected, a, out); break;
+                    case EMapTab::Contracts:
+                    default:             y = ConsoleContractRows(cl, x0, x1, y, haul, s.Console.Selected, a, out); break;
+                    }
+                    ImGui::SetCursorScreenPos(ImVec2(origin.x, y));
+                    ImGui::Dummy(ImVec2(1.0f, Px(8.0f)));
+                }
+                ImGui::EndChild();
+            }
+            ImGui::End();
+        }
+
+        // Bottom-left: the drivability chart (what the rendered ground does not show: road, ice,
+        // deep snow) with the orbital view's footprint on it.
+        void ConsoleSurfaceChart(ImVec2 min, ImVec2 max, const FHaulHud& haul, const FOrbitalMapHud& map, float a)
+        {
+            if (ConsoleBeginWindow("##nw_console_chart", min, max))
+            {
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                Plate(dl, min, max, a);
+                SectionTitle(dl, ImVec2(min.x + Px(18.0f), min.y + Px(12.0f)), "路况图", "SURFACE / N UP", a);
+                const float size = Px(kConsoleChart);
+                const ImVec2 m0(min.x + Px(16.0f), min.y + Px(46.0f));
+                const ImVec2 m1(m0.x + size, m0.y + size);
+                glm::vec2 mmMin = map.AreaMin;
+                glm::vec2 mmSize = map.AreaMax - map.AreaMin;
+                if (haul.Minimap && haul.Minimap->Resolution > 0)
+                {
+                    const FHaulMinimap& mm = *haul.Minimap;
+                    mmMin = mm.Min;
+                    mmSize = mm.Max - mm.Min;
+                    const int res = mm.Resolution;
+                    const float cell = size / static_cast<float>(res);
+                    for (int r = 0; r < res; ++r)
+                    {
+                        int c0 = 0;
+                        for (int c = 1; c <= res; ++c)
+                        {
+                            const uint8_t v0 = mm.Cells[static_cast<size_t>(r * res + c0)];
+                            if (c < res && mm.Cells[static_cast<size_t>(r * res + c)] == v0)
+                            {
+                                continue;
+                            }
+                            dl->AddRectFilled(ImVec2(m0.x + c0 * cell, m0.y + r * cell),
+                                              ImVec2(m0.x + c * cell + 0.5f, m0.y + (r + 1) * cell + 0.5f),
+                                              Alpha(ConsoleSurfaceColour(v0), a * 0.92f));
+                            c0 = c;
+                        }
+                    }
+                }
+                auto toMap = [&](const glm::vec3& p)
+                {
+                    return ImVec2(m0.x + (p.x - mmMin.x) / std::max(1.0f, mmSize.x) * size,
+                                  m0.y + (p.z - mmMin.y) / std::max(1.0f, mmSize.y) * size);
+                };
+                dl->AddRect(m0, m1, Alpha(Col::Hairline, a), 0.0f, 0, 1.0f);
+                for (const FHaulHudSite& site : haul.Sites)
+                {
+                    dl->AddCircleFilled(toMap(site.Position), Px(site.Target ? 4.0f : 3.0f),
+                                        Alpha(site.Target ? Col::Nav : ConsoleRoleColour(site.Kind), a), 10);
+                }
+                for (const FHaulHudTruck& t : haul.Trucks)
+                {
+                    if (t.Player)
+                    {
+                        dl->AddCircleFilled(toMap(t.Position), Px(3.6f), Alpha(Col::Amber, a), 10);
+                    }
+                }
+                if (haul.PlayerOnFoot)
+                {
+                    dl->AddCircleFilled(toMap(haul.PlayerPosition), Px(3.2f), Alpha(Col::Text, a), 10);
+                }
+                // View footprint: the orbital camera's focus and heading.
+                const ImVec2 f = toMap(map.Focus);
+                auto ray = [&](float off, float len)
+                {
+                    return ImVec2(f.x + std::sin(map.Yaw + off) * len, f.y - std::cos(map.Yaw + off) * len);
+                };
+                const float fl = Px(30.0f);
+                dl->AddTriangleFilled(f, ray(-0.42f, fl), ray(0.42f, fl), Alpha(IM_COL32(113, 212, 255, 60), a));
+                dl->AddLine(f, ray(-0.42f, fl), Alpha(Col::Nav, a * 0.8f), 1.2f);
+                dl->AddLine(f, ray(0.42f, fl), Alpha(Col::Nav, a * 0.8f), 1.2f);
+
+                static constexpr std::pair<uint8_t, const char*> kLegend[] = {
+                    {FHaulMinimap::Road, "压实路"}, {FHaulMinimap::Shallow, "浅雪"}, {FHaulMinimap::Deep, "深雪"},
+                    {FHaulMinimap::Ice, "黑冰"},    {FHaulMinimap::Pit, "坑谷"},    {FHaulMinimap::High, "高地"},
+                };
+                const float lx = m1.x + Px(16.0f);
+                float ly = m0.y + Px(2.0f);
+                for (const auto& [cell, name] : kLegend)
+                {
+                    const float th = Measure(EFont::Body, name).y;
+                    dl->AddRectFilled(ImVec2(lx, ly + th * 0.5f - Px(6.0f)), ImVec2(lx + Px(12.0f), ly + th * 0.5f + Px(6.0f)),
+                                      Alpha(ConsoleSurfaceColour(cell), a));
+                    Text(dl, EFont::Body, ImVec2(lx + Px(20.0f), ly), Col::TextDim, name, a);
+                    ly += th + Px(10.0f);
+                }
+            }
+            ImGui::End();
+        }
+
+        // Detail card body; returns its height.
+        float ConsoleCardBody(ImDrawList* dl, ImVec2 min, float width, const FHudSnapshot& s, const std::string& key, float a)
+        {
+            const FHaulHud& haul = s.Haul;
+            const float pad = Px(20.0f);
+            const float x = min.x + pad;
+            const float w = width - pad * 2.0f;
+            float y = min.y + Px(18.0f);
+            const float headW = w - Px(34.0f); // leave the close button clear
+
+            if (key.rfind("site:", 0) == 0)
+            {
+                const FHaulHudSite* site = ConsoleFindSite(haul, std::string_view(key).substr(5));
+                if (!site)
+                {
+                    return 0.0f;
+                }
+                const ImU32 col = ConsoleRoleColour(site->Kind);
+                ConsoleSiteBadge(dl, ImVec2(x + Px(22.0f), y + Px(22.0f)), Px(22.0f), col, ConsoleCategoryIcon(site->Category), a,
+                                 false, 0.0f);
+                dl->PushClipRect(ImVec2(x, y - Px(4.0f)), ImVec2(x + headW, y + Px(60.0f)), true);
+                Text(dl, EFont::Bold, ImVec2(x + Px(56.0f), y - Px(1.0f)), Col::Text, site->Name, a, false, 1.15f);
+                dl->PopClipRect();
+                Caption(dl, ImVec2(x + Px(57.0f), y + Px(30.0f)), Col::TextDim, site->Code, a);
+                y += Px(58.0f);
+                const std::string kind = fmt::format("{} · {}", ConsoleCategoryName(site->Category), ConsoleRoleName(site->Kind));
+                Text(dl, EFont::Body, ImVec2(x, y), col, kind, a);
+                y += Measure(EFont::Body, kind).y + Px(10.0f);
+                dl->AddLine(ImVec2(x, y), ImVec2(x + w, y), Alpha(Col::Hairline, a));
+                y = ConsoleInfoRow(dl, x, w, y, "距离", ConsoleDistance(ConsoleFlatDistance(site->Position, haul.PlayerPosition)), Col::Text, a);
+                y = ConsoleInfoRow(dl, x, w, y, "加油", site->HasFuel ? (site->FuelOpen ? "开放" : "尚未开放") : "无",
+                                   site->FuelOpen ? Col::Ok : Col::TextDim, a);
+                if (site->Target)
+                {
+                    y = ConsoleInfoRow(dl, x, w, y, "追踪合同", "下一站", Col::Nav, a);
+                }
+                return y + Px(18.0f) - min.y;
+            }
+
+            if (key.rfind("contract:", 0) == 0)
+            {
+                const FHaulHudContract* c = ConsoleFindContract(haul, std::string_view(key).substr(9));
+                if (!c)
+                {
+                    return 0.0f;
+                }
+                const bool locked = c->State == EContractState::Locked;
+                const bool doneState = c->State == EContractState::Done;
+                Caption(dl, ImVec2(x, y), Col::TextDim, "CONTRACT", a);
+                y += Measure(EFont::Caption, "A").y + Px(6.0f);
+                y += TextWrapped(dl, EFont::Bold, ImVec2(x, y), Col::Text, c->Title, headW, a) + Px(8.0f);
+                const char* badge = doneState ? "已完成" : (locked ? "未解锁" : (c->Tracked ? "追踪中" : "进行中"));
+                const ImU32 badgeCol = doneState ? Col::Ok : (locked ? Col::TextDim : (c->Tracked ? Col::Amber : Col::Text));
+                ConsoleBadge(dl, x + Measure(EFont::Body, badge, 0.86f).x + Px(14.0f), y, badge, badgeCol, a); // right-aligned
+                y +=Measure(EFont::Body, badge, 0.86f).y + Px(14.0f);
+                if (!c->Brief.empty())
+                {
+                    y += TextWrapped(dl, EFont::Body, ImVec2(x, y), IM_COL32(206, 214, 222, 255), c->Brief, w, a) + Px(14.0f);
+                }
+                Caption(dl, ImVec2(x, y), Col::TextDim, "TASKS", a);
+                y += Measure(EFont::Caption, "A").y + Px(8.0f);
+                for (const FHaulHudTask& t : c->Tasks)
+                {
+                    const float lineH = Measure(EFont::Body, "国").y;
+                    Icon(dl, ImVec2(x + Px(8.0f), y + lineH * 0.5f), t.Done ? ICON_FA_SQUARE_CHECK : ICON_FA_SQUARE,
+                         t.Done ? Col::Ok : Col::TextDim, a, 0.7f);
+                    y += TextWrapped(dl, EFont::Body, ImVec2(x + Px(24.0f), y), t.Done ? Col::TextDim : Col::Text, t.Text, w - Px(24.0f), a) +
+                         Px(6.0f);
+                }
+                y += Px(8.0f);
+                if (locked && !c->Requires.empty())
+                {
+                    y += TextWrapped(dl, EFont::Body, ImVec2(x, y), Col::Danger, "需先完成：" + c->Requires, w, a) + Px(8.0f);
+                }
+                if (!c->Reward.empty())
+                {
+                    y += TextWrapped(dl, EFont::Body, ImVec2(x, y), Col::Nav, "完成后：" + c->Reward, w, a) + Px(4.0f);
+                }
+                return y + Px(18.0f) - min.y;
+            }
+
+            if (key.rfind("truck:", 0) == 0)
+            {
+                const FHaulHudTruck* t = ConsoleFindTruck(haul, std::string_view(key).substr(6));
+                if (!t)
+                {
+                    return 0.0f;
+                }
+                Icon(dl, ImVec2(x + Px(18.0f), y + Px(16.0f)), ICON_FA_TRUCK, t->Player ? Col::Amber : Col::Text, a, 1.0f);
+                Text(dl, EFont::Bold, ImVec2(x + Px(48.0f), y), Col::Text, t->Code, a, false, 1.15f);
+                Caption(dl, ImVec2(x + Px(49.0f), y + Px(30.0f)), Col::TextDim, "CN171 8X8 TRANSPORTER", a);
+                y += Px(58.0f);
+                dl->AddLine(ImVec2(x, y), ImVec2(x + w, y), Alpha(Col::Hairline, a));
+                const char* status = t->Active ? "驾驶中" : (t->Player ? "本车 · 停放" : "车队待命");
+                y = ConsoleInfoRow(dl, x, w, y, "状态", status, t->Active ? Col::Amber : Col::Text, a);
+                y = ConsoleInfoRow(dl, x, w, y, "燃料", fmt::format("{:.0f}%", t->FuelFraction * 100.0f),
+                                   t->FuelFraction < 0.2f ? Col::Danger : Col::Text, a);
+                y = ConsoleInfoRow(dl, x, w, y, "货舱", fmt::format("{}/{}", t->BayUsed, haul.BayCapacity), Col::Text, a);
+                if (!t->Active)
+                {
+                    y = ConsoleInfoRow(dl, x, w, y, "距离", ConsoleDistance(ConsoleFlatDistance(t->Position, haul.PlayerPosition)),
+                                       Col::Text, a);
+                }
+                return y + Px(18.0f) - min.y;
+            }
+            return 0.0f;
+        }
+    }
+
+    void FMapConsole::DrawUplink(ImDrawList* dl, const ImGuiViewport* vp, float alpha, float progress)
+    {
+        const ImVec2 c(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.42f);
+        const char* line1 = "正在接入领航员空间站轨道影像";
+        const char* line2 = "ORBITAL UPLINK / NAVIGATION PLATFORM";
+        const ImVec2 s1 = Measure(EFont::Bold, line1);
+        const float capH = Measure(EFont::Caption, "A").y;
+        const float bw = std::max(Px(360.0f), s1.x);
+        const ImVec2 p0(c.x - bw * 0.5f - Px(24.0f), c.y - Px(18.0f));
+        const ImVec2 p1(c.x + bw * 0.5f + Px(24.0f), c.y + s1.y + capH + Px(44.0f));
+        Plate(dl, p0, p1, alpha, FPlateStyle{.AccentBar = Col::Nav});
+        Text(dl, EFont::Bold, ImVec2(c.x - s1.x * 0.5f, c.y - Px(6.0f)), Col::Text, line1, alpha);
+        Caption(dl, ImVec2(c.x - CaptionWidth(line2) * 0.5f, c.y + s1.y), Col::TextDim, line2, alpha);
+        const float by = c.y + s1.y + capH + Px(16.0f);
+        const float fill = std::clamp(progress / 0.9f, 0.0f, 1.0f);
+        SegmentMeter(dl, ImVec2(c.x - bw * 0.5f, by), ImVec2(c.x + bw * 0.5f, by + Px(6.0f)), fill, 24, Col::Nav, alpha);
+    }
+
+    void FMapConsole::Draw(const ImGuiViewport* vp, const FHudSnapshot& s, const glm::mat4& viewProj, FUiAnim& anim,
+                           FHudActions& out)
+    {
+        rightInset_ = 0.0f;
+        const float a = std::clamp(s.Map.Overlay, 0.0f, 1.0f);
+        if (a <= 0.01f)
+        {
+            return;
+        }
+        ImGuiViewport* mvp = const_cast<ImGuiViewport*>(vp);
+        ImDrawList* bg = ImGui::GetBackgroundDrawList(mvp);
+        ImDrawList* fg = ImGui::GetForegroundDrawList(mvp);
+        const ImGuiIO& io = ImGui::GetIO();
+
+        // Picking: only where no console window is under the cursor, and not mid-drag.
+        std::string hover;
+        if (a > 0.6f && !io.WantCaptureMouse)
+        {
+            const float click2 = kConsoleClickPx * kConsoleClickPx;
+            const bool dragging = (ImGui::IsMouseDown(ImGuiMouseButton_Left) && io.MouseDragMaxDistanceSqr[0] > click2) ||
+                                  ImGui::IsMouseDown(ImGuiMouseButton_Right);
+            if (!dragging)
+            {
+                hover = ConsolePick(ConsoleCollectMarkers(vp, viewProj, s.Haul), io.MousePos);
+            }
+            if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !io.MouseDownOwned[0] && io.MouseDragMaxDistanceSqr[0] <= click2)
+            {
+                out.Select = hover; // empty ground clears the selection
+            }
+            if (!hover.empty())
+            {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            }
+        }
+        out.Hover = hover;
+
+        ConsoleDrawMap(bg, vp, viewProj, s, hover, s.Console.Selected, a);
+
+        // Panels.
+        const float m = Px(kConsoleMargin);
+        const float gap = Px(kConsoleGap);
+        const ImVec2 o = vp->Pos;
+        const float W = vp->Size.x;
+        const float H = vp->Size.y;
+        const float slide = (1.0f - FUiAnim::EaseOut(a)) * Px(10.0f);
+        const ImVec2 top0(o.x + m, o.y + m - slide);
+        const ImVec2 top1(o.x + W - m, top0.y + Px(kConsoleTopBarH));
+        ConsoleTopBar(top0, top1, s, a, out);
+
+        const float leftW = Px(kConsoleLeftW);
+        const ImVec2 chart0(o.x + m - slide, o.y + H - m - Px(kConsoleChartBlockH));
+        const ImVec2 chart1(chart0.x + leftW, o.y + H - m);
+        const ImVec2 left0(o.x + m - slide, top1.y + gap);
+        const ImVec2 left1(left0.x + leftW, chart0.y - gap);
+        ConsoleLeftPanel(left0, left1, s, a, out);
+        ConsoleSurfaceChart(chart0, chart1, s.Haul, s.Map, a);
+
+        // Right: detail card for the selection (a click this frame shows at once).
+        const std::string& want = out.Select ? *out.Select : s.Console.Selected;
+        if (!want.empty())
+        {
+            cardKey_ = want;
+        }
+        const float ca = a * anim.Fade("console.card", !want.empty(), 0.18f, 0.12f);
+        if (ca > 0.01f && !cardKey_.empty())
+        {
+            const float cw = Px(kConsoleCardW);
+            const float cslide = (1.0f - FUiAnim::EaseOut(ca)) * Px(16.0f);
+            const ImVec2 c0(o.x + W - m - cw + cslide, top1.y + gap);
+            const float maxH = o.y + H - m - Px(90.0f) - c0.y;
+            const float h = std::clamp(cardHeight_ > 0.0f ? cardHeight_ : Px(220.0f), Px(80.0f), maxH);
+            if (ConsoleBeginWindow("##nw_console_card", c0, ImVec2(c0.x + cw, c0.y + h)))
+            {
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                dl->ChannelsSplit(2);
+                dl->ChannelsSetCurrent(1);
+                const float bodyH = ConsoleCardBody(dl, c0, cw, s, cardKey_, ca);
+                bool hot = false;
+                const ImVec2 x0(c0.x + cw - Px(44.0f), c0.y + Px(10.0f));
+                const ImVec2 x1(x0.x + Px(32.0f), x0.y + Px(32.0f));
+                if (ConsoleHit("##card_close", x0, x1, &hot))
+                {
+                    out.Select = std::string();
+                }
+                if (hot)
+                {
+                    dl->AddRectFilled(x0, x1, Alpha(Col::PlateRaised, ca));
+                }
+                Icon(dl, ImVec2((x0.x + x1.x) * 0.5f, (x0.y + x1.y) * 0.5f), ICON_FA_XMARK, hot ? Col::Text : Col::TextDim, ca, 0.8f);
+                dl->ChannelsSetCurrent(0);
+                const float shown = std::min(bodyH, maxH);
+                if (shown > 0.0f)
+                {
+                    Plate(dl, c0, ImVec2(c0.x + cw, c0.y + shown), ca, FPlateStyle{.AccentBar = Col::Amber});
+                }
+                dl->ChannelsMerge();
+                cardHeight_ = bodyH;
+            }
+            ImGui::End();
+            rightInset_ = (cw + m + gap) * ca;
+        }
+        else if (want.empty())
+        {
+            cardKey_.clear();
+        }
+
+        ConsoleCompass(bg, ImVec2(o.x + W - m - Px(40.0f), o.y + H - m - Px(40.0f)), viewProj, vp, s.Map, a);
+
+        static constexpr FKeyHintItem kMapKeys[] = {
+            {"WASD", "平移"}, {"Q / E", "旋转"}, {"右键拖动", "俯仰"}, {"滚轮", "缩放"}, {"左键", "选择"}, {"M", "返回地面"},
+        };
+        KeyStrip(fg, o.x + W * 0.5f, o.y + H - Px(52.0f), kMapKeys, std::clamp((a - 0.3f) / 0.7f, 0.0f, 1.0f));
+    }
+}

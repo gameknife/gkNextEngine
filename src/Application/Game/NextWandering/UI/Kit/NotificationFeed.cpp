@@ -104,19 +104,19 @@ namespace NextWandering::Ui
         latest_.clear();
     }
 
-    void FNotificationFeed::Draw(ImDrawList* dl, const ImGuiViewport* vp, float alpha) const
+    void FNotificationFeed::Draw(ImDrawList* dl, const ImGuiViewport* vp, float alpha, float rightInset) const
     {
-        DrawFeed(dl, vp, alpha);
+        DrawFeed(dl, vp, alpha, rightInset);
         if (!milestones_.empty())
         {
             DrawMilestone(dl, vp, milestones_.front(), alpha);
         }
     }
 
-    void FNotificationFeed::DrawFeed(ImDrawList* dl, const ImGuiViewport* vp, float alpha) const
+    void FNotificationFeed::DrawFeed(ImDrawList* dl, const ImGuiViewport* vp, float alpha, float rightInset) const
     {
         const float wrap = Px(380.0f);
-        const float right = vp->Pos.x + vp->Size.x - Px(28.0f);
+        const float right = vp->Pos.x + vp->Size.x - Px(28.0f) - rightInset;
         float y = vp->Pos.y + vp->Size.y * 0.30f;
         for (const FNotice& n : feed_)
         {

@@ -46,6 +46,8 @@ namespace NextWandering
         void AddOrbitDelta(float dx, float dy);
         void AddPanDelta(float dx, float dy);
         void AdjustZoom(float wheel);
+        // Glide the view centre over a ground point (console selection), keeping yaw and zoom.
+        void FlyTo(const glm::vec3& ground);
 
         FCameraSample MapCamera() const;
         // Camera for this frame: the ground camera lifted towards the map camera by the progress.

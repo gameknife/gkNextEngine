@@ -14,15 +14,15 @@
     { "id": "supply", "name": "防寒给养", "slots": 1 }
   ],
   "sites": [
-    { "id": "garage", "name": "3号升降井地表站", "fuel": true },
-    { "id": "loader", "name": "南堆场1号装车站" },
-    { "id": "warehouse", "name": "工业区综合仓库" },
-    { "id": "relay3", "name": "3号火石中继台", "fuel": true, "fuelRequires": "first_flint" },
-    { "id": "pylon_e2", "name": "东线E2电塔抢修点" },
-    { "id": "bridge_w", "name": "西线断桥工地" },
-    { "id": "stranded", "name": "抛锚运载车" },
-    { "id": "ridge_obs", "name": "西脊观测站", "fuel": true, "fuelRequires": "ridge_station" },
-    { "id": "tanker", "name": "东线补给油罐车", "fuel": true }
+    { "id": "garage", "name": "3号升降井地表站", "kind": "shaft", "code": "SHAFT-3", "fuel": true },
+    { "id": "loader", "name": "南堆场1号装车站", "kind": "yard", "code": "YARD-1" },
+    { "id": "warehouse", "name": "工业区综合仓库", "kind": "depot", "code": "DEPOT-IND" },
+    { "id": "relay3", "name": "3号火石中继台", "kind": "relay", "code": "RELAY-3", "fuel": true, "fuelRequires": "first_flint" },
+    { "id": "pylon_e2", "name": "东线E2电塔抢修点", "kind": "power", "code": "PYLON-E2" },
+    { "id": "bridge_w", "name": "西线断桥工地", "kind": "bridge", "code": "BRIDGE-W" },
+    { "id": "stranded", "name": "抛锚运载车", "kind": "wreck", "code": "CN171-07" },
+    { "id": "ridge_obs", "name": "西脊观测站", "kind": "observatory", "code": "OBS-RIDGE", "fuel": true, "fuelRequires": "ridge_station" },
+    { "id": "tanker", "name": "东线补给油罐车", "kind": "tanker", "code": "TANKER-E", "fuel": true }
   ],
   "contracts": [
     {

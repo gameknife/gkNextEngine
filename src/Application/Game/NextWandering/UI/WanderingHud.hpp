@@ -3,6 +3,7 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/UI/Kit/NotificationFeed.hpp"
 #include "Application/Game/NextWandering/UI/Kit/UiAnim.hpp"
+#include "Application/Game/NextWandering/UI/MapConsole.hpp"
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
 #include "Application/Game/NextWandering/World/HaulWorld.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
@@ -87,6 +88,7 @@ namespace NextWandering
         // Contracts, bay, site prompt, objective marker and the full map (roaming only).
         FHaulHud Haul;
         FOrbitalMapHud Map;
+        FMapConsoleState Console;
 
         // Camera projection for world-space anchor & objective rings
         bool HasCamera = false;
@@ -97,7 +99,8 @@ namespace NextWandering
     class FWanderingHud
     {
     public:
-        void Draw(const FHudSnapshot& snapshot);
+        // Draws this frame's HUD; returns what the player asked for through it (map console).
+        FHudActions Draw(const FHudSnapshot& snapshot);
 
         void Notify(Ui::ENoticeKind kind, std::string title, std::string detail = {}, float seconds = 0.0f)
         {
@@ -109,5 +112,6 @@ namespace NextWandering
     private:
         Ui::FUiAnim anim_;
         Ui::FNotificationFeed notices_;
+        Ui::FMapConsole console_;
     };
 }

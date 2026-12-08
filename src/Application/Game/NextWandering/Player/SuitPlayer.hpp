@@ -46,7 +46,10 @@ namespace NextWandering
         // Distance to the first scene hit along a ray. The suit itself is not ray-cast visible.
         std::function<std::optional<float>(const glm::vec3& origin, const glm::vec3& direction, float maxDistance)>
             RayCast;
-        float BasinHalfExtent = 460.0f;
+        // Work-area rectangle in engine XZ; the suit stops at its edge and warns inside the margin.
+        glm::vec2 BoundsMin{-770.0f, -640.0f};
+        glm::vec2 BoundsMax{770.0f, 770.0f};
+        float BoundsWarningMargin = 60.0f;
     };
 
     enum class EFootGait : uint8_t

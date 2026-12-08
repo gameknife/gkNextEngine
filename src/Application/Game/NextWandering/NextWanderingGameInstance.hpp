@@ -88,6 +88,7 @@ private:
     void HaulInteract();
     void RecoverToGarage();
     void CycleTrackedContract();
+    void UpdateTruckBounds();
     // M: lift the camera to the orbital overview of the work area, or drop it back.
     void ToggleOrbitalMap();
     // Keys while the map is up: the player stands still and WASD/QE fly the map instead.
@@ -155,6 +156,7 @@ private:
     int playerTruckIdx_ = -1;            // last truck the player drove (spawn point when roaming starts)
     std::vector<float> truckFuel_;       // litres per convoy truck; < 0 = full tank
     bool refuelingNow_ = false;
+    bool truckNearBoundary_ = false;     // the driven truck is inside the work area's warning band
     std::string debugWarp_;
     std::string suitColor_ = "red";
     std::string pendingWarp_;

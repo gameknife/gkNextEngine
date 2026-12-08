@@ -266,6 +266,12 @@ namespace NextWandering
 
         std::sort(idx.CameraKeys.begin(), idx.CameraKeys.end(),
                   [](const FCameraKey& a, const FCameraKey& b) { return a.Time < b.Time; });
+        // The map nests terrains: the 1.6 km play terrain sits inside the 4.8 km backdrop, which is sunk
+        // below it there. Height and surface lookups take the first terrain that contains a point, so
+        // the smallest (most detailed) goes first.
+        std::stable_sort(idx.Terrains.begin(), idx.Terrains.end(),
+                         [](const Runtime::TerrainComponent* a, const Runtime::TerrainComponent* b)
+                         { return a->GetSizeX() * a->GetSizeY() < b->GetSizeX() * b->GetSizeY(); });
 
         if (idx.SunNode && idx.EarthArcNode)
         {

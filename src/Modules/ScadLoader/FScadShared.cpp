@@ -8,6 +8,7 @@
 #endif
 
 #include <algorithm>
+#include <functional>
 #include <array>
 #include <cctype>
 #include <cmath>
@@ -76,6 +77,7 @@ namespace Assets::Scad
         {
             bool isInclude = false;
             std::string path;
+            size_t offset = 0; // byte offset of the directive in its file
         };
 
         std::vector<ScadDirective> ScadExtractDirectives(const std::string& source, std::string& stripped)
@@ -116,6 +118,7 @@ namespace Assets::Scad
                 ScadDirective d;
                 d.isInclude = isInclude;
                 d.path = source.substr(pathStart, pathEnd - pathStart);
+                d.offset = i;
                 directives.push_back(d);
                 for (size_t k = i; k <= pathEnd; ++k)
                 {
@@ -289,6 +292,18 @@ namespace Assets::Scad
         std::vector<WorkItem> queue;
         queue.push_back({mainPath, true});
 
+        // `include` pastes a file's top level where the directive stands (OpenSCAD semantics): a data
+        // file included at the top defines its variables before the includer's own assignments use
+        // them. Each executable file keeps its statements and include points here, and the main top
+        // level is stitched together depth-first once the whole closure is parsed.
+        struct FExecutableFile
+        {
+            std::vector<StmtPtr> statements;
+            std::vector<std::pair<size_t, std::string>> includes; // (directive offset, file key)
+        };
+        std::unordered_map<std::string, FExecutableFile> executableFiles;
+        std::vector<std::string> executableOrder;
+
         size_t head = 0;
         while (head < queue.size())
         {
@@ -342,9 +357,12 @@ namespace Assets::Scad
             }
 
             parsedDefinitions.insert(key);
+            FExecutableFile* executable = nullptr;
             if (item.executable)
             {
                 executedTopLevel.insert(key);
+                executable = &executableFiles[key];
+                executableOrder.push_back(key);
             }
 
             for (const StmtPtr& s : scope)
@@ -361,9 +379,9 @@ namespace Assets::Scad
                 {
                     outProgram.functions[s->name] = s;
                 }
-                else if (item.executable)
+                else if (executable)
                 {
-                    outProgram.mainTopLevel.push_back(s);
+                    executable->statements.push_back(s);
                 }
             }
 
@@ -377,7 +395,45 @@ namespace Assets::Scad
                     target = fs::weakly_canonical(target, ec);
                 }
                 queue.push_back({target, d.isInclude});
+                if (executable && d.isInclude)
+                {
+                    executable->includes.emplace_back(d.offset, target.string());
+                }
             }
+        }
+
+        std::unordered_set<std::string> stitched;
+        const std::function<void(const std::string&)> stitch = [&](const std::string& fileKey)
+        {
+            if (!stitched.insert(fileKey).second)
+            {
+                return;
+            }
+            const auto found = executableFiles.find(fileKey);
+            if (found == executableFiles.end())
+            {
+                return;
+            }
+            const FExecutableFile& file = found->second;
+            size_t next = 0;
+            for (const StmtPtr& s : file.statements)
+            {
+                while (next < file.includes.size() && file.includes[next].first < s->sourceOffset)
+                {
+                    stitch(file.includes[next++].second);
+                }
+                outProgram.mainTopLevel.push_back(s);
+            }
+            while (next < file.includes.size())
+            {
+                stitch(file.includes[next++].second);
+            }
+        };
+        // Files included from a `use`d library are not reachable from the main file's include tree;
+        // they keep running after it, in discovery order.
+        for (const std::string& fileKey : executableOrder)
+        {
+            stitch(fileKey);
         }
         return true;
     }

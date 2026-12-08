@@ -33,6 +33,13 @@ namespace Assets::Scad::EvalDetail
                 {"terrain_road_gravel", {"gravel", 2.5f, 12}},
                 {"terrain_road_track", {"dirt", 3.5f, 13}},
                 {"terrain_road_strip", {"meadow", 6.0f, 14}},
+                // polar palette (NextWandering): crust, powder, bare ice, moraine
+                {"terrain_snow_crust", {"frost", 6.0f, 16}},
+                {"terrain_snow_deep", {"snow", 9.0f, 17}},
+                {"terrain_ice", {"ice", 8.0f, 18}},
+                {"terrain_ice_bed", {"ice", 6.0f, 19}},
+                {"terrain_moraine", {"gravel", 3.0f, 20}},
+                {"terrain_road_snow", {"frost", 3.0f, 21}},
             };
             const auto found = table.find(materialName);
             if (found == table.end()) return nullptr;

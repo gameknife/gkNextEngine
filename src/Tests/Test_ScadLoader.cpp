@@ -909,6 +909,30 @@ TEST_CASE("Scad loader: include executes a file even if use imported it first", 
     CHECK(models[0].NumberOfVertices() == 36);
 }
 
+TEST_CASE("Scad loader: include pastes the file's top level at the directive", "[Unit][Scad]")
+{
+    // A data file included at the top defines variables the includer's own assignments read.
+    ScopedDir dir;
+    dir.Write("data.scad", "SIDE = 2;\n");
+    const std::filesystem::path mainPath = dir.Write("main.scad",
+                                                     "include <data.scad>\n"
+                                                     "W = SIDE * 3;\n"
+                                                     "cube([W, 1, 1]);\n");
+
+    Assets::EnvironmentSetting environment;
+    std::vector<std::shared_ptr<Assets::Node>> nodes;
+    std::vector<Assets::Model> models;
+    std::vector<Assets::FMaterial> materials;
+    std::vector<Assets::LightObject> lights;
+    std::vector<Assets::AnimationTrack> tracks;
+    std::vector<Assets::Skeleton> skeletons;
+
+    REQUIRE(Assets::FScadLoader::LoadScadScene(mainPath.string(), environment, nodes, models, materials, lights, tracks,
+                                               skeletons));
+    REQUIRE(models.size() == 1);
+    CHECK(models[0].GetLocalAABBMax().x - models[0].GetLocalAABBMin().x == Catch::Approx(6.0f));
+}
+
 TEST_CASE("Scad loader: parse errors fail the load", "[Unit][Scad]")
 {
     ScopedDir dir;

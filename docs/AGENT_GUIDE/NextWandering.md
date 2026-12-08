@@ -13,7 +13,7 @@
   - `Shot/`：`FShotClock`（`shotTime` 与 `decorTime` 双时钟分离，定格时尾焰持续脉动）、`FCameraRail`（路径形状与节奏分离求解：向心 Catmull-Rom 定形状，弧长对时间做 PCHIP 单调插值定节奏，速度 C1 连续、中途 key 不刹车；朝向用按时间加权角速度的四元数 Bezier）、`FCameraHandoff`（模式间平滑飞镜）、`FFreeCam`（`F9` 自由调镜 + `K` 追加关键帧至 `.scad`）、`FOrbitalMap`（`M` 轨道全图：见 §8）。
   - `Level/`：`FLevelIndex`（扫描 `camkey_*`、`we_veh_transport`、`we_part_portal_gate`、`we_part_plume`、`we_road_ice_bridge` 物理体、`we_bldg_relay_pad`、`we_veh_fuel_tanker`、宇宙阶段节点 `we_sky_cloud_ring`/`we_mega_nozzle`/`we_sky_earth_arc`/`we_sky_earth_limb`/`we_sky_sun`/`we_sky_stars`/`we_sky_station_hero`、地面层可见性隔离集合 `GroundStageNodes`、全部 `winch = true` 锚点，以及货运地图的 `nw_site` / `nw_cargo` / `nw_state` / `deck` 节点与 `nw_bridge_wreck` 冰体）、`FLiveScadWatcher`（0.25 s 轮询源码改动并经 `FindSceneSourceCheck` 预检后热重建）。
   - `World/`：`FAtmosphere`（`ApplyForShot` 按 `Shot/ShotStages.hpp` 的阶段时间做暴雪白屏、工业区浓雾、穿云白屏、等离子白屏、地球侧光、入夜与空间站补光的平滑过渡）、`FEnginePlume`、`FConvoySystem`（按载具编排朝向 `baseRot * +X` 驱动车队/闸门/8 轮与 `RestoreTransporter` 无损复原）、`FSurfaceQuery`（四态极地路况逐轮分类）、`FHaulBook`（纯逻辑合同簿：合同前置与状态、各车货舱、装卸 / 退回 / 救援规则、易碎货物抗震，读 `contracts.json`，单测直接覆盖）、`FHaulWorld`（把合同簿绑到场景：判定圈、货物道具随车与交付后摆放、`nw_state` 结构切换并停放其静态碰撞体、加油点、中继台信标、小地图）、`FSceneMotion`（按 SCAD 里声明的 `anim_*` 参数驱动场景里会动的机器：斗轮、塔吊、矿料流、空间站轮盘与沿路线行驶的矿卡，见 §2"会动的部件"）。
-  - `Player/`：`FSuitPlayer`（`BeforeSceneRebuild` 注入 `we_suit.scad` 防寒服 Rig；步行 3C 移植自 NextDayz：加速度积分移动、读实测速度的混合空间、倾斜弹簧、头部看向镜头、起跳 / 滞空 / 落地三段、相机臂防穿墙，见 §7；1 km 边界提示）。
+  - `Player/`：`FSuitPlayer`（`BeforeSceneRebuild` 注入 `we_suit.scad` 防寒服 Rig；步行 3C 移植自 NextDayz：加速度积分移动、读实测速度的混合空间、倾斜弹簧、头部看向镜头、起跳 / 滞空 / 落地三段、相机臂防穿墙，见 §7；作业边界提示与夹紧，边界是 `gameplay.json` 的 `bounds` 矩形）。
   - `Vehicle/`：`FTransporterVehicle`（16.5 t 8×8 双前桥阿克曼转向、8 轮空间最近邻映射、分动箱 `R/N/L/A/H` 与 `DiffLock` 互锁、深雪 `-0.22 m` 车轮视觉下陷与雪阻）、`FVehicleCamera`（SnowRunner 低角度看胎视角 + `C` 键通透驾驶室球形方向盘视角）、`FWinchSystem`（4 车身挂点、射程锚点评分、`AddForceAtPosition` 受控偏心拉拔 `<= 1.4*m*g` + 绷紧防溜索 + 3D 拉伸钢缆渲染）。
   - `UI/`（视觉语言与布局见 [UI 设计](../projects/nextwandering/nextwandering-ui-design.md)）：`Kit/` 是工业硬科幻 UI kit（`UiTheme` 颜色与字体、`UiDraw` 切角面板 / 键帽 / 仪表、`UiAnim` 动效、`NotificationFeed` 通知与里程碑横幅、`UiGlyphs.inl` 预烘焙字形）；`WanderingHud` 只按模式分发；`CinemaHud` 是长镜头的电影模式（遮幅、时间轴、节拍标题牌、关键帧条）；`GroundHud` 是驾驶 / 步行 HUD（双底角仪表、合同面板、交互提示、追踪目标的世界标记、`Esc` 操作说明、绞盘锚点圆标）；`MapConsole` 是 `M` 轨道全图上的管理主界面（见 §8）。
 
@@ -42,14 +42,15 @@
     方位 −23°）时正好落在两根辐条之间；改转速要同时改相位。中轴上加东西避开镜头飞入扇区（方位 −45°..15°、
     z ≈ −90..215），轮盘上 r = 38..54 的环带只能有辐条。
 - **角色 Rig**：`assets/scad/characters/we_suit.scad`，`rig_humanoid.scad` 的 16 骨骼人形（无下颌、无武器骨骼），契约见 §7。
-- **主场景**：`assets/scad/source/wandering/longtake_surface.scad`（1 km 露天矿场 `gk_terrain` + `y = 1120` 的行星发动机与基座巨构城 + 沿拉远轴 `PULL_DIR` 共线排布的地球（`EARTH_R = 4600`，顶冠正对主光柱）、太阳、星壳与空间站（离地心 144 km）。游戏把 `r.camera.farPlane` 默认设为 `2,000,000 m`；运行期由 `UpdateShotStageVisuals` 按纯函数 `f(shotTime)` 切换各层可见性，地面层在等离子白屏中换成地球层，深空不会穿帮）。
-  - **四态地表编码**：`kFlagRoad | kFlagPad` → `PackedRoad`（含纯白雪面压实作业坪）；`we_road_ice_bridge` / `nw_bridge_wreck` 物理体或 `Rock (4)` → `BlackIce`（侧向摩擦 `0.22`）；`deck = true` 结构的物理体 → `PackedRoad`；`RockHigh (5)` → `ShallowSnow`；`Snow (6)` → `DeepSnow`（高阻 + `-0.22 m` 车轮下陷）。悬空车轮沿用上次接触的路况、不参与整车路况投票（否则桥面一颠就读到桥下地形）。
+- **主场景**：`assets/scad/source/wandering/longtake_surface.scad`（1.6 km 冰川盆地 `gk_terrain` 加 4.8 km 外圈群山，高度场与布局 include `n017_layout.scad` 都由 `tools/nextwandering/n017_map.py` 生成，见 [货运地图设计](../projects/nextwandering/nextwandering-haul-design.md) §2 + `y = 1120` 的行星发动机与基座巨构城 + 沿拉远轴 `PULL_DIR` 共线排布的地球（`EARTH_R = 4600`，顶冠正对主光柱）、太阳、星壳与空间站（离地心 144 km）。游戏把 `r.camera.farPlane` 默认设为 `2,000,000 m`；运行期由 `UpdateShotStageVisuals` 按纯函数 `f(shotTime)` 切换各层可见性，地面层在等离子白屏中换成地球层，深空不会穿帮）。
+  - **四态地表编码**（`FSurfaceQuery::ClassifyTerrain`，按顺序）：`we_road_ice_bridge` / `nw_bridge_wreck` 物理体 → `BlackIce`（侧向摩擦 `0.22`）；水面或 `Bed (7)`（冰封河床）→ `DeepSnow`；`kFlagRoad | kFlagPad` → `PackedRoad`（含雪面压实作业台）；`GrassDark (1)`（深粉雪：河槽、雪垄、雪窝）→ `DeepSnow`（高阻 + `-0.22 m` 车轮下陷）；`DryGrass (2)`（裸冰：冰湖、冰舌）与 `Rock (4)`（陡于 33° 的露岩）→ `BlackIce`；其余（风壳雪底色、新雪、冰碛、高处岩）→ `ShallowSnow`；`deck = true` 结构的物理体 → `PackedRoad`。地表由生成器的 paint 决定，不再看局部洼地；外观见 [ScadTerrain](ScadTerrain.md) 的 `polar` 调色板。悬空车轮沿用上次接触的路况、不参与整车路况投票（否则桥面一颠就读到桥下地形）。
 - **货运地图节点契约**（都在 `longtake_surface.scad`，`FLevelIndex` / `FHaulWorld` 按名字和 metadata 绑定）：
   - `nw_site(id, kind, r)`：站点判定圈，地上画发光圈桩和站牌，玩家看到的圈就是判定圈；`id` 对应 `contracts.json` 的 `sites`。
   - `nw_cargo(type, home, idx)`：一件非散装货物的道具。开局在 `home` 仓库，装车后跟车，交付后摆在交付点。散装火石没有道具，显示为料斗里的 `we_part_ore_load`。
   - `nw_state(contract, when = "pending" | "done")`：随合同状态切换的结构（断桥 / 新桥、倒塔 / 立塔、供暖塔、观测站灯、加油岛）。不该存在的一侧整棵子树隐藏，静态碰撞体移到地下 400 m。
   - `deck = true` 元数据：结构表面按压实路面算（新钢桥）。
-  - `nw_winch_post` 与 `winch = true`：绞盘锚点，取节点包围盒中心，所以大件残骸不要标 `winch`。
+  - `nw_winch_post` 与 `winch = true`：绞盘锚点，取节点包围盒中心，所以大件残骸不要标 `winch`。荒野散布的漂砾（`we_prop_boulder`）也是锚点。
+  - `nw_prop(kind, seed, site)`：生成器 `SITE_PROPS` 摆的地点建筑与摆件（旧城楼块、钟楼、营地、钻机、观测站、中继塔、抛锚车、油罐车…），带 `site` 的会跟着该地点合同的 `nw_state` 切换（钻机开钻、塔亮灯）。
 - **加一份合同不用改代码**：在 `assets/configs/nextwandering/contracts.json` 里加货物、站点和合同（`requires` 是前置合同，`fuelRequires` 让站点在某合同完成后才开放加油，`beaconContracts` 控制中继台信标加强），再在场景里放对应的 `nw_site` / `nw_cargo` / `nw_state`。
 - **配置与对位工具**：`assets/configs/nextwandering/gameplay.json`（`beatTimes` 10 个节拍、`fogRadiance`）、`tools/nextwandering/align.py`（按节拍或任意时间点抓图，与参考帧拼成"参考 | 实机 | 50% 叠图"对比图）。
 
@@ -86,7 +87,7 @@
   `nw.suitColor`（防寒服主色 `red` / `white`，默认 `red`，立即换色不重建场景），另默认启用 `r.camera.farPlane = 2000000` 与线性 HDR Bloom (`r.bloom = true`)。
 - **动态模糊**：播放长镜头时默认开启 `r.motionBlur`，`r.motionBlur.shutterMs` 默认 40 ms，空间站收尾从 49.8 秒起平滑收至 26 ms。`r.motionBlur.maxPixels` 默认将拖影全长限制在 1080p 下 96 px，并按输出高度缩放。暂停、锁定时间轴与切换首帧会跳过运动模糊。
 - **雪与雾**：雪花以世界坐标生成，在升采样和场景动态模糊之后、Bloom 之前绘入 HDR，按场景深度遮挡并随镜头运动拉出拖影。开场和坑底雪势最强，贴塔爬升时逐渐退出。`Tab` 切换玩法时，雾从当前密度过渡到 `gameplayFogDensity`，`gameplayFogStartDistance` 给路面近处留出视距。`game.snowIntensity` / `game.fogDensity` 可用于验证。
-- **Agent Queries**（`game.*`）：`mode`、`shotTime`、`beat`、`paused`、`camKeyCount`、`convoyCount`、`liveRebuilds`、`nearTransporter`、`gearMode`、`awd`、`diffLock`、`surface`、`speedKmh`、`fuel`、`winchAttached`、`winchHook`、`winchCandidates`、`cameraView`、`playerX`、`playerZ`、`groundY`（脚下地面高度），以及当前相机世界坐标 `camX`、`camY`、`camZ`（对位时确认机位）；场景动态有 `motionParts`（会动的部件数）、
+- **Agent Queries**（`game.*`）：`mode`、`shotTime`、`beat`、`paused`、`camKeyCount`、`convoyCount`、`liveRebuilds`、`nearTransporter`、`gearMode`、`awd`、`diffLock`、`surface`、`speedKmh`、`fuel`、`winchAttached`、`winchHook`、`winchCandidates`、`winchTargetZ`（F 此刻会挂上的锚点世界 Z，射程内没有时为 0）、`cameraView`、`playerX`、`playerZ`、`groundY`（脚下地面高度），以及当前相机世界坐标 `camX`、`camY`、`camZ`（对位时确认机位）；场景动态有 `motionParts`（会动的部件数）、
   `motionVehicles`（沿路线行驶的车数）、`vehicle0Travel`（第一辆车的里程，长镜头里等于 `anim_phase + anim_speed × shotTime`）。
 - **步行查询**：`footGait`（`idle` / `walk` / `jog` / `sprint`，按输入）、`footSpeed`（实测水平速度 m/s）、`footAnim`
   （权重最大的 clip）、`footOnGround`、`footJump`（`none` / `up` / `air` / `down`）、`footSurface`（脚下路况码）、
@@ -187,8 +188,14 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
   跨沟结构按两端路面高度带坡（`BRIDGE_ZS` / `BRIDGE_ZN`），否则桥头留台阶，车在黑冰上爬不上去。
 - **过沟要能走通**：改西沟时跑 `nextwandering-haul` 第 8 段（南岸下沟 → 深雪 → 绞盘出沟 → 脱钩不滑回）。
   沟底中线不能横着放障碍，北桥头绞盘桩要在沟底车头 32 m 射程内，又要远到收完缆时整车停在便道上。
+  南桥头路边有一块漂砾也是锚点，脚本挂钩前要等 `game.winchTargetZ` 指向北桥头的桩。
+- **改地图走生成器**：`python3 tools/nextwandering/n017_map.py` 重写高度场和 `n017_layout.scad`，再构建 NextWandering
+  同步 assets 副本（游戏读构建目录里的副本，不构建就还是旧地图）。每个交付 / 装货点要有压平的作业台
+  （`SITES` 的 pad），E2 当初没有，停在圈里的车顺 23° 的坡溜走，装卸全部失败。
+- **地图扩大后要改的脚本坐标**：全图焦点是区域中心向西偏 5% 宽度（±800 时 `mapFocusX = -80`），站牌、站点列表行的
+  屏幕位置都会变，`nextwandering-console` / `nextwandering-haul` 里的 `norm` 坐标要跟着改。
 - **路况断言看整车投票**：`game.surface` 是 8 个车轮里接触地面的那些投出来的（深雪 / 黑冰 ≥ 2 轮即算），
-  路面只有 6.8 m 宽、地形格约 5.7 m，轮子压到路边岩面就会报 `black_ice`，断言路况要选整车都在同一种表面上的位置。
+  路面只有 6.8 m 宽、地形格 6.25 m，轮子压到路边的露岩或裸冰就会报 `black_ice`，断言路况要选整车都在同一种表面上的位置。
 
 ## 7. 步行角色与 3C
 
@@ -224,7 +231,7 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
 ## 8. 轨道全图（`M`）
 
 全图不是 2D 界面，而是一个相机：`Shot/OrbitalMap` 的 `FOrbitalMap` 把漫游相机从玩家头顶竖直拉起，掠到能看全
-1 km 作业区的倾斜俯视机位（北向上、俯角 56°、FOV 40°，距离按 16:9 画面装下四角求出，`SetArea` 用小地图范围和
+1.6 km 作业区的倾斜俯视机位（北向上、俯角 56°、FOV 40°，距离按 16:9 画面装下四角求出，`SetArea` 用小地图范围和
 地面平均高度设置），HUD 再把站点、车辆和航线投影到实时渲染的地形上，包装成领航员空间站的地表调度控制台。
 
 - **一个进度值驱动全部过渡**：打开时 `progress` 1.9 s 升到 1，关闭时 1.3 s 降到 0；`Compose(groundCamera)`

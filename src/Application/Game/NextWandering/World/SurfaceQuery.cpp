@@ -3,81 +3,28 @@
 
 #include "Engine/Runtime/Components/TerrainComponent.hpp"
 
-#include <algorithm>
-#include <cmath>
-#include <glm/glm.hpp>
 
 namespace NextWandering
 {
     namespace
     {
-        // Mirrors Assets::Scad::ETerrainBiome in FScadTerrain.h
+        // Mirrors Runtime::ETerrainBiome. The N-017 map uses the "polar" terrain palette, which keeps the
+        // biome ids and changes what they look like: GrassDark is wind-packed deep powder (the snow-filled
+        // gullies, river terraces and drift fields painted by tools/nextwandering/n017_map.py), DryGrass is
+        // bare wind-polished ice (the lake, the glacier tongue).
+        constexpr uint8_t kBiomeGrassDark = 1;
+        constexpr uint8_t kBiomeDryGrass = 2;
         constexpr uint8_t kBiomeRock = 4;
-        constexpr uint8_t kBiomeSnow = 6;
         constexpr uint8_t kBiomeBed = 7;
-
-        // Detects localized snowdrift pockets, dips, and gully floors where deep snow accumulates
-        // (SnowRunner style: open terrain stays driveable; only hollows, troughs, and marked drifts bog down).
-        bool IsLocalSnowHollow(const Runtime::TerrainComponent& terrain, float worldX, float worldZ)
-        {
-            const float h = terrain.SampleHeight(worldX, worldZ);
-            // Deep gullies and carved ravine floors (e.g. west ice ravine floor).
-            if (h < -1.8f)
-            {
-                return true;
-            }
-
-            // Natural terrain depressions / dips where blown snow pools.
-            constexpr float kProbeMeters = 10.0f;
-            const float avgNeighborH = 0.25f * (
-                terrain.SampleHeight(worldX + kProbeMeters, worldZ) +
-                terrain.SampleHeight(worldX - kProbeMeters, worldZ) +
-                terrain.SampleHeight(worldX, worldZ + kProbeMeters) +
-                terrain.SampleHeight(worldX, worldZ - kProbeMeters));
-            const float depression = avgNeighborH - h;
-            const float slopeDeg = terrain.SampleSlopeDegrees(worldX, worldZ);
-            if (depression > 0.45f && slopeDeg < 28.0f)
-            {
-                return true;
-            }
-
-            // Marked off-road deep-snow crossing from the west road to the west ridge trailhead
-            // (SCAD (-262, 186) -> (-342, 150) maps to engine (-262, -186) -> (-342, -150)).
-            {
-                const glm::vec2 p(worldX, worldZ);
-                const glm::vec2 a(-262.0f, -186.0f);
-                const glm::vec2 b(-342.0f, -150.0f);
-                const glm::vec2 ab = b - a;
-                const float t = std::clamp(glm::dot(p - a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
-                if (glm::length(p - (a + ab * t)) <= 16.0f)
-                {
-                    return true;
-                }
-            }
-
-            // Sparse localized low-lying snowdrift patches across the basin floor (~10-15% area).
-            if (h < 1.0f && slopeDeg < 14.0f)
-            {
-                const float field =
-                    0.55f * std::sin(worldX * 0.031f + worldZ * 0.019f + 0.7f) +
-                    0.45f * std::cos(worldX * 0.023f - worldZ * 0.037f - 1.1f);
-                if (field > 0.72f)
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
     }
 
-    ESurfaceType FSurfaceQuery::ClassifyTerrain(uint8_t surfaceFlags, uint8_t biomeId, bool onIceBridgeBody,
-                                                bool inSnowHollow)
+    ESurfaceType FSurfaceQuery::ClassifyTerrain(uint8_t surfaceFlags, uint8_t biomeId, bool onIceBridgeBody)
     {
         if (onIceBridgeBody)
         {
             return ESurfaceType::BlackIce;
         }
-        // Wet / flooded troughs (e.g. the east-route snow trough) stay DeepSnow even where a road crosses.
+        // Frozen channels stay DeepSnow even where a road fords them.
         if ((surfaceFlags & Runtime::TerrainComponent::kFlagWater) != 0 || biomeId == kBiomeBed)
         {
             return ESurfaceType::DeepSnow;
@@ -86,13 +33,13 @@ namespace NextWandering
         {
             return ESurfaceType::PackedRoad;
         }
-        if (biomeId == kBiomeRock)
+        if (biomeId == kBiomeGrassDark)
+        {
+            return ESurfaceType::DeepSnow;
+        }
+        if (biomeId == kBiomeDryGrass || biomeId == kBiomeRock)
         {
             return ESurfaceType::BlackIce;
-        }
-        if (biomeId == kBiomeSnow)
-        {
-            return inSnowHollow ? ESurfaceType::DeepSnow : ESurfaceType::ShallowSnow;
         }
         return ESurfaceType::ShallowSnow;
     }
@@ -120,14 +67,7 @@ namespace NextWandering
 
     ESurfaceType FSurfaceQuery::SampleTerrain(const Runtime::TerrainComponent& terrain, float worldX, float worldZ)
     {
-        const uint8_t flags = terrain.SurfaceFlags(worldX, worldZ);
-        const uint8_t biome = terrain.BiomeId(worldX, worldZ);
-        const bool checkHollow =
-            biome == kBiomeSnow &&
-            (flags & (Runtime::TerrainComponent::kFlagWater | Runtime::TerrainComponent::kFlagRoad |
-                      Runtime::TerrainComponent::kFlagPad)) == 0;
-        const bool inHollow = checkHollow && IsLocalSnowHollow(terrain, worldX, worldZ);
-        return ClassifyTerrain(flags, biome, false, inHollow);
+        return ClassifyTerrain(terrain.SurfaceFlags(worldX, worldZ), terrain.BiomeId(worldX, worldZ), false);
     }
 
     ESurfaceType FSurfaceQuery::SampleWheel(const std::vector<Runtime::TerrainComponent*>& terrains,

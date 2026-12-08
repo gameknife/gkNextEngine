@@ -210,6 +210,15 @@ namespace Assets::Scad
             // No tarmac: wide roads are graded earth (murram) in the palette's
             // road colour instead of asphalt. Detail ribbons only.
             bool unpavedRoads = false;
+            // Ground material names per biome (nullptr: the generic
+            // terrain_<biome> names). A palette whose biome ids mean something
+            // else on the ground — polar's "grass" is wind crust, its
+            // "dry_grass" is bare ice — names them so the detail look picks the
+            // matching print instead of meadow.
+            const char* const* materialNames = nullptr;
+            // Graded (gravel) road ribbons take the palette's road colour and
+            // a packed-snow print instead of brown gravel.
+            bool roadColorTracks = false;
         };
 
         const FPaletteDef* FindPalette(const std::string& name)
@@ -330,7 +339,34 @@ namespace Assets::Scad
                 {0.30f, 0.20f, 0.14f, 1.0f},
                 4.0, 38.0, 4.0, 3000.0, 0.0, true};
 
+            // Frozen world (NextWandering): everything is snow, ice or rock.
+            // The biome ids keep their game meaning and change their look:
+            // grass = wind-packed crust, grass_dark = deep powder (drifts, snow
+            // in the hollows), dry_grass = bare ice (frozen lakes, glacier
+            // tongues), sand = moraine gravel. No altitude bands below the snow
+            // line; land cover comes from paint.
+            static const char* const polarNames[static_cast<size_t>(ETerrainBiome::Count)] = {
+                "terrain_snow_crust", "terrain_snow_deep", "terrain_ice", "terrain_moraine", "terrain_rock",
+                "terrain_rock_high", "terrain_snow", "terrain_ice_bed", "terrain_road", "terrain_pad"};
+            static const FPaletteDef polar = {
+                {
+                    {0.78f, 0.81f, 0.86f, 1.0f}, // Grass     -> wind crust
+                    {0.87f, 0.90f, 0.95f, 1.0f}, // GrassDark -> deep powder
+                    {0.52f, 0.63f, 0.73f, 1.0f}, // DryGrass  -> bare ice
+                    {0.42f, 0.41f, 0.40f, 1.0f}, // Sand      -> moraine gravel
+                    {0.29f, 0.30f, 0.32f, 1.0f}, // Rock
+                    {0.37f, 0.38f, 0.41f, 1.0f}, // RockHigh
+                    {0.86f, 0.89f, 0.94f, 1.0f}, // Snow
+                    {0.62f, 0.70f, 0.78f, 1.0f}, // Bed       -> frozen bed
+                    {0.47f, 0.49f, 0.53f, 1.0f}, // Road      -> packed, rutted snow
+                    {0.55f, 0.56f, 0.58f, 1.0f}, // Pad
+                },
+                {0.50f, 0.62f, 0.72f, 1.0f},
+                {0.40f, 0.42f, 0.46f, 1.0f},
+                0.6, 33.0, 1000.0, 6.0, 0.0, true, polarNames, true};
+
             if (name == "temperate") return &temperate;
+            if (name == "polar") return &polar;
             if (name == "continental") return &continental;
             if (name == "savanna") return &savanna;
             if (name == "arid") return &arid;
@@ -338,6 +374,8 @@ namespace Assets::Scad
             if (name == "urban") return &urban;
             return nullptr;
         }
+
+        const char* PaletteMaterialName(const FPaletteDef& pal, ETerrainBiome biome);
 
         // ------------------------------------------------------------------
         // Compiled heightfield
@@ -863,6 +901,18 @@ namespace Assets::Scad
         glm::dvec2 XY(const glm::dvec3& v)
         {
             return {v.x, v.y};
+        }
+
+        const char* BiomeMaterialName(ETerrainBiome biome);
+
+        const char* PaletteMaterialName(const FPaletteDef& pal, ETerrainBiome biome)
+        {
+            const size_t index = static_cast<size_t>(biome);
+            if (pal.materialNames && index < static_cast<size_t>(ETerrainBiome::Count) && pal.materialNames[index])
+            {
+                return pal.materialNames[index];
+            }
+            return BiomeMaterialName(biome);
         }
 
         const char* BiomeMaterialName(ETerrainBiome biome)
@@ -1695,7 +1745,7 @@ namespace Assets::Scad
             const glm::vec4 color = pal.biomeColors[static_cast<size_t>(biome)];
             FTerrainData::ColoredTris& bucket = landByColor[colorKeyOf(color)];
             bucket.color = color;
-            if (bucket.materialName.empty()) bucket.materialName = BiomeMaterialName(biome);
+            if (bucket.materialName.empty()) bucket.materialName = PaletteMaterialName(pal, biome);
             bucket.tris.push_back(a);
             bucket.tris.push_back(b);
             bucket.tris.push_back(c);
@@ -1902,7 +1952,7 @@ namespace Assets::Scad
                 const glm::vec4 color = pal.biomeColors[static_cast<size_t>(face.natural)];
                 FTerrainData::ColoredTris& bed = roadBedByColor[colorKeyOf(color)];
                 bed.color = color;
-                if (bed.materialName.empty()) bed.materialName = BiomeMaterialName(face.natural);
+                if (bed.materialName.empty()) bed.materialName = PaletteMaterialName(pal, face.natural);
                 bed.tris.push_back(a);
                 bed.tris.push_back(b);
                 bed.tris.push_back(c);
@@ -1942,8 +1992,9 @@ namespace Assets::Scad
             const glm::vec4 earth = pal.biomeColors[static_cast<size_t>(ETerrainBiome::Road)];
             const glm::vec4 verge = glm::mix(grass, earth, 0.45f);
             const glm::vec4 asphalt(0.17f, 0.17f, 0.165f, 1.0f);
-            const glm::vec4 gravel = pal.unpavedRoads ? glm::mix(earth, glm::vec4(0.33f, 0.31f, 0.26f, 1.0f), 0.2f)
-                                                      : glm::vec4(0.33f, 0.31f, 0.26f, 1.0f);
+            const glm::vec4 gravel = pal.roadColorTracks ? earth
+                                   : pal.unpavedRoads  ? glm::mix(earth, glm::vec4(0.33f, 0.31f, 0.26f, 1.0f), 0.2f)
+                                                       : glm::vec4(0.33f, 0.31f, 0.26f, 1.0f);
             std::map<std::string, FTerrainData::ColoredTris> ribbons;
             const uint64_t ribbonSeed = HashMix(spec.seed ^ 0x51DE57A1ULL);
 
@@ -2050,7 +2101,8 @@ namespace Assets::Scad
                 std::vector<FLayer> layers;
                 layers.push_back({"terrain_road_verge", verge, 1.12, surface == ESurface::Asphalt ? 0.08 : 0.16, 0.02});
                 if (surface == ESurface::Asphalt) layers.push_back({"terrain_road_asphalt", asphalt, 0.94, 0.03, 0.05});
-                if (surface == ESurface::Gravel) layers.push_back({"terrain_road_gravel", gravel, 0.90, 0.10, 0.04});
+                if (surface == ESurface::Gravel)
+                    layers.push_back({pal.roadColorTracks ? "terrain_road_snow" : "terrain_road_gravel", gravel, 0.90, 0.10, 0.04});
                 if (surface == ESurface::Track)
                 {
                     layers.push_back({"terrain_road_track", earth, 0.86, 0.14, 0.035});

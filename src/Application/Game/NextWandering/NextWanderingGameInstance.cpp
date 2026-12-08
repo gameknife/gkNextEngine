@@ -276,6 +276,18 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("winchAttached", [this]() { return winch_.IsAttached(); });
     reg.Add("winchHook", [this]() -> std::string { return winch_.HookName(); });
     reg.Add("winchCandidates", [this]() { return static_cast<int64_t>(winch_.InRangeCandidates().size()); });
+    // World Z of the anchor F would hook now (0 with none in range): scripts wait for the right one.
+    reg.Add("winchTargetZ", [this]() -> double
+            {
+                for (const NextWandering::FWinchAnchorCandidate& c : winch_.InRangeCandidates())
+                {
+                    if (c.IsSelected)
+                    {
+                        return static_cast<double>(c.WorldPos.z);
+                    }
+                }
+                return 0.0;
+            });
     reg.Add("flintIntegrity", [this]()
             { return static_cast<double>(haul_.Book().FragileIntegrity(HaulTruck())); });
     reg.Add("relayDelivered", [this]() { return haul_.Book().IsDone("first_flint"); });
@@ -821,6 +833,39 @@ void NextWanderingGameInstance::RecoverToGarage()
     PushToast(returned > 0 ? fmt::format("救援车已把 CN171 拖回车库，车上 {} 件货物退回原仓库", returned)
                            : std::string("救援车已把 CN171 拖回车库"),
               3.6f);
+}
+
+// The map has no wall at the edge of the work area: past the warning band the backdrop ranges and
+// the open ice beyond are still drivable. A truck that runs well past the edge is towed back inside,
+// facing the middle of the area, like a garage recovery but without returning its cargo.
+void NextWanderingGameInstance::UpdateTruckBounds()
+{
+    truckNearBoundary_ = false;
+    if (!vehicle_.IsActive())
+    {
+        return;
+    }
+    const glm::vec3 ground = vehicle_.GroundPosition();
+    const glm::vec2 p(ground.x, ground.z);
+    const float inside = config_.Bounds.InsideDistance(p);
+    truckNearBoundary_ = inside < config_.Bounds.WarningMarginMeters;
+    if (inside > -config_.Bounds.TowBackMeters)
+    {
+        return;
+    }
+    const glm::vec2 back = config_.Bounds.Clamp(p, 25.0f);
+    glm::vec3 pos(back.x, 0.0f, back.y);
+    pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, ground.y);
+    const glm::vec2 centre = (config_.Bounds.Min + config_.Bounds.Max) * 0.5f;
+    const glm::vec2 dir = glm::normalize(centre - back);
+    // Truck forward is local +X: yaw it onto (dir.x, 0, dir.y).
+    const glm::quat facing = glm::angleAxis(std::atan2(-dir.y, dir.x), glm::vec3(0.0f, 1.0f, 0.0f));
+    winch_.Detach();
+    vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos, facing);
+    haul_.ResetShockTracking();
+    vehicleCamera_.Reset(vehicle_);
+    cameraHandoff_.Cancel();
+    PushToast("CN171 驶出了安全作业边界，救援车把它拖回了作业区", 3.6f);
 }
 
 void NextWanderingGameInstance::CycleTrackedContract()
@@ -1382,7 +1427,9 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
             }
             return distance;
         };
-        footWorld.BasinHalfExtent = 460.0f;
+        footWorld.BoundsMin = config_.Bounds.Min;
+        footWorld.BoundsMax = config_.Bounds.Max;
+        footWorld.BoundsWarningMargin = config_.Bounds.WarningMarginMeters;
         suitPlayer_.Update(dt, footIn, footWorld);
         nearTransporterIdx_ = FindNearestTruck(suitPlayer_.Position(), 12.0f, nearTransporterDist_);
         desiredCam = suitPlayer_.BuildCameraSample();
@@ -1417,6 +1464,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         vehicle_.Tick(dt, physics, levelIndex_.Terrains, driveIn, infiniteFuel_,
                       winchReel && winch_.IsAttached());
         winch_.Tick(dt, physics, vehicle_, winchReel);
+        UpdateTruckBounds();
 
         glm::vec3 bodyVel(0.0f);
         if (physics)
@@ -1509,7 +1557,8 @@ bool NextWanderingGameInstance::OnRenderUI()
 
     snap.NearTransporter = (mode_ == EMode::Foot && nearTransporterIdx_ >= 0);
     snap.NearTransporterDist = nearTransporterDist_;
-    snap.NearBoundary = (mode_ == EMode::Foot && suitPlayer_.IsNearBoundary());
+    snap.NearBoundary = (mode_ == EMode::Foot && suitPlayer_.IsNearBoundary()) ||
+                        (mode_ == EMode::Drive && truckNearBoundary_);
     snap.ShowControls = showControls_;
     {
         const int truck = mode_ == EMode::Foot && nearTransporterIdx_ >= 0 ? nearTransporterIdx_
@@ -1554,6 +1603,8 @@ bool NextWanderingGameInstance::OnRenderUI()
         snap.Map.Progress = orbitalMap_.Progress();
         snap.Map.AreaMin = orbitalMap_.AreaMin();
         snap.Map.AreaMax = orbitalMap_.AreaMax();
+        snap.Map.BoundsMin = config_.Bounds.Min;
+        snap.Map.BoundsMax = config_.Bounds.Max;
         snap.Map.GroundY = orbitalMap_.GroundY();
         snap.Map.Focus = orbitalMap_.Focus();
         snap.Map.Yaw = orbitalMap_.Yaw();

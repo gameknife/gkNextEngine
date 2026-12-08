@@ -39,11 +39,12 @@ namespace NextWandering
             Ice = 2,
             Deep = 3,
             Pit = 4,  // ravine floors and gullies
-            High = 5, // ridges and slopes above the basin
+            High = 5, // slopes too steep to drive
         };
         int Resolution = 0;
-        glm::vec2 Min{-500.0f};
-        glm::vec2 Max{500.0f};
+        // The whole 1.6 km play terrain (engine XZ).
+        glm::vec2 Min{-800.0f};
+        glm::vec2 Max{800.0f};
         std::vector<uint8_t> Cells; // row-major, row = engine +Z
     };
 

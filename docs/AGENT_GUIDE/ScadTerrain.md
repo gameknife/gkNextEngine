@@ -83,6 +83,16 @@ TERR = ["gkterr1", [sizeX, sizeY], [cellsX, cellsY], seed,
   `ETerrainBiome`（grass=0, grass_dark, dry_grass, sand, rock, rock_high, snow, bed, road, pad）。
   `urban` 把低平地染成混凝土、把高处染成绿坡并**彻底关掉雪线**（城市丘陵只有一两百米，
   用 temperate 会在山顶盖雪），给真实地理数据生成的城市关卡使用。
+- `polar`（NextWandering 的冰封世界）：biome 保留玩法含义、只换外观——`grass` = 风壳雪（底色）、
+  `grass_dark` = 深粉雪（雪窝、河槽、雪垄）、`dry_grass` = 裸冰（冰湖、冰舌）、`sand` = 冰碛砾石、`snow` =
+  新雪。雪线在 `0.6 × paletteSpan` 以上（所以底色要铺 `grass` 而不是 `snow`，山脊才会自己转白、
+  地图上读得出起伏），陡于 33° 的面露岩；`unpavedRoads`，细节道路的车辙层用 `terrain_road_snow`
+  （压实雪），不出沥青。NextWandering 把地表映射成玩法路况，见 [NextWandering](NextWandering.md)。
+- **内外两圈地形套接**（细节内圈 + 粗外圈背景）：渲染网格的顶点会在格内抖动最多 0.35 格（只有地形自己
+  最外一圈不抖），所以外圈在内圈边界上的那一圈顶点并不老老实实停在接缝上，往里抖就采到下沉区、在接缝处
+  露出内圈深色的裙边。外圈要在内圈边界**往里再保持一格同高**（高 0.2 m 盖住裙边）后才下沉，内圈最外一格
+  铺成外圈网格的双线性面；外圈紧挨边界的几格也要把与内圈边缘的高差渐变掉，否则边界上是一圈陡坎。
+  `tools/nextwandering/n017_map.py` 的 `stitch_border` / `outer_grid` 是实现样例。
 
 ### paint 与地块 pad（plot）
 

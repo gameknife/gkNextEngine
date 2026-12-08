@@ -155,8 +155,16 @@ namespace NextWandering
             if (root.contains("bounds") && root["bounds"].is_object())
             {
                 const auto& b = root["bounds"];
-                Bounds.HalfExtentMeters = b.value("halfExtentMeters", Bounds.HalfExtentMeters);
+                if (b.contains("min") && b["min"].is_array() && b["min"].size() >= 2)
+                {
+                    Bounds.Min = {b["min"][0].get<float>(), b["min"][1].get<float>()};
+                }
+                if (b.contains("max") && b["max"].is_array() && b["max"].size() >= 2)
+                {
+                    Bounds.Max = {b["max"][0].get<float>(), b["max"][1].get<float>()};
+                }
                 Bounds.WarningMarginMeters = b.value("warningMarginMeters", Bounds.WarningMarginMeters);
+                Bounds.TowBackMeters = b.value("towBackMeters", Bounds.TowBackMeters);
             }
             return true;
         }

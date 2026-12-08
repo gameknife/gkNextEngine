@@ -593,7 +593,7 @@ namespace NextWandering
                 {
                     cell = FHaulMinimap::Deep;
                 }
-                else if (h > 14.0f)
+                else if (terrain->SampleSlopeDegrees(x, z) > 24.0f)
                 {
                     cell = FHaulMinimap::High;
                 }

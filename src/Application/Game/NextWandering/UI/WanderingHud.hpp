@@ -22,8 +22,11 @@ namespace NextWandering
         float Overlay = 0.0f; // map markings and console frame
         float Transit = 0.0f; // "uplink" banner while the camera climbs
         float Progress = 0.0f;
-        glm::vec2 AreaMin{-500.0f};
-        glm::vec2 AreaMax{500.0f};
+        glm::vec2 AreaMin{-800.0f};
+        glm::vec2 AreaMax{800.0f};
+        // The work area's edge (engine XZ), drawn as the boundary line inside the surveyed area.
+        glm::vec2 BoundsMin{-770.0f, -640.0f};
+        glm::vec2 BoundsMax{770.0f, 770.0f};
         float GroundY = 0.0f;
         glm::vec3 Focus{0.0f};
         float Yaw = 0.0f; // 0 = looking north (engine -Z), + towards east

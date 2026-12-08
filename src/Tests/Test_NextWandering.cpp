@@ -389,9 +389,15 @@ TEST_CASE("FSurfaceQuery classifies 4 arctic surface states and physical paramet
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 6, true) == ESurfaceType::BlackIce);
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 4, false) == ESurfaceType::BlackIce);
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 5, false) == ESurfaceType::ShallowSnow);
-    // Open snowfields default to driveable shallow snow; localized hollows/dips become deep snow.
-    CHECK(FSurfaceQuery::ClassifyTerrain(0, 6, false, false) == ESurfaceType::ShallowSnow);
-    CHECK(FSurfaceQuery::ClassifyTerrain(0, 6, false, true) == ESurfaceType::DeepSnow);
+    // Polar palette land cover: open snowfields and moraine gravel are driveable crust, the painted
+    // deep-powder fields bog down, bare lake / glacier ice is slick.
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 6, false) == ESurfaceType::ShallowSnow);
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 0, false) == ESurfaceType::ShallowSnow);
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 3, false) == ESurfaceType::ShallowSnow);
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 1, false) == ESurfaceType::DeepSnow);
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 2, false) == ESurfaceType::BlackIce);
+    // A road across deep powder or ice is still packed road.
+    CHECK(FSurfaceQuery::ClassifyTerrain(Runtime::TerrainComponent::kFlagRoad, 1, false) == ESurfaceType::PackedRoad);
     // River beds (wind-filled troughs and wet channels) are always deep snow.
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 7, false) == ESurfaceType::DeepSnow);
 

@@ -77,7 +77,10 @@
     "reelSpeedMps": 2.8
   },
   "bounds": {
-    "halfExtentMeters": 460.0,
-    "warningMarginMeters": 60.0
+    "_comment": "Work area in engine XZ (x east, z south = -SCAD y): the 1.6 km N-017 map less a 30 m rim; the base city closes the north side.",
+    "min": [-770.0, -640.0],
+    "max": [770.0, 770.0],
+    "warningMarginMeters": 60.0,
+    "towBackMeters": 40.0
   }
 }

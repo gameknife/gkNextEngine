@@ -11,7 +11,10 @@
     { "id": "cable", "name": "高压电缆盘", "slots": 1 },
     { "id": "insulator", "name": "绝缘子组", "slots": 1 },
     { "id": "cell", "name": "聚变电池组", "slots": 1 },
-    { "id": "supply", "name": "防寒给养", "slots": 1 }
+    { "id": "supply", "name": "防寒给养", "slots": 1 },
+    { "id": "drill_pipe", "name": "钻杆束", "slots": 2 },
+    { "id": "survey_kit", "name": "测绘仪器箱", "slots": 1, "fragile": true },
+    { "id": "relay_module", "name": "中继模块", "slots": 1 }
   ],
   "sites": [
     { "id": "garage", "name": "3号升降井地表站", "kind": "shaft", "code": "SHAFT-3", "fuel": true },
@@ -22,14 +25,21 @@
     { "id": "bridge_w", "name": "西线断桥工地", "kind": "bridge", "code": "BRIDGE-W" },
     { "id": "stranded", "name": "抛锚运载车", "kind": "wreck", "code": "CN171-07" },
     { "id": "ridge_obs", "name": "西脊观测站", "kind": "observatory", "code": "OBS-RIDGE", "fuel": true, "fuelRequires": "ridge_station" },
-    { "id": "tanker", "name": "东线补给油罐车", "kind": "tanker", "code": "TANKER-E", "fuel": true }
+    { "id": "tanker", "name": "东线补给油罐车", "kind": "tanker", "code": "TANKER-E", "fuel": true },
+    { "id": "oldtown", "name": "冰封旧城", "kind": "town", "code": "OLD-TOWN" },
+    { "id": "lake_camp", "name": "冰湖钻探营地", "kind": "camp", "code": "CAMP-LAKE", "fuel": true, "fuelRequires": "lake_drill" },
+    { "id": "glacier_st", "name": "冰川观测站", "kind": "glacier", "code": "OBS-GLACIER", "fuel": true, "fuelRequires": "glacier_watch" },
+    { "id": "ne_tower", "name": "东北台地中继塔", "kind": "tower", "code": "TOWER-NE" }
   ],
   "systems": [
     { "id": "flint", "name": "火石供应", "code": "FLINT SUPPLY" },
     { "id": "east_grid", "name": "东线电力", "code": "EAST GRID" },
     { "id": "west_line", "name": "西线交通", "code": "WEST LINE" },
     { "id": "shaft_heat", "name": "升降井供暖", "code": "SHAFT HEAT" },
-    { "id": "ridge_watch", "name": "西脊观测", "code": "RIDGE WATCH" }
+    { "id": "ridge_watch", "name": "西脊观测", "code": "RIDGE WATCH" },
+    { "id": "lake_heat", "name": "冰湖热泵", "code": "LAKE HEAT" },
+    { "id": "glacier_watch", "name": "冰川监测", "code": "GLACIER WATCH" },
+    { "id": "comms", "name": "基座通讯", "code": "BASE COMMS" }
   ],
   "contracts": [
     {
@@ -96,6 +106,46 @@
       "reward": "N-017 火石配额完成",
       "requires": ["first_flint"],
       "tasks": [ { "cargo": "flint_bulk", "count": 2, "from": "loader", "to": "relay3" } ]
+    },
+    {
+      "id": "oldtown_supply",
+      "system": "shaft_heat",
+      "title": "旧城给养",
+      "brief": "南边冰封旧城的地下城7号口还存着防寒给养。走南线穿过冰碛丘，把两箱运回地表站。",
+      "reward": "地表站给养储备补足",
+      "tasks": [ { "cargo": "supply", "count": 2, "from": "oldtown", "to": "garage" } ]
+    },
+    {
+      "id": "lake_drill",
+      "system": "lake_heat",
+      "title": "冰湖钻探",
+      "brief": "西南冰湖的钻探营地要在湖冰上打热泵井。旧城仓库里有两捆钻杆，沿湖岸路送到营地。",
+      "reward": "钻机开钻、热泵供暖，营地开放加油",
+      "tasks": [ { "cargo": "drill_pipe", "count": 2, "from": "oldtown", "to": "lake_camp" } ]
+    },
+    {
+      "id": "glacier_watch",
+      "system": "glacier_watch",
+      "title": "冰川监测",
+      "brief": "东南冰川的舌部在加速崩解。把测绘仪器箱和一组聚变电池送到观测站，仪器箱别磕。",
+      "reward": "冰川监测上线，观测站开放加油",
+      "requires": ["first_flint"],
+      "tasks": [
+        { "cargo": "survey_kit", "count": 1, "from": "warehouse", "to": "glacier_st" },
+        { "cargo": "cell", "count": 1, "from": "garage", "to": "glacier_st" }
+      ]
+    },
+    {
+      "id": "ne_relay",
+      "system": "comms",
+      "title": "东北中继",
+      "brief": "东北台地中继塔断了一面天线，基座通讯只剩一条链路。从仓库带电缆盘和中继模块爬上台地。",
+      "reward": "中继塔亮灯，基座通讯恢复双链路",
+      "requires": ["east_power"],
+      "tasks": [
+        { "cargo": "cable", "count": 1, "from": "warehouse", "to": "ne_tower" },
+        { "cargo": "relay_module", "count": 1, "from": "warehouse", "to": "ne_tower" }
+      ]
     }
   ]
 }

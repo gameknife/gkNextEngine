@@ -127,6 +127,10 @@ rotate → scale` 顺序最多各出现一次，终点是 kit 表里能解析到
   函数体靠它给共享子式命名（`kit_geo_city` 的轮廓外扩、`kit_road` 的单位向量）；
   没有它只能把每个共享项内联展开，既难读又重复求值。绑定不外泄，且 `let` 覆盖的是
   **整个**后续表达式（`let (a = 1) a + 2` 得 3）。列表推导里的 `let` 语义不变（拼接元素）。
+- **`include <f>` 在指令处展开**：被包含文件的顶层语句（赋值与几何）按 OpenSCAD 语义插在 `include`
+  那一行的位置，嵌套 include 深度优先展开；主文件里 `include` 之后的顶层赋值可以直接用被包含文件的
+  常量（`W = SIDE * 3`）。`use <f>` 仍只引入 module/function。以前被包含文件的语句被追加到主文件末尾，
+  依赖它们的顶层赋值全是 undef（NextWandering 生成的 `n017_layout.scad` 因此报过 485 条 warning）。
 - **语言**：`module`/`function` 定义（含局部 helper 与后向引用）与默认参/关键字参、`children()`/`children(i)`/`$children`、list comprehension(`for`/`if`/`let`/`each`)、`echo`/`assert`/`str`、`$fn`/`$fa`/`$fs`（作用域赋值或按调用传参）
 - **内置函数**：`max min abs floor ceil round sqrt pow exp ln log sign sin cos tan asin acos atan atan2 len norm concat str`（三角函数为角度制）
 - **引擎扩展（`gk_` 前缀，非 OpenSCAD 标准）**：`gk_terrain(TERR)` 低模高度场地形 module +

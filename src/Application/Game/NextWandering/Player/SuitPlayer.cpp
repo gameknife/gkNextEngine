@@ -601,18 +601,21 @@ namespace NextWandering
             verticalVelocity_ = 0.0f;
         }
 
-        // Basin air wall, with a warning band 60 m inside it.
-        const float limit = std::max(100.0f, world.BasinHalfExtent);
-        if (std::abs(position_.x) > limit || std::abs(position_.z) > limit)
+        // Work-area air wall, with a warning band inside it.
+        const glm::vec2 lo = world.BoundsMin;
+        const glm::vec2 hi = world.BoundsMax;
+        if (position_.x < lo.x || position_.x > hi.x || position_.z < lo.y || position_.z > hi.y)
         {
-            position_.x = std::clamp(position_.x, -limit, limit);
-            position_.z = std::clamp(position_.z, -limit, limit);
+            position_.x = std::clamp(position_.x, lo.x, hi.x);
+            position_.z = std::clamp(position_.z, lo.y, hi.y);
             if (hasController)
             {
                 controller_.SetPosition(position_);
             }
         }
-        nearBoundary_ = limit - std::max(std::abs(position_.x), std::abs(position_.z)) < 60.0f;
+        const float inside = std::min(std::min(position_.x - lo.x, hi.x - position_.x),
+                                      std::min(position_.z - lo.y, hi.y - position_.z));
+        nearBoundary_ = inside < world.BoundsWarningMargin;
 
         // The animation reads what the body actually did, so walls and stops show up in the legs.
         const glm::vec3 measured = (position_ - previousPosition) / dt;

@@ -40,15 +40,14 @@ namespace NextWandering
     {
     public:
         // Pure classifier for deterministic unit testing and runtime per-wheel lookup.
-        // Roads/pads give packed grip unless flooded by a wet snow trough (kFlagWater / Bed).
-        // Open snowfields default to driveable shallow snow; only gullies, terrain hollows, and
-        // localized wet/drift zones (inSnowHollow = true) bog down into DeepSnow.
-        static ESurfaceType ClassifyTerrain(uint8_t surfaceFlags, uint8_t biomeId, bool onIceBridgeBody,
-                                            bool inSnowHollow = false);
+        // Roads/pads give packed grip unless they ford a frozen channel (kFlagWater / Bed).
+        // Off-road the land cover decides (polar palette): open snowfields are driveable shallow crust,
+        // the painted deep-powder fields (GrassDark) bog down, bare ice (DryGrass) and rock are slick.
+        static ESurfaceType ClassifyTerrain(uint8_t surfaceFlags, uint8_t biomeId, bool onIceBridgeBody);
         static FArcticSurfaceSpec ParamsFor(ESurfaceType surface);
         static const char* SurfaceCode(ESurfaceType surface);
 
-        // Evaluates terrain flags, biome, and local hollow/trough geometry at a world XZ position.
+        // Evaluates terrain flags and land cover at a world XZ position.
         static ESurfaceType SampleTerrain(const Runtime::TerrainComponent& terrain, float worldX, float worldZ);
 
         // Contact with an ice-bridge body reads as black ice, with a deck body (metadata deck = true) as

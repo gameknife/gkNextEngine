@@ -84,6 +84,10 @@ namespace NextWandering::Ui
             if (category == "wreck") return ICON_FA_TRUCK_MONSTER;
             if (category == "observatory") return ICON_FA_TOWER_OBSERVATION;
             if (category == "tanker") return ICON_FA_TRUCK_DROPLET;
+            if (category == "town") return ICON_FA_CITY;
+            if (category == "camp") return ICON_FA_CAMPGROUND;
+            if (category == "glacier") return ICON_FA_MOUNTAIN;
+            if (category == "tower") return ICON_FA_TOWER_CELL;
             return ICON_FA_LOCATION_DOT;
         }
 
@@ -98,6 +102,10 @@ namespace NextWandering::Ui
             if (category == "wreck") return "抛锚车辆";
             if (category == "observatory") return "观测站";
             if (category == "tanker") return "补给油罐车";
+            if (category == "town") return "冰封城镇";
+            if (category == "camp") return "钻探营地";
+            if (category == "glacier") return "冰川观测站";
+            if (category == "tower") return "通讯中继塔";
             return "站点";
         }
 
@@ -457,7 +465,9 @@ namespace NextWandering::Ui
             {
                 ConsoleWorldLine(dl, vp, viewProj, {lo.x, gy, z}, {hi.x, gy, z}, 24, gridCol, 1.0f);
             }
-            const glm::vec3 corners[4] = {{lo.x, gy, lo.y}, {hi.x, gy, lo.y}, {hi.x, gy, hi.y}, {lo.x, gy, hi.y}};
+            const glm::vec2 blo = map.BoundsMin;
+            const glm::vec2 bhi = map.BoundsMax;
+            const glm::vec3 corners[4] = {{blo.x, gy, blo.y}, {bhi.x, gy, blo.y}, {bhi.x, gy, bhi.y}, {blo.x, gy, bhi.y}};
             for (int i = 0; i < 4; ++i)
             {
                 ConsoleWorldLine(dl, vp, viewProj, corners[i], corners[(i + 1) % 4], 32, Alpha(Col::Nav, a * 0.66f), Px(1.8f));

@@ -105,10 +105,24 @@ namespace NextWandering
         float ReelSpeedMps = 2.8f;
     };
 
+    // The work area: a rectangle in engine XZ (x east, z south). The base city closes its north side.
     struct FBoundsConfig
     {
-        float HalfExtentMeters = 480.0f;
+        glm::vec2 Min{-770.0f, -640.0f};
+        glm::vec2 Max{770.0f, 770.0f};
         float WarningMarginMeters = 60.0f;
+        // How far a truck may run past the edge before the rescue crew tows it back inside.
+        float TowBackMeters = 40.0f;
+
+        // Distance to the nearest edge: positive inside, negative outside.
+        float InsideDistance(const glm::vec2& p) const
+        {
+            return std::min(std::min(p.x - Min.x, Max.x - p.x), std::min(p.y - Min.y, Max.y - p.y));
+        }
+        glm::vec2 Clamp(const glm::vec2& p, float inset = 0.0f) const
+        {
+            return glm::clamp(p, Min + glm::vec2(inset), Max - glm::vec2(inset));
+        }
     };
 
     struct FConfig

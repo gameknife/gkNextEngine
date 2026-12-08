@@ -238,6 +238,36 @@ namespace NextWandering::Ui
             return bottom;
         }
 
+        // Card button; primary = amber fill. True when clicked (never while disabled).
+        bool ConsoleButton(ImDrawList* dl, const char* id, ImVec2 min, ImVec2 max, std::string_view label, std::string_view key,
+                           bool primary, bool enabled, float a)
+        {
+            bool hot = false;
+            const bool clicked = ConsoleHit(id, min, max, &hot) && enabled;
+            ImU32 fill = Col::PlateRaised;
+            ImU32 ink = enabled ? Col::Text : Col::TextDim;
+            if (enabled && primary)
+            {
+                fill = hot ? Mix(Col::Amber, IM_COL32(255, 255, 255, 255), 0.2f) : Col::Amber;
+                ink = Col::Ink;
+            }
+            else if (enabled && hot)
+            {
+                fill = Mix(Col::PlateRaised, IM_COL32(255, 255, 255, 255), 0.1f);
+            }
+            Plate(dl, min, max, a, FPlateStyle{.Fill = fill, .Outline = (enabled && !primary) ? Col::Hairline : 0u, .Chamfer = 6.0f});
+            const ImVec2 ls = Measure(EFont::Bold, label);
+            const float kw = key.empty() ? 0.0f : KeycapWidth(key) + Px(10.0f);
+            const float cx = (min.x + max.x) * 0.5f - (ls.x + kw) * 0.5f;
+            const float cy = (min.y + max.y) * 0.5f;
+            Text(dl, EFont::Bold, ImVec2(cx, cy - ls.y * 0.5f), ink, label, a);
+            if (!key.empty())
+            {
+                Keycap(dl, ImVec2(cx + ls.x + Px(10.0f), cy - Px(12.0f)), key, a);
+            }
+            return clicked;
+        }
+
         ImU32 ConsoleSurfaceColour(uint8_t cell)
         {
             switch (cell)
@@ -290,6 +320,49 @@ namespace NextWandering::Ui
             return true;
         }
 
+        // One task of the selected contract: a lifted, flowing arc from pickup to drop site with an
+        // arrowhead; returns the arc's apex on screen (for the cargo label), or false off screen.
+        bool ConsoleTaskArc(ImDrawList* dl, const ImGuiViewport* vp, const glm::mat4& viewProj, const glm::vec3& from,
+                            const glm::vec3& to, float lift, ImU32 col, float a, float time, ImVec2& apex, ImVec2& chord)
+        {
+            constexpr int kPieces = 40;
+            ImVec2 pts[kPieces + 1];
+            bool ok[kPieces + 1];
+            const glm::vec3 base(0.0f, kConsoleBeaconM * 0.5f, 0.0f);
+            for (int i = 0; i <= kPieces; ++i)
+            {
+                const float t = static_cast<float>(i) / kPieces;
+                const glm::vec3 p = glm::mix(from, to, t) + base + glm::vec3(0.0f, std::sin(t * 3.1415927f) * lift, 0.0f);
+                ok[i] = Project(p, viewProj, vp, pts[i], 1.6f);
+            }
+            const int shift = static_cast<int>(time * 10.0f);
+            const float thick = std::max(1.5f, Px(2.6f));
+            for (int i = 0; i < kPieces; ++i)
+            {
+                if (ok[i] && ok[i + 1] && ((i + 4000 - shift) % 4) != 0)
+                {
+                    dl->AddLine(pts[i], pts[i + 1], Alpha(col, a), thick);
+                }
+            }
+            if (ok[0])
+            {
+                dl->AddCircleFilled(pts[0], Px(4.0f), Alpha(col, a), 12);
+            }
+            if (ok[kPieces] && ok[kPieces - 3])
+            {
+                glm::vec2 d(pts[kPieces].x - pts[kPieces - 3].x, pts[kPieces].y - pts[kPieces - 3].y);
+                d = glm::length(d) > 1.0e-3f ? glm::normalize(d) : glm::vec2(0.0f, 1.0f);
+                const glm::vec2 n(-d.y, d.x);
+                const float s = Px(10.0f);
+                const ImVec2 tip = pts[kPieces];
+                dl->AddTriangleFilled(tip, ImVec2(tip.x - d.x * s + n.x * s * 0.6f, tip.y - d.y * s + n.y * s * 0.6f),
+                                      ImVec2(tip.x - d.x * s - n.x * s * 0.6f, tip.y - d.y * s - n.y * s * 0.6f), Alpha(col, a));
+            }
+            apex = pts[kPieces / 2];
+            chord = ImVec2(pts[kPieces].x - pts[0].x, pts[kPieces].y - pts[0].y);
+            return ok[kPieces / 2];
+        }
+
         std::vector<FConsoleMarker> ConsoleCollectMarkers(const ImGuiViewport* vp, const glm::mat4& viewProj, const FHaulHud& haul)
         {
             std::vector<FConsoleMarker> markers;
@@ -331,6 +404,18 @@ namespace NextWandering::Ui
         void ConsoleDrawMap(ImDrawList* dl, const ImGuiViewport* vp, const glm::mat4& viewProj, const FHudSnapshot& s,
                             const std::string& hover, const std::string& selected, float a)
         {
+            // A selected contract lights up its sites and draws each task's pickup -> drop arc.
+            const FHaulHudContract* focus =
+                selected.rfind("contract:", 0) == 0 ? ConsoleFindContract(s.Haul, std::string_view(selected).substr(9)) : nullptr;
+            auto involved = [focus](const std::string& id)
+            {
+                if (!focus)
+                {
+                    return false;
+                }
+                return std::any_of(focus->Tasks.begin(), focus->Tasks.end(),
+                                   [&](const FHaulHudTask& t) { return t.From == id || t.To == id; });
+            };
             const FHaulHud& haul = s.Haul;
             const FOrbitalMapHud& map = s.Map;
             const ImVec2 o = vp->Pos;
@@ -407,14 +492,48 @@ namespace NextWandering::Ui
                 }
             }
 
+            if (focus)
+            {
+                for (size_t i = 0; i < focus->Tasks.size(); ++i)
+                {
+                    const FHaulHudTask& task = focus->Tasks[i];
+                    const FHaulHudSite* from = ConsoleFindSite(haul, task.From);
+                    const FHaulHudSite* to = ConsoleFindSite(haul, task.To);
+                    if (!from || !to || from == to)
+                    {
+                        continue;
+                    }
+                    const float dist = ConsoleFlatDistance(from->Position, to->Position);
+                    const float lift = std::clamp(dist * 0.22f, 30.0f, 160.0f) * (1.0f + 0.45f * static_cast<float>(i));
+                    const ImU32 col = task.Done ? Col::Ok : Col::Amber;
+                    ImVec2 apex{};
+                    ImVec2 chord{};
+                    if (ConsoleTaskArc(dl, vp, viewProj, from->Position, to->Position, lift, col, a * (task.Done ? 0.55f : 1.0f), time,
+                                       apex, chord))
+                    {
+                        // Cargo and count beside the arc's apex: left of a steep arc, above a flat one.
+                        const std::string label = fmt::format("{} {}/{}", task.CargoName, task.Delivered, task.Count);
+                        const ImVec2 ls = Measure(EFont::Bold, label);
+                        const bool steep = std::abs(chord.x) < std::abs(chord.y);
+                        const ImVec2 lp = steep ? ImVec2(apex.x - ls.x - Px(14.0f), apex.y - ls.y * 0.5f)
+                                                : ImVec2(apex.x - ls.x * 0.5f, apex.y - ls.y - Px(10.0f));
+                        ConsoleLabel(dl, lp, EFont::Bold, col, label, a);
+                    }
+                }
+            }
+
             // Sites: ground ring, beacon line, category badge, name.
             std::vector<ImVec2> ring;
             for (const FHaulHudSite& site : haul.Sites)
             {
                 const std::string key = "site:" + site.Id;
-                const bool hot = (key == hover);
+                const bool emph = involved(site.Id);
+                const bool hot = (key == hover) || emph;
                 const bool sel = (key == selected);
-                const ImU32 col = ConsoleRoleColour(site.Kind);
+                // Sites the selected contract does not use step back. Dimmed by colour, not alpha:
+                // UI blends in linear space and see-through plates wash out over snow.
+                const bool dim = focus && !emph && key != hover && !sel;
+                const ImU32 col = dim ? Mix(ConsoleRoleColour(site.Kind), IM_COL32(110, 118, 128, 255), 0.7f) : ConsoleRoleColour(site.Kind);
                 ImVec2 g{};
                 ImVec2 t{};
                 if (!Project(site.Position, viewProj, vp, g) ||
@@ -429,27 +548,32 @@ namespace NextWandering::Ui
                     dl->AddPolyline(ring.data(), static_cast<int>(ring.size()), Alpha(sel ? Col::Amber : col, a * 0.9f),
                                     ImDrawFlags_Closed, Px(1.6f));
                 }
-                if (site.Target && ConsoleGroundRing(vp, viewProj, site.Position, radius * (1.35f + 0.35f * pulse), 32, ring))
+                if (site.Target && !dim && ConsoleGroundRing(vp, viewProj, site.Position, radius * (1.35f + 0.35f * pulse), 32, ring))
                 {
                     dl->AddPolyline(ring.data(), static_cast<int>(ring.size()), Alpha(Col::Nav, a * (1.0f - 0.6f * pulse)),
                                     ImDrawFlags_Closed, Px(2.2f));
                 }
                 dl->AddLine(g, t, Alpha(col, a * 0.75f), Px(1.5f));
-                const float r = Px(hot || sel ? 17.0f : 13.0f);
+                const float r = Px(hot || sel ? 17.0f : (dim ? 10.0f : 13.0f));
+                if (emph && !sel)
+                {
+                    dl->AddCircle(t, r + Px(4.0f), Alpha(Col::Amber, a), 32, std::max(1.0f, Px(2.0f)));
+                }
                 ConsoleSiteBadge(dl, t, r, col, ConsoleCategoryIcon(site.Category), a, sel, pulse);
 
                 const float lx = t.x + r + Px(9.0f);
-                const float nameH = Measure(hot || sel ? EFont::Bold : EFont::Body, site.Name).y;
+                const EFont nameFont = hot || sel ? EFont::Bold : EFont::Body;
+                const float nameH = Measure(nameFont, site.Name).y;
                 const float ly = t.y - nameH * 0.5f;
-                ConsoleLabel(dl, ImVec2(lx, ly), hot || sel ? EFont::Bold : EFont::Body, hot || sel ? Col::Text : IM_COL32(206, 214, 222, 255),
-                             site.Name, a);
+                const ImU32 nameCol = hot || sel ? Col::Text : (dim ? Col::TextDim : IM_COL32(206, 214, 222, 255));
+                ConsoleLabel(dl, ImVec2(lx, ly), nameFont, nameCol, site.Name, a);
                 float below = ly + nameH + Px(4.0f);
                 if ((hot || sel) && !site.Code.empty())
                 {
                     Caption(dl, ImVec2(lx, below), Col::TextDim, site.Code, a);
                     below += Measure(EFont::Caption, "A").y + Px(3.0f);
                 }
-                if (site.Target)
+                if (site.Target && !dim)
                 {
                     ConsoleLabel(dl, ImVec2(lx, below), EFont::Body, Col::Nav, "当前目标", a);
                 }
@@ -949,8 +1073,10 @@ namespace NextWandering::Ui
         }
 
         // Detail card body; returns its height.
-        float ConsoleCardBody(ImDrawList* dl, ImVec2 min, float width, const FHudSnapshot& s, const std::string& key, float a)
+        float ConsoleCardBody(ImDrawList* dl, ImVec2 min, float width, const FHudSnapshot& s, const std::string& key, float a,
+                              FHudActions& out)
         {
+            const float bh = Px(42.0f);
             const FHaulHud& haul = s.Haul;
             const float pad = Px(20.0f);
             const float x = min.x + pad;
@@ -984,6 +1110,12 @@ namespace NextWandering::Ui
                 {
                     y = ConsoleInfoRow(dl, x, w, y, "追踪合同", "下一站", Col::Nav, a);
                 }
+                y += Px(16.0f);
+                if (ConsoleButton(dl, "##card_site_locate", ImVec2(x, y), ImVec2(x + w, y + bh), "镜头定位", "", false, true, a))
+                {
+                    out.FocusSite = site->Id;
+                }
+                y += bh;
                 return y + Px(18.0f) - min.y;
             }
 
@@ -1026,6 +1158,16 @@ namespace NextWandering::Ui
                 {
                     y += TextWrapped(dl, EFont::Body, ImVec2(x, y), Col::Nav, "完成后：" + c->Reward, w, a) + Px(4.0f);
                 }
+                if (c->State == EContractState::Active)
+                {
+                    y += Px(14.0f);
+                    if (ConsoleButton(dl, "##card_track", ImVec2(x, y), ImVec2(x + w, y + bh), c->Tracked ? "正在追踪" : "追踪此合同",
+                                      c->Tracked ? "" : "Enter", true, !c->Tracked, a))
+                    {
+                        out.TrackContract = c->Id;
+                    }
+                    y += bh;
+                }
                 return y + Px(18.0f) - min.y;
             }
 
@@ -1051,6 +1193,19 @@ namespace NextWandering::Ui
                     y = ConsoleInfoRow(dl, x, w, y, "距离", ConsoleDistance(ConsoleFlatDistance(t->Position, haul.PlayerPosition)),
                                        Col::Text, a);
                 }
+                y += Px(16.0f);
+                const float pw = std::floor(w * 0.62f);
+                if (ConsoleButton(dl, "##card_drive", ImVec2(x, y), ImVec2(x + pw - Px(4.0f), y + bh), t->Active ? "正在驾驶" : "驾驶这台",
+                                  t->Active ? "" : "Enter", true, !t->Active, a))
+                {
+                    out.DriveTruck = t->Index;
+                }
+                if (ConsoleButton(dl, "##card_truck_locate", ImVec2(x + pw + Px(4.0f), y), ImVec2(x + w, y + bh), "镜头定位", "", false,
+                                  true, a))
+                {
+                    out.FocusTruck = t->Index;
+                }
+                y += bh;
                 return y + Px(18.0f) - min.y;
             }
             return 0.0f;
@@ -1151,7 +1306,7 @@ namespace NextWandering::Ui
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 dl->ChannelsSplit(2);
                 dl->ChannelsSetCurrent(1);
-                const float bodyH = ConsoleCardBody(dl, c0, cw, s, cardKey_, ca);
+                const float bodyH = ConsoleCardBody(dl, c0, cw, s, cardKey_, ca, out);
                 bool hot = false;
                 const ImVec2 x0(c0.x + cw - Px(44.0f), c0.y + Px(10.0f));
                 const ImVec2 x1(x0.x + Px(32.0f), x0.y + Px(32.0f));

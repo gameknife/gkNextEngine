@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fmt/format.h>
 #include <limits>
 #include <optional>
@@ -1591,6 +1592,55 @@ void NextWanderingGameInstance::ApplyHudActions(const NextWandering::FHudActions
         orbitalMap_.FlyTo(actions.FocusTruck == ActiveTruck() ? vehicle_.GroundPosition()
                                                               : convoy_.CurrentPose(actions.FocusTruck).Position);
     }
+    if (!actions.TrackContract.empty())
+    {
+        TrackContractFromMap(actions.TrackContract);
+    }
+    if (actions.DriveTruck >= 0)
+    {
+        DriveTruckFromMap(actions.DriveTruck);
+    }
+}
+
+void NextWanderingGameInstance::MapPrimaryAction()
+{
+    const std::string& sel = mapConsole_.Selected;
+    if (sel.rfind("contract:", 0) == 0)
+    {
+        TrackContractFromMap(sel.substr(9));
+    }
+    else if (sel.rfind("truck:", 0) == 0)
+    {
+        DriveTruckFromMap(std::atoi(sel.c_str() + 6));
+    }
+}
+
+void NextWanderingGameInstance::TrackContractFromMap(const std::string& id)
+{
+    NextWandering::FHaulBook& book = haul_.Book();
+    const int c = book.FindContract(id);
+    if (c < 0 || c == book.Tracked() || book.State(c) != NextWandering::EContractState::Active)
+    {
+        return;
+    }
+    book.SetTracked(c);
+    hud_.Notify(NextWandering::Ui::ENoticeKind::Info, fmt::format("追踪合同：{}", book.Contracts()[static_cast<size_t>(c)].Title));
+}
+
+void NextWanderingGameInstance::DriveTruckFromMap(int index)
+{
+    if (index < 0 || index >= static_cast<int>(convoy_.Count()) || index == ActiveTruck())
+    {
+        return;
+    }
+    if (!BoardTruck(index))
+    {
+        return;
+    }
+    // The orbital descent is the hand-off: it lands on the new truck's chase camera.
+    cameraHandoff_.Cancel();
+    orbitalMap_.Close();
+    PushToast(fmt::format("已接管 {}", TruckCode(index)));
 }
 
 bool NextWanderingGameInstance::OnKey(SDL_Event& event)
@@ -1891,6 +1941,8 @@ bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat
     case SDLK_1: mapConsole_.Tab = NextWandering::EMapTab::Contracts; return true;
     case SDLK_2: mapConsole_.Tab = NextWandering::EMapTab::Fleet; return true;
     case SDLK_3: mapConsole_.Tab = NextWandering::EMapTab::Sites; return true;
+    case SDLK_RETURN:
+    case SDLK_KP_ENTER: MapPrimaryAction(); return true;
     // Truck and suit keys (T, E, F, B, gears...) do nothing from orbit.
     default: return false;
     }

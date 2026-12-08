@@ -38,6 +38,8 @@ namespace NextWandering
         std::string Hover;                 // map marker under the cursor this frame ("" none)
         std::string FocusSite;             // fly the map camera over this site
         int FocusTruck = -1;               // ... or over this truck
+        std::string TrackContract;         // make this contract the tracked one
+        int DriveTruck = -1;               // board this truck and drop out of the map
     };
 }
 

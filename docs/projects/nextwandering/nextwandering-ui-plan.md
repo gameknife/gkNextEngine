@@ -9,7 +9,7 @@ last_updated: 2026-12-08
 
 # NextWandering UI 重设计计划
 
-设计见 [nextwandering-ui-design.md](nextwandering-ui-design.md)。W7-1（UI kit）、W7-2（驾驶 / 步行 HUD）、W7-3（电影模式）、W7-4（管理主界面外壳）已完成。一步一个提交，提交信息带编号（如
+设计见 [nextwandering-ui-design.md](nextwandering-ui-design.md)。W7-1（UI kit）、W7-2（驾驶 / 步行 HUD）、W7-3（电影模式）、W7-4（管理主界面外壳）、W7-5（合同追踪与车队）已完成。一步一个提交，提交信息带编号（如
 `nextwandering: ui kit (W7-1)`）。每步合入前都要：
 
 - `./gnb.sh build NextWandering`（改到单测源时加 `gkNextUnitTests`，并跑 `gkNextUnitTests "[NextWandering]"`）
@@ -19,6 +19,5 @@ last_updated: 2026-12-08
 
 | 编号 | 内容 | 完成标准 |
 | --- | --- | --- |
-| W7-5 | 合同板与车队：合同详情卡加"追踪"按钮、选中合同高亮站点并画每个任务的取货 → 交付航线（`FHaulHudTask` 已带 `From`/`To`）；车队详情卡加"驾驶这台"（`FHudActions::DriveTruck` → `BoardTruck`）、"镜头跟随" | 脚本：打开全图 → 选合同 → 追踪变化；选车 → 驾驶这台 → 模式为 `drive` 且是那台车 |
-| W7-6 | 站点信息卡与 N-017 全局进度：供需、交付进度、世界变化、加油状态；`systems` 数据与进度环 | 站点卡截图；`n017Progress` 查询随交付变化 |
+| W7-6 | 站点信息卡与 N-017 全局进度：供需、交付进度、世界变化、加油状态，站点卡加"设为目标"（`Enter` 同）；`systems` 数据与进度环 | 站点卡截图；`n017Progress` 查询随交付变化 |
 | W7-7 | 收尾：agent 查询（`mapTab` / `mapSelected` / `n017Progress`）写进 AGENT_GUIDE，设计文档定稿，删除本计划 | 文档与代码一致；本文件删除 |

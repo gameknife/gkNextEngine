@@ -94,6 +94,11 @@ private:
     bool OnMapKey(SDL_Keycode key, bool down, bool repeat);
     // Requests from the map console (tab, selection, camera focus), applied after the HUD draws.
     void ApplyHudActions(const NextWandering::FHudActions& actions);
+    // Enter on the map: the selection's main action (track the contract, drive the truck).
+    void MapPrimaryAction();
+    void TrackContractFromMap(const std::string& id);
+    // Board a truck from the console: the map closes and the camera descends onto its chase view.
+    void DriveTruckFromMap(int index);
     void SyncCargoLoad();
     // Truck whose bay the HUD and queries show: the one in play, else the one driven last.
     int HaulTruck() const;

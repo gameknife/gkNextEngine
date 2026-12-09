@@ -88,6 +88,8 @@ TERR = ["gkterr1", [sizeX, sizeY], [cellsX, cellsY], seed,
   新雪。雪线在 `0.6 × paletteSpan` 以上（所以底色要铺 `grass` 而不是 `snow`，山脊才会自己转白、
   地图上读得出起伏），陡于 33° 的面露岩；`unpavedRoads`，细节道路的车辙层用 `terrain_road_snow`
   （压实雪），不出沥青。NextWandering 把地表映射成玩法路况，见 [NextWandering](NextWandering.md)。
+  `gk_terrain(TERR, detail = true, snow_cover = true)` 可为极地雪岩地表启用连续积雪，南极长镜头使用该外观。
+  坡度、坡向与世界空间噪声决定积雪覆盖，地形高度、碰撞、biome 和道路贴花沿用原数据。
 - **内外两圈地形套接**（细节内圈 + 粗外圈背景）：渲染网格的顶点会在格内抖动最多 0.35 格（只有地形自己
   最外一圈不抖），所以外圈在内圈边界上的那一圈顶点并不老老实实停在接缝上，往里抖就采到下沉区、在接缝处
   露出内圈深色的裙边。外圈要在内圈边界**往里再保持一格同高**（高 0.2 m 盖住裙边）后才下沉，内圈最外一格

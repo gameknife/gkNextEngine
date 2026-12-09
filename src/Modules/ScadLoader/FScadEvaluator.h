@@ -61,6 +61,7 @@ namespace Assets::Scad
         // the GI bake, so sun and sky reach the room behind it.
         bool castShadows = true;
         std::shared_ptr<const FCylindricalTextureProjection> cylindricalProjection;
+        bool mountainSnow = false;
     };
 
     // Folds a gk_texture() print and a surface style into a color/surface bucket
@@ -82,6 +83,10 @@ namespace Assets::Scad
         if (!material.castShadows)
         {
             mix(0x6A55C0DE5EE7B100ULL);
+        }
+        if (material.mountainSnow)
+        {
+            mix(0x606BAF041359BF20ULL);
         }
         if (!material.style.IsDefault())
         {

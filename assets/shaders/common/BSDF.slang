@@ -270,6 +270,13 @@ public FBSDFContext BuildBSDFContext(Vertex vertex, Material material, float3 in
     context.Sheen = MaterialSheen(material);
     context.TerminatorOffset = 0.0f;
 
+    if (HasMountainSnow(material))
+    {
+        const FMountainSnowSample surface = SampleMountainSnow(vertex, incomingRayDirection);
+        context.BaseColor = surface.Albedo;
+        context.PerceptualRoughness = surface.Roughness;
+        context.Normal = context.FrontFace ? surface.Normal : -surface.Normal;
+    }
     if (material.DiffuseTextureId >= 0)
     {
         context.BaseColor *= Bindless.GetSampleTexture(material.DiffuseTextureId)

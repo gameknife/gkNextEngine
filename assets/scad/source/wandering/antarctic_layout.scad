@@ -47,7 +47,7 @@ function wa_ground(x, y) =
     let (k = wa_tile_index(x, y))
         gk_terrain_height(wa_tile_terr(k), x - WA_TILES[k][0], y - WA_TILES[k][1]);
 
-module wa_terrain_piece(terr) { gk_terrain(terr, detail = true); }
+module wa_terrain_piece(terr) { gk_terrain(terr, detail = true, snow_cover = true); }
 
 module wa_terrain()
 {

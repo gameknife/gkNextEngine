@@ -441,7 +441,7 @@ def write_layout(tiles, h):
     L.append("    let (k = wa_tile_index(x, y))")
     L.append("        gk_terrain_height(wa_tile_terr(k), x - WA_TILES[k][0], y - WA_TILES[k][1]);")
     L.append("")
-    L.append("module wa_terrain_piece(terr) { gk_terrain(terr, detail = true); }")
+    L.append("module wa_terrain_piece(terr) { gk_terrain(terr, detail = true, snow_cover = true); }")
     L.append("")
     L.append("module wa_terrain()")
     L.append("{")

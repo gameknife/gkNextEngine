@@ -44,6 +44,10 @@ namespace Assets
         Material ScadMaterialFromColor(const glm::vec4& color, const Scad::ScadMaterialProperties& properties)
         {
             const glm::vec3 rgb(color.r, color.g, color.b);
+            if (properties.mountainSnow)
+            {
+                return Material::MountainSnow(rgb);
+            }
             const float alpha = color.a;
             const float roughness = std::clamp(
                 alpha < 0.99f && !properties.explicitParameters ? 0.0f : properties.roughness, 0.0f, 1.0f);

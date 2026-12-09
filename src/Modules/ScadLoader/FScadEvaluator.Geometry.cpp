@@ -485,6 +485,27 @@ namespace Assets::Scad::EvalDetail
         // and roads are drawn as smooth draped ribbons instead of a staircase
         // of road-coloured cells. Without it the terrain renders as before.
         const bool detail = Arg(inst, "detail", -1).IsTruthy();
+        const bool snowCover = data->spec.palette == "polar" && Arg(inst, "snow_cover", -1).IsTruthy();
+
+        // Use the same slope at shared vertices, including those on a biome boundary.
+        // Position, collision and gameplay biomes still come from the original mesh.
+        TriSoup terrainNormals;
+        const auto gridIndex = [&](int x, int y) { return static_cast<size_t>(y) * data->vertsX + x; };
+        if (snowCover)
+        {
+            terrainNormals.resize(data->verts.size());
+            for (int y = 0; y < data->vertsY; ++y)
+            {
+                for (int x = 0; x < data->vertsX; ++x)
+                {
+                    const glm::dvec3 dx = data->verts[gridIndex(std::min(x + 1, data->vertsX - 1), y)] -
+                                          data->verts[gridIndex(std::max(x - 1, 0), y)];
+                    const glm::dvec3 dy = data->verts[gridIndex(x, std::min(y + 1, data->vertsY - 1))] -
+                                          data->verts[gridIndex(x, std::max(y - 1, 0))];
+                    terrainNormals[gridIndex(x, y)] = glm::normalize(glm::cross(dx, dy));
+                }
+            }
+        }
 
         GeomList out;
         auto emit = [&](const FTerrainData::ColoredTris& src, bool water, bool decal, const glm::vec4* colorOverride,
@@ -495,8 +516,25 @@ namespace Assets::Scad::EvalDetail
             TriSoup soup = src.tris; // MakeGeom consumes; cached data stays intact
             const glm::dvec4 surfaceColor = water && hasWaterColor ? waterColor
                                           : colorOverride ? glm::dvec4(*colorOverride) : glm::dvec4(src.color);
-            const std::string materialName = nameOverride ? std::string(nameOverride) : src.materialName;
-            GeomList part = MakeGeom(std::move(soup), xform, surfaceColor, true);
+            std::string materialName = nameOverride ? std::string(nameOverride) : src.materialName;
+            const bool mountainSnow = snowCover && !water && !decal &&
+                (materialName == "terrain_snow_crust" || materialName == "terrain_snow_deep" ||
+                 materialName == "terrain_snow" || materialName == "terrain_rock" || materialName == "terrain_rock_high");
+            TriSoup normals;
+            if (mountainSnow)
+            {
+                const glm::dvec2 toGrid = glm::dvec2(data->spec.cells) / data->spec.size;
+                normals.reserve(soup.size());
+                for (const glm::dvec3& point : soup)
+                {
+                    // Grid jitter stays within half a cell, so nearest recovers the source vertex.
+                    const glm::ivec2 grid(glm::round((glm::dvec2(point) + data->spec.size * 0.5) * toGrid));
+                    const glm::ivec2 clamped = glm::clamp(grid, glm::ivec2(0), data->spec.cells);
+                    normals.push_back(terrainNormals[gridIndex(clamped.x, clamped.y)]);
+                }
+                materialName = "terrain_mountain_snow";
+            }
+            GeomList part = MakeGeom(std::move(soup), xform, surfaceColor, true, mountainSnow ? &normals : nullptr);
             for (ColoredSoup& cs : part)
             {
                 cs.faceted = true;
@@ -506,6 +544,10 @@ namespace Assets::Scad::EvalDetail
                 if (water && hasWaterMaterial)
                 {
                     cs.material = waterMaterial;
+                }
+                else if (mountainSnow)
+                {
+                    cs.material.mountainSnow = true;
                 }
                 else if (detail && !water)
                 {

@@ -5,6 +5,7 @@ import Shader.VisibilityBuffer;
 module PathTracing;
 
 #include "common/BasicTypes.slang"
+__include "common/MountainSnow.slang";
 __include "common/BSDF.slang";
 __include "common/Interfaces.slang";
 __include "common/SceneSampling.slang";

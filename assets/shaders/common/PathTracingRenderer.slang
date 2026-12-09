@@ -508,6 +508,10 @@ public struct FPathTracingRenderer{
         }
         if (hitMat.MaterialModel == MaterialDiffuseLight || !chanceReflect)
         {
+            if (HasMountainSnow(hitMat))
+            {
+                hitAlbedo.rgb = SampleMountainSnow(inVertex, traceDir).Albedo;
+            }
             rayColor *= hitAlbedo;
         }
         if (backFace && mat.MaterialModel != MaterialDielectric)
@@ -839,11 +843,19 @@ public struct FPathTracingRenderer{
             primaryMotionPixels_ = motion * size_;
             float4 gbuffer = float4(0, 0, 0, 0);
             hasPrimaryGroundMark_ = Common.FetchGBuffer(hitPrimaryVertex_, material, hitPrimaryNode_, primaryRayDir_, primaryAlbedo_, gbuffer);
-            outputContext = BuildBSDFContext(hitPrimaryVertex_, material, primaryRayDir_);
-            if (hasPrimaryGroundMark_)
+            if (HasMountainSnow(material))
             {
-                outputContext.BaseColor = primaryAlbedo_.rgb;
-                outputContext.PerceptualRoughness = gbuffer.a;
+                outputContext = BuildBSDFContextFromSurface(hitPrimaryVertex_.Position, gbuffer.rgb, primaryRayDir_,
+                    material, primaryAlbedo_.rgb, gbuffer.a, material.Metalness);
+            }
+            else
+            {
+                outputContext = BuildBSDFContext(hitPrimaryVertex_, material, primaryRayDir_);
+                if (hasPrimaryGroundMark_)
+                {
+                    outputContext.BaseColor = primaryAlbedo_.rgb;
+                    outputContext.PerceptualRoughness = gbuffer.a;
+                }
             }
             primaryRoughness_ = outputContext.PerceptualRoughness;
             primaryMetalness_ = outputContext.Metalness;

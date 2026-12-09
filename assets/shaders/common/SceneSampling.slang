@@ -240,6 +240,13 @@ namespace Common
             float4 mra = Bindless.GetSampleTexture(inMaterial.MRATextureId).SampleLevel(inVertex.TexCoord, 0);
             roughness = roughness * mra.g;
         }
+        if (HasMountainSnow(inMaterial))
+        {
+            const FMountainSnowSample surface = SampleMountainSnow(inVertex, rayDir);
+            outAlbedo.rgb = surface.Albedo;
+            roughness = surface.Roughness;
+            inVertex.Normal = surface.Normal;
+        }
         const uint groundLayer = (proxy.reserved2 >> NODE_PROXY_GROUND_MARK_LAYER_SHIFT) & NODE_PROXY_GROUND_MARK_LAYER_MASK;
         const uint64_t markAtlas = Bindless.GetGpuscene().Camera[0].GroundMarkAtlas;
         bool marked = false;

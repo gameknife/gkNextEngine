@@ -177,7 +177,8 @@ namespace
             Assets::Material& m = entry.gpuMaterial_;
             if (m.MaterialModel == Assets::Material::Enum::DiffuseLight ||
                 m.MaterialModel == Assets::Material::Enum::Dielectric ||
-                m.MaterialModel == Assets::Material::Enum::Metallic)
+                m.MaterialModel == Assets::Material::Enum::Metallic ||
+                m.HasMountainSnow())
             {
                 continue;
             }

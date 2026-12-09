@@ -32,6 +32,8 @@ namespace Assets
 
     struct alignas(16) Material final
     {
+        static constexpr float mountainSnowProfile = -1.0f;
+
         static Material Lambertian(const glm::vec3& diffuse, const int32_t textureId = -1)
         {
             return Material{glm::vec4(diffuse, 1), textureId, -1, -1, -1, 1.0f, 1.f, Enum::Lambertian, 0};
@@ -58,6 +60,15 @@ namespace Assets
         {
             return Material{glm::vec4(diffuse, 1), textureId, -1, -1, -1, fuzziness, 1.45f, Enum::Mixture, 0, 1.45f};
         }
+
+        static Material MountainSnow(const glm::vec3& diffuse)
+        {
+            Material material = Mixture(diffuse, 0.88f);
+            material.Reserved3 = mountainSnowProfile;
+            return material;
+        }
+
+        bool HasMountainSnow() const { return MaterialModel == Enum::Mixture && Reserved3 == mountainSnowProfile; }
 
         // The opaque surface every SCAD-authored colour becomes. Without a style it is the
         // historical mapping: roughness 1 and metalness 0 is a Lambertian, anything else a
@@ -145,7 +156,7 @@ namespace Assets
         float RefractionIndex2;
         float NormalTextureScale;
         float Reserved2; // Lambertian: foliage transmission [0,1]; Mixture: subsurface wrap [0,1]
-        float Reserved3; // Lambertian: foliage thickness in metres [0,0.3]; Mixture: sheen [0,1]
+        float Reserved3; // Lambertian: foliage thickness in metres [0,0.3]; Mixture: sheen [0,1] or mountainSnowProfile
     };
 
     // For upper usage

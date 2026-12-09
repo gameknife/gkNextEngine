@@ -1,0 +1,51 @@
+{
+  "name": "nextwandering-antarctic-smoke",
+  "target": "NextWandering",
+  "scene": "assets/scad/source/wandering/longtake_antarctic.scad",
+  "tags": ["nextwandering"],
+  "defaults": {
+    "waitFrames": 2,
+    "stepTimeoutMs": 30000
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "steps": [
+    { "type": "log", "message": "1. The antarctic scene selects the second take and binds its rail" },
+    { "type": "assert", "query": "game.take", "op": "eq", "value": "antarctic" },
+    { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },
+    { "type": "assert", "query": "game.camKeyCount", "op": "ge", "value": 40 },
+
+    { "type": "log", "message": "2. Memorial plaza (t=1s): ground layer up" },
+    { "type": "cvar", "name": "nw.shotTime", "set": 1.0 },
+    { "type": "wait-frames", "n": 30 },
+    { "type": "assert", "query": "game.earthLayer", "op": "eq", "value": false },
+    { "type": "screenshot", "out": "screenshots/nw_antarctic_plaza" },
+
+    { "type": "log", "message": "3. Over the radome towards the shaft (t=27s)" },
+    { "type": "cvar", "name": "nw.shotTime", "set": 27.0 },
+    { "type": "wait-frames", "n": 30 },
+    { "type": "assert", "query": "game.beat", "op": "ge", "value": 3 },
+    { "type": "assert", "query": "game.earthLayer", "op": "eq", "value": false },
+    { "type": "screenshot", "out": "screenshots/nw_antarctic_radome" },
+
+    { "type": "log", "message": "4. After the aurora swap (t=61s): Earth layer up, sun on the limb" },
+    { "type": "cvar", "name": "nw.shotTime", "set": 61.0 },
+    { "type": "wait-frames", "n": 30 },
+    { "type": "assert", "query": "game.earthLayer", "op": "eq", "value": true },
+    { "type": "screenshot", "out": "screenshots/nw_antarctic_limb" },
+
+    { "type": "log", "message": "5. The whole array burning (t=72s)" },
+    { "type": "cvar", "name": "nw.shotTime", "set": 72.0 },
+    { "type": "wait-frames", "n": 30 },
+    { "type": "assert", "query": "game.earthLayer", "op": "eq", "value": true },
+    { "type": "screenshot", "out": "screenshots/nw_antarctic_ignition" },
+
+    { "type": "log", "message": "6. Tab leaves the shot for free roam on the plaza" },
+    { "type": "cvar", "name": "nw.shotTime", "set": -1.0 },
+    { "type": "key", "code": "TAB" },
+    { "type": "wait-frames", "n": 20 },
+    { "type": "assert", "query": "game.mode", "op": "eq", "value": "foot" }
+  ]
+}

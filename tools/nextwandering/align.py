@@ -10,6 +10,9 @@ beats, `t_<shot seconds, 2 decimals>.jpg` such as `t_12.75.jpg` for times; shot 
 reference video time - 2.75 s), it writes side-by-side + 50% overlay comparison sheets.
 Reference footage stays outside the repository and the paks.
 
+`--take antarctic` captures the second long take (scene longtake_antarctic.scad, references in
+`external/nextwandering2_ref/`, shot time = reference video time - 260.83 s).
+
 `--view "x,y,z>tx,ty,tz"` (SCAD coordinates) frames any corner of the map with the free camera
 instead of the film camera, at each `--times` shot time (machines and route vehicles still follow
 the shot clock); those captures are `v_<time>.jpg` and get no comparison sheet.
@@ -25,6 +28,12 @@ import tempfile
 from pathlib import Path
 
 BEAT_TIMES = [0.0, 5.0, 9.0, 16.8, 21.3, 26.3, 30.15, 34.3, 41.3, 48.3]
+# Second long take: scene, reference directory and beat starts (gameplay.json takes[].shot.beatTimes)
+TAKES = {
+    "surface": {"scene": "", "ref": "nextwandering_ref", "beats": BEAT_TIMES},
+    "antarctic": {"scene": "assets/scad/source/wandering/longtake_antarctic.scad", "ref": "nextwandering2_ref",
+                  "beats": [0.0, 8.0, 14.0, 21.0, 27.0, 35.0, 39.0, 52.0, 57.5, 67.5]},
+}
 
 
 def parse_beats(spec: str) -> list[int]:
@@ -78,11 +87,14 @@ def main() -> int:
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--ui", action="store_true", help="Include ImGui HUD / letterbox in captures")
     parser.add_argument("--view", default="", help="Free camera 'x,y,z>tx,ty,tz' (SCAD) instead of the film camera")
+    parser.add_argument("--take", default="surface", choices=sorted(TAKES), help="Which long take to capture")
     args = parser.parse_args()
+    take = TAKES[args.take]
+    beat_times = take["beats"]
 
     repo_root = Path(__file__).resolve().parents[2]
     out_dir = repo_root / "out" / "nextwandering" / "align"
-    ref_dir = repo_root / "external" / "nextwandering_ref"
+    ref_dir = repo_root / "external" / take["ref"]
     out_dir.mkdir(parents=True, exist_ok=True)
 
     if args.view and not args.times:
@@ -92,7 +104,7 @@ def main() -> int:
         prefix = "v" if args.view else "t"
         captures = [(f"{prefix}_{t:.2f}", t) for t in parse_times(args.times)]
     else:
-        captures = [(f"beat_{b}", BEAT_TIMES[b - 1]) for b in parse_beats(args.beats)]
+        captures = [(f"beat_{b}", beat_times[b - 1]) for b in parse_beats(args.beats)]
     if not captures:
         print(f"No valid beats selected (1..{len(BEAT_TIMES)}).", file=sys.stderr)
         return 1
@@ -123,6 +135,8 @@ def main() -> int:
         "viewport": {"width": args.width, "height": args.height},
         "steps": steps,
     }
+    if take["scene"]:
+        script["scene"] = take["scene"]
 
     with tempfile.NamedTemporaryFile("w", suffix=".agentscript.json", delete=False, encoding="utf-8") as tmp:
         json.dump(script, tmp, indent=2)

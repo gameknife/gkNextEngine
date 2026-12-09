@@ -125,17 +125,38 @@ namespace NextWandering
         }
     };
 
+    // One long take: its scene, camera path, beats, music and walkable area. The film has two:
+    // "surface" (the root keys of gameplay.json) and "antarctic" (the `takes` array).
+    struct FTakeConfig
+    {
+        std::string Id = "surface";
+        std::string ScenePath = "assets/scad/source/wandering/longtake_surface.scad";
+        FShotConfig Shot{};
+        // Local music file (next to the executable's writable data, never shipped).
+        std::string Music = "longtake.wav";
+        FBoundsConfig Bounds{};
+    };
+
     struct FConfig
     {
+        // Active take; SelectTake copies a take's values into these.
         std::string ScenePath = "assets/scad/source/wandering/longtake_surface.scad";
         std::string PlayerRigPath = "assets/scad/characters/we_suit.scad";
+        std::string Music = "longtake.wav";
         FShotConfig Shot{};
         FAtmosphereConfig Atmosphere{};
         FVehicleConfig Vehicle{};
         FSurfacesConfig Surfaces{};
         FWinchConfig Winch{};
         FBoundsConfig Bounds{};
+        std::vector<FTakeConfig> Takes;
+        int ActiveTake = 0;
 
         bool Load(const std::string& assetPath);
+        int FindTake(const std::string& id) const;
+        // Take whose scene is `scenePath` (compared by file name, so --scene may be any path form).
+        int FindTakeByScene(const std::string& scenePath) const;
+        void SelectTake(int index);
+        const std::string& TakeId() const;
     };
 }

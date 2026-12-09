@@ -11,13 +11,27 @@ struct PlasmaPushConstants
     float Time;
     float4 OriginRadius;
     float Ignition;
+    float Pad0;
+    float Pad1;
+    float Pad2;
+    float4 AxisAurora;   // Polar: xyz pole axis (centre -> pole), w aurora strength
+    float4 IgniteWave;   // Polar: xyz ignition wave origin (centre -> origin), w wave start time
+    float4 PolarParams;  // Polar: surface glow, longest jet (m), night city lights, wave seconds per quarter turn
 };
 
 [[vk::push_constant]] ConstantBuffer<PlasmaPushConstants> push;
 
 static const uint ignitionField = 1u;
+static const uint polarField = 3u;
 static const uint pilotCount = 22u;
 static const uint orbitalCount = 300u;
+// Polar array: clusters of two jets on concentric rings around the pole (colatitude in degrees).
+static const uint polarRingCount = 9u;
+static const float polarRingColat[9] = { 4.5f, 9.5f, 15.5f, 22.0f, 29.5f, 38.0f, 47.5f, 58.5f, 71.0f };
+static const uint polarRingClusters[9] = { 24u, 52u, 84u, 120u, 158u, 196u, 236u, 272u, 300u };
+static const uint polarClusterCount = 1442u;
+static const uint polarBeamCount = polarClusterCount * 2u;
+static const uint maxTilePlumes = 1024u;
 static const uint neighborCount = 12u;
 static const uint fullBeamCount = 226u;
 static const float goldenAngle = 2.39996323f;
@@ -34,15 +48,91 @@ struct PlasmaPlume
 };
 
 groupshared uint tilePlumeCount;
-groupshared uint tilePlumes[orbitalCount];
+groupshared uint tilePlumes[maxTilePlumes];
 
 float RandomPlume(uint index, float channel)
 {
     return CloudHash(float3(float(index) + 7.0f, channel + 22.0f, float(index % 17u) + channel));
 }
 
+struct PolarFrame
+{
+    float3 Axis;
+    float3 U;
+    float3 V;
+};
+
+PolarFrame MakePolarFrame()
+{
+    PolarFrame frame;
+    frame.Axis = normalize(push.AxisAurora.xyz);
+    const float3 helper = abs(frame.Axis.y) < 0.9f ? float3(0.0f, 1.0f, 0.0f) : float3(1.0f, 0.0f, 0.0f);
+    frame.U = normalize(cross(frame.Axis, helper));
+    frame.V = cross(frame.Axis, frame.U);
+    return frame;
+}
+
+float3 PolarDirection(PolarFrame frame, float colatitude, float azimuth)
+{
+    return frame.Axis * cos(colatitude) + (frame.U * cos(azimuth) + frame.V * sin(azimuth)) * sin(colatitude);
+}
+
+// Seconds after the wave start at which the ground at `normal` ignites.
+float PolarIgnitionDelay(float3 normal)
+{
+    const float angle = acos(clamp(dot(normal, normalize(push.IgniteWave.xyz)), -1.0f, 1.0f));
+    return angle / 1.5707963f * push.PolarParams.w;
+}
+
+PlasmaPlume MakePolarPlume(uint index)
+{
+    PlasmaPlume plume;
+    const uint cluster = index / 2u;
+    const uint member = index % 2u;
+    plume.Phase = RandomPlume(cluster, 1.0f);
+    uint ring = 0u;
+    uint start = 0u;
+    [loop]
+    for (; ring < polarRingCount - 1u; ++ring)
+    {
+        if (cluster < start + polarRingClusters[ring])
+        {
+            break;
+        }
+        start += polarRingClusters[ring];
+    }
+    const float slots = float(polarRingClusters[ring]);
+    const float slot = float(cluster - start);
+    const float colatitude = radians(polarRingColat[ring] + (RandomPlume(cluster, 11.0f) - 0.5f) * 0.7f);
+    float azimuth = (slot + 0.5f + (RandomPlume(cluster, 12.0f) - 0.5f) * 0.45f) * 6.2831853f / slots +
+        float(ring) * 0.37f;
+    // The two jets of a cluster stand side by side along the ring, ~0.25 deg apart.
+    azimuth += (float(member) - 0.5f) * radians(0.25f) / max(sin(colatitude), 0.05f);
+
+    const PolarFrame frame = MakePolarFrame();
+    const float radius = push.OriginRadius.w;
+    const float worldScale = radius / 6371.0f;
+    const float3 normal = PolarDirection(frame, colatitude, azimuth);
+    plume.Axis = normal;
+    plume.Base = push.OriginRadius.xyz + normal * (radius + 1.0f * worldScale);
+
+    const float appear = push.IgniteWave.w + PolarIgnitionDelay(normal) + RandomPlume(cluster, 13.0f) * 0.35f;
+    const float age = push.Time - appear;
+    const float visible = smoothstep(0.0f, 0.4f, age);
+    const float grow = smoothstep(0.0f, 1.6f, age);
+    const float flash = visible * exp(-max(age, 0.0f) * 2.6f);
+    plume.Height = push.PolarParams.y * lerp(0.42f, 1.0f, RandomPlume(cluster, 14.0f)) * lerp(0.08f, 1.0f, grow);
+    plume.Radius = lerp(5.0f, 8.5f, plume.Phase) * worldScale;
+    plume.Power = visible * (140.0f + 260.0f * flash) * lerp(0.75f, 1.0f, RandomPlume(index, 15.0f));
+    return plume;
+}
+
 PlasmaPlume MakePlume(uint index)
 {
+    if (push.Field == polarField)
+    {
+        return MakePolarPlume(index);
+    }
     PlasmaPlume plume;
     plume.Base = push.OriginRadius.xyz;
     plume.Axis = float3(0.0f, 1.0f, 0.0f);
@@ -185,10 +275,11 @@ float3 PlumeRadiance(PlasmaPlume plume, float3 origin, float3 ray, float surface
     const float pathWidth = haloWidth / sqrt(max(acrossSpeedSquared, 0.005f));
     const float path = saturate((min(end, beamDistance + pathWidth) - max(start, beamDistance - pathWidth)) /
                                 max(pathWidth * 1.5f, 1.0e-4f));
+    const bool polar = push.Field == polarField;
     const float3 coreColor = warm ? lerp(float3(1.0f, 0.66f, 0.27f), float3(1.0f, 0.91f, 0.83f),
-        smoothstep(12.0f, 280.0f, height)) : float3(0.40f, 0.68f, 1.0f);
+        smoothstep(12.0f, 280.0f, height)) : (polar ? float3(0.62f, 0.88f, 1.0f) : float3(0.40f, 0.68f, 1.0f));
     const float3 haloColor = warm ? lerp(float3(1.0f, 0.23f, 0.042f), float3(0.66f, 0.42f, 1.0f),
-        smoothstep(60.0f, 570.0f, height)) : float3(0.10f, 0.35f, 1.0f);
+        smoothstep(60.0f, 570.0f, height)) : (polar ? float3(0.16f, 0.52f, 1.0f) : float3(0.10f, 0.35f, 1.0f));
     return (coreColor * core + haloColor * halo) * (plume.Power * path * pulse * baseFade * tip);
 }
 
@@ -242,6 +333,144 @@ float PlasmaTransmittance(UniformBufferObject camera, float3 origin, float3 ray,
     return transmittance;
 }
 
+float Square(float x)
+{
+    return x * x;
+}
+
+// The engine network seen on the surface: bright ring bands of densely packed engines, radial
+// spokes between them and a sparkle of individual nozzles, lit by the ignition wave. Before the
+// wave, a few warm city lights on the night side.
+float3 PolarSurfaceRadiance(float3 position, float distance, float footprint)
+{
+    const float3 centre = push.OriginRadius.xyz;
+    const float radius = push.OriginRadius.w;
+    const float3 offset = position - centre;
+    const float r = length(offset);
+    if (r > radius * 1.03f || r < radius * 0.9f)
+    {
+        return float3(0.0f);
+    }
+    const float worldScale = radius / 6371.0f;
+    const float3 normal = offset / r;
+    const PolarFrame frame = MakePolarFrame();
+    const float colatitude = acos(clamp(dot(normal, frame.Axis), -1.0f, 1.0f));
+    const float azimuth = atan2(dot(normal, frame.V), dot(normal, frame.U));
+    const float pixel = max(distance * footprint, 1.0e-3f);
+
+    float3 radiance = float3(0.0f);
+    const float age = push.Time - push.IgniteWave.w - PolarIgnitionDelay(normal);
+    const float active = smoothstep(-0.2f, 0.9f, age);
+    if (active > 0.0f && push.PolarParams.x > 0.0f)
+    {
+        float bands = 0.0f;
+        [unroll]
+        for (uint k = 0u; k < polarRingCount; ++k)
+        {
+            const float across = (colatitude - radians(polarRingColat[k])) * radius;
+            const float width = 70.0f * worldScale;
+            bands += exp(-Square(across) / (width * width + pixel * pixel));
+        }
+        // 48 spokes from the pole outwards, thin, footprint-filtered.
+        const float spokeCell = azimuth / 6.2831853f * 48.0f;
+        const float spokeAcross = (frac(spokeCell) - 0.5f) / 48.0f * 6.2831853f * sin(colatitude) * radius;
+        const float spokeWidth = 14.0f * worldScale;
+        const float filteredSpoke = sqrt(spokeWidth * spokeWidth + pixel * pixel);
+        const float spokes = exp(-Square(spokeAcross / filteredSpoke)) * (spokeWidth / filteredSpoke) *
+            smoothstep(radians(2.0f), radians(7.0f), colatitude);
+        // Individual nozzles: a jittered dot per 0.32 deg cell, two of three cells occupied.
+        const float cellSize = radians(0.32f);
+        const float2 cellCoord = float2(colatitude / cellSize, azimuth * sin(colatitude) / cellSize);
+        const float2 cell = floor(cellCoord);
+        const float occupied = step(0.34f, CloudHash(float3(cell, 3.7f)));
+        const float2 jitter = float2(CloudHash(float3(cell, 5.1f)), CloudHash(float3(cell, 8.3f))) * 0.6f + 0.2f;
+        const float dotDistance = length(cellCoord - cell - jitter) * cellSize * radius;
+        const float dotRadius = 6.0f * worldScale;
+        const float filteredDot = sqrt(dotRadius * dotRadius + pixel * pixel);
+        const float sparkle = occupied * exp(-Square(dotDistance / filteredDot)) *
+            Square(dotRadius / filteredDot) * lerp(0.6f, 1.6f, CloudHash(float3(cell, 9.9f)));
+        const float flash = exp(-max(age, 0.0f) * 1.8f);
+        const float glow = 0.11f + bands * (0.45f + 2.5f * sparkle) + spokes * 0.45f + sparkle * 1.4f;
+        radiance += float3(0.42f, 0.80f, 1.0f) * (glow * (1.0f + flash) * active * push.PolarParams.x);
+    }
+    if (push.PolarParams.z > 0.0f && active < 1.0f)
+    {
+        const float cellSize = radians(0.55f);
+        const float2 cellCoord = float2(colatitude / cellSize, azimuth * sin(colatitude) / cellSize);
+        const float2 cell = floor(cellCoord);
+        const float lit = step(0.955f, CloudHash(float3(cell, 21.4f)));
+        const float dotDistance = length(cellCoord - cell - 0.5f) * cellSize * radius;
+        const float dotRadius = 4.0f * worldScale;
+        const float filteredDot = sqrt(dotRadius * dotRadius + pixel * pixel);
+        radiance += float3(1.0f, 0.55f, 0.20f) * (lit * exp(-Square(dotDistance / filteredDot)) *
+            Square(dotRadius / filteredDot) * push.PolarParams.z * (1.0f - active));
+    }
+    return radiance;
+}
+
+// Aurora curtains over the polar oval: thin vertical sheets with a sharp lower edge and fine rays,
+// pink-white at the base fading to magenta at the top.
+float3 PolarAuroraRadiance(float3 origin, float3 ray, float surfaceDistance)
+{
+    const float strength = push.AxisAurora.w;
+    if (strength <= 0.0f)
+    {
+        return float3(0.0f);
+    }
+    const float3 centre = push.OriginRadius.xyz;
+    const float radius = push.OriginRadius.w;
+    const float worldScale = radius / 6371.0f;
+    const float bottom = radius * 1.014f;
+    const float top = radius * 1.048f;
+    const float3 relative = origin - centre;
+    const float b = dot(relative, ray);
+    const float c = dot(relative, relative) - top * top;
+    const float discriminant = b * b - c;
+    if (discriminant <= 0.0f)
+    {
+        return float3(0.0f);
+    }
+    const float root = sqrt(discriminant);
+    const float start = max(0.0f, -b - root);
+    const float end = min(surfaceDistance, -b + root);
+    if (start >= end)
+    {
+        return float3(0.0f);
+    }
+    const PolarFrame frame = MakePolarFrame();
+    const uint steps = 28u;
+    const float stepSize = (end - start) / float(steps);
+    const float jitter = CloudHash(float3(ray * 913.0f + push.Time));
+    float3 radiance = float3(0.0f);
+    [loop]
+    for (uint i = 0u; i < steps; ++i)
+    {
+        const float3 p = relative + ray * (start + (float(i) + jitter) * stepSize);
+        const float r = length(p);
+        if (r < bottom || r > top)
+        {
+            continue;
+        }
+        const float3 normal = p / r;
+        const float colatitude = acos(clamp(dot(normal, frame.Axis), -1.0f, 1.0f));
+        const float azimuth = atan2(dot(normal, frame.V), dot(normal, frame.U));
+        const float t = push.Time;
+        const float oval = radians(21.0f) + radians(2.6f) * sin(2.0f * azimuth + 0.7f) +
+            radians(1.3f) * sin(5.0f * azimuth - t * 0.12f) + radians(0.55f) * sin(13.0f * azimuth + t * 0.35f);
+        const float across = (colatitude - oval) * radius;
+        const float sheet = exp(-Square(across / (6.0f * worldScale))) +
+            0.75f * exp(-Square((across - 48.0f * worldScale) / (9.0f * worldScale))) +
+            0.55f * exp(-Square((across + 66.0f * worldScale) / (11.0f * worldScale))) +
+            0.30f * exp(-Square((across - 120.0f * worldScale) / (16.0f * worldScale)));
+        const float rays = 0.55f + 0.45f * sin(azimuth * 1400.0f + 3.0f * sin(azimuth * 170.0f + t * 0.7f));
+        const float z = (r - bottom) / (top - bottom);
+        const float profile = smoothstep(0.0f, 0.05f, z) * exp(-z * 3.2f);
+        const float3 colour = lerp(float3(1.0f, 0.62f, 0.86f), float3(0.85f, 0.18f, 0.62f), saturate(z * 1.6f));
+        radiance += colour * (sheet * rays * profile);
+    }
+    return radiance * (strength * stepSize / worldScale);
+}
+
 [shader("compute")]
 [numthreads(16, 16, 1)]
 void main(uint3 pixel : SV_DispatchThreadID, uint3 tile : SV_GroupID, uint thread : SV_GroupIndex)
@@ -255,7 +484,8 @@ void main(uint3 pixel : SV_DispatchThreadID, uint3 tile : SV_GroupID, uint threa
     }
     GroupMemoryBarrierWithGroupSync();
 
-    const uint count = push.Field == ignitionField ? pilotCount : orbitalCount;
+    const bool polar = push.Field == polarField;
+    const uint count = push.Field == ignitionField ? pilotCount : (polar ? polarBeamCount : orbitalCount);
     for (uint index = thread; index < count; index += 256u)
     {
         const float2 tileMin = float2(tile.xy * 16u) / float2(size) * 2.0f - 1.0f;
@@ -264,11 +494,14 @@ void main(uint3 pixel : SV_DispatchThreadID, uint3 tile : SV_GroupID, uint threa
         {
             uint slot;
             InterlockedAdd(tilePlumeCount, 1u, slot);
-            tilePlumes[slot] = index;
+            if (slot < maxTilePlumes)
+            {
+                tilePlumes[slot] = index;
+            }
         }
     }
     GroupMemoryBarrierWithGroupSync();
-    if (tilePlumeCount == 0u || any(pixel.xy >= size))
+    if ((tilePlumeCount == 0u && !polar) || any(pixel.xy >= size))
     {
         return;
     }
@@ -285,15 +518,17 @@ void main(uint3 pixel : SV_DispatchThreadID, uint3 tile : SV_GroupID, uint threa
     const float footprint = 2.0f / (float(size.y) * max(abs(camera.Projection[1][1]), 1.0e-4f));
 
     float3 emission = float3(0.0f);
+    const uint plumeCount = min(tilePlumeCount, maxTilePlumes);
     [loop]
-    for (uint i = 0u; i < tilePlumeCount; ++i)
+    for (uint i = 0u; i < plumeCount; ++i)
     {
         const PlasmaPlume plume = MakePlume(tilePlumes[i]);
         float beamDistance;
         const float3 beam = PlumeRadiance(plume, origin, ray, surfaceDistance, footprint, beamDistance);
         if (max(beam.x, max(beam.y, beam.z)) > 0.03f)
         {
-            emission += beam * PlasmaTransmittance(camera, origin, ray, beamDistance);
+            // The polar array is seen from space: no fog or local cloud between the camera and it.
+            emission += polar ? beam : beam * PlasmaTransmittance(camera, origin, ray, beamDistance);
         }
         if (push.Field != ignitionField)
         {
@@ -301,9 +536,17 @@ void main(uint3 pixel : SV_DispatchThreadID, uint3 tile : SV_GroupID, uint threa
             const float3 base = PlumeBaseRadiance(plume, origin, ray, surfaceDistance, baseDistance);
             if (base.z > 0.03f)
             {
-                emission += base * PlasmaTransmittance(camera, origin, ray, baseDistance);
+                emission += polar ? base : base * PlasmaTransmittance(camera, origin, ray, baseDistance);
             }
         }
+    }
+    if (polar)
+    {
+        if (hasSurface)
+        {
+            emission += PolarSurfaceRadiance(origin + toSurface, surfaceDistance, footprint);
+        }
+        emission += PolarAuroraRadiance(origin, ray, surfaceDistance);
     }
     if (any(emission > 0.0f))
     {

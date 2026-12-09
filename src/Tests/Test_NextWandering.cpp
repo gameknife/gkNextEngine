@@ -1,5 +1,6 @@
 #include <catch2/catch_all.hpp>
 
+#include "Application/Game/NextWandering/NextWanderingConfig.hpp"
 #include "Application/Game/NextWandering/Shot/CameraRail.hpp"
 #include "Application/Game/NextWandering/Shot/CameraShake.hpp"
 #include "Application/Game/NextWandering/Shot/OrbitalMap.hpp"
@@ -16,6 +17,7 @@
 #include "Engine/Assets/GPU/GroundMarkAtlas.hpp"
 #include "Engine/Runtime/Components/TerrainComponent.hpp"
 #include "Engine/Runtime/Scene/SceneBuilder.hpp"
+#include "Engine/Utilities/FileHelper.hpp"
 #include "Gameplay/Rig/RigLayeredAnimator.h"
 #include "Gameplay/Rig/RigPoseOps.h"
 #include "Modules/ScadLoader/FScadEvaluator.h"
@@ -51,6 +53,43 @@ TEST_CASE("Ground marks cross tile seams without leaking to other ground layers"
     atlas.Clear();
     CHECK(atlas.TileCount() == 0);
     CHECK(atlas.Sample(1, {-8.0f, -0.2f}) == 0.0f);
+}
+
+TEST_CASE("NextWandering takes: both long takes load, and a scene path picks its take", "[Unit][NextWandering]")
+{
+    Utilities::Package::FPackageFileSystem pakSys(Utilities::Package::EPM_OsFile);
+    NextWandering::FConfig config;
+    REQUIRE(config.Load("assets/configs/nextwandering/gameplay.json"));
+    REQUIRE(config.Takes.size() >= 2);
+
+    const int surface = config.FindTake("surface");
+    const int antarctic = config.FindTake("antarctic");
+    REQUIRE(surface >= 0);
+    REQUIRE(antarctic >= 0);
+    CHECK(config.FindTake("no-such-take") < 0);
+
+    // --scene may name the file in any path form; only the file name has to match.
+    CHECK(config.FindTakeByScene("P:/elsewhere/longtake_antarctic.scad") == antarctic);
+    CHECK(config.FindTakeByScene("assets/scad/source/wandering/longtake_surface.scad") == surface);
+    CHECK(config.FindTakeByScene("assets/models/playground.glb") < 0);
+
+    for (const NextWandering::FTakeConfig& take : config.Takes)
+    {
+        INFO("take " << take.Id);
+        CHECK_FALSE(take.ScenePath.empty());
+        CHECK_FALSE(take.Shot.PathName.empty());
+        REQUIRE_FALSE(take.Shot.BeatTimes.empty());
+        CHECK(take.Shot.BeatTimes.front() == 0.0f);
+        CHECK(std::is_sorted(take.Shot.BeatTimes.begin(), take.Shot.BeatTimes.end()));
+        CHECK(take.Shot.BeatTimes.back() < take.Shot.DurationSeconds);
+    }
+
+    config.SelectTake(antarctic);
+    CHECK(config.TakeId() == "antarctic");
+    CHECK(config.Shot.PathName == "antarctic");
+    CHECK(config.Shot.DurationSeconds == Catch::Approx(78.0f));
+    config.SelectTake(surface);
+    CHECK(config.TakeId() == "surface");
 }
 
 TEST_CASE("FShotClock tracks beats, pause, freeze, forced time and decorative time", "[Unit][NextWandering]")

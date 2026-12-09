@@ -78,6 +78,13 @@ private:
     void ReturnToShotLossless();
     bool IsShotPlaying() const;
     void UpdateShotStageVisuals(float shotTime, float dt);
+    // Second take (NextWanderingTakes.cpp): layers, light and plasma for the antarctic long take.
+    void UpdateAntarcticStageVisuals(float shotTime, bool inShot, bool useLocalClouds);
+    bool IsAntarcticTake() const { return config_.TakeId() == "antarctic"; }
+    float EarthSwapTime() const;
+    // Loads another take's scene from the start of its timeline (nw.take, PageUp / PageDown).
+    void SwitchTake(int index);
+    void ResolveShotMusic();
     void UpdateSnowfall(float shotTime, float dt, bool resetMotion);
     void UpdateShotMusic(bool playing);
 
@@ -162,6 +169,12 @@ private:
     bool refuelingNow_ = false;
     bool truckNearBoundary_ = false;     // the driven truck is inside the work area's warning band
     std::string debugWarp_;
+    std::string takeId_ = "surface";
+    bool takeRequested_ = false;
+    // Second take: where the ignition wave starts (planet centre -> the camera's nadir at ignition)
+    // and the pole the engine array surrounds, both engine space.
+    glm::vec3 antarcticIgniteDir_{0.0f, 1.0f, 0.0f};
+    glm::vec3 earthPoleAxis_{0.0f, 1.0f, 0.0f};
     std::string suitColor_ = "red";
     std::string pendingWarp_;
     bool hasPendingWarp_ = false;

@@ -82,5 +82,25 @@
     "max": [770.0, 770.0],
     "warningMarginMeters": 60.0,
     "towBackMeters": 40.0
-  }
+  },
+  "takes": [
+    {
+      "_comment": "Second long take: memorial plaza -> summit radome -> the polar shaft city -> the Earth's southern engine array. Root keys above are the first take (surface).",
+      "id": "antarctic",
+      "scene": "assets/scad/source/wandering/longtake_antarctic.scad",
+      "music": "longtake2.wav",
+      "shot": {
+        "pathName": "antarctic",
+        "durationSeconds": 78.0,
+        "beatTimes": [0.0, 8.0, 14.0, 21.0, 27.0, 35.0, 39.0, 52.0, 57.5, 67.5]
+      },
+      "bounds": {
+        "_comment": "The memorial plaza and the snowfield up to the foothills (engine XZ).",
+        "min": [-900.0, -1200.0],
+        "max": [900.0, 600.0],
+        "warningMarginMeters": 60.0,
+        "towBackMeters": 40.0
+      }
+    }
+  ]
 }

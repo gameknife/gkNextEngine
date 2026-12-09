@@ -44,6 +44,9 @@ namespace NextWandering
         // Cinema timeline and key hints: paused, or input in the last few seconds.
         bool CinemaUi = false;
         float StationTitleAlpha = 0.0f;
+        // Title card text; empty = the first take's station title.
+        std::string TitleText;
+        std::string TitleSubtitle;
         bool Paused = false;
         bool Letterbox = true;
         float LetterboxAlpha = 1.0f;

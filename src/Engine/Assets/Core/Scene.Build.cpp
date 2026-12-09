@@ -623,7 +623,9 @@ namespace Assets
 
             if (emptySection < 0)
             {
-                SPDLOG_WARN("more than 10 sections in model");
+                SPDLOG_WARN("model '{}' has {} triangles; only the first {} sections ({} triangles) fit its slots",
+                            model.Name(), localIndices.size() / 3, kModelSectionStride,
+                            kModelSectionStride * kMaxTrianglesPerSection);
             }
             for (int slice = 0; slice < emptySection; ++slice)
             {

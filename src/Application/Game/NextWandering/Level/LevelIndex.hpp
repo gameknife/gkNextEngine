@@ -81,6 +81,19 @@ namespace NextWandering
         std::shared_ptr<Assets::Node> Node;
     };
 
+    // A local cloud volume placed by the scene (wa_cloud_anchor): its centre and shape.
+    struct FCloudAnchor
+    {
+        std::string Kind;           // face | summit | shaft | sea
+        glm::vec3 Center{0.0f};     // engine space
+        float OuterRadius = 1000.0f;
+        float HalfHeight = 200.0f;
+        float InnerRadius = 0.0f;
+        float EdgeWidth = 300.0f;
+        float Extinction = 0.02f;
+        float NoiseScale = 0.004f;
+    };
+
     struct FLevelIndex
     {
         std::vector<FCameraKey> CameraKeys;
@@ -121,8 +134,14 @@ namespace NextWandering
         glm::vec3 EarthLimbBaseTranslation{0.0f};
         glm::vec3 EarthLimbBaseScale{1.0f};
         std::shared_ptr<Assets::Node> SunNode;
+        glm::vec3 SunBaseTranslation{0.0f}; // authored local translation (the second take moves the sun)
         std::shared_ptr<Assets::Node> StarsNode;
         std::shared_ptr<Assets::Node> StationHeroNode;
+
+        // Second take (kit_wandering_antarctic): cloud volumes and the memorial plaque.
+        std::vector<FCloudAnchor> CloudAnchors;
+        std::shared_ptr<Assets::Node> PlaqueNode;
+        const FCloudAnchor* FindCloudAnchor(const std::string& kind) const;
 
         // Deep-space sun light direction (engine space, towards the sun): the visible sun node
         // relative to the Earth centre, so the directional light always agrees with the sun disc.

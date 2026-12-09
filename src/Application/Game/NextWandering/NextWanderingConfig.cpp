@@ -32,6 +32,88 @@ namespace NextWandering
             out.SinkMeters = s.value("sinkMeters", out.SinkMeters);
             return out;
         }
+
+        void ReadShot(const nlohmann::json& s, FShotConfig& shot)
+        {
+            shot.PathName = s.value("pathName", shot.PathName);
+            shot.DurationSeconds = s.value("durationSeconds", shot.DurationSeconds);
+            shot.HandoffDurationSeconds = s.value("handoffDurationSeconds", shot.HandoffDurationSeconds);
+            shot.LetterboxAspect = s.value("letterboxAspect", shot.LetterboxAspect);
+            if (s.contains("beatTimes") && s["beatTimes"].is_array() && !s["beatTimes"].empty())
+            {
+                shot.BeatTimes.clear();
+                for (const auto& t : s["beatTimes"])
+                {
+                    shot.BeatTimes.push_back(t.get<float>());
+                }
+            }
+        }
+
+        void ReadBounds(const nlohmann::json& b, FBoundsConfig& bounds)
+        {
+            if (b.contains("min") && b["min"].is_array() && b["min"].size() >= 2)
+            {
+                bounds.Min = {b["min"][0].get<float>(), b["min"][1].get<float>()};
+            }
+            if (b.contains("max") && b["max"].is_array() && b["max"].size() >= 2)
+            {
+                bounds.Max = {b["max"][0].get<float>(), b["max"][1].get<float>()};
+            }
+            bounds.WarningMarginMeters = b.value("warningMarginMeters", bounds.WarningMarginMeters);
+            bounds.TowBackMeters = b.value("towBackMeters", bounds.TowBackMeters);
+        }
+
+        std::string FileNameOf(const std::string& path)
+        {
+            const size_t slash = path.find_last_of("/\\");
+            return slash == std::string::npos ? path : path.substr(slash + 1);
+        }
+    }
+
+    int FConfig::FindTake(const std::string& id) const
+    {
+        for (size_t i = 0; i < Takes.size(); ++i)
+        {
+            if (Takes[i].Id == id)
+            {
+                return static_cast<int>(i);
+            }
+        }
+        return -1;
+    }
+
+    int FConfig::FindTakeByScene(const std::string& scenePath) const
+    {
+        const std::string name = FileNameOf(scenePath);
+        for (size_t i = 0; i < Takes.size(); ++i)
+        {
+            if (!name.empty() && FileNameOf(Takes[i].ScenePath) == name)
+            {
+                return static_cast<int>(i);
+            }
+        }
+        return -1;
+    }
+
+    void FConfig::SelectTake(int index)
+    {
+        if (index < 0 || index >= static_cast<int>(Takes.size()))
+        {
+            return;
+        }
+        const FTakeConfig& take = Takes[static_cast<size_t>(index)];
+        ActiveTake = index;
+        ScenePath = take.ScenePath;
+        Shot = take.Shot;
+        Music = take.Music;
+        Bounds = take.Bounds;
+    }
+
+    const std::string& FConfig::TakeId() const
+    {
+        static const std::string fallback = "surface";
+        return ActiveTake >= 0 && ActiveTake < static_cast<int>(Takes.size())
+            ? Takes[static_cast<size_t>(ActiveTake)].Id : fallback;
     }
 
     bool FConfig::Load(const std::string& assetPath)
@@ -51,19 +133,7 @@ namespace NextWandering
 
             if (root.contains("shot") && root["shot"].is_object())
             {
-                const auto& s = root["shot"];
-                Shot.PathName = s.value("pathName", Shot.PathName);
-                Shot.DurationSeconds = s.value("durationSeconds", Shot.DurationSeconds);
-                Shot.HandoffDurationSeconds = s.value("handoffDurationSeconds", Shot.HandoffDurationSeconds);
-                Shot.LetterboxAspect = s.value("letterboxAspect", Shot.LetterboxAspect);
-                if (s.contains("beatTimes") && s["beatTimes"].is_array() && !s["beatTimes"].empty())
-                {
-                    Shot.BeatTimes.clear();
-                    for (const auto& t : s["beatTimes"])
-                    {
-                        Shot.BeatTimes.push_back(t.get<float>());
-                    }
-                }
+                ReadShot(root["shot"], Shot);
             }
 
             if (root.contains("atmosphere") && root["atmosphere"].is_object())
@@ -154,18 +224,43 @@ namespace NextWandering
 
             if (root.contains("bounds") && root["bounds"].is_object())
             {
-                const auto& b = root["bounds"];
-                if (b.contains("min") && b["min"].is_array() && b["min"].size() >= 2)
-                {
-                    Bounds.Min = {b["min"][0].get<float>(), b["min"][1].get<float>()};
-                }
-                if (b.contains("max") && b["max"].is_array() && b["max"].size() >= 2)
-                {
-                    Bounds.Max = {b["max"][0].get<float>(), b["max"][1].get<float>()};
-                }
-                Bounds.WarningMarginMeters = b.value("warningMarginMeters", Bounds.WarningMarginMeters);
-                Bounds.TowBackMeters = b.value("towBackMeters", Bounds.TowBackMeters);
+                ReadBounds(root["bounds"], Bounds);
             }
+
+            // The root keys are the first take; `takes` adds the others, each starting from it.
+            Takes.clear();
+            FTakeConfig surface{};
+            surface.ScenePath = ScenePath;
+            surface.Shot = Shot;
+            surface.Bounds = Bounds;
+            Takes.push_back(surface);
+            if (root.contains("takes") && root["takes"].is_array())
+            {
+                for (const auto& t : root["takes"])
+                {
+                    if (!t.is_object() || !t.contains("id"))
+                    {
+                        continue;
+                    }
+                    FTakeConfig take = surface;
+                    take.Id = t.value("id", take.Id);
+                    take.ScenePath = t.value("scene", take.ScenePath);
+                    take.Music = t.value("music", take.Music);
+                    if (t.contains("shot") && t["shot"].is_object())
+                    {
+                        ReadShot(t["shot"], take.Shot);
+                    }
+                    if (t.contains("bounds") && t["bounds"].is_object())
+                    {
+                        ReadBounds(t["bounds"], take.Bounds);
+                    }
+                    if (FindTake(take.Id) < 0)
+                    {
+                        Takes.push_back(std::move(take));
+                    }
+                }
+            }
+            SelectTake(0);
             return true;
         }
         catch (const std::exception& ex)

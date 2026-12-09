@@ -45,6 +45,15 @@
 - **角色 Rig**：`assets/scad/characters/we_suit.scad`，`rig_humanoid.scad` 的 16 骨骼人形（无下颌、无武器骨骼），契约见 §7。
 - **主场景**：`assets/scad/source/wandering/longtake_surface.scad`（1.6 km 冰川盆地 `gk_terrain` 加 4.8 km 外圈群山，高度场与布局 include `n017_layout.scad` 都由 `tools/nextwandering/n017_map.py` 生成，见 [货运地图设计](../projects/nextwandering/nextwandering-haul-design.md) §2 + `y = 1120` 的行星发动机与基座巨构城 + 沿拉远轴 `PULL_DIR` 共线排布的地球（`EARTH_R = 4600`，顶冠正对主光柱）、太阳、星壳与空间站（离地心 144 km）。游戏把 `r.camera.farPlane` 默认设为 `2,000,000 m`；运行期由 `UpdateShotStageVisuals` 按纯函数 `f(shotTime)` 切换各层可见性，地面层在等离子白屏中换成地球层，深空不会穿帮）。
   - **四态地表编码**（`FSurfaceQuery::ClassifyTerrain`，按顺序）：`we_road_ice_bridge` / `nw_bridge_wreck` 物理体 → `BlackIce`（侧向摩擦 `0.22`）；水面或 `Bed (7)`（冰封河床）→ `DeepSnow`；`kFlagRoad | kFlagPad` → `PackedRoad`（含雪面压实作业台）；`GrassDark (1)`（深粉雪：河槽、雪垄、雪窝）→ `DeepSnow`（高阻 + `-0.22 m` 车轮下陷）；`DryGrass (2)`（裸冰：冰湖、冰舌）与 `Rock (4)`（陡于 33° 的露岩）→ `BlackIce`；其余（风壳雪底色、新雪、冰碛、高处岩）→ `ShallowSnow`；`deck = true` 结构的物理体 → `PackedRoad`。地表由生成器的 paint 决定，不再看局部洼地；外观见 [ScadTerrain](ScadTerrain.md) 的 `polar` 调色板。悬空车轮沿用上次接触的路况、不参与整车路况投票（否则桥面一颠就读到桥下地形）。
+- **第二段长镜头（`antarctic`，78 s）**：`assets/scad/source/wandering/longtake_antarctic.scad`——纪念碑广场人群 →
+  雪原与车队 → 山顶 03 号雷达站 → 竖井台地与挖掘机 → 垂直俯视井壁城市 → 拉升穿云 → 1:1000 地球的日出、极光与
+  夜面 → 南极发动机阵列按同心环点火 → 地球远去。kit 是 `kit_wandering_antarctic.scad`（`wa_` 前缀），地形与布局
+  由 `tools/nextwandering/antarctic_map.py` 生成，阶段时间在 `Shot/AntarcticStages.hpp`，逐阶段导演在
+  `Shot/AntarcticTake.cpp` 与 `NextWanderingTakes.cpp`。镜头表在 `gameplay.json` 的 `takes`；`--scene` 指向某段的
+  场景文件即选中那段。对位用 `python3 tools/nextwandering/align.py --take antarctic --times ...`，设计、尺度和
+  已知差距见 [第二段长镜头设计](../projects/nextwandering/nextwandering-longtake2-design.md)。
+  **地形块一块一个 module 调用**：同一 module 里的内建几何会合并成一个模型，超过 10 × 65535 个三角形就会丢光栅
+  三角形、弄坏光追（地面道具全黑或设备丢失）。
 - **货运地图节点契约**（都在 `longtake_surface.scad`，`FLevelIndex` / `FHaulWorld` 按名字和 metadata 绑定）：
   - `nw_site(id, kind, r)`：站点判定圈，地上画发光圈桩和站牌，玩家看到的圈就是判定圈；`id` 对应 `contracts.json` 的 `sites`。
   - `nw_cargo(type, home, idx)`：一件非散装货物的道具。开局在 `home` 仓库，装车后跟车，交付后摆在交付点。散装火石没有道具，显示为料斗里的 `we_part_ore_load`。
@@ -62,6 +71,7 @@
 | 全局 | `Tab` | 电影播放 ⇄ 定格步行勘路 / 任意时刻一键无损回归长镜头轨道 |
 | 全局 | `H` | 显隐 HUD |
 | `Shot` | `Space` / `Left`/`Right` / `1`–`9` | 暂停 / 步进 ±1 s / 跳至第 1–9 节拍 |
+| `Shot` | `PageUp` / `PageDown` | 切到另一段长镜头（重载场景，见 §2 "第二段长镜头"） |
 | `Shot` | `F9` → `WASD/QE` + `K` | 进入自由调镜相机，按 `K` 将当前机位以 `gk_camera_lookat_key` 追加到 `.scad` |
 | `Foot` | `WASD` / `Ctrl` / `Shift` / `Space` / 右键 / 滚轮 / `E` | 防寒服步行勘路（默认慢跑）/ 慢走 / 冲刺 / 跳跃 / 视角 / 相机距离 / 靠近运载车 12 m 内登车（每台车各自记油量和货舱） |
 | `Drive` | `WASD` / `Space` / `C` / `E` / `R` | 8×8 驾驶 / 手刹 / 切换看胎轨道与球形方向盘驾驶室视角 / 下车（车拉着手刹留在原地） / 原地扶正 |
@@ -79,7 +89,7 @@
 
 ## 4. CVar、Agent Queries 与验证命令
 
-- **CVar**：`nw.shotTime`（`>=0` 锁定时间轴）、`nw.letterbox`（2.39:1 宽银幕开关）、`nw.plumeLockToShot`、`nw.infiniteFuel`、
+- **CVar**：`nw.take`（`surface` / `antarctic`，选长镜头，改了即重载场景）、`nw.shotTime`（`>=0` 锁定时间轴）、`nw.letterbox`（2.39:1 宽银幕开关）、`nw.plumeLockToShot`、`nw.infiniteFuel`、
   `nw.volumetricClouds`（默认开启，关闭后显示塔身、喷口和地球的网格云，可在同一机位对照）、
   `nw.snow`（默认开启，关闭可单独对照雾效）、
   `nw.wheelSpray`（默认开启，8 轮高速/打滑卷雪尾流与前照灯/尾灯散射染色）、

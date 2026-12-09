@@ -10,6 +10,7 @@ namespace Assets
     class Node;
     class Scene;
     struct EnvironmentSetting;
+    struct ColorGradingSetting;
 }
 
 namespace NextWandering
@@ -49,6 +50,21 @@ namespace NextWandering
         float MaxEV = 0.35f;
         float CompensationEV = 1.15f;
     };
+
+    // Shared building blocks of the per-take light directors.
+    namespace AtmosphereMath
+    {
+        float SmoothStep(float e0, float e1, float x);
+        // 0 outside [in, out], 1 on the plateau, smooth ramps of `ramp` seconds on both sides.
+        float Bump(float in, float out, float ramp, float x);
+        glm::vec3 SlerpDirection(const glm::vec3& a, const glm::vec3& b, float t);
+        // Points the scene's sun light along `towardsSun` (engine space, towards the light).
+        void SetSunDirection(Assets::EnvironmentSetting& env, const glm::vec3& towardsSun);
+        // Uniform fog that swallows sky and geometry alike; radiance in scene light units.
+        void BlendWhiteout(Assets::EnvironmentSetting& env, const glm::vec3& radiance, float density, float amount);
+        Assets::ColorGradingSetting LerpGrading(const Assets::ColorGradingSetting& a,
+                                                const Assets::ColorGradingSetting& b, float t);
+    }
 
     // Drives the long take's light as a pure function of shot time: blizzard daylight on the
     // ground, white-outs through the cloud deck and the plasma beam, a lit stratosphere over the

@@ -66,11 +66,13 @@ namespace NextWandering::Ui
             return lineH;
         }
 
-        void DrawStationTitle(ImDrawList* dl, const ImGuiViewport* vp, float alpha)
+        void DrawStationTitle(ImDrawList* dl, const ImGuiViewport* vp, float alpha, const std::string& titleText,
+                              const std::string& subtitleText)
         {
             const float a = std::clamp(alpha, 0.0f, 1.0f);
-            const char* title = "领航员国际空间站";
-            const char* subtitle = "THE NAVIGATION PLATFORM INTERNATIONAL SPACE STATION";
+            const char* title = titleText.empty() ? "领航员国际空间站" : titleText.c_str();
+            const char* subtitle =
+                subtitleText.empty() ? "THE NAVIGATION PLATFORM INTERNATIONAL SPACE STATION" : subtitleText.c_str();
             const float x = vp->Pos.x + vp->Size.x * 0.068f;
             const float y = vp->Pos.y + vp->Size.y * 0.665f;
             const float titleScale = 1.7f;
@@ -89,7 +91,7 @@ namespace NextWandering::Ui
     {
         if (s.StationTitleAlpha > 0.01f)
         {
-            DrawStationTitle(dl, vp, s.StationTitleAlpha);
+            DrawStationTitle(dl, vp, s.StationTitleAlpha, s.TitleText, s.TitleSubtitle);
         }
 
         const float a = anim.Fade("cinema.controls", s.CinemaUi, 0.25f, 0.6f);
@@ -101,6 +103,7 @@ namespace NextWandering::Ui
             {"Space", "暂停 / 继续"},
             {ICON_FA_ARROW_LEFT " / " ICON_FA_ARROW_RIGHT, "后退 / 前进 1 秒"},
             {"Tab", "下车勘路"},
+            {"PgUp / PgDn", "切换长镜头"},
         };
         const float lineH = Measure(EFont::Bold, "0").y;
         const float gap = Px(14.0f);

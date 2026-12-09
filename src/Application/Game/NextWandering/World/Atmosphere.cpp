@@ -211,6 +211,40 @@ namespace NextWandering
         }
     }
 
+    namespace AtmosphereMath
+    {
+        float SmoothStep(float e0, float e1, float x)
+        {
+            return NextWandering::SmoothStep(e0, e1, x);
+        }
+
+        float Bump(float in, float out, float ramp, float x)
+        {
+            return NextWandering::Bump(in, out, ramp, x);
+        }
+
+        glm::vec3 SlerpDirection(const glm::vec3& a, const glm::vec3& b, float t)
+        {
+            return NextWandering::SlerpDirection(a, b, t);
+        }
+
+        void SetSunDirection(Assets::EnvironmentSetting& env, const glm::vec3& towardsSun)
+        {
+            AnglesFromDirection(towardsSun, env.SunRotation, env.SunElevation);
+        }
+
+        void BlendWhiteout(Assets::EnvironmentSetting& env, const glm::vec3& radiance, float density, float amount)
+        {
+            NextWandering::BlendWhiteout(env, radiance, density, amount);
+        }
+
+        Assets::ColorGradingSetting LerpGrading(const Assets::ColorGradingSetting& a,
+                                                const Assets::ColorGradingSetting& b, float t)
+        {
+            return NextWandering::LerpGrading(a, b, t);
+        }
+    }
+
     FHeightFog FHeightFog::Read(const Assets::EnvironmentSetting& env)
     {
         const auto& fog = env.Atmosphere;

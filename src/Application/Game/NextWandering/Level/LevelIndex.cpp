@@ -80,6 +80,18 @@ namespace NextWandering
         return fallbackY;
     }
 
+    const FCloudAnchor* FLevelIndex::FindCloudAnchor(const std::string& kind) const
+    {
+        for (const FCloudAnchor& anchor : CloudAnchors)
+        {
+            if (anchor.Kind == kind)
+            {
+                return &anchor;
+            }
+        }
+        return nullptr;
+    }
+
     FLevelIndex FLevelIndex::Build(Assets::Scene& scene, const std::string& pathName)
     {
         FLevelIndex idx;
@@ -207,9 +219,30 @@ namespace NextWandering
             {
                 idx.NozzleCloudsNode = node;
             }
-            else if (name == "we_sky_earth_arc" && !idx.EarthArcNode)
+            else if ((name == "we_sky_earth_arc" || name == "wa_earth_layer") && !idx.EarthArcNode)
             {
                 idx.EarthArcNode = node;
+                if (name == "wa_earth_layer")
+                {
+                    idx.EarthRadius = static_cast<float>(Assets::Scad::MetadataNumber(meta, "R", idx.EarthRadius));
+                }
+            }
+            else if (name == "wa_cloud_anchor")
+            {
+                FCloudAnchor anchor{};
+                anchor.Kind = Assets::Scad::MetadataString(meta, "kind", "face");
+                anchor.Center = node->WorldTranslation();
+                anchor.OuterRadius = static_cast<float>(Assets::Scad::MetadataNumber(meta, "outer", anchor.OuterRadius));
+                anchor.HalfHeight = static_cast<float>(Assets::Scad::MetadataNumber(meta, "half", anchor.HalfHeight));
+                anchor.InnerRadius = static_cast<float>(Assets::Scad::MetadataNumber(meta, "inner", anchor.InnerRadius));
+                anchor.EdgeWidth = static_cast<float>(Assets::Scad::MetadataNumber(meta, "edge", anchor.EdgeWidth));
+                anchor.Extinction = static_cast<float>(Assets::Scad::MetadataNumber(meta, "ext", anchor.Extinction));
+                anchor.NoiseScale = static_cast<float>(Assets::Scad::MetadataNumber(meta, "noise", anchor.NoiseScale));
+                idx.CloudAnchors.push_back(std::move(anchor));
+            }
+            else if (name == "wa_memorial_plaque" && !idx.PlaqueNode)
+            {
+                idx.PlaqueNode = node;
             }
             else if (name == "we_sky_earth_surface" && !idx.EarthSurfaceNode)
             {
@@ -234,6 +267,7 @@ namespace NextWandering
             else if (name == "we_sky_sun" && !idx.SunNode)
             {
                 idx.SunNode = node;
+                idx.SunBaseTranslation = node->Translation();
             }
             else if (name == "we_sky_stars" && !idx.StarsNode)
             {

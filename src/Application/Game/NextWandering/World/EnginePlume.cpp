@@ -23,9 +23,14 @@ namespace NextWandering
             float Time;
             glm::vec4 OriginRadius;
             float Ignition;
+            float Padding[3];
+            glm::vec4 AxisAurora;   // xyz pole axis, w aurora
+            glm::vec4 IgniteWave;   // xyz wave origin direction, w wave start time
+            glm::vec4 PolarParams;  // surface glow, beam length, city lights, wave seconds
         };
 
-        static_assert(sizeof(FPlasmaPushConstants) == 48);
+        // The pass's parameters follow a 16-byte header inside the 128-byte GPUScene push range.
+        static_assert(sizeof(FPlasmaPushConstants) == 96);
 
         class FShotPlasmaPass final : public Vulkan::IExternalRenderPass
         {
@@ -70,6 +75,11 @@ namespace NextWandering
                     .Time = plasma.Time,
                     .OriginRadius = glm::vec4(plasma.Origin, plasma.PlanetRadius),
                     .Ignition = plasma.Ignition,
+                    .Padding = {},
+                    .AxisAurora = glm::vec4(plasma.Axis, plasma.Aurora),
+                    .IgniteWave = glm::vec4(plasma.IgniteDir, plasma.IgniteStart),
+                    .PolarParams = glm::vec4(plasma.SurfaceGlow, plasma.BeamLength, plasma.CityLights,
+                                             plasma.WaveSeconds),
                 };
                 renderer_.TransitionActiveViewImages(commandBuffer, {
                     {Assets::Bindless::RT_SCENE_COLOR, Vulkan::PipelineCommon::ERenderStage::Compute,

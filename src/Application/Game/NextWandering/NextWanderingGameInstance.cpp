@@ -1,6 +1,8 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/NextWanderingGameInstance.hpp"
 
+#include "Application/Game/NextWandering/Shot/AntarcticStages.hpp"
+#include "Application/Game/NextWandering/Shot/AntarcticTake.hpp"
 #include "Application/Game/NextWandering/Shot/CameraShake.hpp"
 #include "Application/Game/NextWandering/Shot/ShotStages.hpp"
 #include "Application/Game/NextWandering/World/Atmosphere.hpp"
@@ -45,12 +47,13 @@ namespace
 {
     constexpr const char* kConfigPath = "assets/configs/nextwandering/gameplay.json";
     constexpr const char* kContractsPath = "assets/configs/nextwandering/contracts.json";
-    constexpr const char* kShotMusicFile = "longtake.wav";
     // Load / unload only with the truck (nearly) stopped inside the site ring.
     constexpr float kHaulMaxSpeedMs = 2.0f;
 
+    // `latitudeDeg` / `longitudeDeg` is the point of the globe that faces the node's local +Y.
     void ConfigureEarthSurface(Assets::Node& node, std::vector<Assets::Model>& models,
-                               std::vector<Assets::FMaterial>& materials)
+                               std::vector<Assets::FMaterial>& materials, float latitudeDeg, float longitudeDeg,
+                               const glm::vec3& albedoGain)
     {
         constexpr const char* earthAlbedo = "assets/textures/nextwandering_earth.jpg";
         auto* render = node.GetComponent<Runtime::RenderComponent>();
@@ -150,8 +153,6 @@ namespace
         models.push_back(Assets::FProcModel::CreateSphere(glm::vec3(0.0f), radius, 192, 96));
         auto materialSlots = render->GetMaterials();
         materialSlots[0] = static_cast<uint32_t>(materials.size());
-        // Lift the low-reflectance satellite colours under the shot's side lighting.
-        const glm::vec3 albedoGain(2.55f, 2.65f, 3.4f);
         Assets::Material earthMat = Assets::Material::Mixture(albedoGain, 1.0f, static_cast<int32_t>(texture));
         earthMat.MRATextureId = mraTextureId;
         earthMat.Metalness = 0.0f;
@@ -160,10 +161,8 @@ namespace
         materials.push_back({earthMat, "Earth Blue Marble"});
         render->SetMaterials(materialSlots);
 
-        // Place the North Atlantic under the engine crown so the pullback reveals coastal
-        // land and open ocean. The globe and its original camera rail keep their positions.
-        const float longitude = glm::radians(-66.0f);
-        const float latitude = glm::radians(31.0f);
+        const float longitude = glm::radians(longitudeDeg);
+        const float latitude = glm::radians(latitudeDeg);
         const glm::vec3 radial(std::sin(longitude) * std::cos(latitude), std::sin(latitude),
                                std::cos(longitude) * std::cos(latitude));
         const glm::vec3 east(std::cos(longitude), 0.0f, -std::sin(longitude));
@@ -384,6 +383,10 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                              pendingWarp_ = debugWarp_;
                              hasPendingWarp_ = !debugWarp_.empty();
                          });
+    cvars.RegisterString("nw.take", "surface", &takeId_, NextCVar::ECVarFlags::None,
+                         "Long take to play: surface (the engine and the station) or antarctic (the polar "
+                         "shaft and the engine array); changing it reloads the scene",
+                         [this]() { takeRequested_ = true; });
     cvars.RegisterString("nw.suitColor", "red", &suitColor_, NextCVar::ECVarFlags::None,
                          "On-foot suit fabric: red (default, reads against the snow) or white",
                          [this]() { suitPlayer_.SetSuitColor(suitColor_); });
@@ -392,6 +395,9 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
 void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQueryRegistry& reg)
 {
     reg.Add("mode", [this]() -> std::string { return ModeName(); });
+    reg.Add("take", [this]() -> std::string { return config_.TakeId(); });
+    // The scaled Earth layer is up (after the ground/Earth swap of the active take).
+    reg.Add("earthLayer", [this]() { return (lastStageMask_ & 4u) != 0u && lastStageMask_ != 0xFFFFFFFFu; });
     reg.Add("shotTime", [this]() { return static_cast<double>(shotClock_.ShotTime()); });
     reg.Add("snowIntensity", [this]() { return static_cast<double>(snowfall_.Strength); });
     reg.Add("wheelTrackTiles", [this]() { return static_cast<double>(wheelTracks_.TileCount()); });
@@ -548,24 +554,39 @@ void NextWanderingGameInstance::OnInit()
 
     GOption->KeepCPUMeshData = true;
     config_.Load(kConfigPath);
-    haul_.LoadContracts(kContractsPath);
-    shotClock_.Configure(config_.Shot.DurationSeconds, config_.Shot.BeatTimes);
-    shotClock_.SetForcedTime(forcedShotTime_);
-    shotClock_.SetDecorLockToShot(plumeLockToShot_);
-
-    const auto musicPath = Utilities::FileHelper::ResolveWritablePath(kShotMusicFile);
-    std::error_code error;
-    if (std::filesystem::is_regular_file(musicPath, error))
+    if (config_.Takes.empty())
     {
-        shotMusicPath_ = musicPath.generic_string();
-        SPDLOG_INFO("[NextWandering] using local long-take music '{}'", shotMusicPath_);
+        config_.Takes.push_back({.ScenePath = config_.ScenePath, .Shot = config_.Shot, .Bounds = config_.Bounds});
     }
+    haul_.LoadContracts(kContractsPath);
 
-    std::string scene = config_.ScenePath;
+    // --scene picks the take whose scene it names; otherwise nw.take does.
+    std::string scene;
+    int take = config_.FindTake(takeId_);
     if (GOption && !GOption->SceneName.empty())
     {
         scene = GOption->SceneName;
+        if (const int byScene = config_.FindTakeByScene(scene); byScene >= 0)
+        {
+            take = byScene;
+        }
     }
+    if (take < 0)
+    {
+        SPDLOG_WARN("[NextWandering] unknown take '{}'; playing '{}'", takeId_, config_.Takes.front().Id);
+        take = 0;
+    }
+    config_.SelectTake(take);
+    takeId_ = config_.TakeId();
+    takeRequested_ = false;
+    if (scene.empty())
+    {
+        scene = config_.ScenePath;
+    }
+    shotClock_.Configure(config_.Shot.DurationSeconds, config_.Shot.BeatTimes);
+    shotClock_.SetForcedTime(forcedShotTime_);
+    shotClock_.SetDecorLockToShot(plumeLockToShot_);
+    ResolveShotMusic();
     liveWatcher_.Open(scene);
     SPDLOG_INFO("[NextWandering] loading scene '{}' (live={})", liveWatcher_.LoadPath(), liveWatcher_.IsLive());
     GetEngine().RequestLoadScene({.filename = liveWatcher_.LoadPath()});
@@ -610,7 +631,19 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
     {
         if (node && node->GetName() == "we_sky_earth_surface")
         {
-            ConfigureEarthSurface(*node, models, materials);
+            if (IsAntarcticTake())
+            {
+                // The South Pole faces the camera that climbs out of the shaft; the frost reads
+                // bright under the array's light, so no albedo lift.
+                ConfigureEarthSurface(*node, models, materials, -90.0f, 20.0f, glm::vec3(1.05f, 1.1f, 1.25f));
+            }
+            else
+            {
+                // Place the North Atlantic under the engine crown so the pullback reveals coastal
+                // land and open ocean, and lift the low-reflectance satellite colours under the
+                // shot's side lighting.
+                ConfigureEarthSurface(*node, models, materials, 31.0f, -66.0f, glm::vec3(2.55f, 2.65f, 3.4f));
+            }
         }
         if (node && IsNoCollisionModule(node->GetName()))
         {
@@ -667,7 +700,24 @@ void NextWanderingGameInstance::OnSceneLoaded()
     winch_.OnSceneLoaded(scene);
     winch_.BindAnchors(levelIndex_.WinchAnchors, config_.Winch);
     // A rebuilt scene starts the haul over: fresh contracts, every prop at its depot, full tanks.
-    haul_.Bind(scene, levelIndex_, GetEngine().GetPhysicsEngine());
+    // The second take has no haul: its plaza is for walking and driving only.
+    if (!IsAntarcticTake())
+    {
+        haul_.Bind(scene, levelIndex_, GetEngine().GetPhysicsEngine());
+    }
+    earthPoleAxis_ = glm::vec3(0.0f, 1.0f, 0.0f);
+    antarcticIgniteDir_ = earthPoleAxis_;
+    if (levelIndex_.EarthArcNode)
+    {
+        earthPoleAxis_ = glm::normalize(levelIndex_.EarthArcNode->WorldRotation() * glm::vec3(0.0f, 1.0f, 0.0f));
+        if (IsAntarcticTake() && cameraRail_.HasKeys())
+        {
+            // The wave starts under the camera, so the first clusters burn right beside it.
+            const glm::vec3 toCamera = cameraRail_.Sample(NextWandering::AntarcticStages::kIgnitionStart).Position -
+                levelIndex_.EarthArcNode->WorldTranslation();
+            antarcticIgniteDir_ = glm::length(toCamera) > 1.0f ? glm::normalize(toCamera) : earthPoleAxis_;
+        }
+    }
     {
         // The orbital map frames the same area as the drivability minimap, around its mean ground height.
         const NextWandering::FHaulMinimap& mm = haul_.Minimap();
@@ -1056,6 +1106,11 @@ void NextWanderingGameInstance::CycleTrackedContract()
 
 void NextWanderingGameInstance::ToggleOrbitalMap()
 {
+    if (IsAntarcticTake())
+    {
+        PushToast("第二段没有全图");
+        return;
+    }
     // Whatever was held (throttle, a sprint) must not keep acting on the truck or the suit below.
     ClearInputState();
     orbitalMap_.Toggle();
@@ -1213,6 +1268,15 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float dt)
         weatherWasInShot_ = inShot;
     }
     weatherHandoffSeconds_ = std::max(0.0f, weatherHandoffSeconds_ - dt);
+    const auto rendererType = GetEngine().GetRenderer().CurrentLogicRendererType();
+    const bool useLocalClouds = volumetricClouds_ && GetEngine().GetUserSettings().AtmosphereEnable &&
+        Vulkan::HasAll(Vulkan::GetRendererContract(rendererType).outputs,
+                       Vulkan::ERenderOutput::Color | Vulkan::ERenderOutput::Depth);
+    if (IsAntarcticTake())
+    {
+        UpdateAntarcticStageVisuals(shotTime, inShot, useLocalClouds);
+        return;
+    }
     const bool showGround = !inShot || shotTime < kEarthSwap;
     const bool showEarth = inShot && shotTime >= kEarthSwap;
     const bool showStation = inShot && shotTime >= kStationVisible;
@@ -1228,11 +1292,6 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float dt)
         }
         GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
     }
-
-    const auto rendererType = GetEngine().GetRenderer().CurrentLogicRendererType();
-    const bool useLocalClouds = volumetricClouds_ && GetEngine().GetUserSettings().AtmosphereEnable &&
-        Vulkan::HasAll(Vulkan::GetRendererContract(rendererType).outputs,
-                       Vulkan::ERenderOutput::Color | Vulkan::ERenderOutput::Depth);
 
     NextWandering::FShotSkyInputs sky{};
     sky.CloudTime = inShot ? shotTime : shotClock_.DecorTime();
@@ -1413,10 +1472,14 @@ void NextWanderingGameInstance::UpdateSnowfall(float shotTime, float dt, bool re
     const float pit = glm::smoothstep(9.5f, 13.0f, shotTime) *
         (1.0f - glm::smoothstep(16.0f, kIndustryHazeIn, shotTime));
     const float shotFade = 1.0f - glm::smoothstep(kIndustryHazeIn, kCloudWhiteoutIn, shotTime);
-    const float target = inShot ? (0.63f + 0.37f * std::max(opening, pit)) * shotFade : 0.78f;
+    const bool antarctic = IsAntarcticTake();
+    const float target = !inShot ? 0.78f
+        : antarctic ? NextWandering::Antarctic::SnowTarget(shotTime)
+                    : (0.63f + 0.37f * std::max(opening, pit)) * shotFade;
+    const float shotSnowEnd = antarctic ? 28.5f : kCloudWhiteoutIn;
     const float handoff = glm::smoothstep(0.0f, kWeatherHandoffSeconds, weatherHandoffSeconds_);
     snowfall_.Strength = snowEnabled_ ? glm::mix(target * lowAltitude, handoffSnowStrength_, handoff) *
-        (lowAltitude > 0.0f && (!inShot || shotTime < kCloudWhiteoutIn) ? 1.0f : 0.0f) : 0.0f;
+        (lowAltitude > 0.0f && (!inShot || shotTime < shotSnowEnd) ? 1.0f : 0.0f) : 0.0f;
 
     const float nextTime = inShot ? shotTime : snowfall_.Time + dt;
     const float elapsed = nextTime - snowfall_.Time;
@@ -1526,6 +1589,21 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     {
         return;
     }
+    if (takeRequested_)
+    {
+        takeRequested_ = false;
+        if (takeId_ != config_.TakeId())
+        {
+            const int take = config_.FindTake(takeId_);
+            if (take >= 0)
+            {
+                SwitchTake(take);
+                return;
+            }
+            PushToast(fmt::format("没有镜头 '{}'", takeId_));
+            takeId_ = config_.TakeId();
+        }
+    }
     const bool warped = hasPendingWarp_;
     if (warped)
     {
@@ -1542,7 +1620,8 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     const bool playingShot = IsShotPlaying();
     UpdateShotMusic(playingShot);
     using namespace NextWandering::ShotStages;
-    const bool swappedEarth = (previousShotTime_ < kEarthSwap) != (shotTime < kEarthSwap);
+    const float earthSwap = EarthSwapTime();
+    const bool swappedEarth = (previousShotTime_ < earthSwap) != (shotTime < earthSwap);
     const bool shotCut = !frozen && (timeBeforeTick != previousShotTime_ || shotTime < timeBeforeTick || swappedEarth);
     if (shotCut)
     {
@@ -1737,7 +1816,8 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         {
             const float shutterSettle = glm::smoothstep(kStationShutterSettleStart, kStationShutterSettleEnd, shotTime);
             view.SetAllowMotionBlur(true);
-            view.SetMotionBlurShutterScale(glm::mix(1.0f, 14.0f / 20.8f, shutterSettle));
+            view.SetMotionBlurShutterScale(IsAntarcticTake() ? NextWandering::Antarctic::ShutterScale(shotTime)
+                                                             : glm::mix(1.0f, 14.0f / 20.8f, shutterSettle));
             view.SetMotionBlurMaxPixelsScale(1.0f);
         }
         else if (driveMotionBlur)
@@ -1790,15 +1870,28 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
 
     if (mode_ == EMode::Shot && cameraShake_ > 0.0f && !GetEngine().GetOptions().ReferenceMode)
     {
-        const NextWandering::FCameraShakeSample shake =
-            NextWandering::FCameraShake::EvaluateShot(shotClock_.ShotTime(), cameraShake_);
+        const NextWandering::FCameraShakeSample shake = IsAntarcticTake()
+            ? NextWandering::Antarctic::Shake(shotClock_.ShotTime(), cameraShake_)
+            : NextWandering::FCameraShake::EvaluateShot(shotClock_.ShotTime(), cameraShake_);
         renderCamera.Rotation = shake.ApplyToRotation(renderCamera.Rotation);
         renderCamera.FovDeg += shake.FovDeltaDeg;
     }
 
     if (autoFocus_ && renderCamera.Aperture <= 1.0e-4f)
     {
-        if (mode_ == EMode::Shot)
+        if (mode_ == EMode::Shot && IsAntarcticTake())
+        {
+            float plaqueDist = 30.0f;
+            if (levelIndex_.PlaqueNode)
+            {
+                plaqueDist = std::clamp(
+                    glm::length(levelIndex_.PlaqueNode->WorldTranslation() + glm::vec3(0.0f, 2.0f, 0.0f) -
+                                renderCamera.Position), 4.0f, 400.0f);
+            }
+            NextWandering::Antarctic::Focus(shotClock_.ShotTime(), plaqueDist, renderCamera.FocalDistance,
+                                            renderCamera.Aperture);
+        }
+        else if (mode_ == EMode::Shot)
         {
             const float t = shotClock_.ShotTime();
             float leadTruckDist = 10.0f;
@@ -1886,9 +1979,18 @@ bool NextWanderingGameInstance::OnRenderUI()
     snap.BeatCount = static_cast<int>(config_.Shot.BeatTimes.size());
     snap.BeatTimes = config_.Shot.BeatTimes;
     snap.CinemaUi = CinemaUiVisible();
-    snap.StationTitleAlpha = (mode_ == EMode::Shot && shotClock_.ShotTime() >= 49.0f)
-        ? std::clamp((shotClock_.ShotTime() - 49.0f) / 1.8f, 0.0f, 1.0f)
-        : 0.0f;
+    {
+        const bool antarctic = IsAntarcticTake();
+        const float titleIn = antarctic ? NextWandering::AntarcticStages::kTitleIn : 49.0f;
+        snap.StationTitleAlpha = (mode_ == EMode::Shot && shotClock_.ShotTime() >= titleIn)
+            ? std::clamp((shotClock_.ShotTime() - titleIn) / 1.8f, 0.0f, 1.0f)
+            : 0.0f;
+        if (antarctic)
+        {
+            snap.TitleText = "南极行星发动机阵列";
+            snap.TitleSubtitle = "THE SOUTHERN PLANETARY ENGINE ARRAY";
+        }
+    }
     snap.Paused = shotClock_.IsPaused();
     snap.Letterbox = letterboxEnabled_;
     snap.LetterboxAlpha = letterboxAlpha_;
@@ -1938,7 +2040,7 @@ bool NextWanderingGameInstance::OnRenderUI()
         snap.RefuelingNow = refuelingNow_;
     }
 
-    if (sceneReady_ && (mode_ == EMode::Foot || mode_ == EMode::Drive))
+    if (sceneReady_ && (mode_ == EMode::Foot || mode_ == EMode::Drive) && !IsAntarcticTake())
     {
         FillHaulHud(snap.Haul);
         snap.Map.Overlay = orbitalMap_.OverlayAlpha();
@@ -2149,6 +2251,15 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         {
             ReturnToShotLossless();
         }
+        return true;
+    }
+
+    // PageUp / PageDown: the other long take.
+    if ((key == SDLK_PAGEUP || key == SDLK_PAGEDOWN) && mode_ == EMode::Shot && config_.Takes.size() > 1)
+    {
+        const int count = static_cast<int>(config_.Takes.size());
+        const int step = key == SDLK_PAGEDOWN ? 1 : count - 1;
+        SwitchTake((config_.ActiveTake + step) % count);
         return true;
     }
 

@@ -122,6 +122,7 @@ set(unitTestSources
     ${GK_SOURCE_ROOT}/Application/Game/NextTotalwar/Data/BattleData.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextTotalwar/Render/BattleCamera.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextAstrobot/Level/LevelFlow.cpp
+    ${GK_SOURCE_ROOT}/Application/Game/NextWandering/NextWanderingConfig.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/Shot/ShotClock.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/Shot/CameraRail.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/Shot/CameraShake.cpp

@@ -1994,17 +1994,10 @@ bool NextWanderingGameInstance::OnRenderUI()
     snap.BeatCount = static_cast<int>(config_.Shot.BeatTimes.size());
     snap.BeatTimes = config_.Shot.BeatTimes;
     snap.CinemaUi = CinemaUiVisible();
+    if (mode_ == EMode::Shot && !IsAntarcticTake())
     {
-        const bool antarctic = IsAntarcticTake();
-        const float titleIn = antarctic ? NextWandering::AntarcticStages::kTitleIn : 49.0f;
-        snap.StationTitleAlpha = (mode_ == EMode::Shot && shotClock_.ShotTime() >= titleIn)
-            ? std::clamp((shotClock_.ShotTime() - titleIn) / 1.8f, 0.0f, 1.0f)
-            : 0.0f;
-        if (antarctic)
-        {
-            snap.TitleText = "南极行星发动机阵列";
-            snap.TitleSubtitle = "THE SOUTHERN PLANETARY ENGINE ARRAY";
-        }
+        constexpr float stationTitleIn = 49.0f;
+        snap.StationTitleAlpha = std::clamp((snap.ShotTime - stationTitleIn) / 1.8f, 0.0f, 1.0f);
     }
     snap.Paused = shotClock_.IsPaused();
     snap.Letterbox = letterboxEnabled_;

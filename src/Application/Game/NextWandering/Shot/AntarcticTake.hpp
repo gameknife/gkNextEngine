@@ -24,7 +24,9 @@ namespace NextWandering
         {
             const FCloudAnchor* FaceClouds = nullptr;
             const FCloudAnchor* SummitClouds = nullptr;
+            const FCloudAnchor* YardMist = nullptr;
             const FCloudAnchor* ShaftMist = nullptr;
+            const FCloudAnchor* ShaftWisps = nullptr;
             const FCloudAnchor* CloudSea = nullptr;
             // Earth layer cloud shell (0 radius = none / volumetric clouds off).
             glm::vec3 PlanetCenter{0.0f};

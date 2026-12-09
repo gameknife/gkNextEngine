@@ -87,15 +87,12 @@ module wa_memorial_plaque(collision = "none")
                 cylinder(r = 0.24, h = 0.04, $fn = 20);
                 for (a = [0 : 30 : 150]) rotate([0, 0, a]) we_boxc([0.66, 0.03, 0.05]);
             }
-        // 刻字：低调浅灰铭文块（原创文字）
+        // 纪念碑主铭文和下方的细刻线。
         we_m_metal([0.58, 0.61, 0.65], r = 0.4)
         {
             translate([-0.8, -0.435, 3.15]) rotate([90, 0, 0])
                 linear_extrude(height = 0.025)
-                    text("SOUTHERN ENGINE ARRAY", size = 0.24, halign = "center", valign = "center");
-            translate([-0.8, -0.435, 2.72]) rotate([90, 0, 0])
-                linear_extrude(height = 0.025)
-                    text("SHAFT 03 - FOUNDATION STONE", size = 0.15, halign = "center", valign = "center");
+                    text("PERMANENT MEMORIAL OF THE UEG", size = 0.24, halign = "center", valign = "center");
             for (k = [0 : 5])
                 translate([-0.9 + (k % 2) * 0.2, -0.435, 2.28 - k * 0.26])
                     we_boxc([5.2 - (k % 3) * 0.7, 0.02, 0.05]);

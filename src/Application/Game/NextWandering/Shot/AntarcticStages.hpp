@@ -10,8 +10,8 @@ namespace NextWandering::AntarcticStages
     constexpr float kPlazaSnowOut = 9.0f;      // snowfall thins once the camera clears the plaque & convoy
     constexpr float kFaceCloudIn = 14.5f;      // cloud wisps rolling across the valley and main peak's south face
     constexpr float kFaceCloudOut = 24.5f;
-    constexpr float kSummitCloudIn = 21.0f;    // low cloud / blowing snow over summit ridge & mining quarry
-    constexpr float kSummitCloudOut = 34.8f;
+    constexpr float kSummitCloudIn = 19.5f;    // low cloud wraps the summit ridge and radar base
+    constexpr float kSummitCloudOut = 30.5f;
     constexpr float kShaftMistIn = 34.0f;      // dark abyssal mist deep inside the shaft
     constexpr float kCityDuskIn = 37.0f;       // inside the shaft: darker ambient so city lights & east sunlit wall pop
     constexpr float kCityDuskOut = 53.0f;
@@ -29,5 +29,4 @@ namespace NextWandering::AntarcticStages
     constexpr float kLimbFadeOutEnd = 68.8f;
     constexpr float kFrontFillIn = 68.0f;      // burning hemisphere lights the polar clouds cyan-teal
     constexpr float kFrontFillFull = 71.5f;
-    constexpr float kTitleIn = 74.2f;
 }

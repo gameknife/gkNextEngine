@@ -30,7 +30,8 @@ namespace NextWandering::Antarctic
                    0.17f * std::sin(t * w0 * 2.82843f + phase * 2.414f + 2.71f);
         }
 
-        Assets::FLocalCloudLayer CylinderCloud(const FCloudAnchor& anchor, float amount, float cloudTime, const glm::vec3& seed)
+        Assets::FLocalCloudLayer CylinderCloud(const FCloudAnchor& anchor, float amount, float cloudTime,
+                                                const glm::vec3& seed, float diffuseFill, float shadow)
         {
             Assets::FLocalCloudLayer layer{};
             layer.Center = anchor.Center;
@@ -41,6 +42,11 @@ namespace NextWandering::Antarctic
             layer.Extinction = anchor.Extinction * amount;
             layer.NoiseOffset = seed + cloudTime * glm::vec3(0.021f, 0.004f, -0.016f);
             layer.NoiseScale = anchor.NoiseScale;
+            layer.Coverage = shadow;
+            // Soft neutral fill from the overcast sky and the surrounding snow and ice.
+            // The compositor scatters it through the same density field as the sunlight.
+            layer.InnerLightRadiance = glm::vec3(1.04f, 0.91f, 1.22f) * diffuseFill;
+            layer.InnerLightRadius = 1.45f * std::max(anchor.OuterRadius, 2.0f * anchor.HalfHeight);
             return layer;
         }
 
@@ -61,40 +67,55 @@ namespace NextWandering::Antarctic
 
         Assets::ColorGradingSetting Grade(float t)
         {
-            const Assets::ColorGradingSetting ground = GroundGrade();
+            // Reference snow and overcast are neutral grey, with cooler blue-green shadows.
+            Assets::ColorGradingSetting ground = GroundGrade();
+            ground.Slope = glm::vec3(0.74f, 0.85f, 0.70f);
+            ground.Offset = glm::vec3(0.004f, 0.006f, 0.007f);
+            ground.Power = glm::vec3(1.01f, 0.99f, 1.02f);
+            ground.Saturation = 0.72f;
+            ground.ShadowTint = glm::vec3(0.86f, 1.06f, 1.05f);
+            ground.HighlightTint = glm::vec3(1.02f, 1.02f, 0.93f);
+            ground.SplitToneStrength = 0.38f;
+            ground.Slope *= 1.0f - 0.33f * Bump(13.0f, 24.0f, 3.0f, t);
 
             // Inside the shaft: cold dark steel abyss, crisp industrial highlights.
             Assets::ColorGradingSetting city = ground;
-            city.Slope = glm::vec3(0.88f, 0.95f, 0.99f);
-            city.Offset = glm::vec3(-0.006f, -0.003f, -0.001f);
-            city.Power = glm::vec3(1.14f, 1.11f, 1.08f);
-            city.Saturation = 0.80f;
-            city.ShadowTint = glm::vec3(0.76f, 0.92f, 1.02f);
-            city.HighlightTint = glm::vec3(1.08f, 1.02f, 0.92f);
-            city.SplitToneStrength = 0.34f;
+            city.Slope = glm::vec3(0.78f, 1.00f, 0.89f) * (1.0f - 0.28f * Bump(31.0f, 40.0f, 2.8f, t));
+            city.Offset = glm::vec3(-0.003f, 0.0f, -0.001f);
+            city.Power = glm::vec3(1.03f, 0.98f, 1.00f);
+            city.Saturation = 0.81f;
+            city.ShadowTint = glm::vec3(0.80f, 1.10f, 1.06f);
+            city.HighlightTint = glm::vec3(1.05f, 1.02f, 0.96f);
+            city.SplitToneStrength = 0.40f;
 
             Assets::ColorGradingSetting space{};
-            space.Slope = glm::vec3(0.96f, 1.00f, 1.04f);
-            space.Power = glm::vec3(1.04f, 1.03f, 1.01f);
-            space.Saturation = 1.05f;
-            space.ShadowTint = glm::vec3(0.82f, 0.96f, 1.06f);
-            space.HighlightTint = glm::vec3(1.04f, 1.00f, 1.02f);
-            space.SplitToneStrength = 0.22f;
+            space.Slope = glm::vec3(0.26f, 0.37f, 0.36f);
+            space.Saturation = 0.93f;
+            space.ShadowTint = glm::vec3(0.82f, 1.08f, 1.04f);
+            space.HighlightTint = glm::vec3(1.06f, 1.01f, 0.98f);
+            space.SplitToneStrength = 0.34f;
             space.VignetteScale = 0.9f;
             space.Enabled = true;
 
+            Assets::ColorGradingSetting night = space;
+            night.Slope = glm::vec3(0.23f, 0.50f, 0.37f);
+            night.Power = glm::vec3(1.17f, 1.10f, 1.12f);
+            night.Saturation = 1.04f;
+
             // The burning array: cool ice-cyan frost and deep space contrast.
             Assets::ColorGradingSetting array = space;
-            array.Slope = glm::vec3(0.90f, 1.01f, 1.07f);
+            array.Slope = glm::vec3(0.80f, 1.31f, 1.20f);
             array.Saturation = 1.08f;
-            array.ShadowTint = glm::vec3(0.78f, 0.96f, 1.08f);
-            array.HighlightTint = glm::vec3(0.94f, 1.02f, 1.07f);
-            array.SplitToneStrength = 0.32f;
+            array.ShadowTint = glm::vec3(0.79f, 1.08f, 1.04f);
+            array.HighlightTint = glm::vec3(0.76f, 1.16f, 1.12f);
+            array.SplitToneStrength = 0.43f;
 
-            const float uCity = Bump(kCityDuskIn, kCityDuskOut, 2.0f, t);
+            const float uCity = Bump(29.0f, 54.0f, 5.0f, t);
             const float uSpace = SmoothStep(kEarthSwap - 0.2f, kEarthSwap + 1.0f, t);
-            const float uArray = SmoothStep(kIgnitionStart, kIgnitionStart + 2.2f, t);
-            return LerpGrading(LerpGrading(LerpGrading(ground, city, uCity), space, uSpace), array, uArray);
+            const float uNight = SmoothStep(kSunsetStart, kSunsetEnd + 0.4f, t);
+            const float uArray = SmoothStep(kIgnitionStart, kIgnitionStart + 0.85f, t);
+            const auto earthGrade = LerpGrading(LerpGrading(space, night, uNight), array, uArray);
+            return LerpGrading(LerpGrading(ground, city, uCity), earthGrade, uSpace);
         }
     }
 
@@ -149,35 +170,28 @@ namespace NextWandering::Antarctic
             // Light opening snow haze over the plaza (keep plaque and background rock crisp).
             BlendWhiteout(env, kFogColor * kFogRadiance * 1.05f, 0.0045f, 0.22f * (1.0f - SmoothStep(1.5f, 6.0f, t)));
 
-            // Clouds: south face wisps, summit/digger plateau drifting snow-mist, deep shaft abyss mist, high cloud sea.
-            if (sky.FaceClouds)
+            const auto placeCloud = [&](size_t slot, const FCloudAnchor* anchor, float amount,
+                                        const glm::vec3& seed, float diffuseFill,
+                                        float shadow = 0.0f, float timeScale = 1.0f)
             {
-                const float amount = Bump(kFaceCloudIn - 1.0f, kFaceCloudOut + 1.0f, 1.5f, t);
-                if (amount > 0.0f)
+                if (anchor && amount > 0.0f)
                 {
-                    fog.LocalClouds[0] = CylinderCloud(*sky.FaceClouds, amount, sky.CloudTime, glm::vec3(1.4f, 2.5f, 9.7f));
+                    fog.LocalClouds[slot] = CylinderCloud(*anchor, amount, sky.CloudTime * timeScale,
+                                                         seed, diffuseFill, shadow);
                 }
-            }
-            if (sky.ShaftMist && t >= kShaftMistIn - 1.5f)
-            {
-                const float mistFadeOut = 1.0f - SmoothStep(54.5f, 56.8f, t);
-                fog.LocalClouds[0] = CylinderCloud(*sky.ShaftMist,
-                                                   SmoothStep(kShaftMistIn - 1.5f, kShaftMistIn + 1.5f, t) * mistFadeOut,
-                                                   sky.CloudTime, glm::vec3(6.1f, 0.4f, 3.3f));
-            }
-            if (sky.SummitClouds)
-            {
-                const float amount = Bump(kSummitCloudIn - 1.0f, kSummitCloudOut + 1.0f, 1.5f, t);
-                if (amount > 0.0f)
-                {
-                    fog.LocalClouds[1] = CylinderCloud(*sky.SummitClouds, amount, sky.CloudTime, glm::vec3(7.5f, 3.1f, 1.6f));
-                }
-            }
-            if (sky.CloudSea && t >= kCloudSeaIn - 1.0f)
-            {
-                fog.LocalClouds[1] = CylinderCloud(*sky.CloudSea, SmoothStep(kCloudSeaIn - 1.0f, kCloudSeaIn + 1.8f, t),
-                                                   sky.CloudTime * 2.5f, glm::vec3(2.7f, 8.1f, 4.4f));
-            }
+            };
+            // Each slot fades to zero before its next volume begins. The other slot
+            // holds the adjacent layer through the face, quarry and shaft transitions.
+            placeCloud(0, sky.FaceClouds, Bump(kFaceCloudIn - 1.0f, kFaceCloudOut + 0.5f, 2.0f, t),
+                       glm::vec3(1.4f, 2.5f, 9.7f), 38.0f);
+            placeCloud(0, sky.YardMist, Bump(25.0f, 35.8f, 1.8f, t), glm::vec3(2.9f, 7.4f, 4.0f), 44.0f, 0.25f);
+            placeCloud(0, sky.ShaftWisps, Bump(36.8f, 51.0f, 2.0f, t), glm::vec3(9.6f, 2.3f, 5.1f), 28.0f, 0.52f);
+            placeCloud(0, sky.CloudSea, SmoothStep(kCloudSeaIn - 3.0f, kCloudSeaIn + 0.6f, t),
+                       glm::vec3(2.7f, 8.1f, 4.4f), 50.0f, 0.0f, 2.5f);
+            placeCloud(1, sky.SummitClouds, Bump(kSummitCloudIn, kSummitCloudOut, 2.0f, t),
+                       glm::vec3(7.5f, 3.1f, 1.6f), 55.0f);
+            placeCloud(1, sky.ShaftMist, SmoothStep(kShaftMistIn, kShaftMistIn + 6.0f, t) *
+                       (1.0f - SmoothStep(54.5f, 56.8f, t)), glm::vec3(6.1f, 0.4f, 3.3f), 15.0f, 0.86f);
 
             // Inside the shaft (37-53 s): raise sun elevation slightly from the west so direct light
             // reaches deep down the east (screen-right) wall city while keeping the west wall shaded
@@ -190,8 +204,10 @@ namespace NextWandering::Antarctic
             }
             env.SkyIntensity *= 1.0f - 0.08f * dusk;
             env.SunIntensity *= 1.0f + 0.25f * dusk;
-            fog.FogInscatteringColor = glm::mix(fog.FogInscatteringColor, glm::vec3(0.18f, 0.24f, 0.30f) * 26.0f, dusk * 0.80f);
-            fog.FogDensity *= 1.0f - 0.58f * dusk;
+            const float shaftFog = Bump(34.5f, 54.5f, 2.5f, t);
+            fog.FogInscatteringColor = glm::mix(fog.FogInscatteringColor, glm::vec3(0.18f, 0.24f, 0.30f) * 26.0f,
+                                               shaftFog * 0.90f);
+            fog.FogDensity *= 1.0f - 0.81f * shaftFog;
 
             // High-altitude climb out through bright polar stratocumulus sea (53-57.5 s).
             const float thin = SmoothStep(52.8f, 56.5f, t);

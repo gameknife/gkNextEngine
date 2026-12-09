@@ -32,7 +32,7 @@ public struct ATMOS_ALIGN_16 FLocalCloudLayer
     public float3 NoiseOffset;        public float NoiseScale;
     public float3 InnerLightRadiance; public float InnerLightRadius;
     public float PlanetRadius;        public float BaseAltitude;
-    public float Thickness;           public float Coverage;
+    public float Thickness;           public float Coverage; // Spherical weather coverage or local shadow fraction.
 };
 
 // Shared CPU/GPU contract. Distances in the physical atmosphere model are kilometres;

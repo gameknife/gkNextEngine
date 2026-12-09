@@ -1,5 +1,5 @@
 // ============================================================================
-// longtake_antarctic.scad — NextWandering 第二段长镜头：南极竖井（78 秒，一镜到底）
+// longtake_antarctic.scad — NextWandering 第二段长镜头：南极地心发动机建设工地（78 秒，一镜到底）
 //
 // 逐帧对位《流浪地球3》宣传片 4:20.83–5:38.83 的 78 s 长镜头：
 //   0-10 s    纪念广场：近景人群与左前巨型 X 天线桅、黑色纪念碑、左侧 02 号大雷达站、
@@ -290,14 +290,16 @@ translate([WA_SHAFT[0], WA_SHAFT[1], WA_SHAFT_FLOOR]) wa_shaft_floor(R = WA_SHAF
 // ============================================================================
 // 6. 局部云层锚点（游戏按 kind 在镜头时间上调度体积云）
 // ============================================================================
-// 主峰南壁翻涌的云雾（15-24 s）
-translate([-360, 2620, 740]) wa_cloud_anchor(kind = "face", outer = 820, half = 280, inner = 0, edge = 360, ext = 0.0038, noise = 0.0035);
-// 峰顶与掘进机矿场台地贴地翻涌的风雪扬尘雾（21-35.5 s；北缘止步于井口南沿 y≈4100，绝不灌入竖井糊住对面井壁！）
-translate([0, 3420, 670]) wa_cloud_anchor(kind = "summit", outer = 680, half = 68, inner = 0, edge = 260, ext = 0.0036, noise = 0.0034);
-// 竖井深处暗雾（放在深处 z=-1950，低 extinction，绝不把整口井糊白！）
-translate([WA_SHAFT[0], WA_SHAFT[1], -1950]) wa_cloud_anchor(kind = "shaft", outer = 1920, half = 680, inner = 0, edge = 420, ext = 0.0010, noise = 0.0014);
-// 升空后的高空层积云海（53.5-57.5 s，中频云团避免低频晶格方块感）
-translate([WA_SHAFT[0], WA_SHAFT[1], 2400]) wa_cloud_anchor(kind = "sea", outer = 36000, half = 880, inner = 2050, edge = 2600, ext = 0.0038, noise = 0.0018);
+// 南壁西侧的云团与贴着 03 号雷达站基座翻过山脊的云帽。
+translate([-505, 2230, 640]) wa_cloud_anchor(kind = "face", outer = 750, half = 230, edge = 285, ext = 0.0075, noise = 0.0060);
+translate([-155, 3140, WA_SUMMIT[2] - 34]) wa_cloud_anchor(kind = "summit", outer = 420, half = 68, edge = 165, ext = 0.0090, noise = 0.012);
+// 掘进机台地的低雾，越过井口边缘时仍留在接近地面的高度。
+translate([-120, 3680, WA_PLATEAU_Z + 43]) wa_cloud_anchor(kind = "yard", outer = 710, half = 85, edge = 235, ext = 0.0068, noise = 0.0080);
+// 深井里的积雾和偏向东侧井壁、位置更高的游离雾团。
+translate([WA_SHAFT[0] - 170, WA_SHAFT[1], -1720]) wa_cloud_anchor(kind = "shaft", outer = 2180, half = 1020, edge = 330, ext = 0.0038, noise = 0.0026);
+translate([WA_SHAFT[0] + 760, WA_SHAFT[1] - 110, -940]) wa_cloud_anchor(kind = "shaft_wisps", outer = 1070, half = 880, edge = 420, ext = 0.0036, noise = 0.0048);
+// 拉升时从井口外逐渐合拢的高空层积云海。
+translate([WA_SHAFT[0], WA_SHAFT[1], 2400]) wa_cloud_anchor(kind = "sea", outer = 36000, half = 880, inner = 2050, edge = 2600, ext = 0.0048, noise = 0.0038);
 
 // ============================================================================
 // 7. 地球层（1:1000，R = 6371 m）：换层时镜头在南极点上空 110 km

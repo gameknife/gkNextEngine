@@ -85,7 +85,7 @@
   },
   "takes": [
     {
-      "_comment": "Second long take: memorial plaza -> summit radome -> the polar shaft city -> the Earth's southern engine array. Root keys above are the first take (surface).",
+      "_comment": "Second long take: memorial plaza -> summit radome -> the underground engine construction site -> Earth. Root keys above are the first take (surface).",
       "id": "antarctic",
       "scene": "assets/scad/source/wandering/longtake_antarctic.scad",
       "music": "longtake2.wav",

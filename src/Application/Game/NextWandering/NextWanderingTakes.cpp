@@ -90,7 +90,9 @@ void NextWanderingGameInstance::UpdateAntarcticStageVisuals(float shotTime, bool
     {
         sky.FaceClouds = levelIndex_.FindCloudAnchor("face");
         sky.SummitClouds = levelIndex_.FindCloudAnchor("summit");
+        sky.YardMist = levelIndex_.FindCloudAnchor("yard");
         sky.ShaftMist = levelIndex_.FindCloudAnchor("shaft");
+        sky.ShaftWisps = levelIndex_.FindCloudAnchor("shaft_wisps");
         sky.CloudSea = levelIndex_.FindCloudAnchor("sea");
     }
     const glm::vec3 earthCenter =

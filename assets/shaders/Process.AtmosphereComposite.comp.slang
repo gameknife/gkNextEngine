@@ -368,7 +368,9 @@ float3 CompositeLocalClouds(FAtmosphereParams params, UniformBufferObject camera
                 const float innerLight = 1.0f - smoothstep(0.0f, max(cloud.InnerLightRadius, 1.0f),
                     length(localPosition * float3(1.0f, 2.0f, 1.0f)));
                 const float skyFill = lerp(0.75f, 1.35f, saturate(0.5f + 0.5f * localPosition.y / cloud.HalfHeight));
-                cloudRadiance = ambient * skyFill + sunlight + cloud.InnerLightRadiance * innerLight;
+                const float shadow = saturate(cloud.Coverage);
+                cloudRadiance = ambient * skyFill * (1.0f - 0.60f * shadow) + sunlight * (1.0f - shadow) +
+                                cloud.InnerLightRadiance * innerLight;
             }
             source += cloudRadiance * (exposure * cloudOpticalDepth);
             opticalDepth += cloudOpticalDepth;

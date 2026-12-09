@@ -151,6 +151,25 @@ TEST_CASE("Scad evaluator emits a centered cube", "[Unit][Scad]")
     CHECK(result.buckets.size() == 1);
 }
 
+TEST_CASE("Scad box batch matches individual transformed cubes", "[Unit][Scad]")
+{
+    const std::string setup =
+        "BOXES = [[[3, 4, 5], [13, 25, 31], [1.5, 0.7, 0.3]], [[0, -2, 1], [0, 0, 50], [0.5, -2, 1]]];\n"
+        "function index(v) = let (v = [1, 0]) v[1];\n"
+        "function slice(v) = [for (i = [index(v) : 1]) v[i]];\n"
+        "color([0.2, 0.3, 0.4]) scale([-1, 2, 1]) ";
+    const EvalResult batch = EvalProgram(setup + "gk_box_batch(slice(BOXES));");
+    const EvalResult individual = EvalProgram(setup +
+        "for (box = BOXES) translate(box[0]) rotate(box[1]) scale(box[2]) cube(center = true);");
+
+    REQUIRE(batch.warningCount == 0);
+    REQUIRE(batch.buckets.size() == 1);
+    REQUIRE(individual.buckets.size() == 1);
+    CHECK(TotalTriangles(batch) == 24);
+    CHECK(batch.buckets.begin()->second.tris == individual.buckets.begin()->second.tris);
+    CHECK(batch.buckets.begin()->second.color == individual.buckets.begin()->second.color);
+}
+
 TEST_CASE("Scad evaluator resolves user modules, functions and for-loops", "[Unit][Scad]")
 {
     const EvalResult result = EvalProgram("function side() = 1;\n"

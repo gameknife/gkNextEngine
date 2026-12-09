@@ -4,9 +4,12 @@
 
 #include "Engine/Assets/GPU/Texture.hpp"
 #include "Engine/Assets/GPU/TextureImage.hpp"
+#include "Engine/Utilities/FileHelper.hpp"
 
 #include <xxhash.h>
 
+#include <array>
+#include <fstream>
 #include <mutex>
 #include <unordered_map>
 
@@ -16,6 +19,106 @@ namespace Assets
     // another translation unit's statics in the same batch.
     namespace ProceduralTextureDetail
     {
+        constexpr uint64_t mapCacheMagic = 0x014d415054584b47ULL;
+        constexpr size_t mapBytes = static_cast<size_t>(ProceduralTexture::kDefaultSize) *
+                                    ProceduralTexture::kDefaultSize * 4;
+        // Magic, content key, optional-map flags, then one checksum per map.
+        using MapCacheHeader = std::array<uint64_t, 6>;
+        constexpr uint64_t mraFlag = 1;
+        constexpr uint64_t normalFlag = 2;
+
+        std::filesystem::path MapCachePath(uint64_t key)
+        {
+            return Utilities::FileHelper::ResolveWritablePath(
+                fmt::format("cache/procedural-textures/{}-{:016x}.bin", ProceduralTexture::kDefaultSize, key));
+        }
+
+        bool ReadMap(std::istream& input, std::vector<uint8_t>& pixels, uint64_t checksum)
+        {
+            pixels.resize(mapBytes);
+            input.read(reinterpret_cast<char*>(pixels.data()), pixels.size());
+            return input && XXH64(pixels.data(), pixels.size(), 0) == checksum;
+        }
+
+        bool LoadCachedMaps(const std::filesystem::path& path, uint64_t key, FProceduralMaps& maps)
+        {
+            std::ifstream input(path, std::ios::binary | std::ios::ate);
+            if (!input)
+            {
+                return false;
+            }
+            const auto fileSize = input.tellg();
+            input.seekg(0);
+            MapCacheHeader header{};
+            input.read(reinterpret_cast<char*>(header.data()), sizeof(header));
+            const uint64_t flags = header[2];
+            const bool hasMra = (flags & mraFlag) != 0;
+            const bool hasNormal = (flags & normalFlag) != 0;
+            const auto expectedSize = static_cast<std::streamoff>(sizeof(header) + mapBytes * (1 + hasMra + hasNormal));
+            if (!input || header[0] != mapCacheMagic || header[1] != key ||
+                (flags & ~(mraFlag | normalFlag)) != 0 || fileSize != expectedSize)
+            {
+                return false;
+            }
+
+            FProceduralMaps cached;
+            cached.hasMra = hasMra;
+            cached.hasNormal = hasNormal;
+            if (!ReadMap(input, cached.albedo, header[3]) ||
+                (hasMra && !ReadMap(input, cached.mra, header[4])) ||
+                (hasNormal && !ReadMap(input, cached.normal, header[5])))
+            {
+                return false;
+            }
+            maps = std::move(cached);
+            return true;
+        }
+
+        void SaveCachedMaps(const std::filesystem::path& path, uint64_t key, const FProceduralMaps& maps)
+        {
+            std::error_code error;
+            std::filesystem::create_directories(path.parent_path(), error);
+            if (error)
+            {
+                return;
+            }
+
+            const uint64_t flags = (maps.hasMra ? mraFlag : 0) | (maps.hasNormal ? normalFlag : 0);
+            const auto checksum = [](const std::vector<uint8_t>& pixels)
+            {
+                return pixels.empty() ? 0 : XXH64(pixels.data(), pixels.size(), 0);
+            };
+            const MapCacheHeader header{
+                mapCacheMagic, key, flags, checksum(maps.albedo), checksum(maps.mra), checksum(maps.normal)};
+
+            // Each process writes its own temporary file, then publishes the complete entry.
+            auto temporary = path;
+            temporary += "." + Utilities::NameHelper::RandomName(16) + ".tmp";
+            std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+            if (!output)
+            {
+                return;
+            }
+            output.write(reinterpret_cast<const char*>(header.data()), sizeof(header));
+            for (const auto* pixels : {&maps.albedo, &maps.mra, &maps.normal})
+            {
+                if (!pixels->empty())
+                {
+                    output.write(reinterpret_cast<const char*>(pixels->data()), pixels->size());
+                }
+            }
+            output.close();
+            if (output)
+            {
+                std::filesystem::rename(temporary, path, error);
+                if (!error)
+                {
+                    return;
+                }
+            }
+            std::filesystem::remove(temporary, error);
+        }
+
         std::mutex& AcquireMutex()
         {
             static std::mutex mutex;
@@ -92,7 +195,13 @@ namespace Assets
                 IdsByHash().erase(found);
             }
 
-            const FProceduralMaps maps = BakeMaps(texture, kDefaultSize);
+            FProceduralMaps maps;
+            const auto path = MapCachePath(hash);
+            if (!LoadCachedMaps(path, hash, maps))
+            {
+                maps = BakeMaps(texture, kDefaultSize);
+                SaveCachedMaps(path, hash, maps);
+            }
             ids.albedo = Register(*pool, base, maps.albedo, kDefaultSize, true);
             if (ids.albedo < 0)
             {

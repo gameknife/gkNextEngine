@@ -397,16 +397,13 @@ module nw_rubble_field(pts, cap = 0.55, collision = "none")
     gk_flatten()
     {
         we_m_frost([0.13, 0.14, 0.16], s = 2.0)
-            for (p = pts)
-                translate([p[0], p[1], p[2] + p[3] * 0.1])
-                    rotate([we_rndr(p[4], -25, 25), we_rndr(p[4] + 1, -25, 25), we_rnd(p[4] + 2, 360)])
-                        scale([p[3], p[3] * we_rndr(p[4] + 3, 0.55, 0.95), p[3] * we_rndr(p[4] + 4, 0.35, 0.7)])
-                            cube(center = true);
+            gk_box_batch([for (p = pts) let (s = p[3], seed = p[4])
+                [[p[0], p[1], p[2] + s * 0.1],
+                 [we_rndr(seed, -25, 25), we_rndr(seed + 1, -25, 25), we_rnd(seed + 2, 360)],
+                 [s, s * we_rndr(seed + 3, 0.55, 0.95), s * we_rndr(seed + 4, 0.35, 0.7)]]]);
         we_m_snow(we_SNOW(), s = 3.0)
-            for (p = pts)
-                if (we_rndf(p[4] + 5) < cap)
-                    translate([p[0], p[1], p[2] + p[3] * 0.3]) rotate([0, 0, we_rnd(p[4] + 2, 360) + 20])
-                        scale([p[3] * 0.7, p[3] * 0.5, p[3] * 0.2]) cube(center = true);
+            gk_box_batch([for (p = pts) let (s = p[3], seed = p[4]) if (we_rndf(seed + 5) < cap)
+                [[p[0], p[1], p[2] + s * 0.3], [0, 0, we_rnd(seed + 2, 360) + 20], [s * 0.7, s * 0.5, s * 0.2]]]);
     }
 }
 

@@ -41,25 +41,31 @@ namespace Assets::Scad::EvalDetail
             return Value();
         }
         case ExprKind::Index:
-        {
-            const Value base = EvalExpr(e->list[0]);
-            const int idx = static_cast<int>(EvalExpr(e->list[1]).AsNumber(0.0));
-            if (base.type == Value::Type::Vec && idx >= 0 && idx < static_cast<int>(base.vec.size()))
-            {
-                return base.vec[idx];
-            }
-            return Value();
-        }
         case ExprKind::Member:
         {
-            const Value base = EvalExpr(e->list[0]);
-            int idx = -1;
-            if (e->str == "x") idx = 0;
-            else if (e->str == "y") idx = 1;
-            else if (e->str == "z") idx = 2;
-            if (base.type == Value::Type::Vec && idx >= 0 && idx < static_cast<int>(base.vec.size()))
+            const ExprPtr& source = e->list[0];
+            const bool namedSource = source && source->kind == ExprKind::Ident;
+            Value temporary;
+            if (!namedSource)
             {
-                return base.vec[idx];
+                temporary = EvalExpr(source);
+            }
+            double index = -1.0;
+            if (e->kind == ExprKind::Index) index = std::trunc(EvalExpr(e->list[1]).AsNumber(0.0));
+            else if (e->str == "x") index = 0.0;
+            else if (e->str == "y") index = 1.0;
+            else if (e->str == "z") index = 2.0;
+
+            // Borrow the bound vector after evaluating the index, which can push its own
+            // frames. Slicing a list should copy only the selected elements.
+            const Value* base = namedSource ? ctx_.Get(source->str) : &temporary;
+            if (!base)
+            {
+                Warn("undefvar", "undefined variable '" + source->str + "'");
+            }
+            else if (base->type == Value::Type::Vec && index >= 0.0 && index < static_cast<double>(base->vec.size()))
+            {
+                return base->vec[static_cast<size_t>(index)];
             }
             return Value();
         }

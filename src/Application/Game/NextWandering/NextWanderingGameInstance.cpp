@@ -182,7 +182,8 @@ namespace
             {
                 continue;
             }
-            if (entry.name_ == "Earth Blue Marble")
+            // Preserve the surface roughness authored for the globe and bare ice.
+            if (entry.name_ == "Earth Blue Marble" || entry.name_ == "terrain_ice")
             {
                 continue;
             }

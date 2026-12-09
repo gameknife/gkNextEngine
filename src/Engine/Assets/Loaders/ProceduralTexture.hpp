@@ -28,7 +28,8 @@
 // This file only bakes a graph into its maps, uploads them and projects UVs.
 //
 // Bakes are deterministic, wrap seamlessly in both axes, and are keyed by
-// content, so the same graph/palette/seed is uploaded once per process.
+// content. The texture pool reuses the upload in-process, and the writable cache
+// reuses the CPU bake across launches.
 // ============================================================================
 
 #include "Engine/Common/CoreMinimal.hpp"

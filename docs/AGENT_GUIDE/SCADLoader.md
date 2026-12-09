@@ -209,6 +209,9 @@ BSDF、pdf 与次级射线不变。
   （最小扭转）标架推进，拐点不会像 Frenet 标架那样翻转 180°。`cap`：`"none"` 开口 /
   `"flat"` 平盖 / `"round"` 半球盖；`twist` 为全长累计旋转角（度）。用于弯曲树干、枝杈、
   管线、织带。
+- **`gk_box_batch(boxes)`** 批量生成同一材质的盒子，例如矿场碎石。`boxes` 中每项为
+  `[position, rotation, scale]`，依次对应 `translate`、欧拉角 `rotate`（度）和 `scale`，每个向量有三个数。
+  所有项共用一个居中单位立方体，直接合成一份三角网格。
 - **`$gk_detail`**（默认 1）：两个原语的细节倍率——`segs`、`fn` 与扫掠的弯折采样都乘它。
   给弱设备烘焙时在文件顶层写 `$gk_detail = 0.5;`。
 - **`gk_crease(angle) { ... }`**：子树里生成的全部几何（包括嵌套 module 自己的节点）改用

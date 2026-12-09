@@ -1110,6 +1110,10 @@ namespace Assets::Scad
                 {
                     return EvalPrimitive(inst, xform, color, hasColor);
                 }
+                if (name == "gk_box_batch")
+                {
+                    return EvalBoxBatch(inst, xform, color, hasColor);
+                }
                 if (name == "gk_terrain")
                 {
                     return EvalTerrain(inst, xform, color, hasColor);
@@ -1533,7 +1537,9 @@ namespace Assets::Scad
             GeomList MakeGeom(TriSoup&& objSpace, const glm::dmat4& xform, const glm::dvec4& color, bool hasColor,
                               const TriSoup* objNormals = nullptr);
 
+            GeomList MakeTransformedGeom(TriSoup soup, const glm::dvec4& color, bool hasColor, TriSoup normals = {});
             GeomList EvalPrimitive(const Stmt& inst, const glm::dmat4& xform, const glm::dvec4& color, bool hasColor);
+            GeomList EvalBoxBatch(const Stmt& inst, const glm::dmat4& xform, const glm::dvec4& color, bool hasColor);
 
             // gk_round_box / gk_sweep: native sculpt primitives (FScadGeometry).
             GeomList EvalSculpt(const Stmt& inst, const glm::dmat4& xform, const glm::dvec4& color, bool hasColor);

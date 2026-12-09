@@ -6,16 +6,38 @@ namespace Assets::Scad::EvalDetail
 {
     namespace
     {
+        glm::dmat4 EulerRotation(const glm::dvec3& degrees)
+        {
+            glm::dmat4 rotation(1.0);
+            rotation = glm::rotate(rotation, degrees.z * kDeg2Rad, glm::dvec3(0, 0, 1));
+            rotation = glm::rotate(rotation, degrees.y * kDeg2Rad, glm::dvec3(0, 1, 0));
+            return glm::rotate(rotation, degrees.x * kDeg2Rad, glm::dvec3(1, 0, 0));
+        }
+
+        void AppendTransformedTriangles(const TriSoup& source, const glm::dmat4& xform, bool flipWinding,
+                                        TriSoup& destination)
+        {
+            for (size_t i = 0; i + 2 < source.size(); i += 3)
+            {
+                destination.emplace_back(xform * glm::dvec4(source[i], 1.0));
+                destination.emplace_back(xform * glm::dvec4(source[i + (flipWinding ? 2 : 1)], 1.0));
+                destination.emplace_back(xform * glm::dvec4(source[i + (flipWinding ? 1 : 2)], 1.0));
+            }
+        }
+
         // Ground prints of the detailed terrain look, by terrain material name.
         // Low-contrast, posterized modulation: the flat-shaded facets keep the
         // low-poly read, the print adds the grain of grass, earth, stone.
-        FProceduralTextureRef TerrainPrint(const std::string& materialName)
+        void ApplyTerrainPrint(const std::string& materialName, ScadMaterialProperties& material)
         {
             struct FGroundPrint
             {
                 const char* print; // a tex_<print>() of gk_texgraph.scad
                 float scale;
                 uint32_t seed;
+                float relief = 0.7f; // Softer than object prints at grazing angles.
+                float roughness = 1.0f;
+                float ior = -1.0f;
             };
             static const std::map<std::string, FGroundPrint, std::less<>> table = {
                 {"terrain_grass", {"meadow", 9.0f, 1}},
@@ -34,37 +56,38 @@ namespace Assets::Scad::EvalDetail
                 {"terrain_road_track", {"dirt", 3.5f, 13}},
                 {"terrain_road_strip", {"meadow", 6.0f, 14}},
                 // polar palette (NextWandering): crust, powder, bare ice, moraine
-                {"terrain_snow_crust", {"frost", 6.0f, 16}},
+                {"terrain_snow_crust", {"snow_crust", 12.0f, 16, 0.7f, 0.98f, 1.31f}},
                 {"terrain_snow_deep", {"snow", 9.0f, 17}},
-                {"terrain_ice", {"ice", 8.0f, 18}},
+                // The effective IOR lifts black ice's neutral Fresnel reflection under the overcast sky.
+                {"terrain_ice", {"black_ice", 8.0f, 18, 0.09f, 0.22f, 1.55f}},
                 {"terrain_ice_bed", {"ice", 6.0f, 19}},
                 {"terrain_moraine", {"gravel", 3.0f, 20}},
                 {"terrain_road_snow", {"frost", 3.0f, 21}},
             };
             const auto found = table.find(materialName);
-            if (found == table.end()) return nullptr;
+            if (found == table.end()) return;
             // Resolved per call (the library caches the graph), so editing the
             // print library reaches the terrain on the next rebuild.
             std::string error;
-            auto texture = MakeTexturePrint(found->second.print, error);
+            const FGroundPrint& print = found->second;
+            auto texture = MakeTexturePrint(print.print, error);
             if (!texture)
             {
-                SPDLOG_WARN("SCAD: terrain print {}: {}", found->second.print, error);
-                return nullptr;
+                SPDLOG_WARN("SCAD: terrain print {}: {}", print.print, error);
+                return;
             }
-            texture->scale = found->second.scale;
-            texture->seed = found->second.seed;
-            // Ground is seen at grazing angles over long distances: a softer
-            // relief than the same print on a wall or an item.
-            texture->relief = 0.7f;
-            return texture;
+            texture->scale = print.scale;
+            texture->seed = print.seed;
+            texture->relief = print.relief;
+            material.texture = std::move(texture);
+            material.roughness = print.roughness;
+            material.style.ior = print.ior;
         }
     }
 
-    GeomList Evaluator::MakeGeom(TriSoup&& objSpace, const glm::dmat4& xform, const glm::dvec4& color, bool hasColor,
-                                 const TriSoup* objNormals)
+    GeomList Evaluator::MakeTransformedGeom(TriSoup soup, const glm::dvec4& color, bool hasColor, TriSoup normals)
     {
-        if (objSpace.empty())
+        if (soup.empty())
             return {};
         ColoredSoup cs;
         cs.color = color;
@@ -88,25 +111,26 @@ namespace Assets::Scad::EvalDetail
             cs.shading.aoStrength = aoStack_.back().x;
             cs.shading.aoGround = aoStack_.back().y;
         }
-        cs.soup.reserve(objSpace.size());
-        const bool flipWinding = glm::determinant(glm::dmat3(xform)) < 0.0;
-        for (size_t i = 0; i + 2 < objSpace.size(); i += 3)
+        cs.soup = std::move(soup);
+        cs.normals = std::move(normals);
+        GeomList out;
+        out.push_back(std::move(cs));
+        return out;
+    }
+
+    GeomList Evaluator::MakeGeom(TriSoup&& objSpace, const glm::dmat4& xform, const glm::dvec4& color, bool hasColor,
+                                 const TriSoup* objNormals)
+    {
+        if (objSpace.empty())
         {
-            const glm::dvec3 a = glm::dvec3(xform * glm::dvec4(objSpace[i + 0], 1.0));
-            const glm::dvec3 b = glm::dvec3(xform * glm::dvec4(objSpace[i + 1], 1.0));
-            const glm::dvec3 c = glm::dvec3(xform * glm::dvec4(objSpace[i + 2], 1.0));
-            cs.soup.push_back(a);
-            if (flipWinding)
-            {
-                cs.soup.push_back(c);
-                cs.soup.push_back(b);
-            }
-            else
-            {
-                cs.soup.push_back(b);
-                cs.soup.push_back(c);
-            }
+            return {};
         }
+        TriSoup soup;
+        soup.reserve(objSpace.size());
+        const bool flipWinding = glm::determinant(glm::dmat3(xform)) < 0.0;
+        AppendTransformedTriangles(objSpace, xform, flipWinding, soup);
+
+        TriSoup normals;
         if (objNormals && objNormals->size() == objSpace.size())
         {
             // Normals follow the inverse transpose, so they stay perpendicular
@@ -118,17 +142,60 @@ namespace Assets::Scad::EvalDetail
                 const double length = glm::length(m);
                 return length > 1e-12 ? m / length : glm::dvec3(0.0);
             };
-            cs.normals.reserve(objNormals->size());
+            normals.reserve(objNormals->size());
             for (size_t i = 0; i + 2 < objNormals->size(); i += 3)
             {
-                cs.normals.push_back(carry((*objNormals)[i + 0]));
-                cs.normals.push_back(carry((*objNormals)[i + (flipWinding ? 2 : 1)]));
-                cs.normals.push_back(carry((*objNormals)[i + (flipWinding ? 1 : 2)]));
+                normals.push_back(carry((*objNormals)[i]));
+                normals.push_back(carry((*objNormals)[i + (flipWinding ? 2 : 1)]));
+                normals.push_back(carry((*objNormals)[i + (flipWinding ? 1 : 2)]));
             }
         }
-        GeomList out;
-        out.push_back(std::move(cs));
-        return out;
+        return MakeTransformedGeom(std::move(soup), color, hasColor, std::move(normals));
+    }
+
+    GeomList Evaluator::EvalBoxBatch(const Stmt& inst, const glm::dmat4& xform, const glm::dvec4& color, bool hasColor)
+    {
+        const Value boxes = Arg(inst, "boxes", 0);
+        if (boxes.type != Value::Type::Vec)
+        {
+            Warn("gk_box_batch", "gk_box_batch(): expected a list of [position, rotation, scale] entries");
+            return {};
+        }
+
+        const auto isVec3 = [](const Value& value)
+        {
+            return value.type == Value::Type::Vec && value.vec.size() == 3 &&
+                   std::all_of(value.vec.begin(), value.vec.end(), [](const Value& coordinate)
+                   {
+                       return coordinate.IsNumber() && std::isfinite(coordinate.num);
+                   });
+        };
+        static const TriSoup unitCube = []()
+        {
+            TriSoup triangles;
+            ScadGeometry::BuildCube(glm::dvec3(1.0), true, triangles);
+            return triangles;
+        }();
+        TriSoup soup;
+        soup.reserve(boxes.vec.size() * unitCube.size());
+        for (const Value& box : boxes.vec)
+        {
+            if (box.type != Value::Type::Vec || box.vec.size() != 3 ||
+                !std::all_of(box.vec.begin(), box.vec.end(), isVec3))
+            {
+                Warn("gk_box_batch", "gk_box_batch(): expected numeric position, rotation and scale vectors");
+                continue;
+            }
+            glm::dvec3 position, rotation, scale;
+            box.vec[0].AsVec3(position);
+            box.vec[1].AsVec3(rotation);
+            box.vec[2].AsVec3(scale);
+            const glm::dmat4 translated = xform * glm::translate(glm::dmat4(1.0), position);
+            const glm::dmat4 rotated = translated * EulerRotation(rotation);
+            const glm::dmat4 transformed = rotated * glm::scale(glm::dmat4(1.0), scale);
+            AppendTransformedTriangles(unitCube, transformed, glm::determinant(glm::dmat3(transformed)) < 0.0, soup);
+        }
+        return MakeTransformedGeom(std::move(soup), color, hasColor);
     }
 
     GeomList Evaluator::EvalPrimitive(const Stmt& inst, const glm::dmat4& xform, const glm::dvec4& color, bool hasColor)
@@ -442,7 +509,7 @@ namespace Assets::Scad::EvalDetail
                 }
                 else if (detail && !water)
                 {
-                    cs.material.texture = TerrainPrint(materialName);
+                    ApplyTerrainPrint(materialName, cs.material);
                 }
             }
             AppendMove(out, std::move(part));
@@ -792,11 +859,7 @@ namespace Assets::Scad::EvalDetail
         {
             glm::dvec3 deg(0.0);
             a0.AsVec3(deg);
-            glm::dmat4 r(1.0);
-            r = glm::rotate(r, deg.z * kDeg2Rad, glm::dvec3(0, 0, 1));
-            r = glm::rotate(r, deg.y * kDeg2Rad, glm::dvec3(0, 1, 0));
-            r = glm::rotate(r, deg.x * kDeg2Rad, glm::dvec3(1, 0, 0));
-            return r;
+            return EulerRotation(deg);
         }
         if (a0.IsNumber())
         {

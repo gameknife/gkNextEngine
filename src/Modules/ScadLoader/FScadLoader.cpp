@@ -18,12 +18,14 @@
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/noise.hpp>
 #include <glm/gtx/matrix_decompose.hpp>
 #include <glm/gtx/quaternion.hpp>
 
@@ -202,6 +204,51 @@ namespace Assets
             return materialIdx;
         }
 
+        void ProjectSnowCrust(const Scad::SceneMeshBucket& bucket, std::span<const glm::vec3> positions,
+                              std::span<const glm::vec3> normals, std::span<glm::vec2> uvs,
+                              std::span<glm::vec4> tangents)
+        {
+            // SCAD is Z-up. Align U with the horizontal wind in NextWandering.Snowfall.vert.slang.
+            const glm::vec2 wind = glm::normalize(glm::vec2(7.4f, -2.2f));
+            const glm::vec2 across(-wind.y, wind.x);
+            const float inverseScale = 1.0f / bucket.material.texture->scale;
+            for (size_t i = 0; i < uvs.size(); ++i)
+            {
+                const glm::vec2 xy(bucket.tris[i]);
+                const glm::vec2 windSpace(glm::dot(xy, wind), glm::dot(xy, across));
+                // Continuous offsets on different scales break the stencil across the basin.
+                const glm::vec2 warp(glm::perlin(windSpace / 38.0f),
+                                     glm::perlin(windSpace / 27.0f + glm::vec2(17.3f, 41.7f)));
+                uvs[i] = windSpace * inverseScale + warp * 0.75f;
+            }
+
+            for (size_t i = 0; i + 2 < uvs.size(); i += 3)
+            {
+                // Subtract whole repeats per triangle to preserve the fractional UVs when packed to half floats.
+                const glm::vec2 origin = glm::floor(uvs[i]);
+                const glm::vec2 uv1 = uvs[i + 1] - uvs[i];
+                const glm::vec2 uv2 = uvs[i + 2] - uvs[i];
+                const glm::vec3 edge1 = positions[i + 1] - positions[i];
+                const glm::vec3 edge2 = positions[i + 2] - positions[i];
+                const float det = uv1.x * uv2.y - uv1.y * uv2.x;
+                const glm::vec3 normal = normals[i];
+                glm::vec3 tangent(wind.x, 0.0f, -wind.y);
+                float handedness = 1.0f;
+                if (std::abs(det) > 1e-6f)
+                {
+                    tangent = (uv2.y * edge1 - uv1.y * edge2) / det;
+                    const glm::vec3 bitangent = (uv1.x * edge2 - uv2.x * edge1) / det;
+                    handedness = glm::dot(glm::cross(normal, tangent), bitangent) < 0.0f ? -1.0f : 1.0f;
+                }
+                tangent = glm::normalize(tangent - normal * glm::dot(normal, tangent));
+                for (size_t j = i; j < i + 3; ++j)
+                {
+                    uvs[j] -= origin;
+                    tangents[j] = glm::vec4(tangent, handedness);
+                }
+            }
+        }
+
         bool AttachSceneMeshesToNode(
             const std::string& baseName,
             const std::vector<Scad::SceneMeshBucket>& meshBuckets,
@@ -251,9 +298,16 @@ namespace Assets
                 std::vector<glm::vec4> tangents(localPos.size(), glm::vec4(1, 0, 0, 1));
                 if (bucket.material.texture)
                 {
-                    ProceduralTexture::BoxProjectUVs(bucket.tris, bucket.material.texture->scale, uvs);
-                    ProceduralTexture::BoxProjectTangents(
-                        bucket.tris, glm::mat3(Scad::ScadToWorldBasis(1.0)), normals, tangents);
+                    if (bucket.faceted && bucket.materialName == "terrain_snow_crust")
+                    {
+                        ProjectSnowCrust(bucket, localPos, normals, uvs, tangents);
+                    }
+                    else
+                    {
+                        ProceduralTexture::BoxProjectUVs(bucket.tris, bucket.material.texture->scale, uvs);
+                        ProceduralTexture::BoxProjectTangents(
+                            bucket.tris, glm::mat3(Scad::ScadToWorldBasis(1.0)), normals, tangents);
+                    }
                 }
                 // Vertex shading payload (Vertex.hpp): baked occlusion on solid geometry,
                 // and world-space macro variation wherever a print would otherwise repeat.
@@ -865,9 +919,11 @@ namespace Assets
         }
 
         // ---- Evaluate ----
+        const auto evalStarted = std::chrono::steady_clock::now();
         Scad::SceneEvalResult result;
         std::string evalErr;
         Scad::ScadEvaluator::EvaluateScene(program.mainTopLevel, program.modules, program.functions, options, result, evalErr);
+        const auto buildStarted = std::chrono::steady_clock::now();
 
         if (result.roots.empty())
         {
@@ -921,16 +977,20 @@ namespace Assets
             }
         }
 
-        SPDLOG_INFO("SCAD: loaded {} -> {} root nodes, {} total nodes, {} triangles ({} warnings)",
-                    filename, rootCount, nodes.size(), result.triangleCount, result.warningCount);
+        const auto finished = std::chrono::steady_clock::now();
+        const auto milliseconds = [](auto duration) { return std::chrono::duration<double, std::milli>(duration).count(); };
+        SPDLOG_INFO("SCAD: loaded {} -> {} root nodes, {} total nodes, {} triangles ({} warnings; "
+                    "parse {:.2f}ms, evaluate {:.2f}ms, assemble {:.2f}ms)",
+                    filename, rootCount, nodes.size(), result.triangleCount, result.warningCount,
+                    milliseconds(evalStarted - loadStarted), milliseconds(buildStarted - evalStarted),
+                    milliseconds(finished - buildStarted));
 
         report.ok = true;
         report.warnings = std::move(result.warnings);
         report.warningCount = result.warningCount;
         report.nodeCount = nodes.size() - nodesBefore;
         report.triangleCount = result.triangleCount;
-        report.milliseconds =
-            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadStarted).count();
+        report.milliseconds = milliseconds(finished - loadStarted);
         FLoaderRegistry::Get().PublishLoadReport(filename, std::move(report));
         return true;
     }

@@ -352,7 +352,7 @@ namespace Assets::Scad
                 {
                     {0.78f, 0.81f, 0.86f, 1.0f}, // Grass     -> wind crust
                     {0.87f, 0.90f, 0.95f, 1.0f}, // GrassDark -> deep powder
-                    {0.52f, 0.63f, 0.73f, 1.0f}, // DryGrass  -> bare ice
+                    {0.16f, 0.24f, 0.33f, 1.0f}, // DryGrass  -> bare ice
                     {0.42f, 0.41f, 0.40f, 1.0f}, // Sand      -> moraine gravel
                     {0.29f, 0.30f, 0.32f, 1.0f}, // Rock
                     {0.37f, 0.38f, 0.41f, 1.0f}, // RockHigh

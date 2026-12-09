@@ -243,12 +243,17 @@ namespace Common
         const uint groundLayer = (proxy.reserved2 >> NODE_PROXY_GROUND_MARK_LAYER_SHIFT) & NODE_PROXY_GROUND_MARK_LAYER_MASK;
         const uint64_t markAtlas = Bindless.GetGpuscene().Camera[0].GroundMarkAtlas;
         bool marked = false;
+        float snowPolish = 0.0f;
         if (groundLayer != 0u && markAtlas != 0 && inVertex.Normal.y > 0.35f)
         {
             const float2 mark = SampleGroundMark(markAtlas, groundLayer, inVertex.Position.xz);
             marked = any(mark > 0.0f);
             outAlbedo.rgb *= 1.0f - mark.x * float3(0.42f, 0.35f, 0.28f) - mark.y * float3(0.38f, 0.43f, 0.48f);
-            roughness *= 1.0f - mark.x * 0.36f - mark.y * 0.66f;
+            // Only the compressed center polishes. The feathered edges blend into loose snow.
+            snowPolish = smoothstep(0.10f, 0.64f, mark.x);
+            const float polishedSnowRoughness = 0.06f;
+            roughness *= 1.0f - mark.y * 0.66f;
+            roughness = lerp(roughness, min(roughness, polishedSnowRoughness), snowPolish);
         }
 
         // Normal map handling
@@ -262,7 +267,7 @@ namespace Common
             // On a floor the view angle tracks distance, which is where it bites.
             const float3 toEye = -rayDir;
             const float facing = abs(dot(inVertex.Normal.rgb, toEye));
-            const float detail = saturate(facing * 5.0f);
+            const float detail = saturate(facing * 5.0f) * (1.0f - 0.90f * snowPolish);
             vNt.xy = (vNt.xy * 2.0f - 1.0f) * detail * 0.5f + 0.5f;
             // here we need local space normal and tangent
             float3 mapped = normalize(TransformAffineNormal(

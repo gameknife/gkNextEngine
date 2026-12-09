@@ -244,6 +244,17 @@ function tex_snow() =
                height = tx_add(tx_mul(drift, 0.72), tx_mul(tx_fbm(18, 18, 2, 217), 0.22)),
                rough = _sh(0.76, 0.24, tx_invert(drift)), tilt = 6, blur = 2);
 
+// 风壳雪：沿 U 延伸的短风纹，在平整的硬壳上时隐时现。
+function tex_snow_crust() =
+    let(ripples = tx_warp(tx_fbm(7, 29, 3, 219), tx_fbm(4, 5, 2, 220), tx_fbm(5, 8, 2, 222), 0.065),
+        worn = tx_smoothstep(tx_fbm(5, 9, 3, 224), 0.30, 0.68),
+        grain = tx_fbm(79, 83, 1, 226),
+        crust = tx_mix(0.5, ripples, worn),
+        shade = tx_add(0.89, tx_mul(crust, 0.12), tx_mul(worn, 0.025)))
+    tx_surface(tx_mul(tx_palette(0, [1, 1, 1]), tx_min(shade, 1)),
+               height = tx_add(tx_mul(crust, 0.82), tx_mul(grain, 0.18)),
+               rough = _sh(0.90, 0.10, worn), tilt = 10, blur = 1);
+
 // 极寒挂霜：金属/混凝土表面的风霜斑块与细碎冰晶缘（低对比调制，霜斑偏亮粗糙）。
 function tex_frost() =
     let(field = tx_warp(tx_fbm(4, 4, 4, 221), tx_fbm(3, 3, 2, 223), tx_fbm(3, 3, 2, 225), 0.12),
@@ -256,7 +267,7 @@ function tex_frost() =
                rough = tx_select(patch, 0.95, 0.74), tilt = 8, blur = 1);
 
 // 冻结黑冰：光滑冰面叠加内部云翳与多边形应力冰裂（裂纹泛白偏糙，冰面光滑反光）。
-function tex_ice() =
+function tex_ice(smooth_roughness_scale = 1) =
     let(cloud = tx_posterize(tx_fbm(5, 5, 3, 235), 4),
         crack = _lt(tx_cells(10, 231, "edge"), 0.045),
         hair = _lt(tx_cells(22, 233, "edge"), 0.025),
@@ -264,7 +275,11 @@ function tex_ice() =
         shade = tx_select(fracture, [0.96, 0.99, 1.0], tx_mul(tx_palette(0, [1, 1, 1]), _sh(0.78, 0.16, cloud))))
     tx_surface(shade,
                height = tx_select(crack, 0.22, tx_select(hair, 0.38, _sh(0.65, 0.12, cloud))),
-               rough = tx_select(fracture, 0.90, _sh(0.26, 0.16, cloud)), tilt = 7, blur = 1);
+               rough = tx_select(fracture, 0.90, _sh(0.26 * smooth_roughness_scale, 0.16 * smooth_roughness_scale, cloud)),
+               tilt = 7, blur = 1);
+
+// 裸露冰原的完整冰面更平滑，裂纹沿用原来的粗糙度。
+function tex_black_ice() = tex_ice(smooth_roughness_scale = 0.12);
 
 // ---- 建筑（乘在本色上）----
 // 石灰抹灰：柔和污斑、竖向雨痕、局部剥落露出砖色（palette[1]），剥落处凹下、边缘翘起。

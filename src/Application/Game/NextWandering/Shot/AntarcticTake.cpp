@@ -14,12 +14,13 @@ namespace NextWandering::Antarctic
         using namespace AtmosphereMath;
         using namespace AntarcticStages;
 
-        // Ground light: overcast polar daylight. The sun stands ~40 degrees up in the south-east, high
-        // enough to clear the ranges around the plaza, so the south faces the camera looks at are lit;
-        // a strong sky term keeps the shade (dark parkas, rock) readable instead of black.
-        const glm::vec3 kGroundSun = glm::normalize(glm::vec3(0.55f, 0.66f, 0.52f));
-        const glm::vec3 kFogColor(0.74f, 0.80f, 0.88f);
-        constexpr float kFogRadiance = 66.0f;
+        // Ground light: cold overcast polar light from the south-west (engine -X = west, +Y = up,
+        // +Z = south = -SCAD Y). Lights the memorial plaque, convoy, south face of the main peak,
+        // upper-left of radome 03, and inside the shaft it shines across from the west onto the east
+        // (screen-right) wall while leaving the west (screen-left) wall in deep shade — matching ref.
+        const glm::vec3 kGroundSun = glm::normalize(glm::vec3(-0.66f, 0.56f, 0.50f));
+        const glm::vec3 kFogColor(0.62f, 0.68f, 0.74f);
+        constexpr float kFogRadiance = 46.0f;
 
         float HarmonicNoise(float t, float baseFreq, float phase)
         {
@@ -46,14 +47,14 @@ namespace NextWandering::Antarctic
         Assets::ColorGradingSetting GroundGrade()
         {
             Assets::ColorGradingSetting g{};
-            g.Slope = glm::vec3(0.96f, 0.99f, 1.04f);
-            g.Offset = glm::vec3(-0.002f, -0.001f, 0.0f);
-            g.Power = glm::vec3(1.05f, 1.04f, 1.02f);
-            g.Saturation = 0.86f;
-            g.ShadowTint = glm::vec3(0.86f, 0.95f, 1.08f);
-            g.HighlightTint = glm::vec3(1.05f, 1.01f, 0.95f);
-            g.SplitToneStrength = 0.26f;
-            g.VignetteScale = 1.0f;
+            g.Slope = glm::vec3(0.92f, 0.96f, 1.00f);
+            g.Offset = glm::vec3(-0.004f, -0.002f, 0.0f);
+            g.Power = glm::vec3(1.07f, 1.05f, 1.03f);
+            g.Saturation = 0.78f;
+            g.ShadowTint = glm::vec3(0.84f, 0.94f, 1.04f);
+            g.HighlightTint = glm::vec3(1.02f, 1.01f, 0.98f);
+            g.SplitToneStrength = 0.24f;
+            g.VignetteScale = 1.05f;
             g.Enabled = true;
             return g;
         }
@@ -62,34 +63,37 @@ namespace NextWandering::Antarctic
         {
             const Assets::ColorGradingSetting ground = GroundGrade();
 
-            // Inside the shaft: steel-grey city, a little more contrast for the lights.
+            // Inside the shaft: cold dark steel abyss, crisp industrial highlights.
             Assets::ColorGradingSetting city = ground;
-            city.Power = glm::vec3(1.09f, 1.08f, 1.06f);
-            city.Saturation = 0.82f;
-            city.HighlightTint = glm::vec3(1.08f, 1.01f, 0.92f);
-            city.SplitToneStrength = 0.32f;
+            city.Slope = glm::vec3(0.88f, 0.95f, 0.99f);
+            city.Offset = glm::vec3(-0.006f, -0.003f, -0.001f);
+            city.Power = glm::vec3(1.14f, 1.11f, 1.08f);
+            city.Saturation = 0.80f;
+            city.ShadowTint = glm::vec3(0.76f, 0.92f, 1.02f);
+            city.HighlightTint = glm::vec3(1.08f, 1.02f, 0.92f);
+            city.SplitToneStrength = 0.34f;
 
             Assets::ColorGradingSetting space{};
-            space.Slope = glm::vec3(1.0f, 1.01f, 1.04f);
+            space.Slope = glm::vec3(0.96f, 1.00f, 1.04f);
             space.Power = glm::vec3(1.04f, 1.03f, 1.01f);
-            space.Saturation = 1.02f;
-            space.ShadowTint = glm::vec3(0.90f, 0.97f, 1.05f);
-            space.HighlightTint = glm::vec3(1.04f, 1.0f, 1.0f);
-            space.SplitToneStrength = 0.18f;
+            space.Saturation = 1.05f;
+            space.ShadowTint = glm::vec3(0.82f, 0.96f, 1.06f);
+            space.HighlightTint = glm::vec3(1.04f, 1.00f, 1.02f);
+            space.SplitToneStrength = 0.22f;
             space.VignetteScale = 0.9f;
             space.Enabled = true;
 
-            // The burning array: everything reads as cyan frost.
+            // The burning array: cool ice-cyan frost and deep space contrast.
             Assets::ColorGradingSetting array = space;
-            array.Slope = glm::vec3(0.93f, 1.0f, 1.05f);
-            array.Saturation = 1.06f;
-            array.ShadowTint = glm::vec3(0.84f, 0.97f, 1.08f);
-            array.HighlightTint = glm::vec3(0.96f, 1.02f, 1.06f);
-            array.SplitToneStrength = 0.30f;
+            array.Slope = glm::vec3(0.90f, 1.01f, 1.07f);
+            array.Saturation = 1.08f;
+            array.ShadowTint = glm::vec3(0.78f, 0.96f, 1.08f);
+            array.HighlightTint = glm::vec3(0.94f, 1.02f, 1.07f);
+            array.SplitToneStrength = 0.32f;
 
             const float uCity = Bump(kCityDuskIn, kCityDuskOut, 2.0f, t);
             const float uSpace = SmoothStep(kEarthSwap - 0.2f, kEarthSwap + 1.0f, t);
-            const float uArray = SmoothStep(kIgnitionStart, kIgnitionStart + 2.5f, t);
+            const float uArray = SmoothStep(kIgnitionStart, kIgnitionStart + 2.2f, t);
             return LerpGrading(LerpGrading(LerpGrading(ground, city, uCity), space, uSpace), array, uArray);
         }
     }
@@ -107,27 +111,27 @@ namespace NextWandering::Antarctic
         env.HasSky = true;
         env.HasSun = true;
         env.SkyIdx = 2;
-        env.SkyColor = glm::vec3(0.72f, 0.79f, 0.88f);
-        env.SkyIntensity = 240.0f;
-        env.SunColor = glm::vec3(0.97f, 0.97f, 1.0f);
-        env.SunIntensity = 170.0f;
+        env.SkyColor = glm::vec3(0.64f, 0.71f, 0.78f);
+        env.SkyIntensity = 158.0f;
+        env.SunColor = glm::vec3(0.95f, 0.97f, 1.0f);
+        env.SunIntensity = 148.0f;
         SetSunDirection(env, kGroundSun);
         env.HeightFogEnabled = true;
         fog.FogInscatteringColor = kFogColor * kFogRadiance;
-        fog.FogDensity = 0.00040f;
-        fog.FogHeightFalloff = 0.0011f;
+        fog.FogDensity = 0.00042f;
+        fog.FogHeightFalloff = 0.0012f;
         fog.FogBaseHeight = 0.0f;
-        fog.FogStartDistance = 40.0f;
-        fog.FogMaxOpacity = 0.72f;
+        fog.FogStartDistance = 35.0f;
+        fog.FogMaxOpacity = 0.68f;
         fog.FogWindTime = sky.CloudTime;
-        fog.VolumetricMaxDistance = 420.0f;
+        fog.VolumetricMaxDistance = 460.0f;
         fog.VolumetricScatteringG = 0.72f;
         fog.LocalClouds = {};
         env.ColorGrading = cinemaGrade ? (inShot ? Grade(t) : GroundGrade()) : Assets::ColorGradingSetting{};
 
         if (!inShot)
         {
-            fog.GroundBlizzardStrength = 0.7f;
+            fog.GroundBlizzardStrength = 0.65f;
             if (gameplay)
             {
                 fog.FogDensity = 0.004f;
@@ -137,15 +141,15 @@ namespace NextWandering::Antarctic
             return;
         }
 
-        fog.GroundBlizzardStrength = 0.8f * (1.0f - SmoothStep(kPlazaSnowOut, kPlazaSnowOut + 4.0f, t)) +
-                                     0.5f * Bump(18.5f, 27.5f, 1.5f, t);
+        fog.GroundBlizzardStrength = 0.75f * (1.0f - SmoothStep(kPlazaSnowOut, kPlazaSnowOut + 3.5f, t)) +
+                                     0.55f * Bump(17.0f, 33.5f, 1.8f, t);
 
         if (!ShowsEarth(t, inShot))
         {
-            // Opening snow haze over the plaza; it clears as the camera rises past the plaque.
-            BlendWhiteout(env, kFogColor * kFogRadiance * 1.1f, 0.010f, 0.42f * (1.0f - SmoothStep(1.5f, 6.5f, t)));
+            // Light opening snow haze over the plaza (keep plaque and background rock crisp).
+            BlendWhiteout(env, kFogColor * kFogRadiance * 1.05f, 0.0045f, 0.22f * (1.0f - SmoothStep(1.5f, 6.0f, t)));
 
-            // Clouds: the peak's face and the ridge first, then the shaft mist and the cloud sea.
+            // Clouds: south face wisps, summit/digger plateau drifting snow-mist, deep shaft abyss mist, high cloud sea.
             if (sky.FaceClouds)
             {
                 const float amount = Bump(kFaceCloudIn - 1.0f, kFaceCloudOut + 1.0f, 1.5f, t);
@@ -156,7 +160,9 @@ namespace NextWandering::Antarctic
             }
             if (sky.ShaftMist && t >= kShaftMistIn - 1.5f)
             {
-                fog.LocalClouds[0] = CylinderCloud(*sky.ShaftMist, SmoothStep(kShaftMistIn - 1.5f, kShaftMistIn, t),
+                const float mistFadeOut = 1.0f - SmoothStep(54.5f, 56.8f, t);
+                fog.LocalClouds[0] = CylinderCloud(*sky.ShaftMist,
+                                                   SmoothStep(kShaftMistIn - 1.5f, kShaftMistIn + 1.5f, t) * mistFadeOut,
                                                    sky.CloudTime, glm::vec3(6.1f, 0.4f, 3.3f));
             }
             if (sky.SummitClouds)
@@ -167,110 +173,154 @@ namespace NextWandering::Antarctic
                     fog.LocalClouds[1] = CylinderCloud(*sky.SummitClouds, amount, sky.CloudTime, glm::vec3(7.5f, 3.1f, 1.6f));
                 }
             }
-            if (sky.CloudSea && t >= kCloudSeaIn - 1.5f)
+            if (sky.CloudSea && t >= kCloudSeaIn - 1.0f)
             {
-                fog.LocalClouds[1] = CylinderCloud(*sky.CloudSea, SmoothStep(kCloudSeaIn - 1.5f, kCloudSeaIn, t),
-                                                   sky.CloudTime * 4.0f, glm::vec3(2.7f, 8.1f, 4.4f));
+                fog.LocalClouds[1] = CylinderCloud(*sky.CloudSea, SmoothStep(kCloudSeaIn - 1.0f, kCloudSeaIn + 1.8f, t),
+                                                   sky.CloudTime * 2.5f, glm::vec3(2.7f, 8.1f, 4.4f));
             }
 
-            // Inside the shaft the sky is a disc far above: darker, the city lights carry the frame.
-            const float dusk = Bump(kCityDuskIn, kCityDuskOut, 2.0f, t);
-            env.SkyIntensity *= 1.0f - 0.25f * dusk;
-            env.SunIntensity *= 1.0f - 0.30f * dusk;
+            // Inside the shaft (37-53 s): raise sun elevation slightly from the west so direct light
+            // reaches deep down the east (screen-right) wall city while keeping the west wall shaded
+            // and the deep abyssal mist a rich steel-teal.
+            const float dusk = Bump(kCityDuskIn, kCityDuskOut, 2.2f, t);
+            if (dusk > 0.0f)
+            {
+                const glm::vec3 shaftSun = glm::normalize(glm::vec3(-0.56f, 0.78f, 0.28f));
+                SetSunDirection(env, SlerpDirection(kGroundSun, shaftSun, dusk));
+            }
+            env.SkyIntensity *= 1.0f - 0.08f * dusk;
+            env.SunIntensity *= 1.0f + 0.25f * dusk;
+            fog.FogInscatteringColor = glm::mix(fog.FogInscatteringColor, glm::vec3(0.18f, 0.24f, 0.30f) * 26.0f, dusk * 0.80f);
+            fog.FogDensity *= 1.0f - 0.58f * dusk;
 
-            // The haze thins as the camera climbs out of the atmosphere.
-            const float thin = SmoothStep(52.0f, 56.0f, t);
-            fog.FogDensity *= 1.0f - 0.85f * thin;
-            fog.FogMaxOpacity *= 1.0f - 0.6f * thin;
-            env.SkyColor = glm::mix(env.SkyColor, glm::vec3(0.30f, 0.46f, 0.78f), thin);
+            // High-altitude climb out through bright polar stratocumulus sea (53-57.5 s).
+            const float thin = SmoothStep(52.8f, 56.5f, t);
+            fog.FogInscatteringColor = glm::mix(fog.FogInscatteringColor, glm::vec3(0.84f, 0.89f, 0.96f) * 72.0f, thin);
+            fog.FogDensity *= 1.0f - 0.88f * thin;
+            fog.FogMaxOpacity *= 1.0f - 0.65f * thin;
+            env.SkyColor = glm::mix(env.SkyColor, glm::vec3(0.32f, 0.46f, 0.72f), thin);
         }
         else
         {
-            env.SkyColor = glm::vec3(0.004f, 0.006f, 0.012f);
-            env.SkyIntensity = 0.14f;
+            const float uSunset = SmoothStep(kSunsetStart, kSunsetEnd, t);
+            const float uNightDeck = uSunset * (1.0f - SmoothStep(kFrontFillIn, kFrontFillFull, t));
+            const float uDeepSpace = SmoothStep(69.2f, 71.5f, t);
+            // Keep bright polar sky scatter on the cloud deck while the sun hugs the limb (57.5-62.5 s),
+            // drop to very dark stormy teal in the night deck (63.3-67.5 s), then pure black deep space.
+            const float uDayScatter = 1.0f - uSunset;
+            env.SkyColor = glm::mix(
+                glm::mix(glm::vec3(0.010f, 0.036f, 0.052f), glm::vec3(0.45f, 0.60f, 0.75f), uDayScatter),
+                glm::vec3(0.002f, 0.004f, 0.008f), uDeepSpace);
+            env.SkyIntensity = glm::mix(0.32f + 16.0f * uDayScatter + 0.28f * uNightDeck, 0.08f, uDeepSpace);
             env.HeightFogEnabled = false;
             fog.FogDensity = 0.0f;
             fog.GroundBlizzardStrength = 0.0f;
+
             if (sky.PlanetRadius > 0.0f)
             {
-                // The globe is 1:1000 and the camera flies 110-500 m (km) above it, so the deck is
-                // Earth's own: a few km up and ~10 km thick, with storm cells tens of km across.
                 const float kmPerUnit = 6371.0f / sky.PlanetRadius;
                 Assets::FLocalCloudLayer shell{};
                 shell.Center = sky.PlanetCenter;
-                shell.Extinction = 0.45f * kmPerUnit;
-                shell.NoiseOffset = glm::vec3(5.2f, 1.9f, 7.4f) + sky.CloudTime * glm::vec3(0.06f, 0.0f, -0.04f);
-                shell.NoiseScale = 0.6f * kmPerUnit;
+                shell.Extinction = 0.42f * kmPerUnit;
+                shell.NoiseOffset = glm::vec3(5.2f, 1.9f, 7.4f) + sky.CloudTime * glm::vec3(0.03f, 0.0f, -0.02f);
+                // Broad, sweeping planetary cloud systems (no cow-spot speckles).
+                shell.NoiseScale = 0.19f * kmPerUnit;
                 shell.PlanetRadius = sky.PlanetRadius;
-                shell.BaseAltitude = 3.0f / kmPerUnit;
-                shell.Thickness = 16.0f / kmPerUnit;
-                shell.Coverage = 0.52f;
+                shell.BaseAltitude = 3.5f / kmPerUnit;
+                shell.Thickness = 20.0f / kmPerUnit;
+                shell.Coverage = 0.76f;
                 fog.LocalClouds[0] = shell;
             }
 
-            // Sun: behind the limb at first (towards the visible sun sphere), then it sets and the
-            // ground below falls into night; the burning array finally lights the frost from the front.
             const glm::vec3 sunDir = sky.HasSpaceSun ? glm::normalize(sky.SpaceSunDirection)
-                                                     : glm::normalize(glm::vec3(-0.6f, 0.3f, -0.7f));
+                                                     : glm::normalize(glm::vec3(-0.3f, 0.2f, -0.9f));
             glm::vec3 below = sky.EarthCenter - sky.CameraPosition;
             below = glm::length(below) > 1.0f ? glm::normalize(below) : glm::vec3(0.0f, -1.0f, 0.0f);
-            // The sun sphere already follows RaisedSunDirection (sunrise lift and sunset included).
-            const float uSunset = SmoothStep(kSunsetStart, kSunsetEnd, t);
-            glm::vec3 dir = sunDir;
-            float intensity = 265.0f * (1.0f - 0.9f * uSunset) * (1.0f - SmoothStep(65.5f, 67.3f, t));
-            glm::vec3 colour(1.0f, 0.95f, 0.88f);
+            const glm::vec3 localUp = -below;
+            const glm::vec3 sunTangent = glm::normalize(sunDir - localUp * glm::dot(sunDir, localUp));
+
+            // While the visible sun sphere hugs the oblique limb (-16.5 deg below camera horizontal),
+            // give the directional sunlight a grazing +6..+15 deg lift above the local surface so the
+            // foreground cloud sea at 59-62 s stays dramatically sunlit in icy white-cyan rather than black!
+            const float dayGrazingElev = glm::radians(glm::mix(16.0f, 4.5f, SmoothStep(kEarthSwap + 0.5f, kSunsetStart, t)));
+            const glm::vec3 dayLightDir = glm::normalize(sunTangent * std::cos(dayGrazingElev) + localUp * std::sin(dayGrazingElev));
+
+            glm::vec3 dir = SlerpDirection(dayLightDir, sunDir, uSunset);
+            float intensity = 240.0f * (1.0f - 0.985f * uSunset);
+            glm::vec3 colour(1.0f, 0.96f, 0.92f);
+
+            // Deep dark-teal ambient cloud relief in the night deck (63.3-67.5 s): dark enough to match
+            // reference 65 s (~10% luminance) while still showing rich stormy teal cloud swirls.
+            if (uNightDeck > 0.01f)
+            {
+                const glm::vec3 nightDir = glm::normalize(localUp * 0.55f + sunTangent * 0.83f);
+                dir = SlerpDirection(dir, nightDir, uNightDeck);
+                intensity = std::max(intensity, 4.2f * uNightDeck);
+                colour = glm::mix(colour, glm::vec3(0.10f, 0.36f, 0.50f), uNightDeck);
+            }
+
+            // Burning southern array floods the polar clouds and ice cap in vivid glacial cyan,
+            // kept moderate so the concentric engine rings keep deep high-contrast dark moats.
             const float uFill = SmoothStep(kFrontFillIn, kFrontFillFull, t);
             if (uFill > 0.0f)
             {
-                dir = -below;
-                intensity = 150.0f * uFill;
-                colour = glm::vec3(0.55f, 0.85f, 1.0f);
+                dir = glm::normalize(glm::mix(dir, localUp, uFill));
+                intensity = glm::mix(intensity, 74.0f, uFill);
+                colour = glm::mix(colour, glm::vec3(0.24f, 0.72f, 1.0f), uFill);
             }
             SetSunDirection(env, dir);
             env.SunIntensity = intensity;
             env.SunColor = colour;
         }
 
-        // The pink aurora veil the layers swap in (reference 56.5-58.5 s).
-        const float veil = Bump(kAuroraVeilIn, kAuroraVeilOut, 0.55f, t);
-        BlendWhiteout(env, glm::vec3(1.0f, 0.68f, 0.86f) * kFogRadiance * 1.9f, 0.03f,
-                      veil * (0.32f + 0.6f * Bump(kEarthSwap - 0.3f, kEarthSwap + 0.3f, 0.2f, t)));
+        // Soft pink-magenta aurora transition veil across the 57.5 s swap (reference 57-58.5 s).
+        const float veil = Bump(kAuroraVeilIn, kAuroraVeilOut, 0.50f, t);
+        BlendWhiteout(env, glm::vec3(1.0f, 0.64f, 0.84f) * kFogRadiance * 2.1f, 0.024f,
+                      veil * (0.28f + 0.56f * Bump(kEarthSwap - 0.25f, kEarthSwap + 0.28f, 0.18f, t)));
     }
 
     FExposureDirector Exposure(float t, bool inShot)
     {
-        const FExposureDirector ground{-0.55f, 0.35f, 1.10f};
+        const FExposureDirector ground{-0.65f, 0.25f, 0.65f};
         if (!inShot)
         {
             return ground;
         }
-        const FExposureDirector city{-0.80f, 0.55f, 0.85f};
-        const FExposureDirector earthDay{-0.80f, 0.20f, 0.40f};
-        const FExposureDirector night{-0.40f, 0.10f, -0.10f};
-        const FExposureDirector array{-1.20f, 0.10f, 0.05f};
+        const FExposureDirector city{-0.85f, 0.45f, 0.92f};
+        const FExposureDirector climb{-0.60f, 0.30f, 0.28f};
+        const FExposureDirector earthDay{-0.75f, 0.20f, 0.35f};
+        // Lock the night deck EV window negative so auto-exposure never lifts the stormy dark-teal
+        // night clouds to mid-grey (finalEV is clamped to [MinEV, MaxEV]).
+        const FExposureDirector night{-2.60f, -1.45f, -2.10f};
+        const FExposureDirector array{-1.35f, 0.08f, -0.10f};
         auto lerpDir = [](const FExposureDirector& a, const FExposureDirector& b, float w) -> FExposureDirector
         {
             return {glm::mix(a.MinEV, b.MinEV, w), glm::mix(a.MaxEV, b.MaxEV, w),
                     glm::mix(a.CompensationEV, b.CompensationEV, w)};
         };
-        // Looking straight down on sunlit snow during the climb: pull the ground's +1.1 EV lift back.
-        const FExposureDirector climb{-0.55f, 0.35f, 0.15f};
         FExposureDirector out = lerpDir(ground, city, Bump(kCityDuskIn, kCityDuskOut, 2.0f, t));
-        out = lerpDir(out, climb, SmoothStep(kCityDuskOut - 2.5f, kCityDuskOut, t));
+        out = lerpDir(out, climb, SmoothStep(kCityDuskOut - 2.0f, kCityDuskOut + 0.5f, t));
         out = lerpDir(out, earthDay, SmoothStep(kEarthSwap - 0.2f, kEarthSwap + 1.0f, t));
-        out = lerpDir(out, night, SmoothStep(kSunsetStart, kSunsetEnd + 0.5f, t));
+        out = lerpDir(out, night, SmoothStep(kSunsetStart, kSunsetEnd + 0.4f, t));
         return lerpDir(out, array, SmoothStep(kIgnitionStart, kIgnitionStart + 1.5f, t));
     }
 
     glm::vec3 RaisedSunDirection(float t, const glm::vec3& sunDir, const glm::vec3& up)
     {
-        // The reference keeps the polar cloud deck in daylight right after the swap, then brings
-        // the sun down onto the limb (61-62 s) and behind it: start it high above the camera's
-        // horizon, let it sink to a few degrees above its authored place, then set it.
-        const float lift = glm::radians(glm::mix(30.0f, 5.0f, SmoothStep(kEarthSwap + 1.1f, kSunsetStart, t)));
-        const float sunToUp = std::acos(std::clamp(glm::dot(sunDir, up), -1.0f, 1.0f));
-        const glm::vec3 raised = sunToUp > 1e-3f ? SlerpDirection(sunDir, up, std::min(1.0f, lift / sunToUp)) : sunDir;
-        return SlerpDirection(raised, -up, SmoothStep(kSunsetStart, kSunsetEnd, t));
+        // Keep the sun hugging the oblique planetary limb at 59.5-61.8 s (matching reference 60-61.5 s
+        // where the sun bursts right along the upper-left horizon curve), then drop it cleanly behind
+        // the limb at 61.9-63.3 s.
+        const glm::vec3 upUnit = glm::normalize(up);
+        const glm::vec3 tangent = glm::normalize(sunDir - upUnit * glm::dot(sunDir, upUnit));
+        // From ~340 km altitude above R=6371 km, geometric horizon dip is -18.4 deg.
+        // Place the sun at -16.8 deg (just ~1.6 deg above the limb) during 60-61.8 s,
+        // higher (+6 deg) right after swap so the polar clouds stay sunlit, and -26 deg at sunset.
+        const float elevEarly = glm::radians(6.0f);
+        const float elevLimb = glm::radians(-16.5f);
+        const float elevSet = glm::radians(-28.0f);
+        float elev = glm::mix(elevEarly, elevLimb, SmoothStep(kEarthSwap + 0.6f, 60.0f, t));
+        elev = glm::mix(elev, elevSet, SmoothStep(kSunsetStart, kSunsetEnd, t));
+        return glm::normalize(tangent * std::cos(elev) + upUnit * std::sin(elev));
     }
 
     FCameraShakeSample Shake(float t, float strength)
@@ -281,27 +331,24 @@ namespace NextWandering::Antarctic
             return out;
         }
         glm::vec3 euler(0.0f);
-        // Wind on the peak's face and over the summit ridge.
-        const float wind = Bump(14.0f, 27.5f, 1.5f, t);
-        euler.x += 0.11f * wind * HarmonicNoise(t, 3.1f, 0.6f);
-        euler.y += 0.08f * wind * HarmonicNoise(t, 2.6f, 2.4f);
-        euler.z += 0.13f * wind * HarmonicNoise(t, 3.7f, 4.1f);
-        // The excavator's boom sweeping past (reference ~30 s).
-        const float digger = Bump(29.2f, 32.2f, 0.8f, t);
-        euler.x += 0.15f * digger * HarmonicNoise(t, 2.2f, 1.7f);
-        euler.z += 0.12f * digger * HarmonicNoise(t, 2.8f, 5.1f);
-        // The climb through the cloud sea.
+        const float wind = Bump(14.5f, 27.5f, 1.5f, t);
+        euler.x += 0.10f * wind * HarmonicNoise(t, 3.1f, 0.6f);
+        euler.y += 0.07f * wind * HarmonicNoise(t, 2.6f, 2.4f);
+        euler.z += 0.11f * wind * HarmonicNoise(t, 3.7f, 4.1f);
+        const float digger = Bump(28.5f, 33.5f, 0.8f, t);
+        euler.x += 0.14f * digger * HarmonicNoise(t, 2.2f, 1.7f);
+        euler.z += 0.10f * digger * HarmonicNoise(t, 2.8f, 5.1f);
         const float climb = Bump(52.5f, kEarthSwap, 1.0f, t);
-        euler.x += 0.10f * climb * HarmonicNoise(t, 4.4f, 0.2f);
-        euler.y += 0.07f * climb * HarmonicNoise(t, 3.9f, 3.0f);
+        euler.x += 0.09f * climb * HarmonicNoise(t, 4.4f, 0.2f);
+        euler.y += 0.06f * climb * HarmonicNoise(t, 3.9f, 3.0f);
         out.EulerDeg = euler * strength;
         return out;
     }
 
     float SnowTarget(float t)
     {
-        return 0.85f * (1.0f - SmoothStep(kPlazaSnowOut - 1.5f, kPlazaSnowOut + 2.0f, t)) +
-               0.45f * Bump(18.5f, 27.5f, 1.5f, t);
+        return 0.72f * (1.0f - SmoothStep(kPlazaSnowOut - 1.5f, kPlazaSnowOut + 2.0f, t)) +
+               0.42f * Bump(17.5f, 33.0f, 1.5f, t);
     }
 
     void Focus(float t, float plaqueDistance, float& outFocus, float& outAperture)
@@ -309,7 +356,7 @@ namespace NextWandering::Antarctic
         const float uFly = SmoothStep(5.5f, 8.5f, t);
         const float uFar = SmoothStep(10.0f, 14.0f, t);
         outFocus = glm::mix(glm::mix(plaqueDistance, 140.0f, uFly), 3000.0f, uFar);
-        outAperture = glm::mix(glm::mix(0.11f, 0.03f, uFly), 0.0f, uFar);
+        outAperture = glm::mix(glm::mix(0.09f, 0.025f, uFly), 0.0f, uFar);
     }
 
     FShotPlasma Plasma(float t, const glm::vec3& earthCenter, float earthRadius, const glm::vec3& poleAxis,
@@ -325,20 +372,20 @@ namespace NextWandering::Antarctic
         plasma.PlanetRadius = earthRadius;
         plasma.Time = t;
         plasma.Axis = poleAxis;
-        plasma.Aurora = 3.0f * SmoothStep(kEarthSwap - 0.3f, kEarthSwap + 1.2f, t) *
-                        (1.0f - SmoothStep(kAuroraOut - 2.0f, kAuroraOut, t));
+        plasma.Aurora = 3.8f * SmoothStep(kEarthSwap - 0.3f, kEarthSwap + 1.0f, t) *
+                        (1.0f - SmoothStep(kAuroraOut - 2.2f, kAuroraOut, t));
         plasma.IgniteDir = igniteDir;
         plasma.IgniteStart = kIgnitionStart;
-        plasma.WaveSeconds = 2.4f;
-        plasma.SurfaceGlow = 24.0f;
-        plasma.BeamLength = 0.55f * earthRadius;
-        plasma.CityLights = 60.0f * Bump(62.5f, 68.5f, 1.0f, t);
+        plasma.WaveSeconds = 2.0f;
+        plasma.SurfaceGlow = 26.0f;
+        plasma.BeamLength = 0.85f * earthRadius;
+        plasma.CityLights = 45.0f * Bump(62.8f, 68.2f, 1.0f, t);
         plasma.Ignition = SmoothStep(kIgnitionStart, kIgnitionWaveEnd, t);
         return plasma;
     }
 
     float ShutterScale(float t)
     {
-        return glm::mix(1.0f, 0.5f, SmoothStep(kIgnitionStart, kIgnitionStart + 1.0f, t));
+        return glm::mix(1.0f, 0.45f, SmoothStep(kIgnitionStart, kIgnitionStart + 1.0f, t));
     }
 }

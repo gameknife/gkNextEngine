@@ -708,10 +708,28 @@ void NextWanderingGameInstance::OnSceneLoaded()
         earthPoleAxis_ = glm::normalize(levelIndex_.EarthArcNode->WorldRotation() * glm::vec3(0.0f, 1.0f, 0.0f));
         if (IsAntarcticTake() && cameraRail_.HasKeys())
         {
-            // The wave starts under the camera, so the first clusters burn right beside it.
-            const glm::vec3 toCamera = cameraRail_.Sample(NextWandering::AntarcticStages::kIgnitionStart).Position -
-                levelIndex_.EarthArcNode->WorldTranslation();
-            antarcticIgniteDir_ = glm::length(toCamera) > 1.0f ? glm::normalize(toCamera) : earthPoleAxis_;
+            // Place the ignition wave origin on the planet surface just ahead and slightly right
+            // of the camera at ignition start, so the first near-field engine clusters burst in
+            // on screen-right and streak diagonally across the lower-right frame (ref 67.5 s).
+            const NextWandering::FCameraSample sample = cameraRail_.Sample(NextWandering::AntarcticStages::kIgnitionStart);
+            const glm::vec3 centre = levelIndex_.EarthArcNode->WorldTranslation();
+            const glm::vec3 rel = sample.Position - centre;
+            const glm::vec3 fwd = sample.Rotation * glm::vec3(0.0f, 0.0f, -1.0f);
+            const glm::vec3 right = sample.Rotation * glm::vec3(1.0f, 0.0f, 0.0f);
+            const glm::vec3 ray = glm::normalize(fwd + right * 0.22f);
+            const float r = levelIndex_.EarthRadius > 1.0f ? levelIndex_.EarthRadius : 6371.0f;
+            const float b = glm::dot(rel, ray);
+            const float c = glm::dot(rel, rel) - r * r;
+            const float disc = b * b - c;
+            if (disc > 0.0f)
+            {
+                const float hitT = std::max(0.0f, -b - std::sqrt(disc));
+                antarcticIgniteDir_ = glm::normalize(rel + ray * hitT);
+            }
+            else
+            {
+                antarcticIgniteDir_ = glm::length(rel) > 1.0f ? glm::normalize(rel) : earthPoleAxis_;
+            }
         }
     }
     {

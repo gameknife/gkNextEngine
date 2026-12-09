@@ -154,12 +154,16 @@ void NextWanderingGameInstance::UpdateAntarcticStageVisuals(float shotTime, bool
                             : NextWandering::FShotPlasma{};
 
     // Pure f(shotTime) layer visibility: the ground layer until the swap, then the Earth layer.
-    const uint32_t stageMask = (showGround ? 1u : 0u) | (showEarth ? (4u | 32u | 64u | 128u) : 0u);
+    // Retire the geometric limb ring once the engine array's radial plasma spikes frame the globe
+    // (otherwise the hard white limb ring outlines the ignited sphere unnaturally).
+    const bool showLimb = showEarth && (!inShot || shotTime < NextWandering::AntarcticStages::kLimbFadeOutEnd);
+    const uint32_t stageMask =
+        (showGround ? 1u : 0u) | (showEarth ? (4u | 64u | 128u) : 0u) | (showLimb ? 32u : 0u);
     if (stageMask != lastStageMask_)
     {
         // The rail cuts from the ground layer to the Earth layer here (inside the aurora veil):
         // drop the temporal history so no motion blur or TAA smear spans the jump.
-        if (lastStageMask_ != 0xFFFFFFFFu)
+        if (lastStageMask_ != 0xFFFFFFFFu && ((lastStageMask_ & 4u) != (stageMask & 4u)))
         {
             GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
         }
@@ -169,7 +173,7 @@ void NextWanderingGameInstance::UpdateAntarcticStageVisuals(float shotTime, bool
             Assets::NodeUtils::SetVisible(node, showGround);
         }
         const std::shared_ptr<Assets::Node>* spaceLayers[] = {
-            &levelIndex_.EarthArcNode, &levelIndex_.EarthLimbNode, &levelIndex_.SunNode, &levelIndex_.StarsNode,
+            &levelIndex_.EarthArcNode, &levelIndex_.SunNode, &levelIndex_.StarsNode,
         };
         for (const std::shared_ptr<Assets::Node>* layer : spaceLayers)
         {
@@ -178,9 +182,13 @@ void NextWanderingGameInstance::UpdateAntarcticStageVisuals(float shotTime, bool
                 Assets::NodeUtils::SetVisibleRecursive(*layer, showEarth);
             }
         }
+        if (levelIndex_.EarthLimbNode)
+        {
+            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.EarthLimbNode, showLimb);
+        }
         scene.MarkDirty();
     }
-    if (levelIndex_.EarthLimbNode && showEarth && levelIndex_.EarthLimbNode->GetParent() == nullptr)
+    if (levelIndex_.EarthLimbNode && showLimb && levelIndex_.EarthLimbNode->GetParent() == nullptr)
     {
         // Slide the flat limb ring onto the planet's tangent circle as seen from the camera and turn
         // it to face the camera (the scene authors it facing SCAD +Z, engine +Y): this take looks at

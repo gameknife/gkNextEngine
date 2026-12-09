@@ -66,6 +66,7 @@ VkAccelerationStructureBuildSizesInfoKHR AccelerationStructure::GetBuildSizes(co
 
     sizeInfo.accelerationStructureSize = RoundUp(sizeInfo.accelerationStructureSize, accelerationStructureAlignment);
     sizeInfo.buildScratchSize = RoundUp(sizeInfo.buildScratchSize, scratchAlignment);
+    sizeInfo.updateScratchSize = RoundUp(sizeInfo.updateScratchSize, scratchAlignment);
     
     return sizeInfo;
 }

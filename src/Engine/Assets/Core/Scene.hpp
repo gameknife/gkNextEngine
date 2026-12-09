@@ -41,24 +41,13 @@ namespace Assets
         static constexpr uint32_t kRenderProxyCapacity = MAX_RENDER_PROXIES;
         static constexpr uint32_t kMaxTrianglesPerSection = 65535;
         static constexpr uint32_t kMaxLightCount = 1024;
-        static constexpr uint32_t kModelSectionStride = MODEL_SECTION_STRIDE;
         static constexpr uint32_t kSoftMeshShaderDrawSlotCount = 1 + kSunShadowCascadeCount;
         static constexpr uint32_t kSunShadowCascadeMask = (1u << kSunShadowCascadeCount) - 1u;
-        static constexpr uint32_t DecodeModelIndex(uint32_t encodedModelSection)
+        struct ModelSectionRange
         {
-            return encodedModelSection / kModelSectionStride;
-        }
-        static constexpr bool TryEncodeModelSection(
-            uint32_t modelIndex, uint32_t sectionIndex, uint32_t& encodedModelSection)
-        {
-            if (sectionIndex >= kModelSectionStride ||
-                modelIndex > (std::numeric_limits<uint32_t>::max() - sectionIndex) / kModelSectionStride)
-            {
-                return false;
-            }
-            encodedModelSection = modelIndex * kModelSectionStride + sectionIndex;
-            return true;
-        }
+            uint32_t firstSection = 0;
+            uint32_t sectionCount = 0;
+        };
         static constexpr std::array<int32_t, 16> kSunShadowHighCascadeSchedule = {
             1, -1, 2, -1, 1, -1, 3, -1,
             1, -1, 2, -1, 1, -1, -1, -1,
@@ -134,6 +123,10 @@ namespace Assets
         std::vector<FMaterial>& Materials() { return materials_; }
         const std::vector<FMaterial>& Materials() const { return materials_; }
         const std::vector<ModelData>& Offsets() const { return offsets_; }
+        ModelSectionRange GetModelSectionRange(uint32_t modelId) const
+        {
+            return modelId < modelSectionRanges_.size() ? modelSectionRanges_[modelId] : ModelSectionRange{};
+        }
         std::vector<LightObject>& Lights() { return lights_; }
         const std::vector<LightObject>& Lights() const { return lights_; }
         // Bumped by UpdateLights whenever the light set is re-ordered (count or type/material
@@ -151,7 +144,7 @@ namespace Assets
         VkDeviceSize SoftMeshShaderDrawArgByteOffset(uint32_t slot) const;
         uint32_t SoftMeshShaderDrawSlotForShadowCascade(uint32_t cascade) const;
         const Vulkan::Buffer& PrimAddressBuffer() const { return *primAddressBuffer_; }
-        // Per-section ModelData, indexed by the encoded model-section id in NodeProxy::modelId.
+        // Per-section ModelData, indexed by NodeProxy::modelId.
         const Vulkan::Buffer& OffsetBuffer() const { return *offsetBuffer_; }
         const Vulkan::Buffer& LightGridBuffer() const { return *lightGridBuffer_; }
         bool HasLightGridBuffer() const { return lightGridBuffer_ != nullptr; }
@@ -333,6 +326,7 @@ namespace Assets
         uint64_t lightsSignature_ = 0;
         std::vector<AnimationTrack> tracks_;
         std::vector<ModelData> offsets_;
+        std::vector<ModelSectionRange> modelSectionRanges_;
 
         std::unique_ptr<Vulkan::Buffer> vertexBuffer_;
         std::unique_ptr<Vulkan::DeviceMemory> vertexBufferMemory_;
@@ -455,9 +449,8 @@ namespace Assets
         struct NodeProxyUpdateWorkItem
         {
             Node* node = nullptr;
-            uint32_t modelId = 0;
+            ModelSectionRange sections;
             uint32_t outputOffset = 0;
-            uint32_t proxyCount = 0;
         };
         std::vector<NodeProxyUpdateWorkItem> nodeProxyWorkItems_;
         std::atomic<uint32_t> nodeProxyTasksRemaining_{0};

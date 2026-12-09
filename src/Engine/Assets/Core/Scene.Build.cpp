@@ -137,6 +137,7 @@ namespace Assets
         sceneAABBMin_ = glm::vec3(0.0f);
         sceneAABBMax_ = glm::vec3(0.0f);
         sceneDirty_ = true;
+        modelSectionRanges_.clear();
         cpuBvhDirty_ = true;
         levelVoxelBakePending_ = true;
         materialDirty_ = true;
@@ -506,8 +507,6 @@ namespace Assets
 
         // Size everything from the model tables first: a multi-million vertex scene otherwise
         // spends most of this loop copying these arrays into successively larger allocations.
-        // The index-derived counts are upper bounds -- models past ten sections get truncated
-        // below -- which is what reserve wants anyway.
         {
             size_t totalVertices = 0;
             size_t totalIndices = 0;
@@ -539,13 +538,13 @@ namespace Assets
         }
 
         offsets_.clear();
-        offsets_.reserve(models_.size() * kModelSectionStride);
+        offsets_.reserve(models_.size());
+        modelSectionRanges_.clear();
+        modelSectionRanges_.reserve(models_.size());
         for (auto& model : models_)
         {
-            // Remember the index, vertex offsets.
-            const auto indexOffset = static_cast<uint32_t>(indices.size());
+            const auto firstSection = static_cast<uint32_t>(offsets_.size());
             const auto vertexOffset = static_cast<uint32_t>(vertices.size());
-            const auto reorderOffset = static_cast<uint32_t>(reorders.size());
 
             // cpu vertex to gpu vertex
             for (auto& vertex : model.CPUVertices())
@@ -566,75 +565,47 @@ namespace Assets
                 allJoints.resize(allJoints.size() + model.CPUVertices().size(), glm::uvec4(0));
             }
 
-            const std::vector<Vertex>& localVertices = model.CPUVertices();
-            const std::vector<uint32_t>& localIndices = model.CPUIndices();
+            const size_t localVertexCount = model.CPUVertices().size();
+            const std::span<const uint32_t> localIndices = model.CPUIndices();
+            constexpr size_t maxIndicesPerSection = kMaxTrianglesPerSection * 3;
+            std::vector<uint32_t> reorder;
 
-            std::vector<std::vector<uint32_t>> slicedIndices;
-            constexpr uint32_t maxIndicesPerSlice = kMaxTrianglesPerSection * 3;
-
-            // Split localIndices into chunks whose zero-based triangle ID fits R16_UINT.
-            for (size_t i = 0; i < localIndices.size(); i += maxIndicesPerSlice)
+            // Each render proxy has its own R16_UINT triangle ID range.
+            for (size_t start = 0; start < localIndices.size(); start += maxIndicesPerSection)
             {
-                size_t endIndex = std::min(i + maxIndicesPerSlice, localIndices.size());
-                slicedIndices.emplace_back(localIndices.begin() + i, localIndices.begin() + endIndex);
-            }
-
-            int emptySection = 10 - int(slicedIndices.size());
-            int processSection = std::min(int(slicedIndices.size()), 10);
-
-            for (int slice = 0; slice < processSection; ++slice)
-            {
+                const auto sectionIndices = localIndices.subspan(
+                    start, std::min(maxIndicesPerSection, localIndices.size() - start));
                 const auto localIndexOffset = static_cast<uint32_t>(indices.size());
                 const auto localReorderOffset = static_cast<uint32_t>(reorders.size());
-
-                const auto& localIndiceCount = slicedIndices[slice];
-                uint32_t realSize = uint32_t(localIndiceCount.size());
                 // Trailing 1 is lodCount: every section starts as LOD0-only and the LOD table pass
                 // below raises it for the sections that got simplified levels.
-                offsets_.push_back({localIndexOffset, realSize, vertexOffset, model.NumberOfVertices(),
+                offsets_.push_back({localIndexOffset, static_cast<uint32_t>(sectionIndices.size()),
+                                    vertexOffset, model.NumberOfVertices(),
                                     vec4(model.GetLocalAABBMin(), 1), vec4(model.GetLocalAABBMax(), 1), 0, 0,
                                     localReorderOffset, 1});
 
-                std::vector<uint32_t> provoke(localIndiceCount.size());
-                std::vector<uint32_t> reorder(localVertices.size() + localIndiceCount.size() / 3);
-                std::vector<uint32_t> primIndices(localIndiceCount.size());
+                std::vector<uint32_t> provoke(sectionIndices.size());
+                reorder.resize(localVertexCount + sectionIndices.size() / 3);
+                const size_t reorderCount = meshopt_generateProvokingIndexBuffer(
+                    provoke.data(), reorder.data(), sectionIndices.data(), sectionIndices.size(), localVertexCount);
 
-                if (localIndiceCount.size() > 0)
+                for (const uint32_t vertex : provoke)
                 {
-                    reorder.resize(meshopt_generateProvokingIndexBuffer(&provoke[0], &reorder[0], &localIndiceCount[0],
-                                                                        realSize, localVertices.size()));
+                    primitiveIndices.push_back(reorder[vertex]);
                 }
 
-                for (size_t i = 0; i < provoke.size(); ++i)
+                // The reorder table stores absolute vertex indices.
+                for (size_t i = 0; i < reorderCount; ++i)
                 {
-                    primIndices[i] += reorder[provoke[i]];
-                }
-
-                // reorder is absolute vertex index
-                for (size_t i = 0; i < reorder.size(); ++i)
-                {
-                    reorder[i] += vertexOffset;
+                    reorders.push_back(reorder[i] + vertexOffset);
                 }
 
                 indices.insert(indices.end(), provoke.begin(), provoke.end());
-                reorders.insert(reorders.end(), reorder.begin(), reorder.end());
-                primitiveIndices.insert(primitiveIndices.end(), primIndices.begin(), primIndices.end());
             }
 
-            if (emptySection < 0)
-            {
-                SPDLOG_WARN("model '{}' has {} triangles; only the first {} sections ({} triangles) fit its slots",
-                            model.Name(), localIndices.size() / 3, kModelSectionStride,
-                            kModelSectionStride * kMaxTrianglesPerSection);
-            }
-            for (int slice = 0; slice < emptySection; ++slice)
-            {
-                offsets_.push_back({indexOffset, 0, vertexOffset, model.NumberOfVertices(),
-                                    vec4(model.GetLocalAABBMin(), 1), vec4(model.GetLocalAABBMax(), 1), 0, 0,
-                                    reorderOffset, 1});
-            }
-
-            model.SetSectionCount(processSection);
+            const auto sectionCount = static_cast<uint32_t>(offsets_.size()) - firstSection;
+            modelSectionRanges_.push_back({firstSection, sectionCount});
+            model.SetSectionCount(sectionCount);
         }
 
         // LOD index data is appended only after every section's LOD0 is in place. `indices` and
@@ -653,20 +624,16 @@ namespace Assets
             for (uint32_t modelIndex = 0; modelIndex < models_.size(); ++modelIndex)
             {
                 const Model& model = models_[modelIndex];
+                const auto sections = GetModelSectionRange(modelIndex);
                 // A multi-section model was split because it exceeded the per-section triangle
                 // limit; its simplified streams are whole-model and cannot be attributed to one
                 // slice. Those keep lodCount == 1 and always draw at full detail.
-                if (model.SectionCount() != 1 || model.CPULodIndices().empty())
-                {
-                    continue;
-                }
-                uint32_t encodedModelSection = 0;
-                if (!TryEncodeModelSection(modelIndex, 0, encodedModelSection) ||
-                    encodedModelSection >= offsets_.size())
+                if (sections.sectionCount != 1 || model.CPULodIndices().empty())
                 {
                     continue;
                 }
 
+                ModelData& section = offsets_[sections.firstSection];
                 uint32_t lodCount = 1;
                 const std::vector<float>& lodErrors = model.CPULodErrors();
                 for (const std::vector<uint32_t>& lodIndices : model.CPULodIndices())
@@ -677,7 +644,6 @@ namespace Assets
                     }
                     // Indices are already model-relative, exactly like the LOD0 stream, so they
                     // need no rebasing: the shader adds ModelData::vertexOffset either way.
-                    ModelData& section = offsets_[encodedModelSection];
                     section.lodIndexOffset[lodCount] = static_cast<uint32_t>(primitiveIndices.size());
                     section.lodIndexCount[lodCount] = static_cast<uint32_t>(lodIndices.size());
                     section.lodError[lodCount] = lodCount - 1 < lodErrors.size() ? lodErrors[lodCount - 1] : 0.0f;
@@ -685,7 +651,7 @@ namespace Assets
                     ++lodCount;
                     ++simplifiedLevelCount;
                 }
-                offsets_[encodedModelSection].lodCount = lodCount;
+                section.lodCount = lodCount;
             }
             SPDLOG_INFO("Model LOD table: {} simplified levels across {} sections", simplifiedLevelCount,
                         offsets_.size());

@@ -823,39 +823,21 @@ namespace Assets
                     }
 
                     const uint32_t modelId = render->GetModelId();
-                    const auto* model = GetModel(modelId);
-                    if (!model)
+                    const auto sections = GetModelSectionRange(modelId);
+                    if (sections.sectionCount == 0)
                     {
                         continue;
                     }
 
-                    uint32_t validSectionCount = 0;
-                    for (uint32_t section = 0; section < model->SectionCount(); ++section)
+                    const uint64_t nextProxyCount = proxyCount + sections.sectionCount;
+                    if (nextProxyCount > kRenderProxyCapacity)
                     {
-                        uint32_t encodedModelSection = 0;
-                        if (!TryEncodeModelSection(modelId, section, encodedModelSection) ||
-                            encodedModelSection >= offsets_.size())
-                        {
-                            SPDLOG_ERROR("Skipping model {} section {}: invalid encoded offset (offset count {})",
-                                         modelId, section, offsets_.size());
-                            continue;
-                        }
-                        ++validSectionCount;
+                        throw std::length_error(fmt::format(
+                            "Scene render proxy count exceeds capacity {} while expanding {} render components",
+                            kRenderProxyCapacity, renderComponents.size()));
                     }
-
-                    if (validSectionCount > 0)
-                    {
-                        const uint64_t nextProxyCount = proxyCount + validSectionCount;
-                        if (nextProxyCount > kRenderProxyCapacity)
-                        {
-                            throw std::length_error(fmt::format(
-                                "Scene render proxy count exceeds capacity {} while expanding {} render components",
-                                kRenderProxyCapacity, renderComponents.size()));
-                        }
-                        nodeProxyWorkItems_.push_back(
-                            {node, modelId, static_cast<uint32_t>(proxyCount), validSectionCount});
-                        proxyCount = nextProxyCount;
-                    }
+                    nodeProxyWorkItems_.push_back({node, sections, static_cast<uint32_t>(proxyCount)});
+                    proxyCount = nextProxyCount;
                 }
 
                 nodeProxies.clear();
@@ -894,11 +876,6 @@ namespace Assets
                             {
                                 const NodeProxyUpdateWorkItem& item = nodeProxyWorkItems_[itemIndex];
                                 Node* node = item.node;
-                                const Model* model = GetModel(item.modelId);
-                                if (!node || !model)
-                                {
-                                    continue;
-                                }
 
                                 localMovingNodeDetected |= node->TickVelocity();
 
@@ -931,25 +908,16 @@ namespace Assets
 
                                 NodeProxy baseProxy;
                                 node->GetNodeProxy(baseProxy);
-                                uint32_t outputIndex = item.outputOffset;
-                                for (uint32_t section = 0; section < model->SectionCount(); ++section)
+                                for (uint32_t section = 0; section < item.sections.sectionCount; ++section)
                                 {
-                                    uint32_t encodedModelSection = 0;
-                                    if (!TryEncodeModelSection(item.modelId, section, encodedModelSection) ||
-                                        encodedModelSection >= offsets_.size())
-                                    {
-                                        continue;
-                                    }
-
+                                    const uint32_t sectionId = item.sections.firstSection + section;
                                     NodeProxy proxy = baseProxy;
-                                    proxy.modelId = encodedModelSection;
-                                    proxy.excludeFromAS = section == 0 ? 0 : 1;
+                                    proxy.modelId = sectionId;
                                     proxy.reserved1 = selectedBit;
                                     proxy.reserved2 |= stateBits;
                                     proxy.jointMatrixOffset = nodeJointOffset;
-                                    nodeProxies[outputIndex++] = std::move(proxy);
-                                    localExpandedTriangleCount +=
-                                        offsets_[encodedModelSection].indexCount / 3u;
+                                    nodeProxies[item.outputOffset + section] = proxy;
+                                    localExpandedTriangleCount += offsets_[sectionId].indexCount / 3u;
                                 }
                             }
 

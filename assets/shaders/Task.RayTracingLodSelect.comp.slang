@@ -40,13 +40,13 @@ void main(uint3 DTid : SV_DispatchThreadID)
     const FRayTracingLodResources resources = ((FRayTracingLodResources*)scene.ReservedAddress0)[0];
     FTlasInstance instance = ((FTlasInstance*)resources.TemplateInstances)[instanceIndex];
     const NodeProxy node = scene.Nodes[instanceIndex];
-    const uint modelIndex = node.modelId / uint(MODEL_SECTION_STRIDE);
+    const uint sectionId = node.modelId;
 
     uint lod = 0u;
-    // The CPU leaves a slot whose model went stale inactive; it has no BLAS table entry either.
-    if (modelIndex < resources.ModelCount)
+    // The CPU leaves a slot whose section went stale inactive; it has no BLAS table entry either.
+    if (sectionId < resources.SectionCount)
     {
-        const ModelData model = scene.Offsets[node.modelId];
+        const ModelData model = scene.Offsets[sectionId];
         const uint lodCount = max(model.lodCount, 1u);
         if ((scene.CustomData2 & kLodEnableBit) != 0u)
         {
@@ -59,10 +59,10 @@ void main(uint3 DTid : SV_DispatchThreadID)
         }
         lod = min(lod + (scene.CustomData2 & kLodBiasMask), lodCount - 1u);
 
-        // Slots past a model's last BLAS repeat that BLAS's address (a skinned model, say, only
+        // Slots past a section's last BLAS repeat that BLAS's address (a skinned mesh, say, only
         // ever owns LOD0). Settle on the level the BLAS really is, so the per-proxy level always
         // names the index range the instance's triangles were built from.
-        uint64_t* levels = (uint64_t*)resources.BlasAddresses + modelIndex * uint(MAX_MODEL_LOD_COUNT);
+        uint64_t* levels = (uint64_t*)resources.BlasAddresses + sectionId * uint(MAX_MODEL_LOD_COUNT);
         while (lod > 0u && levels[lod - 1u] == levels[lod])
         {
             --lod;

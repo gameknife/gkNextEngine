@@ -4160,18 +4160,17 @@ namespace Vulkan
         for (size_t i = 0; i < nodeTrans.size(); i++)
         {
             auto& node = nodeTrans[i];
-            const size_t modelIndex = Assets::Scene::DecodeModelIndex(node.modelId);
-            if (modelIndex >= rt_->blasLodBase.size())
+            const uint32_t sectionId = node.modelId;
+            if (sectionId >= rt_->blasLodBase.size())
             {
                 // Instance i must stay node i: ray hits resolve their NodeProxy and per-proxy LOD
                 // through the instance index. A null BLAS reference makes the slot inactive.
-                SPDLOG_WARN("Disabling TLAS instance with stale model index {} (model count {})", modelIndex,
+                SPDLOG_WARN("Disabling TLAS instance with stale section index {} (section count {})", sectionId,
                             rt_->blasLodBase.size());
                 instances.push_back(VkAccelerationStructureInstanceKHR{});
                 continue;
             }
-            const bool includeInGpuAs =
-                (node.visible & Runtime::RenderParticipation::gpuAs) != 0u && !node.excludeFromAS;
+            const bool includeInGpuAs = (node.visible & Runtime::RenderParticipation::gpuAs) != 0u;
             // Keep non-shadowing geometry available to primary and area-light rays, but keep it
             // out of the dedicated sun-occlusion mask used by the hardware path tracer.
             constexpr uint8_t rayMaskAll = 0xFF;
@@ -4183,7 +4182,7 @@ namespace Vulkan
                 : 0u;
             // LOD0 here; Task.RayTracingLodSelect repoints the instance at this frame's level.
             instances.push_back(RayTracing::TopLevelAccelerationStructure::CreateInstance(
-                rt_->blas[rt_->blasLodBase[modelIndex]], glm::transpose(node.worldTS), node.instanceId, rayMask));
+                rt_->blas[rt_->blasLodBase[sectionId]], glm::transpose(node.worldTS), node.instanceId, rayMask));
         }
 
         if (instances.size() > rt_->properties->MaxInstanceCount())

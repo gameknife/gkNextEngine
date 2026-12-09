@@ -18,10 +18,6 @@ public static const int MAX_HDR_SH = 100;
 // consecutive ModelLod entries so a shader can index by level without a per-model table offset.
 public static const int MAX_MODEL_LOD_COUNT = 4;
 
-// ModelData entries reserved per model: NodeProxy::modelId is modelIndex * MODEL_SECTION_STRIDE +
-// section. Shared so a shader can recover the model index without a side table.
-public static const int MODEL_SECTION_STRIDE = 10;
-
 // Per-cascade sun shadow map edge. Shared so the shadow cull pass can size a proxy's projected
 // extent in shadow-map pixels using the same number the pass actually renders at.
 public static const int SUN_SHADOW_RESOLUTION = 1024;
@@ -171,8 +167,8 @@ public struct ALIGN_16 FRayTracingLodResources
 {
     public uint64_t TemplateInstances; // VkAccelerationStructureInstanceKHR[], CPU-written, LOD0 BLAS
     public uint64_t Instances;         // VkAccelerationStructureInstanceKHR[], what the TLAS builds from
-    public uint64_t BlasAddresses;     // uint64_t[ModelCount * MAX_MODEL_LOD_COUNT]
-    public uint ModelCount;
+    public uint64_t BlasAddresses;     // uint64_t[SectionCount * MAX_MODEL_LOD_COUNT]
+    public uint SectionCount;
     public uint Reserved0;
 };
 
@@ -330,7 +326,7 @@ public static const float GROUND_MARK_TEXELS_PER_METER = 8.0f;
 public struct ALIGN_16 NodeProxy
 {
     public uint instanceId;
-    public uint modelId;
+    public uint modelId;         // Index into the packed ModelData section table.
     public uint skinId;
     public uint jointMatrixOffset;
 
@@ -340,8 +336,7 @@ public struct ALIGN_16 NodeProxy
     public uint matId[16];
 
     public uint visible;        // RenderParticipation bit mask
-    public uint excludeFromAS;  // 1 for non-first sections of multi-section models: only
-                                // section 0 becomes a TLAS instance (its BLAS covers the model)
+    public uint reserved0;
     public uint reserved1;
     public uint reserved2;      // outline flags [0:2], ground mark layer [4:15], visibility transparency [16:31]
 };

@@ -275,11 +275,7 @@ namespace
     {
         if (const auto render = node.GetComponent<Runtime::RenderComponent>())
         {
-            uint32_t modelIndex = render->GetModelId();
-            if (modelIndex >= models.size())
-            {
-                modelIndex = Assets::Scene::DecodeModelIndex(modelIndex);
-            }
+            const uint32_t modelIndex = render->GetModelId();
             if (modelIndex < models.size())
             {
                 models[modelIndex].SetGenerateLods(false);

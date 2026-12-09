@@ -152,12 +152,14 @@ namespace Vulkan
         }
         SCOPED_GPU_TIMER("BLAS Update");
         VkDeviceSize scratchOffset = 0;
-        for (const uint32_t modelId : GetScene().SkinUpdateRequests())
+        const auto& scene = GetScene();
+        for (const uint32_t modelId : scene.SkinUpdateRequests())
         {
-            // Skinned models only ever own a LOD0 BLAS, refit in place from the skinned stream.
-            if (modelId < rt_->blasLodBase.size())
+            // Every section of a skinned model has one BLAS, refit from the shared skinned stream.
+            const auto sections = scene.GetModelSectionRange(modelId);
+            for (uint32_t section = 0; section < sections.sectionCount; ++section)
             {
-                auto& blas = rt_->blas[rt_->blasLodBase[modelId]];
+                auto& blas = rt_->blas[rt_->blasLodBase[sections.firstSection + section]];
                 blas.Update(commandBuffer, *rt_->blasScratch, scratchOffset);
                 scratchOffset += blas.BuildSizes().updateScratchSize;
             }
@@ -253,75 +255,51 @@ namespace Vulkan
         const auto& scene = GetScene();
         const auto& debugUtils = Device().DebugUtils();
 
-        uint32_t vertexOffset = 0;
-        uint32_t indexOffset = 0;
-        uint32_t aabbOffset = 0;
-
         rt_->blasLodBase.clear();
+        rt_->blasLodBase.reserve(scene.Offsets().size());
         rt_->blasLodCount.clear();
+        rt_->blasLodCount.reserve(scene.Offsets().size());
         rt_->hasSimplifiedBlas = false;
 
-        if (scene.Models().empty())
+        if (scene.Offsets().empty())
         {
             RayTracing::BottomLevelGeometry geometries;
             rt_->blas.emplace_back(Device().GetDeviceProcedures(), *rt_->properties, geometries);
         }
 
-        for (size_t modelIdx = 0; modelIdx < scene.Models().size(); ++modelIdx)
+        std::vector<bool> skinnedModels(scene.Models().size(), false);
+        for (const auto* render : scene.Components<Runtime::RenderComponent>())
         {
-            auto& model = scene.Models()[modelIdx];
-            bool hasSkin = false;
-            for (const auto* render : scene.Components<Runtime::RenderComponent>())
+            const uint32_t modelId = render->GetModelId();
+            if (modelId < skinnedModels.size() && render->GetSkinIndex() != -1)
             {
-                if (render->GetModelId() == modelIdx && render->GetSkinIndex() != -1)
+                skinnedModels[modelId] = true;
+            }
+        }
+
+        for (uint32_t modelId = 0; modelId < scene.Models().size(); ++modelId)
+        {
+            const auto sections = scene.GetModelSectionRange(modelId);
+            const bool hasSkin = skinnedModels[modelId];
+            const VkDeviceAddress vertexAddress = hasSkin && scene.SkinnedVertexBuffer()
+                ? scene.SkinnedVertexBuffer()->GetDeviceAddress() : 0;
+            for (uint32_t sectionIndex = 0; sectionIndex < sections.sectionCount; ++sectionIndex)
+            {
+                // Use the same index ranges for BLAS construction and shader hit decoding, including LOD0.
+                const auto& section = scene.Offsets()[sections.firstSection + sectionIndex];
+                const uint32_t levelCount = hasSkin ? 1u :
+                    std::min<uint32_t>(section.lodCount, Assets::MAX_MODEL_LOD_COUNT);
+                rt_->blasLodBase.push_back(static_cast<uint32_t>(rt_->blas.size()));
+                rt_->blasLodCount.push_back(levelCount);
+                rt_->hasSimplifiedBlas |= levelCount > 1;
+                for (uint32_t level = 0; level < levelCount; ++level)
                 {
-                    hasSkin = true;
-                    break;
+                    RayTracing::BottomLevelGeometry geometry;
+                    geometry.AddGeometryTriangles(scene, section.vertexOffset, section.vertexCount,
+                        section.lodIndexOffset[level], section.lodIndexCount[level], true, vertexAddress);
+                    rt_->blas.emplace_back(Device().GetDeviceProcedures(), *rt_->properties, geometry);
                 }
             }
-
-            const auto vertexCount = static_cast<uint32_t>(model.NumberOfVertices());
-            const auto indexCount = static_cast<uint32_t>(model.NumberOfIndices());
-            RayTracing::BottomLevelGeometry geometries;
-
-            VkDeviceAddress vertexAddr = 0;
-            if (hasSkin && scene.SkinnedVertexBuffer())
-            {
-                vertexAddr = scene.SkinnedVertexBuffer()->GetDeviceAddress();
-            }
-
-            rt_->blasLodBase.push_back(static_cast<uint32_t>(rt_->blas.size()));
-            geometries.AddGeometryTriangles(scene, vertexOffset, vertexCount, indexOffset, indexCount, true, vertexAddr);
-            rt_->blas.emplace_back(Device().GetDeviceProcedures(), *rt_->properties, geometries);
-
-            // Simplified levels take the raster LOD table's own index ranges, so the proxy traced at
-            // level l is triangle for triangle the surface the visibility pass draws at level l.
-            // Only section 0 of a single-section model carries levels (see Scene::RebuildMeshBuffer);
-            // a skinned model is refit from the skinned stream every frame and stays at LOD0.
-            uint32_t levelCount = 1;
-            uint32_t encodedModelSection = 0;
-            if (!hasSkin &&
-                Assets::Scene::TryEncodeModelSection(static_cast<uint32_t>(modelIdx), 0, encodedModelSection) &&
-                encodedModelSection < scene.Offsets().size())
-            {
-                const Assets::ModelData& section = scene.Offsets()[encodedModelSection];
-                const uint32_t lodCount = std::min<uint32_t>(section.lodCount, Assets::MAX_MODEL_LOD_COUNT);
-                for (; levelCount < lodCount; ++levelCount)
-                {
-                    RayTracing::BottomLevelGeometry levelGeometries;
-                    levelGeometries.AddGeometryTriangles(
-                        scene, vertexOffset, vertexCount,
-                        section.lodIndexOffset[levelCount] * static_cast<uint32_t>(sizeof(uint32_t)),
-                        section.lodIndexCount[levelCount], true);
-                    rt_->blas.emplace_back(Device().GetDeviceProcedures(), *rt_->properties, levelGeometries);
-                }
-            }
-            rt_->blasLodCount.push_back(levelCount);
-            rt_->hasSimplifiedBlas = rt_->hasSimplifiedBlas || levelCount > 1;
-
-            vertexOffset += vertexCount * sizeof(Assets::GPUVertex);
-            indexOffset += indexCount * sizeof(uint32_t);
-            aabbOffset += sizeof(VkAabbPositionsKHR);
         }
 
         const auto total = GetTotalRequirements(rt_->blas);
@@ -437,21 +415,21 @@ namespace Vulkan
     {
         const auto& procedures = Device().GetDeviceProcedures();
 
-        // MAX_MODEL_LOD_COUNT slots per model, every slot resolved: a level a model does not have
+        // MAX_MODEL_LOD_COUNT slots per section, every slot resolved: a level a section does not have
         // clamps to its coarsest one, which is what SelectLod would have clamped to anyway.
-        const auto modelCount = static_cast<uint32_t>(rt_->blasLodBase.size());
+        const auto sectionCount = static_cast<uint32_t>(rt_->blasLodBase.size());
         std::vector<VkDeviceAddress> blasAddresses(
-            std::max<size_t>(1, static_cast<size_t>(modelCount) * Assets::MAX_MODEL_LOD_COUNT), 0);
-        for (uint32_t modelIndex = 0; modelIndex < modelCount; ++modelIndex)
+            std::max<size_t>(1, static_cast<size_t>(sectionCount) * Assets::MAX_MODEL_LOD_COUNT), 0);
+        for (uint32_t sectionId = 0; sectionId < sectionCount; ++sectionId)
         {
-            const uint32_t levelCount = rt_->blasLodCount[modelIndex];
+            const uint32_t levelCount = rt_->blasLodCount[sectionId];
             for (uint32_t level = 0; level < static_cast<uint32_t>(Assets::MAX_MODEL_LOD_COUNT); ++level)
             {
-                const auto& blas = rt_->blas[rt_->blasLodBase[modelIndex] + std::min(level, levelCount - 1)];
+                const auto& blas = rt_->blas[rt_->blasLodBase[sectionId] + std::min(level, levelCount - 1)];
                 VkAccelerationStructureDeviceAddressInfoKHR addressInfo = {};
                 addressInfo.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR;
                 addressInfo.accelerationStructure = blas.Handle();
-                blasAddresses[modelIndex * Assets::MAX_MODEL_LOD_COUNT + level] =
+                blasAddresses[sectionId * Assets::MAX_MODEL_LOD_COUNT + level] =
                     procedures.vkGetAccelerationStructureDeviceAddressKHR(Device().Handle(), &addressInfo);
             }
         }
@@ -465,7 +443,7 @@ namespace Vulkan
                 rt_->instancesBuffer->GetDeviceAddress(),
                 rt_->lodInstancesBuffer->GetDeviceAddress(),
                 rt_->blasAddressBuffer->GetDeviceAddress(),
-                modelCount,
+                sectionCount,
                 0,
             },
         };

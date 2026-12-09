@@ -1,7 +1,9 @@
 #include <catch2/catch_all.hpp>
+#include "TestCommon.hpp"
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
 #include "Engine/Assets/Data/Material.hpp"
+#include "Engine/Assets/Loaders/LoaderRegistry.hpp"
 #include "Engine/Rendering/PipelineCommon/ResourceStateTracker.hpp"
 #include "Engine/Rendering/VulkanBaseRenderer.hpp"
 #include "Engine/Rendering/ExternalPassRegistry.hpp"
@@ -9,6 +11,7 @@
 #include <memory>
 #include <array>
 #include <cstring>
+#include <thread>
 
 TEST_CASE("Visibility buffer capacity contract", "[Unit][Rendering][Visibility]")
 {
@@ -128,15 +131,107 @@ TEST_CASE("Visibility opacity leaves shadow and ray participation intact", "[Uni
     }
 }
 
-TEST_CASE("Scene model section encoding is bounds checked", "[Unit][Scene]")
+TEST_CASE_METHOD(EngineTestFixture, "Large model keeps its tail section and the following model",
+                 "[GPU][Integration][Scene][Visibility]")
 {
-    uint32_t encoded = 0;
-    REQUIRE(Assets::Scene::TryEncodeModelSection(42, 7, encoded));
-    CHECK(encoded == 427);
-    CHECK(Assets::Scene::DecodeModelIndex(encoded) == 42);
+    constexpr uint32_t fullSectionCount = 10;
+    constexpr uint32_t indicesPerSection = Assets::Scene::kMaxTrianglesPerSection * 3;
+    constexpr uint32_t largeIndexCount = fullSectionCount * indicesPerSection + 3;
+    constexpr auto sceneName = "LargeModelSectionTest.proc";
+    Assets::FLoaderRegistry::Get().RegisterProcScene(
+        sceneName, [](Assets::EnvironmentSetting& environment, auto& nodes, auto& models, auto&, auto&, auto&)
+        {
+            Assets::Camera camera{};
+            camera.ModelView = glm::lookAt(glm::vec3(0, 0, 8), glm::vec3(0), glm::vec3(0, 1, 0));
+            camera.FieldOfView = 45.0f;
+            camera.FocalDistance = 8.0f;
+            environment.cameras.push_back(camera);
 
-    CHECK_FALSE(Assets::Scene::TryEncodeModelSection(42, Assets::Scene::kModelSectionStride, encoded));
-    CHECK_FALSE(Assets::Scene::TryEncodeModelSection(std::numeric_limits<uint32_t>::max(), 0, encoded));
+            std::vector<Assets::Vertex> vertices = {
+                {{-3, -1, 0}, {0, 0, 1}, {1, 0, 0, 1}, {0, 0}, 0},
+                {{-1, -1, 0}, {0, 0, 1}, {1, 0, 0, 1}, {1, 0}, 0},
+                {{-1, 1, 0}, {0, 0, 1}, {1, 0, 0, 1}, {1, 1}, 0},
+            };
+            auto tailVertices = vertices;
+            for (auto& vertex : tailVertices)
+            {
+                vertex.Position.x += 2.0f;
+            }
+            // Keep the repeated triangle subpixel so the test exercises sectioning without heavy overdraw.
+            for (auto& vertex : vertices)
+            {
+                vertex.Position = glm::vec3(-2, 0, 0) + vertex.Position * 0.001f;
+            }
+            vertices.insert(vertices.end(), tailVertices.begin(), tailVertices.end());
+
+            std::vector<uint32_t> indices(largeIndexCount);
+            for (uint32_t i = 0; i < largeIndexCount - 3; i += 3)
+            {
+                indices[i + 1] = 1;
+                indices[i + 2] = 2;
+            }
+            indices[largeIndexCount - 3] = 3;
+            indices[largeIndexCount - 2] = 4;
+            indices[largeIndexCount - 1] = 5;
+            models.push_back(Assets::Model::CreateFromGeometry(
+                "Large model", std::move(vertices), std::move(indices), false));
+            models.back().SetGenerateLods(false);
+            models.push_back(Assets::Model::CreateFromGeometry(
+                "Following model", std::move(tailVertices), {0, 1, 2}, false));
+
+            for (uint32_t modelId = 0; modelId < models.size(); ++modelId)
+            {
+                auto node = Assets::Node::CreateNode(models[modelId].Name(), glm::vec3(2.0f * modelId, 0, 0),
+                    glm::quat(1, 0, 0, 0), glm::vec3(1), modelId);
+                auto render = std::make_shared<Runtime::RenderComponent>();
+                render->SetModelId(modelId);
+                node->AddComponent(render);
+                nodes.push_back(std::move(node));
+            }
+        });
+
+    auto& renderer = engine_->GetRenderer();
+    if (renderer.SupportsRayTracing())
+    {
+        engine_->RequestRendererType(Vulkan::ERT_PathTracingLite);
+    }
+    engine_->RequestLoadScene({.filename = sceneName});
+    for (int i = 0; i < 1200 && !engine_->IsSceneReady(); ++i)
+    {
+        Simulate(1);
+        std::this_thread::yield();
+    }
+    INFO(engine_->GetSceneLoadError());
+    REQUIRE(engine_->IsSceneReady());
+    Simulate(2);
+
+    const auto& scene = engine_->GetScene();
+    const auto large = scene.GetModelSectionRange(0);
+    const auto following = scene.GetModelSectionRange(1);
+    REQUIRE(large.firstSection == 0);
+    REQUIRE(large.sectionCount == fullSectionCount + 1);
+    REQUIRE(following.firstSection == large.sectionCount);
+    REQUIRE(following.sectionCount == 1);
+    CHECK(scene.GetModelSectionRange(2).sectionCount == 0);
+    REQUIRE(scene.Offsets().size() == large.sectionCount + following.sectionCount);
+    REQUIRE(scene.GetNodeProxies().size() == scene.Offsets().size());
+    CHECK(scene.GetIndicesCount() == largeIndexCount + 3);
+    for (uint32_t section = 0; section < scene.Offsets().size(); ++section)
+    {
+        const auto& offset = scene.Offsets()[section];
+        const auto& proxy = scene.GetNodeProxies()[section];
+        CHECK(proxy.modelId == section);
+        const size_t nodeIndex = section < following.firstSection ? 0 : 1;
+        CHECK(proxy.instanceId == scene.Nodes()[nodeIndex]->GetInstanceId());
+        const uint32_t expectedCount = section < fullSectionCount ? indicesPerSection : 3;
+        const uint32_t expectedOffset = section == following.firstSection ? largeIndexCount : section * indicesPerSection;
+        CHECK(offset.lodIndexOffset[0] == expectedOffset);
+        CHECK(offset.lodIndexCount[0] == expectedCount);
+    }
+    if (renderer.SupportsRayTracing())
+    {
+        CHECK(renderer.ActiveTLASHandle() != VK_NULL_HANDLE);
+    }
 }
 
 TEST_CASE("Image state tracker preserves and discards contents explicitly", "[Unit][Rendering][ResourceState]")

@@ -533,8 +533,8 @@ namespace Vulkan
         {
             std::unique_ptr<RayTracing::RayTracingProperties> properties;
 
-            // One BLAS per populated LOD level of every model, levels of a model contiguous:
-            // model m's level l is blas[blasLodBase[m] + min(l, blasLodCount[m] - 1)].
+            // One BLAS per populated LOD level of each section, indexed by NodeProxy::modelId.
+            // Section s's level l is blas[blasLodBase[s] + min(l, blasLodCount[s] - 1)].
             std::vector<RayTracing::BottomLevelAccelerationStructure> blas;
             std::vector<uint32_t> blasLodBase;
             std::vector<uint32_t> blasLodCount;
@@ -542,7 +542,7 @@ namespace Vulkan
             std::unique_ptr<DeviceMemory> blasMemory;
             std::unique_ptr<Buffer> blasScratch;
             std::unique_ptr<DeviceMemory> blasScratchMemory;
-            // The same mapping as device addresses, MAX_MODEL_LOD_COUNT slots per model.
+            // The same mapping as device addresses, MAX_MODEL_LOD_COUNT slots per section.
             std::unique_ptr<Buffer> blasAddressBuffer;
             std::unique_ptr<DeviceMemory> blasAddressMemory;
             bool hasSimplifiedBlas = false;

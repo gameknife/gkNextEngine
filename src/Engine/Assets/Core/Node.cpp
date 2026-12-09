@@ -358,7 +358,7 @@ namespace Assets
              proxy.skinId = -1;
         }
         proxy.jointMatrixOffset = 0; // Default
-        proxy.excludeFromAS = 0; // Default
+        proxy.reserved0 = 0;
     }
 
     Node::Node(std::string name, glm::vec3 translation, glm::quat rotation, glm::vec3 scale, uint32_t instanceId):

@@ -48,28 +48,17 @@ namespace Vulkan
 
         for (const uint32_t modelId : scene.SkinUpdateRequests())
         {
-            if (modelId == static_cast<uint32_t>(-1))
-            {
-                continue;
-            }
-            const auto* model = scene.GetModel(modelId);
-            if (!model)
+            const auto sections = scene.GetModelSectionRange(modelId);
+            if (sections.sectionCount == 0)
             {
                 continue;
             }
 
             uint32_t proxyIdx = std::numeric_limits<uint32_t>::max();
-            uint32_t skinnedProxyModelId = 0;
-            if (!Assets::Scene::TryEncodeModelSection(modelId, 0, skinnedProxyModelId) ||
-                skinnedProxyModelId >= scene.Offsets().size())
-            {
-                SPDLOG_ERROR("Skipping skinning for model {}: invalid encoded model offset", modelId);
-                continue;
-            }
             const auto& nodeProxies = scene.GetNodeProxies();
             for (uint32_t nodeIdx = 0; nodeIdx < nodeProxies.size(); ++nodeIdx)
             {
-                if (nodeProxies[nodeIdx].modelId == skinnedProxyModelId)
+                if (nodeProxies[nodeIdx].modelId == sections.firstSection)
                 {
                     proxyIdx = nodeIdx;
                     break;
@@ -80,8 +69,9 @@ namespace Vulkan
                 continue;
             }
 
-            uint32_t vertexOffset = scene.Offsets()[skinnedProxyModelId].vertexOffset;
-            uint32_t vertexCount = model->NumberOfVertices();
+            const auto& section = scene.Offsets()[sections.firstSection];
+            const uint32_t vertexOffset = section.vertexOffset;
+            const uint32_t vertexCount = section.vertexCount;
 
             gpuScene.CustomData0 = proxyIdx;
             gpuScene.CustomData1 = vertexOffset;

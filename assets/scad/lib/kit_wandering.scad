@@ -148,17 +148,47 @@ function we_tex_skin(rows = 4, cols = 4, seed = 0) =
         pick = tx_fract(tx_mul(panel, 7.31)),
         sub = tx_course(rows * 3, cols * 2, 0, seed + 2, "edge"),
         line = tx_step(tx_invert(sub), 0.982),
-        dark = tx_step(panel, 0.93),
-        metalP = tx_mul(tx_step(pick, 0.88), tx_invert(dark)),
+        dark = tx_step(panel, 0.89),
+        metalP = tx_mul(tx_step(pick, 0.86), tx_invert(dark)),
         grime = tx_fbm(9, 9, 3, seed + 3),
+        grain = tx_fbm(48, 24, 2, seed + 4),
         base = tx_select(dark, tx_palette(1, [0.17, 0.18, 0.20]),
                tx_select(metalP, tx_palette(2, [0.62, 0.63, 0.65]), tx_palette(0, [0.66, 0.68, 0.71]))),
         shade = tx_mul(base, tx_add(0.9, tx_mul(pick, 0.12)), tx_add(0.94, tx_mul(grime, 0.07)))
     )
     tx_surface(tx_select(seam, tx_mul(shade, 0.62), tx_select(line, tx_mul(shade, 0.88), shade)),
-               height = tx_select(seam, 0, tx_select(line, 0.5, tx_add(0.7, tx_mul(pick, 0.1)))),
-               rough = tx_select(seam, 1, tx_select(metalP, tx_add(0.36, tx_mul(grime, 0.2)), tx_add(0.5, tx_mul(pick, 0.4)))),
-               metal = tx_select(metalP, 0.55, 0), tilt = 9, blur = 1);
+               height = tx_select(seam, 0, tx_select(line, 0.5, tx_add(0.7, tx_mul(pick, 0.1), tx_mul(grain, 0.025)))),
+               rough = tx_select(seam, 1, tx_select(dark, tx_add(0.88, tx_mul(grain, 0.12)),
+                                            tx_select(metalP, tx_add(0.22, tx_mul(grain, 0.12)),
+                                                      tx_add(0.50, tx_mul(grime, 0.26))))),
+               metal = tx_select(seam, 0, tx_select(metalP, 0.94, 0)), tilt = 7, blur = 1);
+
+// 环形装甲的径向分界由环带几何给出。色板：0 漆面，1 接缝；混合材质另有 2 裸合金、3 陶瓷。
+function we_tex_ring_plates(sectors, phase, seed, mixed = false) =
+    let(edge = tx_offset(tx_course(1, sectors, 0, seed, "fu"), phase, 0),
+        seam = tx_invert(tx_smoothstep(tx_min(edge, tx_invert(edge)), 0.025, 0.05)),
+        panel = tx_offset(tx_course(1, sectors, 0, seed, "rand"), phase, 0),
+        wear = tx_fbm(15, 20, 3, seed + 1),
+        grain = mixed ? tx_fbm(4, 52, 2, seed + 2) : 0,
+        alloy = mixed ? tx_step(panel, 0.84) : 0,
+        ceramic = mixed ? tx_step(tx_invert(panel), 0.74) : 0,
+        paint = tx_palette(0, [0.63, 0.66, 0.70]),
+        base = mixed ? tx_select(alloy, tx_palette(2), tx_select(ceramic, tx_palette(3), paint)) : paint,
+        shade = tx_mul(base, tx_add(0.81, tx_mul(panel, 0.22), tx_mul(wear, 0.10))),
+        rough = mixed ? tx_select(alloy, tx_add(0.28, tx_mul(grain, 0.12)),
+                                  tx_select(ceramic, tx_add(0.82, tx_mul(grain, 0.13)), tx_add(0.55, tx_mul(wear, 0.18))))
+                      : tx_add(0.63, tx_mul(panel, 0.2)))
+    tx_surface(tx_mix(shade, tx_palette(1, [0.12, 0.14, 0.17]), seam),
+               height = tx_mix(mixed ? tx_add(0.70, tx_mul(wear, 0.04), tx_mul(grain, 0.02))
+                                     : tx_add(0.70, tx_mul(wear, 0.04)), 0.18, seam),
+               rough = tx_mix(rough, 0.92, seam), metal = mixed ? tx_mul(0.78, alloy, tx_invert(seam)) : 1,
+               tilt = 8, blur = 1);
+
+// 机加工合金的细纹沿 u 方向延伸：在环形压边上顺着圆周走。
+function we_tex_brushed() =
+    let(grain = tx_fbm(4, 48, 2, 13), tone = tx_fbm(11, 17, 2, 17))
+    tx_surface(tx_mul(tx_palette(0), tx_add(0.93, tx_mul(grain, 0.085), tx_mul(tone, 0.04))),
+               height = grain, rough = tx_add(0.80, tx_mul(grain, 0.20)), tilt = 2, blur = 1);
 
 // 多层隔热金箔（MLI）：皱褶的金色金属箔，接缝处贴银色胶带。palette：0 金箔，1 胶带
 function we_tex_foil(seed = 0) =
@@ -169,7 +199,8 @@ function we_tex_foil(seed = 0) =
     tx_surface(tx_select(tape, tx_palette(1, [0.55, 0.56, 0.58]),
                          tx_mul(tx_palette(0, [0.86, 0.64, 0.30]), tx_add(0.76, tx_mul(cr, 0.32)))),
                height = tx_select(tape, 0.9, cr),
-               rough = tx_select(tape, 0.7, tx_select(crease, 0.8, tx_add(0.38, tx_mul(cr, 0.3)))), metal = 1, tilt = 24, blur = 1);
+               rough = tx_select(tape, 0.79, tx_select(crease, 0.68, tx_sub(0.50, tx_mul(cr, 0.27)))),
+               metal = tx_select(tape, 0.12, 0.96), tilt = 17, blur = 1);
 
 // 太阳能电池板：深蓝电池片（光滑）+ 银色栅线与边框。palette：0 电池片，1 栅线
 function we_tex_solar(seed = 0) =
@@ -178,9 +209,9 @@ function we_tex_solar(seed = 0) =
         cell = tx_course(8, 4, 0, seed + 1, "rand"),
         finger = tx_step(tx_band(tx_stripes(0, 64), 0.5, 0.5), 0.92))
     tx_surface(tx_select(grid, tx_palette(1, [0.55, 0.56, 0.58]),
-                         tx_mul(tx_palette(0, [0.035, 0.05, 0.11]), tx_add(0.85, tx_mul(cell, 0.3)), tx_select(finger, 1.6, 1))),
-               height = tx_select(grid, 0.8, 0.5), rough = tx_select(grid, 0.6, 0.16), metal = tx_select(grid, 1, 0.1),
-               tilt = 6, blur = 0);
+                         tx_mul(tx_palette(0, [0.036, 0.068, 0.16]), tx_add(0.82, tx_mul(cell, 0.34)), tx_select(finger, 1.5, 1))),
+               height = tx_select(grid, 0.7, 0.5), rough = tx_select(grid, 0.32, tx_add(0.08, tx_mul(cell, 0.07))),
+               metal = tx_select(grid, 0.76, 0), tilt = 2, blur = 1);
 
 // 炉口高温钢：错缝耐热板，深色氧化钢上的回火色（麦黄 / 紫蓝）斑带、竖向积碳流痕；积碳处粗糙、不再是金属。
 //   palette：0 氧化钢，1 麦黄回火色，2 紫蓝回火色
@@ -255,14 +286,41 @@ module we_m_tire(s = 0.9) { gk_material([1, 1, 1], roughness = 0.95, metalness =
 // 驾驶室玻璃：薄片、近乎透明，只留反射；不投影、不进光追场景（C 键驾驶室视角透过它看雪原）
 module we_m_cabglass() { gk_material([0.62, 0.70, 0.76, 0.14], roughness = 0.03, shadow = false) children(); }
 module we_m_hazard(s = 0.6) { gk_material([1, 1, 1], roughness = 0.9, metalness = 1.0) gk_texture(we_tex_hazard(), scale = s) children(); }
-module we_m_skin(c = [0.66, 0.68, 0.71], s = 12, rows = 4, cols = 4, seed = 0)
+module we_m_skin(c = [0.66, 0.68, 0.71], s = 12, rows = 4, cols = 4, seed = 0, cylinder_radius = 0, polar_caps = false)
 {
     gk_material([1, 1, 1], roughness = 0.9, metalness = 1.0)
-        gk_texture(we_tex_skin(rows, cols, seed), palette = [c, c * 0.55, [0.62, 0.63, 0.65]], scale = s) children();
+        gk_texture(we_tex_skin(rows, cols, seed), palette = [c, c * 0.55, [0.62, 0.63, 0.65]], scale = s,
+                   cylinder_radius = cylinder_radius, polar_caps = polar_caps) children();
 }
-module we_m_foil(s = 4) { gk_material([1, 1, 1], roughness = 1.0, metalness = 1.0) gk_texture(we_tex_foil(), scale = s) children(); }
-module we_m_solar(s = 6) { gk_material([1, 1, 1], roughness = 1.0, metalness = 1.0) gk_texture(we_tex_solar(), scale = s) children(); }
-module we_m_heat(s = 30, seed = 0) { gk_material([1, 1, 1], roughness = 1.0, metalness = 1.0) gk_texture(we_tex_heat(seed), scale = s) children(); }
+module we_m_foil(s = 4, cylinder_radius = 0, polar_caps = false)
+{
+    gk_material([1, 1, 1], roughness = 1.0, metalness = 1.0)
+        gk_texture(we_tex_foil(), scale = s, cylinder_radius = cylinder_radius, polar_caps = polar_caps) children();
+}
+module we_m_solar(s = 6)
+{
+    gk_material([1, 1, 1], roughness = 1.0, metalness = 1.0, ior = 1.53)
+        gk_texture(we_tex_solar(), scale = s) children();
+}
+module we_m_heat(s = 30, seed = 0, cylinder_radius = 0)
+{
+    gk_material([1, 1, 1], roughness = 1.0, metalness = 1.0)
+        gk_texture(we_tex_heat(seed), scale = s, cylinder_radius = cylinder_radius, polar_caps = true) children();
+}
+module we_m_ring_plates(c, joint, radius, repeats, sectors, phase = 0, seed = 0, finish_palette = [])
+{
+    mixed = len(finish_palette) > 0;
+    gk_material([1, 1, 1], roughness = 0.85, metalness = mixed ? 1.0 : 0.4)
+        gk_texture(we_tex_ring_plates(sectors, phase, seed, mixed), palette = concat([c, joint], finish_palette),
+                   scale = 2 * PI * radius / repeats,
+                   cylinder_radius = radius, polar_caps = true) children();
+}
+module we_m_brushed(c, s = 5, r = 0.26, cylinder_radius = 0)
+{
+    gk_material([1, 1, 1], roughness = r, metalness = 0.95)
+        gk_texture(we_tex_brushed(), palette = [c], scale = s, relief = 0.35,
+                   cylinder_radius = cylinder_radius, polar_caps = true) children();
+}
 // 深色反光玻璃幕墙（不透明：塔楼远看是一块块映着雾光的深色镜面）
 module we_m_curtain(c = [0.05, 0.06, 0.075]) { gk_material(c, roughness = 0.1, metalness = 0.0) children(); }
 
@@ -2037,13 +2095,14 @@ module we_mega_nozzle(collision = "none", clouds = true, plasma_meshes = true)
     {
         // 1. 外围重型深钢环形喷口壁（直径 548 m）。井口高出炉膛约 155 m：参考片里斜俯视时远侧的橙色内壁
         //    与炉膛几乎一样高，喷口是一口深井而不是浅盘。钢壁是错缝耐热板：回火色斑带、积碳流痕
-        we_m_heat(48.0, seed = 1)
-        {
+        we_m_heat(48.0, seed = 1, cylinder_radius = 253)
             translate([0, 0, 35]) difference()
             {
                 cylinder(r = 274, h = 170, center = true, $fn = 36);
                 cylinder(r = 232, h = 186, center = true, $fn = 36);
             }
+        we_m_heat(48.0, seed = 1)
+        {
             // 内壁 36 条竖向深钢散热导流隔板（与炽橙壁面形成清晰明暗条纹！）+ 36 条较薄的中间隔板
             for (k = [0 : 35])
                 rotate([0, 0, k * 10])
@@ -2052,20 +2111,30 @@ module we_mega_nozzle(collision = "none", clouds = true, plasma_meshes = true)
                 rotate([0, 0, k * 10 + 5])
                     translate([226.5, 0, 40]) we_boxc([6, 2.6, 156]);
         }
-        // 井沿：72 段高低错落的压顶块 + 井沿外挑的环形检修走廊（俯视时一圈有节奏的硬边）
-        we_m_heat(48.0, seed = 1)
-        {
-            for (k = [0 : 71])
-                rotate([0, 0, k * 5 + 2.5])
-                    translate([253, 0, 119.5 + (k % 3 == 0 ? 4.5 : 2.5)]) we_boxc([36, 14.5, k % 3 == 0 ? 9 : 5]);
+        // 井沿两道倒角装甲。内圈对齐 36 根隔板，外圈以半个扇区错缝。
+        we_m_ring_plates([0.36, 0.30, 0.25], [0.075, 0.056, 0.048], 242, 12, 3, seed = 1)
+            rotate_extrude($fn = 72)
+                polygon([[233.8, 119.5], [249.5, 119.5], [249.5, 122.3], [248.4, 123.25],
+                         [235.1, 123.25], [233.8, 122.2]]);
+        we_m_ring_plates([0.30, 0.34, 0.39], [0.055, 0.066, 0.081], 262, 12, 6, phase = 1 / 12, seed = 2)
+            rotate_extrude($fn = 72)
+                polygon([[251.2, 119.5], [272.5, 119.5], [272.5, 123.2], [271.1, 124.6],
+                         [252.6, 124.6], [251.2, 123.2]]);
+        // 外圈压扣与外挑检修走廊。
+        we_m_metal([0.18, 0.21, 0.24], r = 0.58)
+            for (k = [0 : 23])
+                rotate([0, 0, k * 15 + 1.0])
+                    rotate_extrude(angle = 3, $fn = 72)
+                        polygon([[266, 123.9], [273.5, 122], [273.5, 126], [270.5, 128], [266, 128]]);
+        we_m_ring_plates([0.25, 0.29, 0.32], [0.055, 0.064, 0.075], 277.5, 12, 6, seed = 3)
             translate([0, 0, 104]) difference()
             {
                 cylinder(r = 284, h = 4, center = true, $fn = 72);
                 cylinder(r = 271, h = 6, center = true, $fn = 72);
             }
+        we_m_heat(48.0, seed = 1)
             for (k = [0 : 35])
                 rotate([0, 0, k * 10 + 5]) translate([277.5, 0, 96]) we_boxc([11, 2.5, 14]);
-        }
         // 井沿外侧一圈冷却总管（深色粗管，每 30° 一个法兰）
         we_m_grime([0.13, 0.13, 0.14], s = 12)
         {
@@ -2077,24 +2146,19 @@ module we_mega_nozzle(collision = "none", clouds = true, plasma_meshes = true)
         we_m_emit([0.92, 0.28, 0.08], e = 1.6)
             translate([0, 0, -34]) cylinder(r = 232, h = 14, $fn = 32);
         // 炉膛两圈同心深钢炉排梁，压在发光底盘上
-        we_m_heat(20.0, seed = 3)
-        {
-            for (r = [100, 190])
+        for (r = [100, 190])
+            we_m_ring_plates([0.31, 0.26, 0.22], [0.055, 0.043, 0.04], r, 12, 2, seed = 3)
                 translate([0, 0, -19.5]) difference()
                 {
                     cylinder(r = r + 1.6, h = 3, center = true, $fn = 48);
                     cylinder(r = r - 1.6, h = 4, center = true, $fn = 48);
                 }
-        }
-        // 3. 喷口内壁炙热珊瑚橙热辐射内衬（参考片远侧内壁是偏红的橙，不是金黄）
-        we_m_emit([0.95, 0.40, 0.22], e = 2.0)
-        {
-            translate([0, 0, 40]) difference()
-            {
-                cylinder(r = 231, h = 150, center = true, $fn = 36);
-                cylinder(r = 226, h = 158, center = true, $fn = 36);
-            }
-        }
+        // 3. 珊瑚橙热辐射内衬：两道轴向错缝的耐热板，中间露出一条薄的隔热槽。
+        for (band = [[-35, 43, 0], [44.4, 115, 1 / 6]])
+            we_m_emit([0.95, 0.40, 0.22], e = 2.0)
+                gk_texture(we_tex_ring_plates(3, band[2], 5), palette = [[1, 0.99, 0.97], [0.62, 0.50, 0.44]],
+                           scale = 2 * PI * 226 / 12, cylinder_radius = 226, polar_caps = true, relief = 0)
+                    rotate_extrude($fn = 36) translate([226, band[0]]) square([5, band[1] - band[0]]);
         // 4. 12 根标志性奶白金辐射承力桁架 + 双层同心导流环 + 深钢顶部结构翼缘
         we_m_emit([1.0, 0.80, 0.60], e = 2.4)
         {
@@ -2123,15 +2187,14 @@ module we_mega_nozzle(collision = "none", clouds = true, plasma_meshes = true)
         }
         // 12 根次级径向梁（主辐条之间、低于主辐条）+ 外圈深钢环梁：参考片俯视时辐条之间的梯形框格
         we_m_heat(20.0, seed = 3)
-        {
             for (k = [0 : 11])
                 rotate([0, 0, k * 30 + 15]) translate([135, 0, -14.5]) we_boxc([186, 5, 6]);
+        we_m_ring_plates([0.31, 0.26, 0.22], [0.055, 0.043, 0.04], 200, 12, 3, phase = 1 / 6, seed = 3)
             translate([0, 0, -12]) difference()
             {
                 cylinder(r = 204, h = 8, center = true, $fn = 48);
                 cylinder(r = 196, h = 10, center = true, $fn = 48);
             }
-        }
         // 井沿与辐条上的暖色作业灯（让俯视时的硬边带一圈细碎光点）
         we_m_emit(we_LAMP_WARM(), e = 10.0)
         {
@@ -2437,7 +2500,9 @@ module we_sky_stars(star_r = 52500, band_normal = [0.574, -0.41, 0.709], collisi
     }
 }
 
-// 空间站环面细节：rin..rout 环带两面（z = ±zf）的凸起面板（浅深两色棋盘）与舷窗。舱段中心在 (k + 0.5) · 360 / bays，
+function we_sta_plate_finishes() = [[0.64, 0.70, 0.76], [0.69, 0.64, 0.56]];
+
+// 空间站环面细节：rin..rout 环带两面（z = ±zf）的双列扇形压板与舷窗。舱段中心在 (k + 0.5) · 360 / bays，
 //   rows：舷窗所在半径，sub × step：每个舱段里舷窗的切向排布（度，须落在两根肋之间），seed：亮灯组合，
 //   ws：舷窗尺寸倍数（内环离镜头穿越点只有 ~45 m，用小窗）
 //   gr：设备箱所在半径（落在面板上、避开舷窗行），grw：设备箱径向尺寸
@@ -2446,17 +2511,14 @@ module we_sta_ring_face(rin, rout, zf, bays, rows, sub, step, seed, ws = 1.0, gr
     span = 360 / bays;
     rm = (rin + rout) / 2;
     wt = 0.62 * rm * span * PI / 180;
-    // 面板是蒙皮马赛克：每块板明度 / 粗糙度各异、少量裸铝与深色复合材料板，浅深两色仍按舱段棋盘交替
-    for (c = [0, 1])
-        we_m_skin(c == 0 ? [0.72, 0.74, 0.78] : [0.58, 0.60, 0.64], s = 10, rows = c == 0 ? 4 : 3, cols = 4, seed = 20 + c)
-        {
-            for (k = [0 : bays - 1], h = [0, 1], sz = [-1, 1])
-                if ((k + h) % 2 == c)
-                    rotate([0, 0, (k + 0.5) * span])
-                        // 面板从环面隆起 0.6，背面嵌入环体，避免和环面共面。
-                        translate([h == 0 ? (rin + rm) / 2 : (rm + rout) / 2, 0, sz * (zf + 0.15)])
-                            we_boxc([(rout - rin) / 2 - 2.4, wt, 0.9]);
-        }
+    // 板缝随半径展开，外列错开四分之一个舱段，舷窗与设备箱仍沿原来的行布置。
+    for (band = [[rin + 0.55, rm - 0.55, 0, [0.68, 0.70, 0.74], 20],
+                 [rm + 0.55, rout - 0.55, 1 / 24, [0.53, 0.58, 0.64], 31]])
+        we_m_ring_plates(band[3], [0.16, 0.18, 0.21], (band[0] + band[1]) / 2, bays / 6, 6,
+                         phase = band[2], seed = seed + band[4], finish_palette = we_sta_plate_finishes())
+            for (sz = [-1, 1])
+                scale([1, 1, sz]) rotate_extrude($fn = bays * 3)
+                    translate([band[0], zf - 0.25]) square([band[1] - band[0], 0.85]);
     for (k = [0 : bays - 1], j = [0 : sub - 1], ri = [0 : len(rows) - 1], sz = [-1, 1])
     {
         roll = we_rnd(seed * 7919 + k * 131 + j * 17 + ri * 5 + (sz > 0 ? 3 : 0), 100);
@@ -2466,26 +2528,25 @@ module we_sta_ring_face(rin, rout, zf, bays, rows, sub, step, seed, ws = 1.0, gr
                 rotate([0, 0, (k + 0.5) * span + (j - (sub - 1) / 2) * step])
                     translate([rows[ri], 0, sz * (zf + 0.75)]) we_boxc([1.1 * ws, 2.3 * ws, 0.5]);
     }
-    // 面板上的设备箱 / 检修舱盖：深色金属为主，少量包金箔（MLI）；每个舱段每面每个半径两只，尺寸、位置随机
-    for (foil = [0, 1])
-    {
-        if (foil == 1)
-            we_m_foil(s = 3) we_sta_face_boxes(rm, zf, bays, span, wt, gr, grw, seed, 1);
-        else
-            gk_material([0.50, 0.51, 0.54], roughness = 0.55, metalness = 0.25) we_sta_face_boxes(rm, zf, bays, span, wt, gr, grw, seed, 0);
-    }
+    // 设备箱按同一组位置分成哑光复材、裸合金与金箔三种表面。
+    gk_material([0.24, 0.28, 0.32], roughness = 0.81, metalness = 0.03)
+        we_sta_face_boxes(zf, bays, span, wt, gr, grw, seed, 0);
+    we_m_foil(s = 3) we_sta_face_boxes(zf, bays, span, wt, gr, grw, seed, 1);
+    we_m_brushed([0.61, 0.67, 0.72], s = 2, r = 0.23)
+        we_sta_face_boxes(zf, bays, span, wt, gr, grw, seed, 2);
 }
 
-module we_sta_face_boxes(rm, zf, bays, span, wt, gr, grw, seed, foil)
+module we_sta_face_boxes(zf, bays, span, wt, gr, grw, seed, surface)
 {
     for (k = [0 : bays - 1], sz = [-1, 1], g = [0 : len(gr) - 1], j = [0, 1])
     {
         sd = seed * 4099 + k * 173 + g * 31 + j * 7 + (sz > 0 ? 3 : 0);
-        isFoil = we_rnd(sd, 100) < 20 ? 1 : 0;
+        roll = we_rnd(sd, 100);
+        finish = roll < 20 ? 1 : roll < 42 ? 2 : 0;
         h = we_rndr(sd + 1, 0.35, 1.3);
         tw = wt * we_rndr(sd + 2, 0.08, 0.2);
         a = (k + 0.5) * span + (j - 0.5) * span * 0.36 + we_rndr(sd + 3, -0.05, 0.05) * span;
-        if (isFoil == foil && we_rnd(sd + 4, 100) < 85)
+        if (finish == surface && we_rnd(sd + 4, 100) < 85)
             rotate([0, 0, a]) translate([gr[g], 0, sz * (zf + 0.55 + h / 2)])
                 we_boxc([grw * we_rndr(sd + 5, 0.6, 1.0), tw, h]);
     }
@@ -2507,13 +2568,13 @@ module we_sta_truss(r0, r1, zc = 8, n = 4)
 // 散热板：沿 +X 伸出的吊杆上挂 4 块浅色散热板（板面法线 ±Y，高 30），深色横向集管条
 module we_sta_radiator(len = 96)
 {
-    gk_material([0.30, 0.33, 0.38], roughness = 0.5, metalness = 0.3)
+    we_m_metal([0.30, 0.33, 0.38], r = 0.51)
         translate([len / 2, 0, 0]) we_boxc([len, 2.4, 2.4]);
     pw = (len - 14) / 4 - 2;
-    gk_material([0.80, 0.82, 0.84], roughness = 0.35, metalness = 0.15)
+    gk_material([0.77, 0.80, 0.81], roughness = 0.76, metalness = 0.02)
         for (i = [0 : 3])
             translate([14 + i * (pw + 2) + pw / 2, 0, 0]) we_boxc([pw, 0.8, 30]);
-    gk_material([0.26, 0.28, 0.32], roughness = 0.5, metalness = 0.3)
+    we_m_brushed([0.52, 0.58, 0.63], r = 0.23)
         for (i = [0 : 3], z = [-12 : 6 : 12])
             translate([14 + i * (pw + 2) + pw / 2, 0, z]) we_boxc([pw - 0.5, 1.1, 0.5]);
     we_m_emit(we_LAMP_RED(), e = 14.0)
@@ -2523,7 +2584,7 @@ module we_sta_radiator(len = 96)
 // 停靠飞船（船身沿 -Z 指向船尾、原点 = 船身中心）：圆柱船身 + 锥形船首 + 喷口 + 侧舱 + 舷窗与航行灯
 module we_sta_docked_ship(seed = 1)
 {
-    we_m_skin([0.66, 0.68, 0.72], s = 8, rows = 3, cols = 4, seed = seed)
+    we_m_skin([0.66, 0.68, 0.72], s = 8, rows = 3, cols = 4, seed = seed, cylinder_radius = 7.5)
     {
         cylinder(r = 7.5, h = 40, center = true, $fn = 14);
         translate([0, 0, 20]) cylinder(r1 = 7.5, r2 = 3.0, h = 9, $fn = 14);
@@ -2546,6 +2607,73 @@ module we_sta_docked_ship(seed = 1)
     we_m_emit([0.3, 1.0, 0.4], e = 14.0) translate([0, 10.9, -14]) sphere(r = 0.8, $fn = 8);
 }
 
+// 中轴端盖，+Z 朝外。两道分瓣装甲环围绕信标和轴心，装甲板缝错开。
+module we_sta_axial_cap(seed)
+{
+    gk_material([0.20, 0.23, 0.28], roughness = 0.79, metalness = 0.05)
+        translate([0, 0, -0.2]) cylinder(r = 26, h = 1.1, $fn = 20);
+    we_m_brushed([0.60, 0.67, 0.72], s = 8, r = 0.20, cylinder_radius = 25.1)
+        rotate_extrude($fn = 40) polygon([[24.55, 0.65], [25.65, 0.65], [25.35, 1.48], [24.55, 1.48]]);
+    we_m_brushed([0.48, 0.53, 0.60], s = 4, r = 0.29, cylinder_radius = 6.5)
+        rotate_extrude($fn = 40) polygon([[5.2, 0.7], [8.0, 0.7], [7.5, 2.0], [5.2, 2.0]]);
+    // [内半径, 外半径, 板面高度, 每个平铺分段数, UV 相位]。
+    for (band = [[8.4, 16.1, 1.55, 8, 0.0625], [16.8, 24.25, 1.22, 6, 0]])
+    {
+        radius = (band[0] + band[1]) / 2;
+        repeats = round(2 * PI * radius / 76);
+        we_m_ring_plates([0.63, 0.66, 0.70], [0.12, 0.14, 0.17], radius, repeats, band[3], phase = band[4],
+                         seed = seed, finish_palette = we_sta_plate_finishes())
+            rotate_extrude($fn = 40) translate([band[0], 0.72]) square([band[1] - band[0], band[2] - 0.72]);
+    }
+    gk_material([0.23, 0.26, 0.30], roughness = 0.68, metalness = 0.04)
+        translate([0, 0, 0.72]) cylinder(r1 = 5.45, r2 = 5.1, h = 2.0, $fn = 32);
+    we_m_chrome([0.60, 0.65, 0.70])
+    {
+        translate([0, 0, 2.6]) cylinder(r1 = 3.1, r2 = 2.1, h = 1.6, $fn = 24);
+        for (a = [0 : 45 : 315])
+            rotate([0, 0, a]) translate([6.4, 0, 1.9]) cylinder(r = 0.42, h = 0.24, $fn = 6);
+    }
+}
+
+function we_sta_dish_z(r) = 0.85 + 2.65 * (r / 12) * (r / 12);
+
+module we_sta_dish()
+{
+    reflector = [for (r = [12 : -0.75 : 0]) [r, we_sta_dish_z(r)]];
+    gk_material([0.58, 0.63, 0.69], roughness = 0.23, metalness = 0.66)
+        rotate_extrude($fn = 40) polygon(concat([[0, 0], [1.6, 0], [11.8, 3.05], [12, 3.35]], reflector));
+    we_m_metal([0.29, 0.33, 0.37], r = 0.47)
+        for (r = [5.25, 9, 11.8])
+            rotate_extrude($fn = 40) polygon([[r - 0.16, we_sta_dish_z(r - 0.16) + 0.05],
+                                             [r, we_sta_dish_z(r) + 0.05],
+                                             [r, we_sta_dish_z(r) - 0.03],
+                                             [r - 0.16, we_sta_dish_z(r - 0.16) - 0.03]]);
+}
+
+module we_sta_collar_shell(positions)
+{
+    for (z = positions)
+        translate([0, 0, z]) rotate_extrude($fn = 36)
+            polygon([[25, -11.9], [36.8, -11.9], [38, -10.7], [38, 10.7], [36.8, 11.9], [25, 11.9]]);
+}
+
+// 套环的两面各有内压板、错缝外压板与斜切金属压边，板缝沿半径排布。
+module we_sta_collar_faces(positions, inner, outer, trim, joint, finishes)
+{
+    we_m_brushed(trim, s = 8, r = 0.22, cylinder_radius = 37)
+        for (z = positions, side = [-1, 1])
+            translate([0, 0, z]) scale([1, 1, side]) rotate_extrude($fn = 36)
+                polygon([[36.45, 11.45], [37.4, 11.0], [37.4, 11.75], [36.9, 12.34], [36.45, 12.34]]);
+    we_m_ring_plates(inner, joint, 29.2, 2, 6, seed = 7, finish_palette = finishes)
+        for (z = positions, side = [-1, 1])
+            translate([0, 0, z + side * 11.78]) scale([1, 1, side])
+                rotate_extrude($fn = 36) translate([26.2, 0]) square([5.9, 0.52]);
+    we_m_ring_plates(outer, joint, 34.6, 3, 6, phase = 1 / 12, seed = 9, finish_palette = finishes)
+        for (z = positions, side = [-1, 1])
+            translate([0, 0, z + side * 11.78]) scale([1, 1, side])
+                rotate_extrude($fn = 36) translate([32.7, 0]) square([3.75, 0.40]);
+}
+
 // 轨道空间站（Beat 11）：静止的中央对接中轴 + 绕中轴自转的四层环轮盘（we_sky_station_wheel 独立节点）。
 //   本模块局部 SCAD -Y 是中轴；spin / spin_phase：轮盘转速（度/秒）与 t = 0 时的转角（度）。
 module we_sky_station_hero(spin = 5, spin_phase = 0, collision = "none")
@@ -2555,23 +2683,27 @@ module we_sky_station_hero(spin = 5, spin_phase = 0, collision = "none")
         rotate([90, 0, 0])
         {
             // 中央对接核心塔（沿局部 +Z/-Z 伸出，即 Beat 11 左侧伸向地球的圆柱对接塔！）：白漆蒙皮马赛克
-            we_m_skin([0.64, 0.66, 0.70], s = 16, rows = 4, cols = 4, seed = 11)
-                cylinder(r = 26, h = 480, center = true, $fn = 20);
+            we_m_skin([0.64, 0.66, 0.70], s = 16, rows = 4, cols = 4, seed = 11, cylinder_radius = 26)
+                cylinder(r = 26, h = 478, center = true, $fn = 20);
+            for (end = [-1, 1])
+                translate([0, 0, end * 239]) scale([1, 1, end]) we_sta_axial_cap(seed = end + 18);
             // 中轴外壳纵向加强肋与分段舱壁（镜头贴着中轴飞过时的硬表面层次）：深色金属
             we_m_metal([0.27, 0.28, 0.31], r = 0.46)
-            {
                 for (k = [0 : 11])
                     rotate([0, 0, k * 30]) translate([26.5, 0, 0]) we_boxc([2.2, 3.0, 470]);
+            we_m_ring_plates([0.32, 0.34, 0.38], [0.11, 0.13, 0.16], 26.8, 2, 6, seed = 11)
                 for (z = [-230 : 23 : 230])
-                    translate([0, 0, z]) cylinder(r = 27.6, h = 2.2, center = true, $fn = 20);
-            }
-            // 六道对接套环：-Z 端两道包金色多层隔热箔，镜头贴着飞过的其余四道是深灰复合材料蒙皮
-            we_m_foil(s = 6)
-                for (az = [-180, -120])
-                    translate([0, 0, az]) cylinder(r = 38, h = 24, center = true, $fn = 18);
-            we_m_skin([0.40, 0.42, 0.46], s = 14, rows = 2, cols = 4, seed = 7)
-                for (az = [-65, 65, 125, 185])
-                    translate([0, 0, az]) cylinder(r = 38, h = 24, center = true, $fn = 18);
+                    translate([0, 0, z - 1.1]) rotate_extrude($fn = 20) translate([25.5, 0]) square([2.1, 2.2]);
+            // 六道对接套环：侧壁分别包隔热金箔和深灰蒙皮，端面用两道扇形压板收口。
+            foilCollars = [-180, -120];
+            steelCollars = [-65, 65, 125, 185];
+            we_m_foil(s = 6, cylinder_radius = 38, polar_caps = true) we_sta_collar_shell(foilCollars);
+            we_m_skin([0.40, 0.42, 0.46], s = 14, rows = 2, cols = 4, seed = 7, cylinder_radius = 38, polar_caps = true)
+                we_sta_collar_shell(steelCollars);
+            we_sta_collar_faces(foilCollars, [0.59, 0.43, 0.25], [0.48, 0.33, 0.18], [0.74, 0.58, 0.35], [0.13, 0.09, 0.06],
+                                [[0.72, 0.55, 0.34], [0.55, 0.46, 0.34]]);
+            we_sta_collar_faces(steelCollars, [0.55, 0.58, 0.62], [0.45, 0.48, 0.54], [0.57, 0.64, 0.71], [0.12, 0.14, 0.18],
+                                we_sta_plate_finishes());
             // 中轴前端通信翼板：太阳能电池阵（深蓝电池片 + 银色栅线）
             we_m_solar(s = 8)
                 for (k = [0 : 3])
@@ -2591,8 +2723,7 @@ module we_sky_station_hero(spin = 5, spin_phase = 0, collision = "none")
                 translate([12, 0, 239]) cylinder(r = 1.0, h = 20, $fn = 8);
                 translate([12, 0, 260.5]) cylinder(r = 0.4, h = 6, $fn = 6);
             }
-            we_m_skin([0.64, 0.66, 0.70], s = 16, rows = 4, cols = 4, seed = 11)
-                translate([12, 0, 258]) cylinder(r1 = 1.6, r2 = 12, h = 3.5, $fn = 20);
+            translate([12, 0, 258]) we_sta_dish();
             // 中轴舱段舷窗灯（冷白为主、少量暖橙）
             we_m_emit([0.80, 0.90, 1.0], e = 10.0)
             {
@@ -2645,12 +2776,13 @@ module we_sky_station_hero(spin = 5, spin_phase = 0, collision = "none")
             for (az = [75, 165, 255])
                 rotate([0, 0, az])
                 {
-                    we_m_skin([0.40, 0.42, 0.46], s = 14, rows = 2, cols = 4, seed = 7)
-                    {
-                        translate([48, 0, -205]) rotate([0, 90, 0]) cylinder(r = 4.5, h = 44, center = true, $fn = 10);
-                        translate([71, 0, -205]) rotate([0, 90, 0]) cylinder(r = 8, h = 4, center = true, $fn = 14);
-                        translate([74.5, 0, -205]) rotate([0, 90, 0]) cylinder(r = 3.5, h = 5, center = true, $fn = 10);
-                    }
+                    translate([48, 0, -205]) rotate([0, 90, 0])
+                        we_m_skin([0.40, 0.42, 0.46], s = 14, rows = 2, cols = 4, seed = 7, cylinder_radius = 4.5)
+                        {
+                            cylinder(r = 4.5, h = 44, center = true, $fn = 10);
+                            translate([0, 0, 23]) cylinder(r = 8, h = 4, center = true, $fn = 14);
+                            translate([0, 0, 26.5]) cylinder(r = 3.5, h = 5, center = true, $fn = 10);
+                        }
                     we_m_emit(we_LAMP_WARM(), e = 8.0)
                         for (a = [0 : 90 : 270])
                             translate([71, 0, -205]) rotate([a, 0, 0]) translate([0, 0, 8.3]) we_boxc([2.0, 1.2, 0.6]);
@@ -2674,43 +2806,42 @@ module we_sky_station_wheel(anim_spin = 5, anim_phase = 0, anim_axis = "z", coll
     gk_flatten()
     {
         // 1. 四层宏伟同心旋转居住与工业环。环体是白漆蒙皮马赛克（每块板明度 / 粗糙度不同、少量裸铝板）
+        // [内半径, 外半径, 环高, 挖空高度, 分段数]。用中半径确定各环自己的平铺次数。
+        for (ring = [[54, 72, 22, 28, 36], [114, 140, 26, 32, 44], [182, 212, 30, 36, 48], [246, 278, 36, 44, 56]])
+            we_m_skin([0.66, 0.68, 0.72], s = 20, rows = 6, cols = 6, seed = 3,
+                      cylinder_radius = (ring[0] + ring[1]) / 2, polar_caps = true)
+                difference()
+                {
+                    cylinder(r = ring[1], h = ring[2], center = true, $fn = ring[4]);
+                    cylinder(r = ring[0], h = ring[3], center = true, $fn = ring[4]);
+                }
+        // 外环外挂工业模块：一半白漆蒙皮（另一半包金箔，见下）
         we_m_skin([0.66, 0.68, 0.72], s = 20, rows = 6, cols = 6, seed = 3)
-        {
-            // 内核心环 (r=54..72)
-            difference()
-            {
-                cylinder(r = 72, h = 22, center = true, $fn = 36);
-                cylinder(r = 54, h = 28, center = true, $fn = 36);
-            }
-            // 第二层环 (r=114..140)
-            difference()
-            {
-                cylinder(r = 140, h = 26, center = true, $fn = 44);
-                cylinder(r = 114, h = 32, center = true, $fn = 44);
-            }
-            // 第三层主环 (r=182..212)
-            difference()
-            {
-                cylinder(r = 212, h = 30, center = true, $fn = 48);
-                cylinder(r = 182, h = 36, center = true, $fn = 48);
-            }
-            // 外主巨环 (r=246..278)
-            difference()
-            {
-                cylinder(r = 278, h = 36, center = true, $fn = 56);
-                cylinder(r = 246, h = 44, center = true, $fn = 56);
-            }
-            // 外环外挂工业模块：一半白漆蒙皮（另一半包金箔，见下）
             for (k = [0 : 47])
                 if (k % 4 == 2)
                     rotate([0, 0, k * 7.5]) translate([284, 0, 0]) we_boxc([14, 12, 22]);
-        }
         we_m_foil(s = 3)
             for (k = [0 : 47])
                 if (k % 4 == 0)
                     rotate([0, 0, k * 7.5]) translate([284, 0, 0]) we_boxc([14, 12, 22]);
         // 2. 深色硬表面：周向舱段强化肋骨（48 组外环 + 36 组三环 + 24 组二环）、内衬结构环与辐条。
         //    深灰复合材料蒙皮，和白漆环体拉开明暗层次
+        for (ring = [[258, 266, 42, 56, 8], [194, 200, 36, 48, 6]])
+        {
+            we_m_skin([0.40, 0.42, 0.46], s = 14, rows = 2, cols = 4, seed = 7,
+                      cylinder_radius = (ring[0] + ring[1]) / 2, polar_caps = true)
+                difference()
+                {
+                    cylinder(r = ring[1], h = ring[2], center = true, $fn = ring[3]);
+                    cylinder(r = ring[0], h = ring[2] + 6, center = true, $fn = ring[3]);
+                }
+            we_m_ring_plates([0.39, 0.42, 0.47], [0.11, 0.13, 0.16], (ring[0] + ring[1]) / 2,
+                             ring[4], 6, phase = 1 / 12, seed = 8,
+                             finish_palette = [[0.52, 0.59, 0.66], [0.41, 0.43, 0.45]])
+                for (sz = [-1, 1])
+                    scale([1, 1, sz]) rotate_extrude($fn = ring[3])
+                        translate([ring[0] + 0.45, ring[2] / 2 - 0.08]) square([ring[1] - ring[0] - 0.90, 0.35]);
+        }
         we_m_skin([0.40, 0.42, 0.46], s = 14, rows = 2, cols = 4, seed = 7)
         {
             for (k = [0 : 47])
@@ -2721,34 +2852,20 @@ module we_sky_station_wheel(anim_spin = 5, anim_phase = 0, anim_axis = "z", coll
                     translate([197, 0, 0]) we_boxc([34, 5.5, 35.4]);
             for (k = [0 : 23])
                 rotate([0, 0, k * 15]) translate([127, 0, 0]) we_boxc([28, 5.0, 32]);
-            // 夹层暗钢环带（增加金属分层质感）
-            difference()
-            {
-                cylinder(r = 266, h = 42, center = true, $fn = 56);
-                cylinder(r = 258, h = 48, center = true, $fn = 56);
-            }
-            difference()
-            {
-                cylinder(r = 200, h = 36, center = true, $fn = 48);
-                cylinder(r = 194, h = 42, center = true, $fn = 48);
-            }
             // 每根辐条从轮毂单向伸出。主辐条略高于内核心环面（z = ±11）。
             for (k = [0 : 3])
-            {
                 rotate([0, 0, k * 90])
-                {
                     translate([(spoke_root + spoke_end) / 2, 0, 0])
                         we_boxc([spoke_end - spoke_root, 14, 22.8]);
-                    for (sz = [-1, 1])
-                        translate([(rail_root + rail_end) / 2, 0, sz * 14])
-                            we_boxc([rail_end - rail_root, 6, 6]);
-                }
-            }
             for (k = [0 : 3])
                 rotate([0, 0, k * 90 + 45])
                     translate([(spoke_root + rail_end) / 2, 0, 0])
                         we_boxc([rail_end - spoke_root, 8, 12]);
         }
+        gk_material([0.38, 0.44, 0.50], roughness = 0.36, metalness = 0.68)
+            for (k = [0 : 3], sz = [-1, 1])
+                rotate([0, 0, k * 90]) translate([(rail_root + rail_end) / 2, 0, sz * 14])
+                    we_boxc([rail_end - rail_root, 6, 6]);
         // 3. 精细微尺度科幻舷窗光缝（细条清晰银白微光，杜绝波点感！）
         we_m_emit([0.86, 0.94, 1.0], e = 9.5)
         {
@@ -2789,24 +2906,23 @@ module we_sky_station_wheel(anim_spin = 5, anim_phase = 0, anim_axis = "z", coll
         we_sta_ring_face(246, 278, 18, 48, [249.5, 253.5, 270.5, 274.5], 5, 1.2, 4, gr = [256, 268], grw = 3.0);
         // 外环外壁三道周向冷却管（落在舷窗行之间）+ 主辐条两侧的输液管（从内核心环外侧起，
         //   不进 r = 38..54 的镜头穿越带）+ 辐条侧面的检修舱盖
-        gk_material([0.50, 0.51, 0.54], roughness = 0.55, metalness = 0.25)
-        {
+        we_m_brushed([0.53, 0.60, 0.67], s = 22, r = 0.24, cylinder_radius = 278.6)
             for (z = [-9, 0, 9])
                 translate([0, 0, z]) rotate_extrude($fn = 96) translate([278.6, 0]) circle(r = z == 0 ? 1.0 : 0.75, $fn = 8);
+        we_m_brushed([0.54, 0.60, 0.65], s = 10, r = 0.26)
             for (k = [0 : 3], sy = [-1, 1], sz = [-1, 1])
                 rotate([0, 0, k * 90]) translate([74, sy * 7.8, sz * 5]) rotate([0, 90, 0])
                     cylinder(r = 1.0, h = 172, $fn = 8);
+        gk_material([0.26, 0.30, 0.35], roughness = 0.75, metalness = 0.06)
             for (k = [0 : 3], sy = [-1, 1], r = [86, 100, 152, 166, 224, 236])
                 rotate([0, 0, k * 90]) translate([r, sy * 7.15, 0]) we_boxc([7, 0.4, 6]);
-        }
         // 外环外壁四排舷窗（跳过肋与外挂模块所在的方位）
         we_m_emit([0.86, 0.94, 1.0], e = 9.0)
             for (m = [0 : 191], z = [-12, -6, 6, 12])
                 if (m % 4 != 0 && we_rnd(m * 29 + z * 7 + 1500, 100) < 50)
                     rotate([0, 0, m * 1.875]) translate([278.3, 0, z]) we_boxc([0.5, 2.4, 1.2]);
         // 6. 外缘桁架框（r = 298）：上下弦环 + 竖杆 + 交替斜撑 + 连到外环的径向撑杆，桁架上的探照灯
-        gk_material([0.34, 0.37, 0.42], roughness = 0.5, metalness = 0.3)
-        {
+        we_m_brushed([0.45, 0.51, 0.57], s = 19, r = 0.30, cylinder_radius = 298)
             for (sz = [-1, 1])
                 translate([0, 0, sz * 15])
                     difference()
@@ -2814,6 +2930,8 @@ module we_sky_station_wheel(anim_spin = 5, anim_phase = 0, anim_axis = "z", coll
                         cylinder(r = 299, h = 2, center = true, $fn = 96);
                         cylinder(r = 297, h = 3, center = true, $fn = 96);
                     }
+        gk_material([0.28, 0.32, 0.37], roughness = 0.64, metalness = 0.42)
+        {
             for (m = [0 : 95])
             {
                 rotate([0, 0, m * 3.75]) translate([298, 0, 0]) we_boxc([1.6, 1.6, 30]);
@@ -2839,16 +2957,20 @@ module we_sky_station_wheel(anim_spin = 5, anim_phase = 0, anim_axis = "z", coll
                     we_sta_truss(212, 246, 8, 3);
                 }
         // 轮毂轴承套环：静止中轴与旋转轮盘的分界（转动时套环上的螺栓座一圈圈掠过）
-        gk_material([0.34, 0.37, 0.42], roughness = 0.5, metalness = 0.3)
-        {
+        we_m_ring_plates([0.47, 0.50, 0.55], [0.12, 0.14, 0.17], 32.25, 2, 6, seed = 15,
+                         finish_palette = we_sta_plate_finishes())
+            for (side = [-1, 1])
+                scale([1, 1, side]) rotate_extrude($fn = 48)
+                    translate([28.85, 14.8]) square([6.8, 0.65]);
+        we_m_metal([0.34, 0.37, 0.42], r = 0.43)
             difference()
             {
                 cylinder(r = 36, h = 30, center = true, $fn = 24);
                 cylinder(r = 28.4, h = 36, center = true, $fn = 24);
             }
+        we_m_brushed([0.53, 0.59, 0.65], s = 4, r = 0.24)
             for (k = [0 : 11])
                 rotate([0, 0, k * 30 + 15]) translate([36.4, 0, 0]) we_boxc([2.0, 4.0, 24]);
-        }
     }
 }
 

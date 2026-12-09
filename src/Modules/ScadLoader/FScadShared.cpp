@@ -22,6 +22,7 @@
 #include <unordered_set>
 
 #include <fmt/format.h>
+#include <xxhash.h>
 
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtc/matrix_transform.hpp>
@@ -454,6 +455,111 @@ namespace Assets::Scad
         basis[2] = glm::dvec4(0.0, scale, 0.0, 0.0);
         basis[3] = glm::dvec4(0.0, 0.0, 0.0, 1.0);
         return basis;
+    }
+
+    uint64_t FCylindricalTextureProjection::Hash() const
+    {
+        std::array<double, 17> values;
+        for (int column = 0; column < 4; ++column)
+        {
+            for (int row = 0; row < 4; ++row)
+            {
+                const double component = meshToProjection[column][row];
+                values[column * 4 + row] = component == 0.0 ? 0.0 : component;
+            }
+        }
+        values.back() = radius;
+        return XXH64(values.data(), sizeof(values), polarCaps);
+    }
+
+    void RebaseTextureProjection(ScadMaterialProperties& material, const glm::dmat4& newToOld)
+    {
+        auto projection = std::make_shared<FCylindricalTextureProjection>(*material.cylindricalProjection);
+        projection->meshToProjection *= newToOld;
+        material.cylindricalProjection = std::move(projection);
+    }
+
+    void ScadProjectTexture(const ScadMaterialProperties& material, std::span<const glm::dvec3> triangles,
+                            std::span<const glm::vec3> normals, std::span<glm::vec2> uvs,
+                            std::span<glm::vec4> tangents)
+    {
+        const glm::dmat3 toRender(ScadToWorldBasis(1.0));
+        const float scale = material.texture->scale;
+        const auto boxProject = [&](size_t first, size_t count)
+        {
+            const auto tris = triangles.subspan(first, count);
+            ProceduralTexture::BoxProjectUVs(tris, scale, uvs.subspan(first, count));
+            ProceduralTexture::BoxProjectTangents(tris, glm::mat3(toRender), normals.subspan(first, count),
+                                                  tangents.subspan(first, count));
+        };
+
+        if (!material.cylindricalProjection)
+        {
+            boxProject(0, triangles.size());
+            return;
+        }
+
+        const auto& projection = *material.cylindricalProjection;
+        constexpr double tau = 2.0 * kPi;
+        // A whole number of tiles makes both sides of the angular seam sample the same texels.
+        const double repeats = std::max(1.0, std::round(projection.radius / scale * tau));
+        for (size_t i = 0; i + 2 < triangles.size(); i += 3)
+        {
+            std::array<glm::dvec3, 3> local;
+            for (size_t k = 0; k < 3; ++k)
+            {
+                local[k] = glm::dvec3(projection.meshToProjection * glm::dvec4(triangles[i + k], 1.0));
+            }
+            const glm::dvec3 normal = glm::cross(local[1] - local[0], local[2] - local[0]);
+            const bool cap = glm::length(glm::dvec2(normal)) <= std::abs(normal.z) * 1e-6;
+            const glm::dvec3 center = (local[0] + local[1] + local[2]) / 3.0;
+            const double centerTurn = std::atan2(center.y, center.x) / tau;
+            std::array<glm::dvec2, 3> projected;
+            for (size_t k = 0; k < 3; ++k)
+            {
+                const glm::dvec2 xy(local[k]);
+                if (cap && !projection.polarCaps)
+                {
+                    projected[k] = xy / static_cast<double>(scale);
+                }
+                else
+                {
+                    const double radius = glm::length(xy);
+                    const double turn = radius > 1e-10 ? std::atan2(xy.y, xy.x) / tau : centerTurn;
+                    // Unwrap on each triangle before interpolating across the seam.
+                    const double u = (centerTurn + std::remainder(turn - centerTurn, 1.0)) * repeats;
+                    projected[k] = glm::dvec2(u, (cap ? radius : local[k].z) / scale);
+                }
+            }
+
+            const glm::dvec2 uv1 = projected[1] - projected[0];
+            const glm::dvec2 uv2 = projected[2] - projected[0];
+            const double determinant = uv1.x * uv2.y - uv1.y * uv2.x;
+            if (std::abs(determinant) < 1e-12)
+            {
+                boxProject(i, 3);
+                continue;
+            }
+            const glm::dvec3 edge1 = toRender * (triangles[i + 1] - triangles[i]);
+            const glm::dvec3 edge2 = toRender * (triangles[i + 2] - triangles[i]);
+            const double sign = std::copysign(1.0, determinant);
+            const glm::vec3 du(glm::normalize((uv2.y * edge1 - uv1.y * edge2) * sign));
+            const glm::vec3 dv(glm::normalize((uv1.x * edge2 - uv2.x * edge1) * sign));
+            // Remove only whole tiles so half-precision UVs preserve sub-tile detail.
+            const glm::dvec2 tile = glm::floor(projected[0]);
+            for (size_t k = 0; k < 3; ++k)
+            {
+                uvs[i + k] = glm::vec2(projected[k] - tile);
+                const glm::vec3 n = normals[i + k];
+                glm::vec3 t = du - n * glm::dot(n, du);
+                if (glm::dot(t, t) < 1e-8f)
+                {
+                    t = glm::cross(dv, n);
+                }
+                t = glm::normalize(t);
+                tangents[i + k] = glm::vec4(t, glm::dot(glm::cross(n, t), dv) < 0.0f ? -1.0f : 1.0f);
+            }
+        }
     }
 
     std::string ScadPlacementTag(size_t sourceOffset)

@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -58,6 +59,13 @@ namespace Assets::Scad
 
     // Basis matrix for the Z-up -> Y-up change (pure rotation times scale).
     glm::dmat4 ScadToWorldBasis(double scale);
+
+    struct ScadMaterialProperties;
+    // Carries a print's projection frame when its geometry changes coordinate spaces.
+    void RebaseTextureProjection(ScadMaterialProperties& material, const glm::dmat4& newToOld);
+    void ScadProjectTexture(const ScadMaterialProperties& material, std::span<const glm::dvec3> triangles,
+                            std::span<const glm::vec3> normals, std::span<glm::vec2> uvs,
+                            std::span<glm::vec4> tangents);
 
     // Stable per-load identity for a concrete SCAD call site. It is based on
     // the call's source byte offset, so same-named modules on one line remain

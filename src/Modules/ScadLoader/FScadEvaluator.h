@@ -35,6 +35,15 @@ namespace Assets::Scad
 {
     struct FTerrainData; // FScadTerrain.h
 
+    struct FCylindricalTextureProjection
+    {
+        glm::dmat4 meshToProjection{1.0};
+        double radius = 0.0;
+        bool polarCaps = false;
+
+        uint64_t Hash() const;
+    };
+
     // Surface parameters carried by the SCAD evaluator into an engine material.
     // The defaults intentionally preserve the historical color() behavior.
     struct ScadMaterialProperties
@@ -51,6 +60,7 @@ namespace Assets::Scad
         // with, but it casts no shadow and is left out of the ray-traced scene and
         // the GI bake, so sun and sky reach the room behind it.
         bool castShadows = true;
+        std::shared_ptr<const FCylindricalTextureProjection> cylindricalProjection;
     };
 
     // Folds a gk_texture() print and a surface style into a color/surface bucket
@@ -86,6 +96,11 @@ namespace Assets::Scad
             }
         }
         return key;
+    }
+
+    inline uint64_t MixProjectionIntoKey(uint64_t key, const ScadMaterialProperties& material)
+    {
+        return material.cylindricalProjection ? key ^ material.cylindricalProjection->Hash() : key;
     }
 
     struct ColorBucket

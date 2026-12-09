@@ -263,11 +263,11 @@ module 体内再赋值或往下再传则覆盖），不会泄漏到下一条语�
 
 ### `gk_texture`：过程纹理印花
 
-`gk_texture(name | graph, palette = [[r,g,b], ...], scale = 0.5, seed = 0, relief = 1) children();`
+`gk_texture(name | graph, palette = [[r,g,b], ...], scale = 0.5, seed = 0, relief = 1, cylinder_radius = 0, polar_caps = false) children();`
 
 图案而不是形状的表面——迷彩、雨点纹、帆布织纹、皮革粒面——用几何去拼要上千个小片，还像贴纸。
 `gk_texture` 让加载器在 CPU 上烘焙一张可平铺的 sRGB 贴图（`Engine/Assets/Loaders/ProceduralTexture`），
-给这些三角形按**物体自身坐标**做盒投影 UV（每个三角形取法线最朝向的平面，侧面的 v 沿 +Z，
+默认给这些三角形按**物体自身坐标**做盒投影 UV（每个三角形取法线最朝向的平面，侧面的 v 沿 +Z，
 所以竖条纹保持竖直），材质照常采样 `DiffuseTextureId`。规则：
 
 - **最终反照率 = 外层 `color()`/`gk_material()` 颜色 × 印花**（同 glTF baseColorFactor）。迷彩用白色
@@ -277,6 +277,9 @@ module 体内再赋值或往下再传则覆盖），不会泄漏到下一条语�
 - `gk_texture` 与 `gk_material` 可任意嵌套：内层 `gk_material` 保留外层印花，`gk_texture` 保留外层粗糙度 / 金属度。
 - `scale` 是一个平铺单元覆盖的 SCAD 长度（米），只影响 UV，不影响烘焙；色板和 seed 决定贴图内容，
   相同内容全进程只烘焙、上传一次（主线程同步上传，加载线程走异步 PNG 上传）。
+- `cylinder_radius` 大于零时，以 `gk_texture` 所在坐标系的局部 Z 为圆柱轴，侧面 u 沿圆周、v 沿轴向。
+  圆周按参考半径和 `scale` 取整圈的平铺次数，闭合处相位连续。实心端面默认做平面投影；环形端面可设
+  `polar_caps = true`，让 v 沿半径、u 与侧壁的周向对齐。环的参考半径通常取内外半径的平均值。
 - 印花名就是 `assets/scad/lib/gk_texgraph.scad` 里的 `tex_<名字>()`（见下一节，全部用 SCAD 写成，
   C++ 里没有任何图案）：`woodland`（M81 式四色大斑块 + 黑色枝条）、`digital`
   （俄式"数码植物"像素迷彩）、`desert`（DBDU 六色"巧克力片"）、`flora`（VSR-98 竖向"西瓜皮"条纹）、
@@ -344,8 +347,8 @@ gk_material([1, 1, 1], roughness = 0.8, metalness = 0.9)
 抹灰剥落的凹坑……）和**粗糙度 / 金属度系数**，加载器一起生成三张 256² 贴图：反照率（sRGB）、
 切线空间法线（线性）、glTF 式 MRA（线性，G = 粗糙度系数，B = 金属度系数）。
 
-- **法线对所有材质生效**（包括 Lambertian 的布料、抹灰、地形）：加载器按盒投影写出与 UV 完全一致的
-  切线（`ProceduralTexture::BoxProjectTangents`），所以每个面上的起伏都从正确的方向受光。
+- **法线对所有材质生效**（包括 Lambertian 的布料、抹灰、地形）：加载器按各自的 UV 投影写出匹配的
+  切线，所以每个面上的起伏都从正确的方向受光。
 - **强度按坡度定义，不按深度**：每个印花在 `tx_surface(tilt = ...)` 给出"最陡的 10% 像素达到多少度"
   的目标（库里的印花在 4°~16°），烘焙时归一化，最大 40°。`relief` 乘在这个坡度上，`relief = 0` 不生成法线贴图。
   起伏只在块面**内部**加颗粒，造型仍由低模块面承担——这是保留 lowpoly 味道的关键，别把坡度调高。

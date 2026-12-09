@@ -9,6 +9,7 @@
 
 #include "Modules/ScadLoader/FScadCsg.h"
 #include "Modules/ScadLoader/FScadGeometry.h"
+#include "Modules/ScadLoader/FScadShared.h"
 #include "Modules/ScadLoader/FScadTerrain.h"
 #include "Modules/ScadLoader/FScadTess.h"
 #include "Modules/ScadLoader/FScadTexturePrints.h"
@@ -72,10 +73,10 @@ namespace Assets::Scad
             };
             const float effectiveRoughness =
                 c.a < 0.99f && !material.explicitParameters ? 0.0f : material.roughness;
-            return MixSurfaceIntoKey((static_cast<uint64_t>(QuantizeColor(c)) << 32u) |
-                                     (q(effectiveRoughness) << 16u) |
-                                     q(material.metalness),
-                                     material);
+            const uint64_t key = MixSurfaceIntoKey((static_cast<uint64_t>(QuantizeColor(c)) << 32u) |
+                                                   (q(effectiveRoughness) << 16u) |
+                                                   q(material.metalness), material);
+            return MixProjectionIntoKey(key, material);
         }
 
         inline void AppendMove(GeomList& dst, GeomList&& src)
@@ -892,6 +893,7 @@ namespace Assets::Scad
                         if (!materialPropertiesStack_.empty())
                         {
                             material.texture = materialPropertiesStack_.back().texture;
+                            material.cylindricalProjection = materialPropertiesStack_.back().cylindricalProjection;
                         }
                         materialNameStack_.push_back(ResolveColorName(inst));
                         materialPropertiesStack_.push_back(material);
@@ -918,6 +920,7 @@ namespace Assets::Scad
                     if (!materialPropertiesStack_.empty())
                     {
                         material.texture = materialPropertiesStack_.back().texture;
+                        material.cylindricalProjection = materialPropertiesStack_.back().cylindricalProjection;
                     }
                     material.style.foliageTransmission = static_cast<float>(
                         std::clamp(Arg(inst, "transmission", 1).AsNumber(0.65), 0.01, 1.0));
@@ -932,9 +935,8 @@ namespace Assets::Scad
                 }
                 if (name == "gk_texture")
                 {
-                    // gk_texture(pattern | graph, palette = [[r,g,b], ...], scale = 0.5, seed = 0, relief = 1)
                     // A procedural print (ProceduralTexture.hpp) on the children: the
-                    // loader box-projects UVs in object space and the material samples
+                    // loader projects UVs in object space and the material samples
                     // the bake; final albedo = enclosing color x print. The print also
                     // carries its relief (normal map, x relief; 0 = flat) and its
                     // roughness/metalness factors, which multiply gk_material()'s.
@@ -982,6 +984,18 @@ namespace Assets::Scad
                     ScadMaterialProperties material =
                         materialPropertiesStack_.empty() ? ScadMaterialProperties{} : materialPropertiesStack_.back();
                     material.texture = std::move(texture);
+                    material.cylindricalProjection.reset();
+                    const double radius = Arg(inst, "cylinder_radius", 5).AsNumber(0.0);
+                    if (radius > 0.0 && std::isfinite(radius))
+                    {
+                        const double determinant = glm::determinant(glm::dmat3(xform));
+                        if (determinant != 0.0 && std::isfinite(determinant))
+                        {
+                            material.cylindricalProjection = std::make_shared<FCylindricalTextureProjection>(
+                                FCylindricalTextureProjection{glm::inverse(xform), radius,
+                                                              Arg(inst, "polar_caps", 6).IsTruthy()});
+                        }
+                    }
                     materialPropertiesStack_.push_back(material);
                     GeomList result = EvalScope(inst.children, xform, color, hasColor);
                     materialPropertiesStack_.pop_back();
@@ -1424,7 +1438,20 @@ namespace Assets::Scad
                 {
                     SceneNodeBuild* node = CreateSceneNode(def, call, xform, color, hasColor);
                     sceneOwnerStack_.push_back(node);
+                    // Scene modules evaluate their geometry in a fresh local frame.
+                    const bool rebaseProjection = !materialPropertiesStack_.empty() &&
+                                                  materialPropertiesStack_.back().cylindricalProjection;
+                    if (rebaseProjection)
+                    {
+                        ScadMaterialProperties material = materialPropertiesStack_.back();
+                        RebaseTextureProjection(material, xform);
+                        materialPropertiesStack_.push_back(std::move(material));
+                    }
                     g = EvalScope(def.body, glm::dmat4(1.0), color, hasColor);
+                    if (rebaseProjection)
+                    {
+                        materialPropertiesStack_.pop_back();
+                    }
                     EmitSceneGeometry(g);
                     sceneOwnerStack_.pop_back();
                     g.clear();

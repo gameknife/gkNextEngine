@@ -2344,6 +2344,58 @@ TEST_CASE("Scene and rig meshes carry baked occlusion and macro variation", "[Un
 }
 } // namespace ScadSculptTest
 
+TEST_CASE("Cylindrical prints wrap seamlessly in their SCAD projection frame", "[Unit][Scad][ProceduralTexture]")
+{
+    const auto scene = ScadSculptTest::EvalScene(R"(
+module segment() rotate_extrude($fn = 7) translate([1.5, 0]) square([1, 3]);
+module bone_root() {
+    translate([7, 3, 0]) rotate([0, 90, 0])
+        gk_texture("tiles", scale = 1.4, cylinder_radius = 2, polar_caps = true)
+            gk_material([1, 1, 1]) translate([0, 0, 2]) rotate([0, 0, 15]) segment();
+}
+bone_root();
+)");
+    Assets::FRigAsset asset;
+    std::string error;
+    REQUIRE(Assets::FScadRigLoader::BuildRig(scene, Assets::ScadRigLoadOptions{}, asset, error));
+    REQUIRE(asset.partModels.size() == 1);
+    const auto& vertices = asset.partModels.front().CPUVertices();
+    const auto& indices = asset.partModels.front().CPUIndices();
+    bool sawCap = false;
+    bool crossedSeam = false;
+    constexpr float repeats = 9.0f;
+    constexpr float tau = static_cast<float>(2.0 * kPi);
+    for (size_t i = 0; i + 2 < indices.size(); i += 3)
+    {
+        const auto& first = vertices[indices[i]];
+        const bool cap = std::abs(first.Normal.x) > 0.99f;
+        sawCap = sawCap || cap;
+        const float firstTurn = std::atan2(-first.Position.z - 3.0f, -first.Position.y) / tau;
+        for (size_t k = 0; k < 3; ++k)
+        {
+            const auto& v = vertices[indices[i + k]];
+            const glm::vec2 radial(-v.Position.y, -v.Position.z - 3.0f);
+            const float turn = std::atan2(radial.y, radial.x) / tau;
+            const float deltaU = v.TexCoord.x - first.TexCoord.x;
+            CHECK(deltaU == Catch::Approx(std::remainder(turn - firstTurn, 1.0f) * repeats).margin(1e-4f));
+            CHECK(std::remainder(v.TexCoord.x - turn * repeats, 1.0f) == Catch::Approx(0.0f).margin(1e-4f));
+            const float expectedV = (cap ? glm::length(radial) : v.Position.x - 7.0f) / 1.4f;
+            CHECK(std::remainder(v.TexCoord.y - expectedV, 1.0f) == Catch::Approx(0.0f).margin(1e-4f));
+            const glm::vec3 tangent(v.Tangent);
+            CHECK(glm::length(tangent) == Catch::Approx(1.0f));
+            CHECK(glm::dot(tangent, v.Normal) == Catch::Approx(0.0f).margin(1e-5f));
+            if (!cap)
+            {
+                const glm::vec3 bitangent = glm::cross(v.Normal, tangent) * std::copysign(1.0f, v.Tangent.w);
+                CHECK(bitangent.x > 0.99f);
+                crossedSeam = crossedSeam || std::abs(turn - firstTurn) > 0.5f;
+            }
+        }
+    }
+    CHECK(sawCap);
+    CHECK(crossedSeam);
+}
+
 TEST_CASE("Special variables passed as call arguments reach builtin primitives", "[Unit][Scad]")
 {
     // Per-call `$fn` must tessellate exactly like the same value set in scope.

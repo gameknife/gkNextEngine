@@ -304,9 +304,7 @@ namespace Assets
                     }
                     else
                     {
-                        ProceduralTexture::BoxProjectUVs(bucket.tris, bucket.material.texture->scale, uvs);
-                        ProceduralTexture::BoxProjectTangents(
-                            bucket.tris, glm::mat3(Scad::ScadToWorldBasis(1.0)), normals, tangents);
+                        Scad::ScadProjectTexture(bucket.material, bucket.tris, normals, uvs, tangents);
                     }
                 }
                 // Vertex shading payload (Vertex.hpp): baked occlusion on solid geometry,

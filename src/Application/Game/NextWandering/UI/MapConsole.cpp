@@ -88,6 +88,12 @@ namespace NextWandering::Ui
             if (category == "camp") return ICON_FA_CAMPGROUND;
             if (category == "glacier") return ICON_FA_MOUNTAIN;
             if (category == "tower") return ICON_FA_TOWER_CELL;
+            // S-1 south works (second take)
+            if (category == "muck") return ICON_FA_HILL_ROCKSLIDE;
+            if (category == "spoil") return ICON_FA_MOUND;
+            if (category == "lift") return ICON_FA_RING;
+            if (category == "thaw") return ICON_FA_FIRE_BURNER;
+            if (category == "survey") return ICON_FA_SATELLITE_DISH;
             return ICON_FA_LOCATION_DOT;
         }
 
@@ -106,6 +112,11 @@ namespace NextWandering::Ui
             if (category == "camp") return "钻探营地";
             if (category == "glacier") return "冰川观测站";
             if (category == "tower") return "通讯中继塔";
+            if (category == "muck") return "出渣装车站";
+            if (category == "spoil") return "排土场";
+            if (category == "lift") return "井口吊装台";
+            if (category == "thaw") return "热融站";
+            if (category == "survey") return "井壁监测站";
             return "站点";
         }
 
@@ -757,7 +768,7 @@ namespace NextWandering::Ui
                 const float rr = Px(19.0f);
                 const std::string pct = fmt::format("{:.0f}%", frac * 100.0f);
                 const ImVec2 ps = Measure(EFont::Bold, pct);
-                const ImVec2 ls = Measure(EFont::Bold, "N-017 保障");
+                const ImVec2 ls = Measure(EFont::Bold, s.Haul.Area.Label);
                 const std::string done = fmt::format("{} / {} CONTRACTS", s.Haul.ContractsDone, s.Haul.ContractsTotal);
                 const float px = rc.x - rr - Px(14.0f);
                 const float blockW = std::max(ps.x + Px(10.0f) + ls.x, CaptionWidth(done));
@@ -790,7 +801,7 @@ namespace NextWandering::Ui
                 Icon(dl, rc, ICON_FA_FIRE_FLAME_CURVED, Col::Amber, a, 0.66f);
                 const float py = midY - (ps.y + Px(2.0f) + capH) * 0.5f;
                 Text(dl, EFont::Bold, ImVec2(px - ps.x, py), Col::Text, pct, a);
-                Text(dl, EFont::Bold, ImVec2(px - ps.x - Px(10.0f) - ls.x, py), Col::TextDim, "N-017 保障", a);
+                Text(dl, EFont::Bold, ImVec2(px - ps.x - Px(10.0f) - ls.x, py), Col::TextDim, s.Haul.Area.Label, a);
                 Caption(dl, ImVec2(px - CaptionWidth(done), py + ps.y + Px(2.0f)), Col::TextDim, done, a);
 
                 // Telemetry left of it.
@@ -1226,9 +1237,9 @@ namespace NextWandering::Ui
             if (key == "n017")
             {
                 const float capH = Measure(EFont::Caption, "A").y;
-                Caption(dl, ImVec2(x, y), Col::TextDim, "N-017 STAGING AREA", a);
+                Caption(dl, ImVec2(x, y), Col::TextDim, haul.Area.Caption, a);
                 y += capH + Px(6.0f);
-                y += TextWrapped(dl, EFont::Bold, ImVec2(x, y), Col::Text, "N-017 行星发动机保障区", headW, a) + Px(10.0f);
+                y += TextWrapped(dl, EFont::Bold, ImVec2(x, y), Col::Text, haul.Area.Title, headW, a) + Px(10.0f);
                 const float frac = haul.ContractsTotal > 0 ? static_cast<float>(haul.ContractsDone) / static_cast<float>(haul.ContractsTotal) : 0.0f;
                 const std::string pct = fmt::format("{:.0f}%", frac * 100.0f);
                 const ImVec2 ps = Measure(EFont::Heading, pct);
@@ -1240,7 +1251,7 @@ namespace NextWandering::Ui
                 SegmentMeter(dl, ImVec2(x, y), ImVec2(x + w, y + Px(10.0f)), frac, std::max(1, haul.ContractsTotal), Col::Amber, a);
                 y += Px(12.0f);
 
-                y = ConsoleSection(dl, x, w, y, "保障区系统", "SYSTEMS", a);
+                y = ConsoleSection(dl, x, w, y, haul.Area.SystemsLabel, "SYSTEMS", a);
                 for (const FHaulHudSystem& sys : haul.Systems)
                 {
                     const bool restored = sys.Total > 0 && sys.Done >= sys.Total;
@@ -1256,7 +1267,7 @@ namespace NextWandering::Ui
                     y += Px(18.0f);
                 }
                 y += Px(4.0f);
-                y += TextWrapped(dl, EFont::Body, ImVec2(x, y), Col::TextDim, "全部系统恢复后，N-017 转入点火准备。", w, a);
+                y += TextWrapped(dl, EFont::Body, ImVec2(x, y), Col::TextDim, haul.Area.Finale, w, a);
                 return y + Px(18.0f) - min.y;
             }
 

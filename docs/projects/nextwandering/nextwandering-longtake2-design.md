@@ -28,7 +28,7 @@ last_updated: 2026-12-09
 | 层切换 | 与第一段同一套：地面层 1:1，地球层是缩比地球；在 57.5 s 的极光粉色光幕里把地面层换成地球层，镜头轨道一条到底 |
 | 地球尺度 | 地球层 1:1000（`EARTH_R = 6371`，1 单位 = 1 km，球体顶点在半精度上限内）；球心放在竖井正上方 `SWAP_ALT − R − 110`，换层时刻（57.5 s，地面层镜头在 35 km 高）镜头正好在南极点上空 110 单位（= 110 km），轨道不跳变；南极点朝 SCAD +Z。地表是程序球 + Blue Marble 贴图（`ConfigureEarthSurface(-90, 20)`） |
 | 发动机阵列与极光 | 不做网格：扩展 `Process.NextWanderingPlasma.comp.slang`，新增 `Polar` 场——按 tile 剔除的上千道径向喷流 + 地表同心环辉光 + 南极光卷帘的体积步进，全部是 `f(shotTime)` |
-| 玩法 | `Tab` 定格后可以步行（人群所在的纪念碑广场），可以驾驶广场旁停着的 CN171；没有货运合同与全图 |
+| 玩法 | `Tab` 定格后是 S-1 竖井南工区的货运地图：落在竖井南侧作业台地的调度站车队旁，8 份合同、全图 `M`，见 [南极货运地图设计](nextwandering-antarctic-haul-design.md)。广场只是故事地点，那里的运载车只演电影（`fleet = false`） |
 
 ## 2. 逐秒拆镜（10 个节拍）
 
@@ -112,6 +112,7 @@ last_updated: 2026-12-09
 - 对位：`tools/nextwandering/align.py --take antarctic --times ...`，参考帧在 `external/nextwandering2_ref/`。
 - 冒烟：`assets/agentscripts/nextwandering-antarctic-smoke.agentscript.json`（加载第二段、断言 `game.take`、
   跳到广场 / 雷达站 / 日出 / 点火四个时刻断言 `game.earthLayer` 并截图、`Tab` 进入步行）。
+- 货运：`assets/agentscripts/nextwandering-antarctic-haul.agentscript.json`（见货运地图设计 §6）。
 - 单测：`[NextWandering]` 的 take 配置用例——两段都能加载、`--scene` 按文件名选中镜头、节拍单调且在时长内。
 
 ## 6. 尚未覆盖 / 之后
@@ -121,4 +122,3 @@ last_updated: 2026-12-09
   挖掘机应当是前景主体，现在离镜头太远；从高空俯视时井壁城市的灯光读不出来；50–57 s 俯视时竖井东侧有一圈
   矩形暗线（来自中圈 / 外圈地形的衔接，细地形本身没有）；地球层的云是两层值噪声，缺少参考片里的立体感；
   极光现在是立在地平线上的一圈紫色光幕，参考片是铺在夜面上的粉色光带；62.6 s 之后夜面完全是黑的。
-- 第二段没有货运地图与全图（`M`）。

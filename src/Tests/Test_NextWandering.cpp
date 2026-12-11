@@ -517,6 +517,9 @@ TEST_CASE("FSurfaceQuery classifies 4 arctic surface states and physical paramet
     using namespace NextWandering;
     CHECK(FSurfaceQuery::ClassifyTerrain(Runtime::TerrainComponent::kFlagRoad, 6, false) == ESurfaceType::PackedRoad);
     CHECK(FSurfaceQuery::ClassifyTerrain(Runtime::TerrainComponent::kFlagPad, 5, false) == ESurfaceType::PackedRoad);
+    // Painted road / pad biome (the antarctic haul roads and work pads) is packed road too.
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 8, false) == ESurfaceType::PackedRoad);
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 9, false) == ESurfaceType::PackedRoad);
     // Wet snow troughs bog down even where a road polyline crosses the channel.
     CHECK(FSurfaceQuery::ClassifyTerrain(Runtime::TerrainComponent::kFlagRoad | Runtime::TerrainComponent::kFlagWater, 6, false) == ESurfaceType::DeepSnow);
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 6, true) == ESurfaceType::BlackIce);

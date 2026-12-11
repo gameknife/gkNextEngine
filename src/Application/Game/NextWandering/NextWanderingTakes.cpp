@@ -68,6 +68,7 @@ void NextWanderingGameInstance::SwitchTake(int index)
     config_.SelectTake(index);
     takeId_ = config_.TakeId();
     takeRequested_ = false;
+    LoadTakeHaul();
     shotClock_.Configure(config_.Shot.DurationSeconds, config_.Shot.BeatTimes);
     shotClock_.SetTime(0.0f);
     ResolveShotMusic();

@@ -16,6 +16,10 @@ namespace NextWandering
         constexpr uint8_t kBiomeDryGrass = 2;
         constexpr uint8_t kBiomeRock = 4;
         constexpr uint8_t kBiomeBed = 7;
+        // Painted road / pad biome without a road feature: the antarctic take paints its haul roads and
+        // work pads instead of cutting road decals (tools/nextwandering/antarctic_map.py).
+        constexpr uint8_t kBiomeRoad = 8;
+        constexpr uint8_t kBiomePad = 9;
     }
 
     ESurfaceType FSurfaceQuery::ClassifyTerrain(uint8_t surfaceFlags, uint8_t biomeId, bool onIceBridgeBody)
@@ -29,7 +33,8 @@ namespace NextWandering
         {
             return ESurfaceType::DeepSnow;
         }
-        if ((surfaceFlags & (Runtime::TerrainComponent::kFlagRoad | Runtime::TerrainComponent::kFlagPad)) != 0)
+        if ((surfaceFlags & (Runtime::TerrainComponent::kFlagRoad | Runtime::TerrainComponent::kFlagPad)) != 0 ||
+            biomeId == kBiomeRoad || biomeId == kBiomePad)
         {
             return ESurfaceType::PackedRoad;
         }

@@ -61,6 +61,25 @@ namespace NextWandering
             }
             bounds.WarningMarginMeters = b.value("warningMarginMeters", bounds.WarningMarginMeters);
             bounds.TowBackMeters = b.value("towBackMeters", bounds.TowBackMeters);
+            bounds.FloorY = b.value("floorY", bounds.FloorY);
+        }
+
+        glm::vec2 ReadVec2(const nlohmann::json& j, const char* key, const glm::vec2& fallback)
+        {
+            if (j.contains(key) && j[key].is_array() && j[key].size() >= 2)
+            {
+                return {j[key][0].get<float>(), j[key][1].get<float>()};
+            }
+            return fallback;
+        }
+
+        void ReadMapArea(const nlohmann::json& m, FMapAreaConfig& map)
+        {
+            map.Min = ReadVec2(m, "min", map.Min);
+            map.Max = ReadVec2(m, "max", map.Max);
+            map.PitCenter = ReadVec2(m, "pitCenter", map.PitCenter);
+            map.PitRadius = m.value("pitRadius", map.PitRadius);
+            map.PitBelowY = m.value("pitBelowY", map.PitBelowY);
         }
 
         std::string FileNameOf(const std::string& path)
@@ -107,6 +126,9 @@ namespace NextWandering
         Shot = take.Shot;
         Music = take.Music;
         Bounds = take.Bounds;
+        Contracts = take.Contracts;
+        Map = take.Map;
+        RoamStart = take.RoamStart;
     }
 
     const std::string& FConfig::TakeId() const
@@ -226,6 +248,12 @@ namespace NextWandering
             {
                 ReadBounds(root["bounds"], Bounds);
             }
+            Contracts = root.value("contracts", Contracts);
+            if (root.contains("map") && root["map"].is_object())
+            {
+                ReadMapArea(root["map"], Map);
+            }
+            RoamStart = root.value("roamStart", RoamStart);
 
             // The root keys are the first take; `takes` adds the others, each starting from it.
             Takes.clear();
@@ -233,6 +261,9 @@ namespace NextWandering
             surface.ScenePath = ScenePath;
             surface.Shot = Shot;
             surface.Bounds = Bounds;
+            surface.Contracts = Contracts;
+            surface.Map = Map;
+            surface.RoamStart = RoamStart;
             Takes.push_back(surface);
             if (root.contains("takes") && root["takes"].is_array())
             {
@@ -254,6 +285,12 @@ namespace NextWandering
                     {
                         ReadBounds(t["bounds"], take.Bounds);
                     }
+                    take.Contracts = t.value("contracts", take.Contracts);
+                    if (t.contains("map") && t["map"].is_object())
+                    {
+                        ReadMapArea(t["map"], take.Map);
+                    }
+                    take.RoamStart = t.value("roamStart", take.RoamStart);
                     if (FindTake(take.Id) < 0)
                     {
                         Takes.push_back(std::move(take));

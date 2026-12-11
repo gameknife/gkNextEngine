@@ -14,6 +14,8 @@ last_updated: 2026-12-08
 > 合同运输地图（后来又扩成 1.6 km 的冰川盆地，见 §2）：有车库、有装货点、有需要物资才能修好的设施，修好之后地图本身会变（桥通车、电塔立起、
 > 观测站亮灯）。驾驶机制（分动箱、差速锁、绞盘、四态路况）不变，见
 > [MVP 设计](nextwandering-mvp-design.md) §3.2。
+> 第二段长镜头的 S-1 竖井南工区用同一套规则和场景件（`kit_wandering_haul.scad`），地点与合同见
+> [南极货运地图设计](nextwandering-antarctic-haul-design.md)。
 
 ## 1. 世界观
 
@@ -166,11 +168,12 @@ CN171 的料斗 `x -4.85..0.72`（车长方向）分 4 个货位，每个约 1.4
   `n017_outer.hmap`（4.8 km / 192 格，玩区内整体下沉 30 m 藏在内圈下面）、`n017_layout.scad`（道路、作业台、
   地表 paint、地点位置、地点摆件、货物、电塔、路标杆、灯杆、荒野散布），以及 `out/nextwandering/` 下的预览图。
   改布局就改这个脚本再运行，然后重新构建 NextWandering（游戏读的是构建目录里的 assets 副本）。
-- `assets/configs/nextwandering/contracts.json`：货物类型、地点名称与功能（加油、前置条件）、合同。
+- `assets/configs/nextwandering/contracts.json`：货物类型、地点名称与功能（加油、前置条件）、合同。合同文件按镜头选：
+  `gameplay.json` 每个 take 的 `contracts`。
 - 地点的位置和半径来自场景里的 `nw_site(id, kind, r)`：它同时画出地面上的发光圈桩和站牌，
   玩家看到的圈就是判定圈。每个交付 / 装货点都要有压平的作业台（生成器 `SITES` 的 pad），否则停在圈里的车会溜坡。
-- 货物道具 `nw_cargo(type, home, idx)`，世界状态 `nw_state(contract, when)`，地点摆件 `nw_prop(kind, seed, site)`，
-  都在 `longtake_surface.scad`。
+- 货物道具 `nw_cargo(type, home, idx)`、世界状态 `nw_state(contract, when)` 和车库、仓库、装车站等共用建筑在
+  `kit_wandering_haul.scad`（两段镜头共用）；地点摆件 `nw_prop(kind, seed, site)` 在 `longtake_surface.scad`。
 - 结构表面：带 `deck = true` 元数据的节点（新钢桥）的碰撞体按压实路面算，不再落到地形的黑冰上。
 - 作业边界：`gameplay.json` 的 `bounds`。
 

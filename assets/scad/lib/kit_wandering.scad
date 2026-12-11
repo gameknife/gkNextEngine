@@ -1207,7 +1207,7 @@ module we_part_chassis(collision = "none")
 }
 
 // speed：长镜头里这台车沿车头方向匀速巡航的速度（m/s，0 = 停驻），游戏按 f(shotTime) 驱动
-module we_veh_transport(id = "cn171_373", slot = 0, speed = 6.2, collision = "none")
+module we_veh_transport(id = "cn171_373", slot = 0, speed = 6.2, fleet = true, collision = "none")
 {
     we_part_chassis(collision = "none");
     we_part_flint_core(collision = "none");

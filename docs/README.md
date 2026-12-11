@@ -122,7 +122,8 @@
 - NextTotalwar：[行军/地图约束](projects/nexttotalwar/nexttotalwar-mvp-design.md) ·
   [基础战斗循环](projects/nexttotalwar/nexttotalwar-productization-design.md)
 - NextWandering：[《流浪地球》长镜头可玩复刻 × SnowRunner 极地重卡设计](projects/nextwandering/nextwandering-mvp-design.md) ·
-  [货运任务地图（火石保障区 N-017 合同运输）](projects/nextwandering/nextwandering-haul-design.md)（均已实施；
+  [货运任务地图（火石保障区 N-017 合同运输）](projects/nextwandering/nextwandering-haul-design.md) ·
+  [第二段货运地图（S-1 竖井南工区）](projects/nextwandering/nextwandering-antarctic-haul-design.md)（均已实施；
   现行架构、资产契约、键位与验证见 [AGENT_GUIDE/NextWandering.md](AGENT_GUIDE/NextWandering.md)） ·
   [玩法扩展构想](projects/nextwandering/nextwandering-gameplay-ideas.md)（脑暴落盘，待选题） ·
   [UI 重设计](projects/nextwandering/nextwandering-ui-design.md)（已实施） ·

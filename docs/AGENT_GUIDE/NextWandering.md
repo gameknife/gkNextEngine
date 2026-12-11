@@ -52,16 +52,24 @@
   `Shot/AntarcticTake.cpp` 与 `NextWanderingTakes.cpp`。镜头表在 `gameplay.json` 的 `takes`；`--scene` 指向某段的
   场景文件即选中那段。对位用 `python3 tools/nextwandering/align.py --take antarctic --times ...`，设计、尺度和
   已知差距见 [第二段长镜头设计](../projects/nextwandering/nextwandering-longtake2-design.md)。
+  `Tab` 定格后这段也是一张货运地图：S-1 竖井南工区（9 个站点、8 份合同，合同在 `contracts_antarctic.json`，
+  站点与服务道路由 `antarctic_map.py` 的 `HAUL_SITES` / `HAUL_ROADS` 压平铺路，建筑在场景第 4.7 节），见
+  [南极货运地图设计](../projects/nextwandering/nextwandering-antarctic-haul-design.md)。
   **地形块一块一个 module 调用**：同一 module 里的内建几何会合并成一个模型，超过 10 × 65535 个三角形就会丢光栅
   三角形、弄坏光追（地面道具全黑或设备丢失）。
-- **货运地图节点契约**（都在 `longtake_surface.scad`，`FLevelIndex` / `FHaulWorld` 按名字和 metadata 绑定）：
+- **货运地图节点契约**（模块在 `kit_wandering_haul.scad`，两段的场景都 `use` 它；`FLevelIndex` / `FHaulWorld` 按名字和 metadata 绑定）：
   - `nw_site(id, kind, r)`：站点判定圈，地上画发光圈桩和站牌，玩家看到的圈就是判定圈；`id` 对应 `contracts.json` 的 `sites`。
   - `nw_cargo(type, home, idx)`：一件非散装货物的道具。开局在 `home` 仓库，装车后跟车，交付后摆在交付点。散装火石没有道具，显示为料斗里的 `we_part_ore_load`。
   - `nw_state(contract, when = "pending" | "done")`：随合同状态切换的结构（断桥 / 新桥、倒塔 / 立塔、供暖塔、观测站灯、加油岛）。不该存在的一侧整棵子树隐藏，静态碰撞体移到地下 400 m。
   - `deck = true` 元数据：结构表面按压实路面算（新钢桥）。
   - `nw_winch_post` 与 `winch = true`：绞盘锚点，取节点包围盒中心，所以大件残骸不要标 `winch`。荒野散布的漂砾（`we_prop_boulder`）也是锚点。
+  - `we_veh_transport(..., fleet = false)`：只演电影、不进漫游车队的运载车（第二段广场的 3 台、S-1 抛锚车）：不能上车，不在车队列表、不占舷号。
   - `nw_prop(kind, seed, site)`：生成器 `SITE_PROPS` 摆的地点建筑与摆件（旧城楼块、钟楼、营地、钻机、观测站、中继塔、抛锚车、油罐车…），带 `site` 的会跟着该地点合同的 `nw_state` 切换（钻机开钻、塔亮灯）。
-- **加一份合同不用改代码**：在 `assets/configs/nextwandering/contracts.json` 里加货物、站点和合同（`requires` 是前置合同，`fuelRequires` 让站点在某合同完成后才开放加油，`beaconContracts` 控制中继台信标加强），再在场景里放对应的 `nw_site` / `nw_cargo` / `nw_state`。
+- **每段镜头自己的货运地图**：`gameplay.json` 每个 take 写 `contracts`（合同文件）、`roamStart`（没有在开的车时 `Tab` 落在哪个站点旁的车队车边上）、
+  `map`（全图范围 `min` / `max`，以及井 / 坑：`pitCenter`、`pitRadius`、`pitBelowY`，小地图把这里画成坑谷、全图地面均高不算它）和
+  `bounds.floorY`（车或人掉到这个高度以下就吊回调度站）。合同文件的 `area` 给出地图名（`code` / `label` / `caption` / `title` /
+  `systemsLabel` / `finale`），全图卡片和 HUD 都读它。
+- **加一份合同不用改代码**：在当前镜头的合同文件（第一段 `contracts.json`，第二段 `contracts_antarctic.json`）里加货物、站点和合同（`requires` 是前置合同，`fuelRequires` 让站点在某合同完成后才开放加油，`beaconContracts` 控制中继台信标加强），再在场景里放对应的 `nw_site` / `nw_cargo` / `nw_state`。
 - **配置与对位工具**：`assets/configs/nextwandering/gameplay.json`（`beatTimes` 10 个节拍、`fogRadiance`）、`tools/nextwandering/align.py`（按节拍或任意时间点抓图，与参考帧拼成"参考 | 实机 | 50% 叠图"对比图）。
 
 ## 3. 键位速查
@@ -119,7 +127,7 @@
 - **界面查询**：`controlsOpen`（`Esc` 操作说明面板）、`cinemaUi`（长镜头的时间轴与关键帧条是否显示，暂停或拖动时出现）；
   管理主界面有 `mapTab`（`contracts` / `fleet` / `sites`）、`mapSelected`（`site:<id>` / `contract:<id>` /
   `truck:<n>` / `n017`，空 = 未选）、`mapHover`（光标下的地图标记，同样的键）、`mapFocusX` / `mapFocusZ`
-  （全图相机看的地面点，验证平移与"镜头定位"）、`n017Progress`（已完成合同 / 合同总数，0..1）。
+  （全图相机看的地面点，验证平移与"镜头定位"）、`areaProgress`（当前货运地图已完成合同 / 合同总数，0..1；`n017Progress` 是同一个值的旧名）、`areaCode`（`N-017` / `S-1`）。
 - **常用构建与验收**：
 
 ```powershell

@@ -29,6 +29,8 @@ namespace NextWandering
         std::string Id;
         int ConvoyIndex = 0;
         float CruiseSpeed = 6.2f; // m/s along the authored heading; 0 = parked
+        // Part of the playable fleet (fleet = false: a film-only truck, e.g. the antarctic plaza line-up).
+        bool Fleet = true;
         std::shared_ptr<Assets::Node> Root;
         std::shared_ptr<Assets::Node> Chassis;
         std::shared_ptr<Assets::Node> FlintCore;

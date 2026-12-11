@@ -1,0 +1,117 @@
+{
+  "bayCapacity": 4,
+  "garage": "garage",
+  "beaconContracts": ["lining_ring", "lining_second"],
+  "area": {
+    "code": "S-1",
+    "label": "S-1 工区",
+    "caption": "S-1 SHAFT SOUTH WORKS",
+    "title": "S-1 地心发动机竖井南工区",
+    "systemsLabel": "工区系统",
+    "finale": "全部系统就位后，S-1 竖井转入连续衬砌，向地心发动机仓室掘进。"
+  },
+  "cargo": [
+    { "id": "muck_bulk", "name": "散装掘进渣土", "slots": 4, "bulk": true },
+    { "id": "lining", "name": "井壁环片", "slots": 2 },
+    { "id": "transformer", "name": "箱式变压器", "slots": 2 },
+    { "id": "cable", "name": "高压电缆盘", "slots": 1 },
+    { "id": "pipe", "name": "保温管段", "slots": 2 },
+    { "id": "flint_core", "name": "火石点火芯", "slots": 1, "fragile": true },
+    { "id": "survey_kit", "name": "形变监测仪箱", "slots": 1, "fragile": true },
+    { "id": "relay_module", "name": "数传中继模块", "slots": 1 }
+  ],
+  "sites": [
+    { "id": "garage", "name": "S-1 南工区调度站", "kind": "shaft", "code": "S1-DISPATCH", "fuel": true },
+    { "id": "depot", "name": "南工区物资总库", "kind": "depot", "code": "S1-DEPOT" },
+    { "id": "loader", "name": "东翼出渣装车站", "kind": "muck", "code": "MUCK-E" },
+    { "id": "dump", "name": "东台地排土场", "kind": "spoil", "code": "SPOIL-E", "fuel": true, "fuelRequires": "muck_first" },
+    { "id": "rim_lift", "name": "西井口环片吊装台", "kind": "lift", "code": "LIFT-W" },
+    { "id": "substation", "name": "东井口变电站", "kind": "power", "code": "SUB-E" },
+    { "id": "thaw", "name": "井下热融站", "kind": "thaw", "code": "THAW-2", "fuel": true, "fuelRequires": "thaw_heat" },
+    { "id": "survey", "name": "东北井壁监测站", "kind": "survey", "code": "WALL-NE" },
+    { "id": "stranded", "name": "深雪窝抛锚运载车", "kind": "wreck", "code": "CN171-07" }
+  ],
+  "systems": [
+    { "id": "muck", "name": "掘进出渣", "code": "MUCK HAUL" },
+    { "id": "lining", "name": "井壁衬砌", "code": "SHAFT LINING" },
+    { "id": "power", "name": "井口供电", "code": "RIM POWER" },
+    { "id": "heat", "name": "热融保障", "code": "THAW HEAT" },
+    { "id": "fleet", "name": "车队救援", "code": "FLEET RESCUE" },
+    { "id": "watch", "name": "井壁监测", "code": "WALL WATCH" }
+  ],
+  "contracts": [
+    {
+      "id": "muck_first",
+      "system": "muck",
+      "title": "首车出渣",
+      "brief": "掘进机一夜没停，东翼转载站的料仓满了。去出渣装车站装一车渣土，爬上东台地倒进排土场。上坡有一段黑冰，满载挂低速挡。",
+      "reward": "排土场开放加油",
+      "tasks": [ { "cargo": "muck_bulk", "count": 1, "from": "loader", "to": "dump" } ]
+    },
+    {
+      "id": "lining_ring",
+      "system": "lining",
+      "title": "第一环井壁环片",
+      "brief": "竖井又往下掘了一段，井壁要赶在冻胀前衬砌。把两块环片从物资总库运到西井口吊装台。",
+      "reward": "吊装台起吊首环，井口信标亮起",
+      "tasks": [ { "cargo": "lining", "count": 2, "from": "depot", "to": "rim_lift" } ]
+    },
+    {
+      "id": "rim_power",
+      "system": "power",
+      "title": "井口复电",
+      "brief": "东井口变电站的主变烧了，东侧井沿一片漆黑。从总库运一台箱式变压器和一盘高压电缆过去。",
+      "reward": "东井口照明塔全部点亮",
+      "tasks": [
+        { "cargo": "transformer", "count": 1, "from": "depot", "to": "substation" },
+        { "cargo": "cable", "count": 1, "from": "depot", "to": "substation" }
+      ]
+    },
+    {
+      "id": "thaw_heat",
+      "system": "heat",
+      "title": "热融站供管",
+      "brief": "井下热融站的回水管冻裂了，掘进面的冻土化不开。从总库送两段保温管过去。",
+      "reward": "热融站恢复供热，开放加油",
+      "tasks": [ { "cargo": "pipe", "count": 2, "from": "depot", "to": "thaw" } ]
+    },
+    {
+      "id": "muck_quota",
+      "system": "muck",
+      "title": "本班出渣配额",
+      "brief": "这一班还差两车渣土。装车站和排土场之间来回跑两趟，排土场已经能加油了。",
+      "reward": "本班出渣完成，掘进面继续推进",
+      "requires": ["muck_first"],
+      "tasks": [ { "cargo": "muck_bulk", "count": 2, "from": "loader", "to": "dump" } ]
+    },
+    {
+      "id": "stranded_core",
+      "system": "fleet",
+      "title": "深雪窝抛锚车",
+      "brief": "CN171-07 在东翼雪窝里抛锚，司机卸下了点火芯等救援。下雪窝把点火芯取回调度站，进出都用得上绞盘，路上别磕碰。",
+      "reward": "CN171-07 点火芯修复",
+      "tasks": [ { "cargo": "flint_core", "count": 1, "from": "stranded", "to": "garage" } ]
+    },
+    {
+      "id": "lining_second",
+      "system": "lining",
+      "title": "第二环井壁环片",
+      "brief": "井口通了电，吊装台可以连班作业。再送两块环片过去，衬砌转入连续施工。",
+      "reward": "吊装台转入连续衬砌，井口信标再次加强",
+      "requires": ["lining_ring", "rim_power"],
+      "tasks": [ { "cargo": "lining", "count": 2, "from": "depot", "to": "rim_lift" } ]
+    },
+    {
+      "id": "wall_watch",
+      "system": "watch",
+      "title": "井壁形变监测",
+      "brief": "东北段井壁出现了冻融裂缝。沿井沿便道把形变监测仪和数传中继模块送到监测站，仪器箱别磕。",
+      "reward": "井壁监测站上线",
+      "requires": ["rim_power"],
+      "tasks": [
+        { "cargo": "survey_kit", "count": 1, "from": "depot", "to": "survey" },
+        { "cargo": "relay_module", "count": 1, "from": "depot", "to": "survey" }
+      ]
+    }
+  ]
+}

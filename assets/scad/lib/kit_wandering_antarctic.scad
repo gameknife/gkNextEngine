@@ -5,6 +5,7 @@
 // 与 kit_wandering.scad 共用材质与随机数（we_m_* / we_rnd*），场景需同时 use 两个 kit。
 //
 // 布局约定（SCAD 米制，x 东、y 北、z 上）见 assets/scad/source/wandering/longtake_antarctic.scad。
+// 货运地图站点建筑（吊装门机、排土场、热融站、监测站、变电站、井口护栏）在第 9 节。
 // 游戏按模块名绑定的标记件：
 //   wa_cloud_anchor  局部云层锚点（kind / outer / half / inner / edge / ext / noise 写进节点 metadata）
 //   wa_earth_layer   地球层根节点（R = 地球半径，1:1000），子节点是地球、晨昏光环、太阳与星空
@@ -893,5 +894,384 @@ module wa_shaft_floor(R = 2000, seed = 3, collision = "none")
             gk_box_batch([for (k = [0 : 79])
                 let (a = we_rndr(seed + k * 2, 0, 360), r = R * sqrt(we_rndf(seed + k * 2 + 1)) * 0.92)
                     [wa_polar(r, a, 8), [0, 0, 0], [8, 8, 4]]]);
+    }
+}
+
+// ============================================================================
+// 9. 货运地图（S-1 竖井南工区）站点建筑
+//    站点位置、朝向、地坪高度来自 antarctic_layout.scad 的 WA_HAUL_SITES；本节只出几何。
+//    与第一段共用的车库、仓库、装车站、加油岛、货物在 kit_wandering_haul.scad（nw_ 前缀）。
+//    *_lit / 暗灯版本都包在场景的 nw_state 里，随合同完成切换。
+// ============================================================================
+
+// 井壁衬砌环片（装饰件，局部原点 = 弧段底面中点，弧凸向 +X）：
+//   一块 4.2 m 长、1.8 m 宽、0.55 m 厚的预制混凝土弧片，两端带螺栓手孔，垫在木枕上。
+module wa_lining_piece(seed = 1)
+{
+    rr = 14;
+    n = 6;
+    span = 17;
+    we_m_conc([0.36, 0.38, 0.41], s = 2.2)
+        for (k = [0 : n - 1])
+            let (a = -span / 2 + (k + 0.5) * span / n)
+                translate([rr * cos(a) - rr, rr * sin(a), 0.32]) rotate([0, 0, a])
+                    we_slab([0.55, 2 * PI * rr * (span / n) / 360 + 0.03, 1.8]);
+    we_m_steel(we_STEELD(), s = 1.0)
+        for (a = [-span / 2 + 0.9, span / 2 - 0.9], z = [0.75, 1.65])
+            translate([rr * cos(a) - rr + 0.3, rr * sin(a), z]) we_boxc([0.08, 0.34, 0.28]);
+    we_m_wood([0.30, 0.23, 0.16], s = 0.8)
+        for (sy = [-1.3, 1.3]) translate([-0.2, sy, 0]) we_slab([1.2, 0.32, 0.32]);
+}
+
+// 井口防坠护栏（局部原点 = 扇区中点 [R, am] 处的地面，一个扇区一个节点，有碰撞）：
+//   新泽西式混凝土隔离墩连续成环，外侧（车道一面）贴警示条，顶部每 1° 一盏琥珀警示灯。
+//   挡住从环形矿道冲向井口甲板的车；甲板本身没有碰撞，护栏以内就是 2 km 深的竖井。
+module wa_rim_guard(R = 2046, a0 = -130, a1 = -122)
+{
+    am = (a0 + a1) / 2;
+    o = wa_polar(R, am, 0);
+    n = max(2, ceil((a1 - a0) / 0.5));
+    da = (a1 - a0) / n;
+    gk_flatten()
+    {
+        we_m_conc([0.40, 0.42, 0.45], s = 2.4)
+            for (k = [0 : n - 1])
+            {
+                a = a0 + (k + 0.5) * da;
+                ch = 2 * PI * R * da / 360 + 0.06;
+                // 两级直面：1.6 m 高的下级直面比车轮半径高一倍，车轮爬不上去
+                translate(wa_polar(R, a, -1.4) - o) rotate([0, 0, a]) we_slab([1.3, ch, 3.0]);
+                translate(wa_polar(R, a, 1.6) - o) rotate([0, 0, a]) we_slab([0.7, ch, 1.3]);
+            }
+        we_m_hazard(0.6)
+            for (k = [0 : n - 1])
+                translate(wa_polar(R + 0.68, a0 + (k + 0.5) * da, 0.9) - o) rotate([0, 0, a0 + (k + 0.5) * da])
+                    we_boxc([0.06, 9.0, 0.72]);
+        we_m_snow(we_SNOW(), s = 3.0)
+            for (k = [0 : n - 1])
+                let (a = a0 + (k + 0.5) * da)
+                    translate(wa_polar(R, a, 2.9) - o) rotate([0, 0, a])
+                        we_slab([0.8, 2 * PI * R * da / 360, 0.14]);
+        we_m_emit(we_LAMP_WARM(), e = 12.0)
+            for (a = [a0 + 0.5 : 1.0 : a1 - 0.01])
+                translate(wa_polar(R, a, 3.04) - o) we_boxc([0.34, 0.34, 0.22]);
+    }
+}
+
+// 西井口环片吊装门机（局部原点 = 吊装台地坪中心，+X 指向井心）：
+//   后腿 x = 16、前腿 x = 80、两侧 y = ±16，主梁 z = 36 一直挑出到 x = 140 的井口上空。
+//   井沿环形矿道（x 34..62）的矿卡从两腿之间穿过，所以门腿之间沿 X 不加任何低位斜撑。
+module wa_rim_gantry(span = 32, h = 36, reach = 140)
+{
+    hy = span / 2;
+    gk_flatten()
+    {
+        // 4 个门腿基础墩
+        we_m_conc(we_CONCD(), s = 3.0)
+            for (x = [16, 80], sy = [-1, 1])
+                translate([x, sy * hy, -3.0]) we_slab([4.4, 4.4, 4.6]);
+        we_m_paint(wa_CRANE())
+        {
+            // 箱形门腿（底部宽、顶部收）
+            for (x = [16, 80], sy = [-1, 1])
+                translate([x, sy * hy, 1.6]) cylinder(r1 = 1.5, r2 = 1.05, h = h - 1.6, $fn = 4);
+            // 两条主梁（箱形，沿 X 挑出到井口上空）
+            for (sy = [-1, 1])
+                translate([(6 + reach) / 2, sy * hy, h]) we_slab([reach - 6, 2.4, 4.4]);
+            // 门腿顶端横梁 + 悬臂端横梁
+            for (x = [16, 80, reach - 2])
+                translate([x, 0, h]) we_slab([2.6, span + 2.4, 3.2]);
+            // 门腿与主梁之间的高位斜撑（只在 z > h - 8，矿卡净空不受影响）
+            for (x = [16, 80], sy = [-1, 1], dx = [-1, 1])
+                we_link([x, sy * hy, h - 8], [x + dx * 9, sy * hy, h + 0.4], 0.55, 4);
+            // 后腿、前腿各自在 YZ 平面内的 X 形剪刀撑（不挡矿道）
+            for (x = [16, 80], s = [-1, 1])
+                we_link([x, -hy, 4 + (s > 0 ? 0 : 22)], [x, hy, 4 + (s > 0 ? 22 : 0)], 0.42, 4);
+        }
+        // 悬臂上方的桁架拉杆塔 + 拉索
+        we_m_steel(we_STEELD(), s = 2.0)
+        {
+            for (sy = [-1, 1])
+            {
+                we_link([16, sy * hy, h + 4.4], [30, sy * hy * 0.6, h + 26], 0.5, 4);
+                we_link([80, sy * hy, h + 4.4], [30, sy * hy * 0.6, h + 26], 0.5, 4);
+            }
+            we_link([30, -hy * 0.6, h + 26], [30, hy * 0.6, h + 26], 0.5, 4);
+            for (sy = [-1, 1], x = [110, reach - 3])
+                we_link([30, sy * hy * 0.6, h + 26], [x, sy * hy, h + 4.4], 0.12, 4);
+            // 后端配重箱
+            translate([4, 0, h - 5]) we_slab([6, span - 4, 5]);
+        }
+        // 机房（后腿上方）+ 司机室（前腿外挂在主梁下）
+        we_m_corrugated([0.30, 0.33, 0.37], s = 2.4, ribs = 14, rust = 0.12, seed = 61)
+        {
+            translate([14, 0, h + 4.4]) we_slab([12, span - 6, 5.2]);
+            translate([88, -hy + 3.4, h - 4.2]) we_slab([4.4, 3.6, 4.0]);
+        }
+        we_m_snow(we_SNOW(), s = 2.0)
+        {
+            translate([14, 0, h + 9.6]) we_slab([12.4, span - 5.6, 0.3]);
+            for (sy = [-1, 1]) translate([(6 + reach) / 2, sy * hy, h + 4.4]) we_slab([reach - 6.4, 2.2, 0.18]);
+        }
+        // 行走小车 + 双股吊索 + 吊着的一块环片
+        we_m_steel(we_STEEL(), s = 1.5)
+        {
+            translate([reach - 22, 0, h + 4.4]) we_slab([9, span + 1, 2.6]);
+            for (sy = [-1.2, 1.2])
+                translate([reach - 22, sy, 9.6]) cylinder(r = 0.07, h = h - 9.6, $fn = 4);
+            translate([reach - 22, 0, 8.6]) we_boxc([1.8, 3.4, 1.6]);
+        }
+        translate([reach - 22 + 2.0, 0, 3.6]) wa_lining_piece(seed = 3);
+        we_m_hazard(0.6)
+            for (x = [16, 80], sy = [-1, 1])
+                translate([x, sy * hy, 2.2]) cylinder(r = 1.58, h = 1.2, $fn = 4);
+        // 常亮的航空障碍灯（主梁四角）
+        we_m_emit(we_LAMP_RED(), e = 18.0)
+            for (x = [8, reach - 1], sy = [-1, 1])
+                translate([x, sy * hy, h + 4.6]) sphere(r = 0.35, $fn = 6);
+    }
+}
+
+// 吊装台开工后的状态：主梁下 6 盏投光灯照亮井口、悬臂端黄色频闪，台边码着下一环的环片
+module wa_rim_gantry_lit(span = 32, h = 36, reach = 140)
+{
+    hy = span / 2;
+    gk_flatten()
+    {
+        for (x = [40, 70, 100, 125], sy = [-1, 1])
+            translate([x, sy * (hy - 1.8), h - 0.4]) rotate([0, 90, 0])
+                we_flood_lamp(w = 1.1, h = 0.6, depth = 0.4, c = we_LAMP_COLD(), e = 30.0);
+        we_m_emit(we_LAMP_WARM(), e = 26.0)
+            for (sy = [-1, 1]) translate([reach + 0.6, sy * hy, h + 1.8]) we_boxc([0.6, 0.9, 0.9]);
+        we_m_emit(we_LAMP_WARM(), e = 14.0)
+            translate([88 - 2.25, -hy + 3.4, h - 2.2]) we_boxc([0.05, 2.8, 1.6]);
+        for (sy = [-1, 1], k = [0 : 2])
+            translate([6, sy * 25, k * 1.85]) rotate([0, 0, 0]) wa_lining_piece(seed = k + 7);
+    }
+}
+
+// 东台地排土场（局部原点 = 卸渣位中心，+X = 倒车卸渣方向）：
+//   x = 22 处一道 1.8 m 高的渣土挡车埂（有碰撞，满载冲不过去），埂外是越堆越高的黑灰渣山。
+module wa_spoil_dump(seed = 5)
+{
+    gk_flatten()
+    {
+        we_m_grime([0.16, 0.17, 0.19], s = 6.0)
+        {
+            // 挡车埂：两层错台梯形土埂
+            for (k = [0 : 7])
+                translate([22, -16 + k * 4.6, -0.6]) rotate([0, 0, we_rndr(seed + k, -4, 4)])
+                    hull()
+                    {
+                        we_slab([3.6, 4.8, 0.4]);
+                        translate([0.4, 0, 0]) we_slab([1.3, 4.0, 2.4]);
+                    }
+            // 渣山：一车车倒出来的扁平渣堆连成一片，靠埂一侧低、往外越堆越高
+            for (k = [0 : 13])
+                let (x = 34 + we_rndr(seed * 7 + k, 0, 34), y = we_rndr(seed * 7 + k + 30, -30, 30),
+                     r = we_rndr(seed * 7 + k + 60, 7, 14), hh = 1.6 + (x - 34) * 0.09 + we_rndr(seed * 7 + k + 90, 0, 1.6))
+                    translate([x, y, -2.5]) rotate([0, 0, k * 37])
+                        scale([1.0, we_rndr(seed + k + 120, 0.6, 1.0), 1]) cylinder(r1 = r, r2 = r * 0.55, h = hh + 2.5, $fn = 9);
+        }
+        // 卸渣位导向标线 + 埂前警示桩
+        we_m_hazard(0.6)
+        {
+            for (sy = [-1, 1]) translate([8, sy * 6.5, 0.02]) we_boxc([22, 0.5, 0.04]);
+            for (y = [-14 : 7 : 14]) translate([19.4, y, 0]) cylinder(r = 0.18, h = 1.6, $fn = 6);
+        }
+        we_m_emit(we_LAMP_WARM(), e = 14.0)
+            for (y = [-14 : 7 : 14]) translate([19.4, y, 1.6]) sphere(r = 0.2, $fn = 6);
+    }
+}
+
+// 热融站（局部原点 = 卸管位中心，+X = 站点朝向，+Y 侧是锅炉房，管廊再往 +Y 通向井口）：
+//   锅炉房 + 两座保温热水罐 + 烟囱 + 沿 +Y 架空的保温管廊；管廊 y = 62..70 处冻裂断开。
+module wa_thaw_station()
+{
+    gk_flatten()
+    {
+        // 锅炉房
+        we_m_conc(we_CONC(), s = 3.0) translate([0, 32, -0.5]) we_slab([22, 13, 2.0]);
+        we_m_corrugated([0.29, 0.31, 0.34], s = 2.6, ribs = 18, rust = 0.16, seed = 71)
+            translate([0, 32, 1.5]) we_slab([21.4, 12.4, 8.5]);
+        we_m_snow(we_SNOW(), s = 3.0) translate([0, 32, 10.0]) we_slab([22.2, 13.2, 0.4]);
+        we_m_steel(we_STEELD(), s = 2.0)
+        {
+            for (sx = [-7, 0, 7]) translate([sx, 25.7, 1.5]) we_boxc([4.2, 0.12, 5.0]);
+            // 烟囱
+            for (sx = [-6, 6]) translate([sx, 36, 10]) cylinder(r1 = 1.0, r2 = 0.8, h = 12, $fn = 10);
+        }
+        // 保温热水罐
+        we_m_plate([0.55, 0.57, 0.60], s = 3.0, rows = 3, cols = 2, frost = 0.2, seed = 72)
+            for (sx = [-20, 20]) translate([sx, 32, 0]) cylinder(r = 5.2, h = 13, $fn = 16);
+        we_m_snow(we_SNOW(), s = 2.0)
+            for (sx = [-20, 20]) translate([sx, 32, 13]) cylinder(r1 = 5.3, r2 = 2.0, h = 1.4, $fn = 16);
+        // 管廊：T 形支架 + 两根保温管（y 62..70 断开）
+        we_m_steel(we_STEELD(), s = 1.5)
+            for (y = [42 : 8 : 118])
+            {
+                translate([0, y, 0]) cylinder(r = 0.22, h = 5.0, $fn = 6);
+                translate([0, y, 5.0]) we_boxc([4.0, 0.3, 0.3]);
+            }
+        we_m_plate([0.62, 0.63, 0.65], s = 2.0, rows = 1, cols = 6, frost = 0.25, seed = 73)
+            for (sx = [-1.0, 1.0], seg = [[38.5, 62], [70, 120]])
+                translate([sx, (seg[0] + seg[1]) / 2, 5.75]) rotate([90, 0, 0])
+                    cylinder(r = 0.55, h = seg[1] - seg[0], center = true, $fn = 10);
+        we_m_hazard(0.6)
+            for (sx = [-1.0, 1.0], y = [62, 70]) translate([sx, y, 5.75]) rotate([90, 0, 0]) cylinder(r = 0.68, h = 0.4, center = true, $fn = 10);
+    }
+}
+
+// 热融站断管处的冻胀冰瘤（合同完成前）
+module wa_thaw_burst()
+{
+    gk_flatten()
+        we_m_ice([0.70, 0.80, 0.88], s = 2.0)
+            for (k = [0 : 6])
+                translate([we_rndr(800 + k, -2.2, 2.2), we_rndr(810 + k, 61, 71), 0])
+                    scale([1.0, 1.0, we_rndr(820 + k, 1.6, 3.4)]) sphere(r = we_rndr(830 + k, 0.7, 1.5), $fn = 7);
+}
+
+// 热融站复供：补上断管、烟囱冒汽、窗与管法兰亮灯
+module wa_thaw_lit()
+{
+    gk_flatten()
+    {
+        we_m_plate([0.62, 0.63, 0.65], s = 2.0, rows = 1, cols = 2, frost = 0.1, seed = 74)
+            for (sx = [-1.0, 1.0]) translate([sx, 66, 5.75]) rotate([90, 0, 0]) cylinder(r = 0.55, h = 8.2, center = true, $fn = 10);
+        we_m_snow([0.84, 0.87, 0.90], s = 2.0)
+            for (sx = [-6, 6], k = [0 : 5])
+                translate([sx + k * 0.7, 36 + k * 0.9, 22.5 + k * 2.4]) scale([1.15, 1.0, 0.85]) sphere(r = 1.3 + k * 0.55, $fn = 10);
+        we_m_emit(we_LAMP_WARM(), e = 18.0)
+        {
+            for (sx = [-7, 0, 7]) translate([sx, 25.7, 7.4]) we_boxc([3.0, 0.08, 1.1]);
+            for (y = [46 : 16 : 118]) translate([0, y, 5.75]) rotate([90, 0, 0]) cylinder(r = 1.4, h = 0.16, center = true, $fn = 10);
+        }
+    }
+}
+
+// 东北井壁监测站（局部原点 = 卸货位中心，+Y 指向井口）：
+//   22 m 格构监测塔 + 顶部全站仪棱镜平台 + 仪器方舱；完成后塔顶激光束射向井壁测点。
+module wa_survey_post(h = 22)
+{
+    gk_flatten()
+    {
+        we_m_conc(we_CONC(), s = 2.0) translate([0, 22, -0.6]) we_slab([5.0, 5.0, 1.2]);
+        we_m_paint(wa_MASTGREY())
+        {
+            for (sx = [-1, 1], sy = [-1, 1])
+                we_link([sx * 2.0, 22 + sy * 2.0, 0.6], [sx * 0.7, 22 + sy * 0.7, h], 0.16, 4);
+            for (z = [3 : 4 : h - 1], s = [-1, 1])
+            {
+                w = 2.0 - 1.3 * z / h;
+                we_link([-w, 22 + s * w, z], [w, 22 + s * w, z], 0.08, 4);
+                we_link([s * w, 22 - w, z], [s * w, 22 + w, z], 0.08, 4);
+            }
+            translate([0, 22, h]) we_slab([3.2, 3.2, 0.3]);
+        }
+        we_m_steel(we_STEELD(), s = 1.0)
+        {
+            translate([0, 22, h + 0.3]) cylinder(r = 0.35, h = 1.2, $fn = 8);
+            translate([0, 22, h + 1.5]) we_boxc([0.8, 0.6, 0.7]);
+        }
+        we_m_chrome() for (sx = [-1.1, 1.1]) translate([sx, 23.4, h + 0.9]) sphere(r = 0.28, $fn = 8);
+        // 仪器方舱
+        we_m_plate([0.56, 0.52, 0.30], s = 2.5, rows = 2, cols = 3, frost = 0.2, seed = 81)
+            translate([-12, 20, 0]) we_slab([6.0, 2.5, 2.7]);
+        we_m_snow(we_SNOW(), s = 2.0) translate([-12, 20, 2.7]) we_slab([6.2, 2.7, 0.25]);
+        we_m_emit(we_LAMP_RED(), e = 14.0) translate([0, 22, h + 2.1]) sphere(r = 0.25, $fn = 6);
+    }
+}
+
+module wa_survey_lit(h = 22)
+{
+    gk_flatten()
+    {
+        we_m_emit([0.30, 1.00, 0.45], e = 22.0)
+            for (a = [-24, 0, 24])
+                translate([0, 22, h + 1.5]) rotate([0, 0, a]) rotate([-90 - 3.5, 0, 0]) cylinder(r = 0.05, h = 160, $fn = 4);
+        we_m_emit(we_LAMP_COLD(), e = 16.0)
+            translate([-12, 18.72, 1.5]) we_boxc([3.6, 0.05, 0.8]);
+        we_m_emit(we_FLINT_GLW(), e = 18.0) translate([0, 22, h + 1.86]) we_boxc([0.82, 0.62, 0.12]);
+    }
+}
+
+// 东井口变电站（局部原点 = 卸货位中心，+Y 指向井口）：
+//   围栏变电站场地：两座变压器基础（一座上是烧毁的旧主变）、门形出线构架、电缆沟通向井口。
+module wa_substation()
+{
+    gk_flatten()
+    {
+        we_m_conc(we_CONC(), s = 2.6)
+        {
+            translate([0, 28, -0.6]) we_slab([34, 20, 0.9]);
+            for (sx = [-7, 7]) translate([sx, 28, 0.3]) we_slab([6.4, 4.6, 0.7]);
+            translate([0, 52, -0.2]) we_slab([1.6, 28, 0.5]);
+        }
+        // 围栏
+        we_m_steel(we_STEELD(), s = 1.0)
+        {
+            for (x = [-17 : 4.25 : 17]) for (y = [18, 38]) translate([x, y, 0]) cylinder(r = 0.07, h = 2.6, $fn = 4);
+            for (y = [20 : 4.5 : 37]) for (x = [-17, 17]) translate([x, y, 0]) cylinder(r = 0.07, h = 2.6, $fn = 4);
+            for (y = [18, 38], z = [0.9, 1.8, 2.5]) translate([0, y, z]) we_boxc([34, 0.04, 0.05]);
+            for (x = [-17, 17], z = [0.9, 1.8, 2.5]) translate([x, 28, z]) we_boxc([0.04, 20, 0.05]);
+        }
+        // 门形出线构架
+        we_m_paint(wa_MASTGREY())
+        {
+            for (sx = [-12, 12]) translate([sx, 35, 0]) cylinder(r = 0.35, h = 13, $fn = 6);
+            translate([0, 35, 13]) we_boxc([25, 0.5, 0.6]);
+        }
+        we_m_metal([0.62, 0.48, 0.30], r = 0.5)
+            for (sx = [-8, 0, 8]) translate([sx, 35, 11.4]) cylinder(r = 0.22, h = 1.3, $fn = 8);
+        // 烧毁的旧主变（-7 号基础）：焦黑箱体 + 熏黑的散热片
+        we_m_grime([0.05, 0.05, 0.055], s = 1.5)
+        {
+            translate([-7, 28, 1.0]) we_slab([4.6, 2.8, 3.2]);
+            for (sy = [-1, 1]) translate([-7, 28 + sy * 1.7, 1.2]) we_slab([3.8, 0.5, 2.6]);
+        }
+    }
+}
+
+// 变电站复电：新主变就位（+7 号基础）、指示灯亮
+module wa_substation_lit()
+{
+    gk_flatten()
+    {
+        we_m_plate([0.38, 0.44, 0.40], s = 2.0, rows = 2, cols = 2, frost = 0.12, seed = 91)
+        {
+            translate([7, 28, 1.0]) we_slab([4.6, 2.8, 3.4]);
+            for (sy = [-1, 1]) translate([7, 28 + sy * 1.7, 1.2]) we_slab([3.8, 0.5, 2.8]);
+        }
+        we_m_metal([0.62, 0.48, 0.30], r = 0.5)
+            for (sx = [-1.2, 0, 1.2]) translate([7 + sx, 28, 4.4]) cylinder(r = 0.2, h = 1.4, $fn = 8);
+        we_m_emit([0.30, 1.00, 0.45], e = 16.0)
+            translate([7, 26.55, 3.6]) we_boxc([1.4, 0.06, 0.3]);
+    }
+}
+
+// 井沿照明塔（局部原点 = 塔基地面）：24 m 格构塔 + 顶部 4 盏投光灯朝 +X（井心）；
+//   lit = false 是停电时的暗灯版本。
+module wa_flood_mast(h = 24, lit = true)
+{
+    gk_flatten()
+    {
+        we_m_conc(we_CONC(), s = 2.0) translate([0, 0, -0.6]) we_slab([3.0, 3.0, 1.2]);
+        we_m_paint(wa_MASTGREY())
+        {
+            for (sx = [-1, 1], sy = [-1, 1])
+                we_link([sx * 1.2, sy * 1.2, 0.6], [sx * 0.5, sy * 0.5, h], 0.12, 4);
+            for (z = [3 : 3.5 : h - 1], s = [-1, 1])
+            {
+                w = 1.2 - 0.7 * z / h;
+                we_link([-w, s * w, z], [w, s * w, z], 0.06, 4);
+                we_link([s * w, -w, z], [s * w, w, z], 0.06, 4);
+            }
+            translate([0, 0, h]) we_slab([1.6, 4.6, 0.25]);
+        }
+        for (sy = [-1.7, -0.6, 0.6, 1.7])
+            translate([0.6, sy, h + 0.8]) rotate([0, 0, 0]) rotate([0, 28, 0])
+                we_flood_lamp(w = 0.9, h = 0.55, depth = 0.35, c = we_LAMP_COLD(), e = lit ? 32.0 : 0.15);
+        we_m_emit(we_LAMP_RED(), e = lit ? 14.0 : 0.0) translate([0, 0, h + 1.6]) sphere(r = 0.2, $fn = 6);
     }
 }

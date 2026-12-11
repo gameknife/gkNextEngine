@@ -16,6 +16,9 @@
 //   67-78 s   南极行星发动机阵列点火：先近处几簇粗壮光束斜射右下，随后镜头从偏侧极速后拉（69-70 s
 //             地球偏右、左缘露黑太空与光刺、万道光柱向右喷涌），71-72 s 归中正对南极并拉远至片名构图
 //
+// 漫游（Tab）时这张图是 S-1 竖井南工区的货运地图：站点、服务道路、雪窝、黑冰由 antarctic_map.py 生成，
+// 建筑与货物见第 4.7 节，合同在 assets/configs/nextwandering/contracts_antarctic.json。
+//
 // 布局（x 东、y 北、z 上）：广场在原点，主峰山顶 WA_SUMMIT，竖井中心 WA_SHAFT（R = 2000 m，平台 650 m）。
 // 地形由 tools/nextwandering/antarctic_map.py 生成（antarctic_layout.scad + antarctic/*.hmap）。
 // ============================================================================
@@ -24,6 +27,7 @@ use <../../lib/gk_camera.scad>
 use <../../lib/kit_terrain.scad>
 use <../../lib/kit_wandering.scad>
 use <../../lib/kit_wandering_antarctic.scad>
+use <../../lib/kit_wandering_haul.scad>
 include <antarctic_layout.scad>
 
 $fn = 12;
@@ -68,6 +72,7 @@ CROWD_EXACT = [
 wa_crowd(pts = CROWD_EXACT, seed = 7);
 
 // 停在碑后右侧山脚下的 3 辆重型 8×8 运载卡车（横向车头朝西）+ 2 辆小型极地越野车（无彩色集装箱）
+// 只演电影：fleet = false，不进漫游车队（工区车队停在 4.7 节的调度站）
 TRUCKS = [
     [ 2.0,  88.0, 184],
     [22.0,  93.0, 180],
@@ -75,7 +80,7 @@ TRUCKS = [
 ];
 for (k = [0 : len(TRUCKS) - 1])
     translate([TRUCKS[k][0], TRUCKS[k][1], 0]) rotate([0, 0, TRUCKS[k][2]])
-        we_veh_transport(id = str("wa_truck_", k), slot = k, speed = 0);
+        we_veh_transport(id = str("wa_truck_", k), slot = k, speed = 0, fleet = false);
 
 SUVS = [[12.5, 86.0, 155], [29.5, 83.0, 18]];
 for (k = [0 : len(SUVS) - 1])
@@ -127,6 +132,14 @@ for (d = DRONES)
 function wa_shaft_r(x, y) = norm([x - WA_SHAFT[0], y - WA_SHAFT[1]]);
 function wa_to_shaft(x, y) = atan2(WA_SHAFT[1] - y, WA_SHAFT[0] - x);
 function wa_flat(pts) = [for (p = pts, c = p) c];
+// 货运站点与服务道路的避让：离每个站点 > ms、离每条服务道路中线 > mr
+function wa_seg_d(p, a, b) =
+    let (dx = b[0] - a[0], dy = b[1] - a[1],
+         t = max(0, min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy))))
+        norm([p[0] - a[0] - dx * t, p[1] - a[1] - dy * t]);
+function wa_haul_clear(x, y, ms = 70, mr = 22) =
+    min([for (s = WA_HAUL_SITES) norm([x - s[1], y - s[2]])]) > ms &&
+    min([for (r = WA_HAUL_ROADS, i = [0 : len(r[0]) - 2]) wa_seg_d([x, y], r[0][i], r[0][i + 1])]) > mr;
 // 沿竖井同心弧生成的双向往返闭合运矿环线（供 SceneMotion anim_route 驱动矿卡川流不息运转）
 function wa_arc_loop(R, a0, a1, lane_off = 10, n = 18) =
     concat(
@@ -173,7 +186,8 @@ translate([D2_POS[0], D2_POS[1], wa_ground(D2_POS[0], D2_POS[1])])
 translate([276, 3790, wa_ground(276, 3790)]) rotate([0, 0, -16]) wa_transfer_station(seed = 12);
 
 // 远景东西两翼各配 1 台巨型 V 形挖掘机
-for (fd = [[-790, 4180, -35], [880, 4220, 40]])
+// 西翼那台让开西井口吊装台（-113.5° → -122°，仍在井沿上）
+for (fd = [[-1051, 4317, -43], [880, 4220, 40]])
     translate([fd[0], fd[1], wa_ground(fd[0], fd[1])]) rotate([0, 0, fd[2]])
         wa_v_digger(seed = round(fd[0]), arm_len = 145);
 
@@ -244,6 +258,7 @@ MOUND_SPOTS = [
 ];
 for (k = [0 : len(MOUND_SPOTS) - 1])
     let (m = MOUND_SPOTS[k])
+    if (wa_haul_clear(m[0], m[1], m[2] + 45, m[2] + 10))
     translate([m[0], m[1], wa_ground(m[0], m[1]) - 3]) rotate([0, 0, we_rndr(700 + k, 0, 180)])
         wa_ore_mound(rx = m[2], ry = m[3], h = m[4], seed = 700 + k);
 
@@ -255,7 +270,8 @@ PLATEAU_PROPS = [for (k = [0 : 109])
             abs(r - 2175) > 26 && abs(r - 2340) > 28 && abs(r - 2520) > 30 &&
             norm([x - D1_POS[0], y - D1_POS[1]]) > 120 &&
             norm([x - (D1_POS[0] + 68), y - (D1_POS[1] - 165)]) > 105 &&
-            norm([x - D2_POS[0], y - D2_POS[1]]) > 115)
+            norm([x - D2_POS[0], y - D2_POS[1]]) > 115 &&
+            wa_haul_clear(x, y, 75, 24))
             [x, y, we_rndr(9102 + k * 3, 0, 360), k]];
 for (p = PLATEAU_PROPS)
     translate([p[0], p[1], wa_ground(p[0], p[1])]) rotate([0, 0, p[2]])
@@ -265,6 +281,127 @@ for (p = PLATEAU_PROPS)
         else if (p[3] % 4 == 2) we_bldg_tank_cluster(seed = p[3]);
         else we_prop_light_mast(winch = false);
     }
+
+// ---- 4.7 货运地图：S-1 竖井南工区（漫游玩法；合同见 contracts_antarctic.json） ----
+// 站点坐标、地坪高度、朝向、判定圈半径来自 WA_HAUL_SITES（antarctic_map.py 已把地坪压平、铺成压实路面）。
+// 西翼：调度站（车库）— 物资总库 — 西井口吊装台 / 热融站；东翼：出渣装车站 — 排土场 / 变电站 — 井壁监测站。
+// 两翼之间没有服务道路，跨翼要走四条环形矿道（矿卡会给玩家让行）。
+function wa_site(id) = [for (s = WA_HAUL_SITES) if (s[0] == id) s][0];
+// 站点局部坐标 → 世界坐标：p = [x, y] 在站点处按 rot 旋转，z 取地坪高度 + dz
+function wa_at(s, rot, p, dz = 0) =
+    [s[1] + p[0] * cos(rot) - p[1] * sin(rot), s[2] + p[0] * sin(rot) + p[1] * cos(rot), s[3] + dz];
+
+SITE_GARAGE = wa_site("garage");
+SITE_DEPOT = wa_site("depot");
+SITE_LIFT = wa_site("rim_lift");
+SITE_THAW = wa_site("thaw");
+SITE_LOADER = wa_site("loader");
+SITE_DUMP = wa_site("dump");
+SITE_SUB = wa_site("substation");
+SITE_SURVEY = wa_site("survey");
+SITE_STRANDED = wa_site("stranded");
+
+// 判定圈：kind 只决定圈桩颜色；+X 是车库回收时的车头朝向
+for (s = WA_HAUL_SITES)
+    translate([s[1], s[2], s[3]]) rotate([0, 0, s[5]])
+        nw_site(id = s[0], r = s[4],
+                kind = s[0] == "garage" ? "garage"
+                     : (s[0] == "depot" || s[0] == "loader" || s[0] == "stranded") ? "load" : "deliver");
+
+// 调度站（车库）：与第一段同一套地表站建筑，敞口一侧朝站点朝向；工区车队 3 台 CN171 停在敞口外
+GARAGE_ROT = SITE_GARAGE[5] - 90;
+translate([SITE_GARAGE[1], SITE_GARAGE[2], SITE_GARAGE[3]]) rotate([0, 0, GARAGE_ROT])
+{
+    nw_garage();
+    nw_garage_heat();
+}
+for (k = [0 : 2])
+    translate(wa_at(SITE_GARAGE, GARAGE_ROT, [-11 + k * 11, 30])) rotate([0, 0, GARAGE_ROT + 90])
+        we_veh_transport(id = str("s1_cn171_", k), slot = 10 + k, speed = 0);
+
+// 物资总库：库房在站点西北（站点朝向与库房正面平行），敞口朝两条来路之间；货场前排就是这张图的全部可运货物
+DEPOT_ROT = SITE_DEPOT[5];
+translate(wa_at(SITE_DEPOT, DEPOT_ROT, [0, 7])) rotate([0, 0, DEPOT_ROT]) nw_warehouse();
+DEPOT_CARGO = [["lining", 0], ["lining", 1], ["lining", 2], ["lining", 3], ["transformer", 0],
+               ["cable", 0], ["pipe", 0], ["pipe", 1], ["survey_kit", 0], ["relay_module", 0]];
+for (k = [0 : len(DEPOT_CARGO) - 1])
+    translate(wa_at(SITE_DEPOT, DEPOT_ROT, [-21 + k * 3.8, -7])) rotate([0, 0, DEPOT_ROT + 90])
+        nw_cargo(type = DEPOT_CARGO[k][0], home = "depot", idx = DEPOT_CARGO[k][1]);
+
+// 东翼出渣装车站：跨车道溜槽（车道沿站点 +X）
+translate([SITE_LOADER[1], SITE_LOADER[2], SITE_LOADER[3]]) rotate([0, 0, SITE_LOADER[5]]) nw_flint_loader();
+
+// 东台地排土场：挡车埂 + 渣山；首车出渣后开放加油岛
+translate([SITE_DUMP[1], SITE_DUMP[2], SITE_DUMP[3]]) rotate([0, 0, SITE_DUMP[5]])
+{
+    wa_spoil_dump(seed = 5);
+    translate([-10, -27, 0]) we_prop_light_mast();
+    nw_state(contract = "muck_first", when = "done") translate([-12, 26, 0]) nw_fuel_station();
+}
+
+// 西井口吊装台：门机 +X 指向井心，跨过井沿矿道把环片吊到井口上空；两份环片合同点亮门机顶的信标
+LIFT_ROT = wa_to_shaft(SITE_LIFT[1], SITE_LIFT[2]);
+translate([SITE_LIFT[1], SITE_LIFT[2], SITE_LIFT[3]]) rotate([0, 0, LIFT_ROT])
+{
+    wa_rim_gantry();
+    nw_state(contract = "lining_ring", when = "done") wa_rim_gantry_lit();
+    translate([14, 0, 36 + 9.9]) we_part_relay_beacon();
+}
+
+// 井下热融站：管廊朝井口方向，断管处结着冰瘤；供管后冒汽亮灯、开放加油岛
+THAW_ROT = wa_to_shaft(SITE_THAW[1], SITE_THAW[2]) - 90;
+translate([SITE_THAW[1], SITE_THAW[2], SITE_THAW[3]]) rotate([0, 0, THAW_ROT])
+{
+    wa_thaw_station();
+    nw_state(contract = "thaw_heat", when = "pending") wa_thaw_burst();
+    nw_state(contract = "thaw_heat", when = "done")
+    {
+        wa_thaw_lit();
+        translate([-25, 8, 0]) nw_fuel_station();
+    }
+}
+
+// 东井口变电站：+Y 朝井口；复电后新主变就位，井沿 4 座照明塔亮起
+SUB_ROT = wa_to_shaft(SITE_SUB[1], SITE_SUB[2]) - 90;
+translate([SITE_SUB[1], SITE_SUB[2], SITE_SUB[3]]) rotate([0, 0, SUB_ROT])
+{
+    wa_substation();
+    nw_state(contract = "rim_power", when = "done") wa_substation_lit();
+}
+for (a = [-58, -55, -52, -49])
+    let (p = [WA_SHAFT[0], WA_SHAFT[1]] + [cos(a), sin(a)] * 2060)
+        translate([p[0], p[1], wa_ground(p[0], p[1])]) rotate([0, 0, a + 180])
+        {
+            nw_state(contract = "rim_power", when = "pending") wa_flood_mast(lit = false);
+            nw_state(contract = "rim_power", when = "done") wa_flood_mast(lit = true);
+        }
+
+// 东北井壁监测站：+Y 朝井口；监测仪与中继模块到位后塔顶激光射向井壁
+SURVEY_ROT = wa_to_shaft(SITE_SURVEY[1], SITE_SURVEY[2]) - 90;
+translate([SITE_SURVEY[1], SITE_SURVEY[2], SITE_SURVEY[3]]) rotate([0, 0, SURVEY_ROT])
+{
+    wa_survey_post();
+    nw_state(contract = "wall_watch", when = "done") wa_survey_lit();
+}
+
+// 深雪窝里的抛锚车 CN171-07（不进车队）：火石点火芯卸在车旁；向北一串绞盘桩通到排土场道路
+translate(wa_at(SITE_STRANDED, SITE_STRANDED[5], [2, 13], 0.4)) rotate([0, 0, SITE_STRANDED[5] - 8])
+    we_veh_transport(id = "s1_cn171_07", slot = 20, speed = 0, fleet = false);
+translate(wa_at(SITE_STRANDED, SITE_STRANDED[5], [-3, 4])) rotate([0, 0, SITE_STRANDED[5]])
+    nw_cargo(type = "flint_core", home = "stranded", idx = 0);
+for (q = [[1243, 3728], [1258, 3758], [1266, 3790], [1270, 3822]])
+    translate([q[0], q[1], wa_ground(q[0], q[1])]) nw_winch_post();
+
+// 井口防坠护栏：从西到东护住整条南侧作业弧（甲板没有碰撞，护栏以内就是竖井）
+for (a0 = [-136 : 8 : -48])
+    translate([WA_SHAFT[0], WA_SHAFT[1], 0] + wa_polar(2046, a0 + 4, 650))
+        wa_rim_guard(R = 2046, a0 = a0, a1 = a0 + 8);
+
+// 服务道路折点外侧的照明塔（兼作绞盘锚点）
+for (r = WA_HAUL_ROADS, i = [1 : len(r[0]) - 2])
+    let (a = r[0][i - 1], b = r[0][i + 1], d = [b[0] - a[0], b[1] - a[1]] / norm([b[0] - a[0], b[1] - a[1]]),
+         p = r[0][i] + [d[1], -d[0]] * (r[1] + 6))
+        translate([p[0], p[1], wa_ground(p[0], p[1])]) we_prop_light_mast();
 
 // ============================================================================
 // 5. 竖井：宽阔井口环 36 扇区 + 高密度井壁城市 36 扇区 × 6 深度带 + 井底

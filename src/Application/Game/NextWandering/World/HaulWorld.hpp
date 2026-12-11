@@ -27,7 +27,18 @@ namespace NextWandering
         std::string Toast;
     };
 
-    // Minimap of the 1 km terrain sampled once per scene load: one byte per cell.
+    // The rectangle the minimap and the orbital map cover (engine XZ), and what reads as a pit on it:
+    // ground lower than PitBelowY within PitRadius of PitCenter (the N-017 open pit, the S-1 shaft).
+    struct FHaulMapArea
+    {
+        glm::vec2 Min{-800.0f};
+        glm::vec2 Max{800.0f};
+        glm::vec2 PitCenter{0.0f};
+        float PitRadius = 215.0f;
+        float PitBelowY = -5.0f;
+    };
+
+    // Minimap of the play terrain sampled once per scene load: one byte per cell.
     struct FHaulMinimap
     {
         // Drivability classes, matching FSurfaceQuery: packed road, black ice, deep snow (snow and
@@ -146,6 +157,7 @@ namespace NextWandering
         bool Roaming = false;
         int ContractsDone = 0;
         int ContractsTotal = 0;
+        FAreaDef Area{};
         std::vector<FHaulHudContract> Contracts;
         std::vector<FHaulHudSystem> Systems;
 
@@ -181,6 +193,8 @@ namespace NextWandering
     {
     public:
         bool LoadContracts(const std::string& assetPath);
+        // Area of the next Bind's minimap.
+        void SetMapArea(const FHaulMapArea& area) { mapArea_ = area; }
         void Bind(const Assets::Scene& scene, const FLevelIndex& index, NextPhysics* physics);
         void Clear();
 
@@ -247,6 +261,7 @@ namespace NextWandering
         std::shared_ptr<Assets::Node> relayBeacon_;
         glm::vec3 beaconBaseScale_{1.0f};
         FHaulMinimap minimap_{};
+        FHaulMapArea mapArea_{};
 
         uint64_t appliedRevision_ = 0;
         bool appliedFilm_ = false;

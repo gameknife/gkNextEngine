@@ -113,6 +113,9 @@ namespace NextWandering
         float WarningMarginMeters = 60.0f;
         // How far a truck may run past the edge before the rescue crew tows it back inside.
         float TowBackMeters = 40.0f;
+        // Engine Y below which a truck or the suit has fallen off the work area (the S-1 shaft) and is
+        // brought back to the garage; the default never triggers.
+        float FloorY = -1.0e9f;
 
         // Distance to the nearest edge: positive inside, negative outside.
         float InsideDistance(const glm::vec2& p) const
@@ -125,6 +128,16 @@ namespace NextWandering
         }
     };
 
+    // What the minimap and orbital map cover (engine XZ) and which low ground reads as a pit there.
+    struct FMapAreaConfig
+    {
+        glm::vec2 Min{-800.0f};
+        glm::vec2 Max{800.0f};
+        glm::vec2 PitCenter{0.0f};
+        float PitRadius = 215.0f;
+        float PitBelowY = -5.0f;
+    };
+
     // One long take: its scene, camera path, beats, music and walkable area. The film has two:
     // "surface" (the root keys of gameplay.json) and "antarctic" (the `takes` array).
     struct FTakeConfig
@@ -135,6 +148,11 @@ namespace NextWandering
         // Local music file (next to the executable's writable data, never shipped).
         std::string Music = "longtake.wav";
         FBoundsConfig Bounds{};
+        // The haul map played when the take is paused (Tab): contracts, sites and cargo.
+        std::string Contracts = "assets/configs/nextwandering/contracts.json";
+        FMapAreaConfig Map{};
+        // Site id whose nearest truck the player first lands beside; empty = the lead convoy truck.
+        std::string RoamStart;
     };
 
     struct FConfig
@@ -149,6 +167,9 @@ namespace NextWandering
         FSurfacesConfig Surfaces{};
         FWinchConfig Winch{};
         FBoundsConfig Bounds{};
+        std::string Contracts = "assets/configs/nextwandering/contracts.json";
+        FMapAreaConfig Map{};
+        std::string RoamStart;
         std::vector<FTakeConfig> Takes;
         int ActiveTake = 0;
 

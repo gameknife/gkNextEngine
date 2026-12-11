@@ -69,6 +69,8 @@ private:
     const char* ModeName() const;
     void PushToast(std::string message, float seconds = 2.6f);
     std::string TruckCode(int index) const;
+    // Playable truck (not a film-only one): boardable, on the fleet page and the HUD.
+    bool IsFleetTruck(int index) const;
     bool CinemaUiVisible() const;
     void ClearInputState();
 
@@ -84,6 +86,9 @@ private:
     float EarthSwapTime() const;
     // Loads another take's scene from the start of its timeline (nw.take, PageUp / PageDown).
     void SwitchTake(int index);
+    // Contracts and map area of the selected take, for the next scene load.
+    void LoadTakeHaul();
+    void RecoverSuitToGarage();
     void ResolveShotMusic();
     void UpdateSnowfall(float shotTime, float dt, bool resetMotion);
     void UpdateShotMusic(bool playing);

@@ -23,14 +23,25 @@ namespace NextWandering
     {
         std::string Id;
         std::string Name;
-        std::string Kind; // map icon category: shaft, yard, depot, relay, power, bridge, wreck, observatory, tanker, town, camp, glacier, tower
+        std::string Kind; // map icon category: shaft, yard, depot, relay, power, bridge, wreck, observatory, tanker, town, camp, glacier, tower; S-1: muck, spoil, lift, thaw, survey
         std::string Code; // short English code shown beside the name (RELAY-3)
         bool Fuel = false;
         // Contract that must be done before the fuel point opens (empty = always open).
         std::string FuelRequires;
     };
 
-    // A system of the N-017 staging area (fuel supply, east grid...) that contracts restore.
+    // The work area the contracts belong to, as the map console names it (contracts.json "area").
+    struct FAreaDef
+    {
+        std::string Code = "N-017";                  // progress block: "<Label>" + percent
+        std::string Label = "N-017 保障";
+        std::string Caption = "N-017 STAGING AREA";  // area card caption
+        std::string Title = "N-017 行星发动机保障区";
+        std::string SystemsLabel = "保障区系统";
+        std::string Finale = "全部系统恢复后，N-017 转入点火准备。";
+    };
+
+    // A system of the work area (fuel supply, east grid...) that contracts restore.
     struct FSystemDef
     {
         std::string Id;
@@ -107,7 +118,7 @@ namespace NextWandering
         std::vector<std::string> Completed; // contract ids completed by this action
     };
 
-    // Contract, cargo and truck-bay bookkeeping for the N-017 haul map. Pure logic (no engine types)
+    // Contract, cargo and truck-bay bookkeeping for a haul map (one contracts.json per long take). Pure logic (no engine types)
     // so the rules are unit tested directly; FHaulWorld binds it to scene nodes.
     class FHaulBook
     {
@@ -125,6 +136,7 @@ namespace NextWandering
         const std::string& ConvoyCargo() const { return convoyCargo_; }
         const std::string& ConvoyCargoFrom() const { return convoyCargoFrom_; }
         const std::vector<std::string>& BeaconContracts() const { return beaconContracts_; }
+        const FAreaDef& Area() const { return area_; }
         const std::vector<FContractDef>& Contracts() const { return contracts_; }
         const std::vector<FSiteDef>& Sites() const { return sites_; }
         const std::vector<FSystemDef>& Systems() const { return systems_; }
@@ -200,6 +212,7 @@ namespace NextWandering
         std::string convoyCargo_;
         std::string convoyCargoFrom_;
         std::vector<std::string> beaconContracts_;
+        FAreaDef area_{};
         std::vector<FCargoTypeDef> cargoTypes_;
         std::vector<FSiteDef> sites_;
         std::vector<FContractDef> contracts_;

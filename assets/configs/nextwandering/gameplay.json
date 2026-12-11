@@ -94,12 +94,23 @@
         "durationSeconds": 78.0,
         "beatTimes": [0.0, 8.0, 14.0, 21.0, 27.0, 35.0, 39.0, 52.0, 57.5, 67.5]
       },
+      "contracts": "assets/configs/nextwandering/contracts_antarctic.json",
+      "roamStart": "garage",
       "bounds": {
-        "_comment": "The memorial plaza and the snowfield up to the foothills (engine XZ).",
-        "min": [-900.0, -1200.0],
-        "max": [900.0, 600.0],
+        "_comment": "The S-1 south works: the plateau between the summit and the shaft (engine XZ: x east, z = -SCAD y). A truck or the suit below floorY went over the shaft rim.",
+        "min": [-1460.0, -4660.0],
+        "max": [1760.0, -3470.0],
         "warningMarginMeters": 60.0,
-        "towBackMeters": 40.0
+        "towBackMeters": 40.0,
+        "floorY": 450.0
+      },
+      "map": {
+        "_comment": "Minimap / orbital map area; the shaft (below pitBelowY within pitRadius of its axis) reads as a pit.",
+        "min": [-1500.0, -4700.0],
+        "max": [1800.0, -3430.0],
+        "pitCenter": [0.0, -6000.0],
+        "pitRadius": 2100.0,
+        "pitBelowY": 300.0
       }
     }
   ]

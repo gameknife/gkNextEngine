@@ -382,6 +382,7 @@ namespace NextWandering
                               float maxHaulSpeedMs)
     {
         out.Roaming = true;
+        out.Area = book_.Area();
         out.ContractsDone = book_.DoneCount();
         out.ContractsTotal = static_cast<int>(book_.Contracts().size());
         out.Contracts.clear();
@@ -551,6 +552,8 @@ namespace NextWandering
     {
         constexpr int kRes = 200;
         minimap_ = {};
+        minimap_.Min = mapArea_.Min;
+        minimap_.Max = mapArea_.Max;
         minimap_.Resolution = kRes;
         minimap_.Cells.assign(static_cast<size_t>(kRes * kRes), FHaulMinimap::Shallow);
         const glm::vec2 size = minimap_.Max - minimap_.Min;
@@ -581,7 +584,8 @@ namespace NextWandering
                 {
                     cell = FHaulMinimap::Road;
                 }
-                else if (h < -5.0f && (x * x + z * z) < 215.0f * 215.0f)
+                else if (h < mapArea_.PitBelowY &&
+                         glm::length(glm::vec2(x, z) - mapArea_.PitCenter) < mapArea_.PitRadius)
                 {
                     cell = FHaulMinimap::Pit;
                 }

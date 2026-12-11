@@ -134,6 +134,7 @@ namespace NextWandering
                 rig.Id = Assets::Scad::MetadataString(meta, "id", fmt::format("convoy_{}", convoyCounter));
                 rig.ConvoyIndex = static_cast<int>(Assets::Scad::MetadataNumber(meta, "slot", convoyCounter));
                 rig.CruiseSpeed = std::max(0.0f, static_cast<float>(Assets::Scad::MetadataNumber(meta, "speed", 6.2)));
+                rig.Fleet = Assets::Scad::MetadataBool(meta, "fleet", true);
                 rig.Root = node;
                 rig.InitialPosition = node->WorldTranslation();
                 rig.InitialRotation = glm::normalize(node->WorldRotation());

@@ -23,6 +23,11 @@ Three nested terrains, stitched like the N-017 map (tools/nextwandering/n017_map
   outer  one 96 km terrain at 375 m centred on the shaft, smoothly sunk under the mid terrain
 Inside the shaft the fine terrain drops to the shaft floor; the shaft's wall city covers the cliff.
 
+The work plateau south of the shaft is also the take's haul map (the S-1 south works, see
+docs/projects/nextwandering/nextwandering-antarctic-haul-design.md): HAUL_SITES get flattened work pads
+painted as compacted road, HAUL_ROADS are service roads (spoil cleared, painted road), DRIFTS and
+ICE_SHEETS paint deep snow and bare ice. Painted road / pad biome drives as packed road in the game.
+
 Writes:
   assets/scad/source/wandering/antarctic/*.hmap      heightfields (GKHM v1)
   assets/scad/source/wandering/antarctic_layout.scad generated include: tile list and TERR specs
@@ -57,6 +62,94 @@ SUMMIT = (24.0, 3160.0, 940.0)
 PLAZA = (0.0, 20.0)
 RADOME02 = (-52.0, 98.0, 11.0)
 PALETTE_SPAN = 1400.0             # one colour band for every terrain, so the seams never change colour
+
+# ---------------------------------------------------------------------------------------------
+# Haul map of the S-1 south works (the work plateau between the summit and the shaft)
+# ---------------------------------------------------------------------------------------------
+# id, x, y, pad radius, ring radius, truck heading (deg ccw from east; the garage's recovery heading)
+HAUL_SITES = [
+    ("garage",     -1075.0, 3850.0, 46.0, 20.0,  20.0),
+    ("depot",      -1196.0, 4086.0, 44.0, 20.0,  58.0),
+    ("rim_lift",    -799.0, 4022.0, 30.0, 16.0,  -8.0),
+    ("thaw",        -550.0, 3660.0, 34.0, 16.0,  18.0),
+    ("loader",       918.0, 3938.0, 36.0, 16.0,  -5.0),
+    ("dump",        1631.0, 3912.0, 40.0, 18.0,   2.0),
+    ("substation",  1130.0, 4191.0, 30.0, 16.0,  45.0),
+    ("survey",      1499.0, 4501.0, 26.0, 14.0,  42.0),
+    ("stranded",    1250.0, 3700.0, 16.0, 16.0, 110.0),
+]
+# Sites whose pad stays snow (the stranded truck sits in a drift, not on a work pad).
+HAUL_PAD_UNPAVED = {"stranded"}
+PAD_APRON = 34.0
+# Service roads: polyline, half width. The concentric haul arteries already link the two wings.
+HAUL_ROADS = [
+    ([(-1075.0, 3850.0), (-1128.0, 3962.0), (-1196.0, 4086.0)], 8.0),                       # garage -> depot
+    ([(-1196.0, 4086.0), (-1010.0, 4072.0), (-799.0, 4022.0)], 8.0),                        # depot -> rim lift
+    ([(-1075.0, 3850.0), (-1010.0, 3800.0), (-880.0, 3752.0), (-720.0, 3700.0),
+      (-550.0, 3660.0)], 8.0),                                                              # garage -> thaw station
+    ([(918.0, 3938.0), (1120.0, 3905.0), (1330.0, 3880.0), (1500.0, 3890.0),
+      (1631.0, 3912.0)], 8.0),                                                              # loader -> east dump
+    ([(918.0, 3938.0), (1010.0, 4060.0), (1130.0, 4191.0)], 8.0),                           # loader -> substation
+    ([(1130.0, 4191.0), (1310.0, 4345.0), (1499.0, 4501.0)], 7.0),                          # rim road -> survey post
+]
+# Deep wind-packed drifts (grass_dark = deep snow): centre, radii, rotation (deg).
+DRIFTS = [
+    (1250.0, 3700.0, 120.0, 70.0, 20.0),   # the drift that swallowed the stranded CN171
+    (-830.0, 3880.0, 90.0, 40.0, -30.0),   # the short cut between the garage and the rim lift
+    (1180.0, 4040.0, 70.0, 34.0, 40.0),    # between the loader and the substation, off the road
+]
+# Bare ice sheets (dry_grass = black ice).
+ICE_SHEETS = [
+    (1420.0, 3820.0, 70.0, 26.0, 8.0),     # on the climb to the east dump, below the road
+    (-690.0, 3600.0, 60.0, 22.0, -15.0),   # wind-scoured hollow south of the thaw road
+]
+
+
+def _seg_dist(X, Y, a, b):
+    ax, ay = a
+    bx, by = b
+    dx, dy = bx - ax, by - ay
+    L2 = dx * dx + dy * dy
+    t = np.clip(((X - ax) * dx + (Y - ay) * dy) / max(L2, 1e-9), 0.0, 1.0)
+    return np.hypot(X - (ax + t * dx), Y - (ay + t * dy))
+
+
+def _road_clear(X, Y):
+    """1 on the centre line of a service road, fading to 0 a road width outside it."""
+    clear = np.zeros_like(X, dtype=np.float64)
+    for pts, hw in HAUL_ROADS:
+        d = np.full_like(X, 1e9, dtype=np.float64)
+        for a, b in zip(pts[:-1], pts[1:]):
+            d = np.minimum(d, _seg_dist(X, Y, a, b))
+        clear = np.maximum(clear, np.exp(-(d / (hw * 1.6)) ** 2))
+    return clear
+
+
+_PAD_Z = {}
+
+
+def _pad_targets():
+    """Work-pad heights: the mean of the unflattened ground over each pad."""
+    if not _PAD_Z:
+        for sid, x, y, pr, _, _ in HAUL_SITES:
+            ang = np.linspace(0.0, 2.0 * np.pi, 24, endpoint=False)
+            rr = np.array([0.0, 0.5, 1.0])
+            R, A = np.meshgrid(rr * pr, ang)
+            hs = base_height(x + R * np.cos(A), y + R * np.sin(A))
+            _PAD_Z[sid] = float(np.round(hs.mean(), 1))
+    return _PAD_Z
+
+
+def _apply_pads(X, Y, h):
+    targets = _pad_targets()
+    for sid, x, y, pr, _, _ in HAUL_SITES:
+        d = np.hypot(X - x, Y - y)
+        if d.min() > pr + PAD_APRON:
+            continue
+        w = 1.0 - smoothstep(pr, pr + PAD_APRON, d)
+        h = h * (1.0 - w) + targets[sid] * w
+    return h
+
 
 # Fine tiles: 3 x 5 = 15 tiles covering x -3..3 km, y -1..9 km
 TILE = 2000.0
@@ -160,6 +253,14 @@ def corridor(X, Y, octaves=5):
 
 
 def height(X, Y, octaves=6):
+    X = np.asarray(X, dtype=np.float64)
+    Y = np.asarray(Y, dtype=np.float64)
+    h = base_height(X, Y, octaves)
+    rs = np.hypot(X - SHAFT[0], Y - SHAFT[1])
+    return np.where(rs < SHAFT_CUT_R, SHAFT_FLOOR, _apply_pads(X, Y, h))
+
+
+def base_height(X, Y, octaves=6):
     rs = np.hypot(X - SHAFT[0], Y - SHAFT[1])
     far = alpine(X, Y, octaves)
 
@@ -184,6 +285,7 @@ def height(X, Y, octaves=6):
         np.exp(-((rs - 2175.0) / 34.0) ** 2),
         np.exp(-((rs - 2340.0) / 36.0) ** 2),
         np.exp(-((rs - 2520.0) / 38.0) ** 2),
+        _road_clear(X, Y),
     ])
     spoil_noise = np.clip(ridged(43, X / 170.0 + 1.3, Y / 170.0 - 0.8, 4) - 0.44, 0.0, None)
     plateau += in_mine_arc * (1.0 - 0.92 * road_clear) * (42.0 * spoil_noise + 9.0 * fbm(47, X / 95.0, Y / 95.0, 3))
@@ -208,8 +310,8 @@ def height(X, Y, octaves=6):
     rim_blend = smoothstep(SHAFT_R + 180.0, SHAFT_R + 30.0, rs)
     h = h * (1.0 - rim_blend) + PLATEAU_Z * rim_blend
 
-    # The shaft abyss.
-    return np.where(rs < SHAFT_CUT_R, SHAFT_FLOOR, h)
+    # The shaft abyss is cut by height() after the work pads.
+    return h
 
 
 # ---------------------------------------------------------------------------------------------
@@ -390,6 +492,32 @@ def build_mine_features(cx, cy):
         if intersects_tile(poly):
             feats.append(["paint", to_local(poly), "road"])
 
+    # 4. Haul map: drifts and ice first, then the service roads and the work pads over them.
+    def ellipse(cx_, cy_, rx, ry, rot, n=24):
+        c, s_ = np.cos(np.radians(rot)), np.sin(np.radians(rot))
+        out = []
+        for t in np.linspace(0.0, 2.0 * np.pi, n, endpoint=False):
+            ex, ey = rx * np.cos(t), ry * np.sin(t)
+            out.append((cx_ + ex * c - ey * s_, cy_ + ex * s_ + ey * c))
+        return out
+
+    for e in DRIFTS:
+        poly = ellipse(*e)
+        if intersects_tile(poly):
+            feats.append(["paint", to_local(poly), "grass_dark"])
+    for e in ICE_SHEETS:
+        poly = ellipse(*e)
+        if intersects_tile(poly):
+            feats.append(["paint", to_local(poly), "dry_grass"])
+    for pts, hw in HAUL_ROADS:
+        poly = _strip_poly(pts, hw)
+        if intersects_tile(poly):
+            feats.append(["paint", to_local(poly), "road"])
+    for sid, x, y, pr, _, _ in HAUL_SITES:
+        poly = ellipse(x, y, pr, pr, 0.0, 28)
+        if intersects_tile(poly):
+            feats.append(["paint", to_local(poly), "grass_dark" if sid in HAUL_PAD_UNPAVED else "road"])
+
     return feats
 
 
@@ -418,6 +546,19 @@ def write_layout(tiles, h):
         f"WA_TILES_X = {TILES_X};",
         f"WA_TILES_Y = {TILES_Y};",
         f"WA_PALETTE_SPAN = {PALETTE_SPAN:g};",
+        "// Haul map sites (S-1 south works): [id, x, y, pad z, ring r, heading deg ccw from east].",
+        "WA_HAUL_SITES = [",
+    ]
+    pads = _pad_targets()
+    for sid, x, y, pr, ring, hd in HAUL_SITES:
+        L.append(f'    ["{sid}", {x:g}, {y:g}, {pads[sid]:g}, {ring:g}, {hd:g}],')
+    L.append("];")
+    L.append("// Service roads: [[x, y]...] polylines with their half width.")
+    L.append("WA_HAUL_ROADS = [")
+    for pts, hw in HAUL_ROADS:
+        L.append(f"    [{_scad_val([list(p) for p in pts])}, {hw:g}],")
+    L.append("];")
+    L += [
         "// [centre x, centre y, hmap, cells, extra_features]",
         "WA_TILES = [",
     ]

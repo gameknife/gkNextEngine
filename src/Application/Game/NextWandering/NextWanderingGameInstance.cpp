@@ -46,7 +46,6 @@ std::unique_ptr<NextGameInstanceBase> CreateGameInstance(Vulkan::WindowConfig& c
 namespace
 {
     constexpr const char* kConfigPath = "assets/configs/nextwandering/gameplay.json";
-    constexpr const char* kContractsPath = "assets/configs/nextwandering/contracts.json";
     // Load / unload only with the truck (nearly) stopped inside the site ring.
     constexpr float kHaulMaxSpeedMs = 2.0f;
 
@@ -522,12 +521,16 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("mapHover", [this]() -> std::string { return mapHover_; });
     reg.Add("mapFocusX", [this]() { return static_cast<double>(orbitalMap_.Focus().x); });
     reg.Add("mapFocusZ", [this]() { return static_cast<double>(orbitalMap_.Focus().z); });
-    // N-017 staging-area progress: completed contracts / all contracts, 0..1.
-    reg.Add("n017Progress", [this]()
-            {
-                const size_t total = haul_.Book().Contracts().size();
-                return total > 0 ? static_cast<double>(haul_.Book().DoneCount()) / static_cast<double>(total) : 0.0;
-            });
+    // The current take's haul area (N-017 / S-1) progress: completed contracts / all contracts, 0..1.
+    // n017Progress is the name the first take's scripts use; both read the same value.
+    const auto areaProgress = [this]()
+    {
+        const size_t total = haul_.Book().Contracts().size();
+        return total > 0 ? static_cast<double>(haul_.Book().DoneCount()) / static_cast<double>(total) : 0.0;
+    };
+    reg.Add("areaProgress", areaProgress);
+    reg.Add("n017Progress", areaProgress);
+    reg.Add("areaCode", [this]() -> std::string { return haul_.Book().Area().Code; });
     reg.Add("groundY", [this]() { return static_cast<double>(PlayerGround().y); });
     reg.Add("cameraView", [this]() -> std::string
             { return vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab ? "cab" : "orbit"; });
@@ -555,7 +558,6 @@ void NextWanderingGameInstance::OnInit()
     {
         config_.Takes.push_back({.ScenePath = config_.ScenePath, .Shot = config_.Shot, .Bounds = config_.Bounds});
     }
-    haul_.LoadContracts(kContractsPath);
 
     // --scene picks the take whose scene it names; otherwise nw.take does.
     std::string scene;
@@ -576,6 +578,7 @@ void NextWanderingGameInstance::OnInit()
     config_.SelectTake(take);
     takeId_ = config_.TakeId();
     takeRequested_ = false;
+    LoadTakeHaul();
     if (scene.empty())
     {
         scene = config_.ScenePath;
@@ -697,11 +700,8 @@ void NextWanderingGameInstance::OnSceneLoaded()
     winch_.OnSceneLoaded(scene);
     winch_.BindAnchors(levelIndex_.WinchAnchors, config_.Winch);
     // A rebuilt scene starts the haul over: fresh contracts, every prop at its depot, full tanks.
-    // The second take has no haul: its plaza is for walking and driving only.
-    if (!IsAntarcticTake())
-    {
-        haul_.Bind(scene, levelIndex_, GetEngine().GetPhysicsEngine());
-    }
+    // Each take plays its own haul map (gameplay.json "contracts").
+    haul_.Bind(scene, levelIndex_, GetEngine().GetPhysicsEngine());
     earthPoleAxis_ = glm::vec3(0.0f, 1.0f, 0.0f);
     antarcticIgniteDir_ = earthPoleAxis_;
     if (levelIndex_.EarthArcNode)
@@ -734,7 +734,8 @@ void NextWanderingGameInstance::OnSceneLoaded()
         }
     }
     {
-        // The orbital map frames the same area as the drivability minimap, around its mean ground height.
+        // The orbital map frames the same area as the drivability minimap, around its mean ground
+        // height (the shaft of the second take does not count: it would sink the frame by kilometres).
         const NextWandering::FHaulMinimap& mm = haul_.Minimap();
         float sum = 0.0f;
         int n = 0;
@@ -743,12 +744,17 @@ void NextWanderingGameInstance::OnSceneLoaded()
             for (int j = 0; j <= 8; ++j)
             {
                 const glm::vec2 p = glm::mix(mm.Min, mm.Max, glm::vec2(i, j) / 8.0f);
-                sum += levelIndex_.SampleGroundHeight(p.x, p.y, 0.0f);
+                const float h = levelIndex_.SampleGroundHeight(p.x, p.y, 0.0f);
+                if (h < config_.Map.PitBelowY && glm::length(p - config_.Map.PitCenter) < config_.Map.PitRadius)
+                {
+                    continue;
+                }
+                sum += h;
                 ++n;
             }
         }
         orbitalMap_.Reset();
-        orbitalMap_.SetArea(mm.Min, mm.Max, sum / static_cast<float>(n));
+        orbitalMap_.SetArea(mm.Min, mm.Max, n > 0 ? sum / static_cast<float>(n) : 0.0f);
         mapConsole_ = {};
         mapHover_.clear();
     }
@@ -846,7 +852,20 @@ void NextWanderingGameInstance::EnterFootRoam()
     // time) so the 8x8 CN171-11 rig and the towering Planetary Engine are in view at once.
     glm::vec3 spawnPos(0.0f, 0.0f, 180.0f);
     float spawnYaw = 0.0f;
-    const int spawnTruck = (playerTruckIdx_ >= 0 && static_cast<size_t>(playerTruckIdx_) < convoy_.Count()) ? playerTruckIdx_ : 0;
+    int spawnTruck = (playerTruckIdx_ >= 0 && static_cast<size_t>(playerTruckIdx_) < convoy_.Count()) ? playerTruckIdx_ : 0;
+    if (playerTruckIdx_ < 0 && !config_.RoamStart.empty())
+    {
+        // The take's haul starts at a site of its own (the S-1 garage, not the film's plaza): land
+        // beside the truck parked nearest it.
+        if (const NextWandering::FSiteMarker* site = haul_.FindSite(config_.RoamStart))
+        {
+            float dist = 0.0f;
+            if (const int nearest = FindNearestTruck(site->Position, 1.0e6f, dist); nearest >= 0)
+            {
+                spawnTruck = nearest;
+            }
+        }
+    }
     if (convoy_.Count() > 0)
     {
         const NextWandering::FConvoyPose lead = convoy_.CurrentPose(spawnTruck);
@@ -879,6 +898,10 @@ int NextWanderingGameInstance::FindNearestTruck(const glm::vec3& worldPos, float
     float bestDist = maxDistance;
     for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
     {
+        if (!IsFleetTruck(i))
+        {
+            continue;
+        }
         const glm::vec3 p = (i == active) ? vehicle_.GroundPosition() : convoy_.CurrentPose(i).Position;
         const float d = glm::length(p - worldPos);
         if (d <= bestDist)
@@ -1072,6 +1095,36 @@ void NextWanderingGameInstance::RecoverToGarage()
               3.6f);
 }
 
+void NextWanderingGameInstance::RecoverSuitToGarage()
+{
+    glm::vec3 pos(0.0f);
+    glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f);
+    if (!haul_.GarageSpot(pos, rot))
+    {
+        return;
+    }
+    const glm::vec3 right = rot * glm::vec3(0.0f, 0.0f, 1.0f);
+    pos -= right * 9.0f;
+    pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
+    const glm::vec3 fwd = rot * glm::vec3(1.0f, 0.0f, 0.0f);
+    suitPlayer_.Despawn();
+    suitPlayer_.Spawn(GetEngine().GetPhysicsEngine(), pos, std::atan2(-fwd.x, -fwd.z));
+    cameraHandoff_.Cancel();
+    PushToast("越过井口坠落，救援队把你吊回了调度站", 3.6f);
+}
+
+void NextWanderingGameInstance::LoadTakeHaul()
+{
+    NextWandering::FHaulMapArea area{};
+    area.Min = config_.Map.Min;
+    area.Max = config_.Map.Max;
+    area.PitCenter = config_.Map.PitCenter;
+    area.PitRadius = config_.Map.PitRadius;
+    area.PitBelowY = config_.Map.PitBelowY;
+    haul_.SetMapArea(area);
+    haul_.LoadContracts(config_.Contracts);
+}
+
 // The map has no wall at the edge of the work area: past the warning band the backdrop ranges and
 // the open ice beyond are still drivable. A truck that runs well past the edge is towed back inside,
 // facing the middle of the area, like a garage recovery but without returning its cargo.
@@ -1083,6 +1136,16 @@ void NextWanderingGameInstance::UpdateTruckBounds()
         return;
     }
     const glm::vec3 ground = vehicle_.GroundPosition();
+    if (ground.y < config_.Bounds.FloorY)
+    {
+        // Off the edge of the work area (the S-1 shaft): the rescue crew winches it up to the
+        // garage; like a recovery, the cargo goes back to its depots.
+        RecoverToGarage();
+        vehicleCamera_.Reset(vehicle_);
+        cameraHandoff_.Cancel();
+        PushToast("CN171 越过井口坠落，救援队把它吊回了调度站", 3.6f);
+        return;
+    }
     const glm::vec2 p(ground.x, ground.z);
     const float inside = config_.Bounds.InsideDistance(p);
     truckNearBoundary_ = inside < config_.Bounds.WarningMarginMeters;
@@ -1121,11 +1184,6 @@ void NextWanderingGameInstance::CycleTrackedContract()
 
 void NextWanderingGameInstance::ToggleOrbitalMap()
 {
-    if (IsAntarcticTake())
-    {
-        PushToast("第二段没有全图");
-        return;
-    }
     // Whatever was held (throttle, a sprint) must not keep acting on the truck or the suit below.
     ClearInputState();
     orbitalMap_.Toggle();
@@ -1152,6 +1210,10 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
     const int active = ActiveTruck();
     for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
     {
+        if (!IsFleetTruck(i))
+        {
+            continue;
+        }
         const bool live = (i == active);
         const glm::vec3 pos = live ? vehicle_.GroundPosition() : convoy_.CurrentPose(i).Position;
         const glm::quat rot = live ? vehicle_.BodyRotation() : convoy_.CurrentPose(i).Rotation;
@@ -1730,6 +1792,10 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         footWorld.BoundsMax = config_.Bounds.Max;
         footWorld.BoundsWarningMargin = config_.Bounds.WarningMarginMeters;
         suitPlayer_.Update(dt, footIn, footWorld);
+        if (suitPlayer_.Position().y < config_.Bounds.FloorY)
+        {
+            RecoverSuitToGarage();
+        }
         nearTransporterIdx_ = FindNearestTruck(suitPlayer_.Position(), 12.0f, nearTransporterDist_);
         desiredCam = suitPlayer_.BuildCameraSample();
 
@@ -2050,7 +2116,7 @@ bool NextWanderingGameInstance::OnRenderUI()
         snap.RefuelingNow = refuelingNow_;
     }
 
-    if (sceneReady_ && (mode_ == EMode::Foot || mode_ == EMode::Drive) && !IsAntarcticTake())
+    if (sceneReady_ && (mode_ == EMode::Foot || mode_ == EMode::Drive))
     {
         FillHaulHud(snap.Haul);
         snap.Map.Overlay = orbitalMap_.OverlayAlpha();
@@ -2150,7 +2216,7 @@ void NextWanderingGameInstance::TrackContractFromMap(const std::string& id)
 
 void NextWanderingGameInstance::DriveTruckFromMap(int index)
 {
-    if (index < 0 || index >= static_cast<int>(convoy_.Count()) || index == ActiveTruck())
+    if (index < 0 || index >= static_cast<int>(convoy_.Count()) || index == ActiveTruck() || !IsFleetTruck(index))
     {
         return;
     }
@@ -2608,10 +2674,22 @@ bool NextWanderingGameInstance::CinemaUiVisible() const
     return mode_ == EMode::Shot && (shotClock_.IsPaused() || cinemaInputAge_ < kCinemaUiSeconds);
 }
 
+bool NextWanderingGameInstance::IsFleetTruck(int index) const
+{
+    const NextWandering::FTransporterNodeSet* rig = convoy_.GetTransporter(index);
+    return rig && rig->Fleet;
+}
+
 std::string NextWanderingGameInstance::TruckCode(int index) const
 {
-    // Convoy hull numbers: the player's lead truck is CN171-11, the rest follow on.
-    return fmt::format("CN171-{:02d}", 11 + std::max(0, index));
+    // Convoy hull numbers: the player's lead truck is CN171-11, the rest of the fleet follows on
+    // (film-only trucks take no number).
+    int hull = 11;
+    for (int i = 0; i < index; ++i)
+    {
+        hull += IsFleetTruck(i) ? 1 : 0;
+    }
+    return fmt::format("CN171-{:02d}", hull);
 }
 
 void NextWanderingGameInstance::PushToast(std::string message, float seconds)
@@ -2622,12 +2700,26 @@ void NextWanderingGameInstance::PushToast(std::string message, float seconds)
 void NextWanderingGameInstance::OnInitUI()
 {
     NextGameInstanceBase::OnInitUI();
-    // Contract text goes into the bold fonts' glyph set; the UI's own strings are in UiGlyphs.inl.
-    std::vector<uint8_t> bytes;
-    std::string contracts;
-    if (Utilities::Package::FPackageFileSystem::GetInstance().LoadFile(kContractsPath, bytes))
+    // Contract text of every take goes into the bold fonts' glyph set; the UI's own strings are in
+    // UiGlyphs.inl.
+    NextWandering::FConfig glyphConfig{};
+    glyphConfig.Load(kConfigPath);
+    std::vector<std::string> paths{glyphConfig.Contracts};
+    for (const NextWandering::FTakeConfig& take : glyphConfig.Takes)
     {
-        contracts.assign(bytes.begin(), bytes.end());
+        if (std::find(paths.begin(), paths.end(), take.Contracts) == paths.end())
+        {
+            paths.push_back(take.Contracts);
+        }
+    }
+    std::string contracts;
+    for (const std::string& path : paths)
+    {
+        std::vector<uint8_t> bytes;
+        if (Utilities::Package::FPackageFileSystem::GetInstance().LoadFile(path, bytes))
+        {
+            contracts.append(bytes.begin(), bytes.end());
+        }
     }
     const float uiScale = GetEngine().GetUiHost() ? GetEngine().GetUiHost()->GetUiScale() : 1.0f;
     NextWandering::Ui::LoadFonts(uiScale, contracts);

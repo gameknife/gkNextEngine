@@ -41,6 +41,18 @@ namespace NextWandering
 
         bayCapacity_ = std::max(1, root.value("bayCapacity", 4));
         garageSite_ = JsonString(root, "garage", "garage");
+        convoyCargo_.clear();
+        convoyCargoFrom_.clear();
+        area_ = {};
+        if (const auto it = root.find("area"); it != root.end() && it->is_object())
+        {
+            area_.Code = JsonString(*it, "code", area_.Code);
+            area_.Label = JsonString(*it, "label", area_.Label);
+            area_.Caption = JsonString(*it, "caption", area_.Caption);
+            area_.Title = JsonString(*it, "title", area_.Title);
+            area_.SystemsLabel = JsonString(*it, "systemsLabel", area_.SystemsLabel);
+            area_.Finale = JsonString(*it, "finale", area_.Finale);
+        }
         if (const auto it = root.find("convoyCargo"); it != root.end() && it->is_object())
         {
             convoyCargo_ = JsonString(*it, "type");

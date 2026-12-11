@@ -269,7 +269,10 @@ namespace NextWandering::Antarctic
 
             // Burning southern array floods the polar clouds and ice cap in vivid glacial cyan,
             // kept moderate so the concentric engine rings keep deep high-contrast dark moats.
-            const float uFill = SmoothStep(kFrontFillIn, kFrontFillFull, t);
+            // The first clusters flash the clouds around them at once (reference 67.5 s), the rest of
+            // the hemisphere follows with the ignition wave.
+            const float uFill = std::max(0.55f * SmoothStep(kIgnitionStart, kIgnitionStart + 0.3f, t),
+                                         SmoothStep(kFrontFillIn, kFrontFillFull, t));
             if (uFill > 0.0f)
             {
                 dir = glm::normalize(glm::mix(dir, localUp, uFill));
@@ -296,7 +299,7 @@ namespace NextWandering::Antarctic
         }
         const FExposureDirector city{-0.85f, 0.45f, 0.92f};
         const FExposureDirector climb{-0.60f, 0.30f, 0.28f};
-        const FExposureDirector earthDay{-0.75f, 0.20f, 0.35f};
+        const FExposureDirector earthDay{-0.75f, 0.20f, 1.35f};
         // Lock the night deck EV window negative so auto-exposure never lifts the stormy dark-teal
         // night clouds to mid-grey (finalEV is clamped to [MinEV, MaxEV]).
         const FExposureDirector night{-2.60f, -1.45f, -2.10f};
@@ -310,24 +313,38 @@ namespace NextWandering::Antarctic
         out = lerpDir(out, climb, SmoothStep(kCityDuskOut - 2.0f, kCityDuskOut + 0.5f, t));
         out = lerpDir(out, earthDay, SmoothStep(kEarthSwap - 0.2f, kEarthSwap + 1.0f, t));
         out = lerpDir(out, night, SmoothStep(kSunsetStart, kSunsetEnd + 0.4f, t));
-        return lerpDir(out, array, SmoothStep(kIgnitionStart, kIgnitionStart + 1.5f, t));
+        return lerpDir(out, array, SmoothStep(kIgnitionStart, kIgnitionStart + 0.8f, t));
     }
 
-    glm::vec3 RaisedSunDirection(float t, const glm::vec3& sunDir, const glm::vec3& up)
+    FSunGlare SunGlare(float t)
     {
-        // Keep the sun hugging the oblique planetary limb at 59.5-61.8 s (matching reference 60-61.5 s
-        // where the sun bursts right along the upper-left horizon curve), then drop it cleanly behind
-        // the limb at 61.9-63.3 s.
-        const glm::vec3 upUnit = glm::normalize(up);
+        if (t < 0.0f)
+        {
+            return {};
+        }
+        const float w = SmoothStep(kSunOnLimb - 0.45f, kSunOnLimb + 0.15f, t) * (1.0f - SmoothStep(kSunDiscSetStart + 0.4f, 62.5f, t));
+        return {1.4f * w, 1.0f * w};
+    }
+
+    glm::vec3 RaisedSunDirection(float t, const glm::vec3& sunDir, const glm::vec3& fromCentre, float planetRadius)
+    {
+        // Reference 59.5-62.5 s: the sun is a glare pressed onto the atmosphere limb, entering at the
+        // top-left corner and sliding down along the limb as the camera rolls and pitches, then sinking
+        // behind it at ~62.4 s. Measure the elevation from the geometric horizon seen from the camera
+        // (dip = acos(R / distance)), not from the camera's horizontal, so it stays on the limb while
+        // the altitude changes. The visible limb glow is ~2-3 deg above the geometric horizon.
+        const float distance = glm::length(fromCentre);
+        const glm::vec3 upUnit = fromCentre / std::max(distance, 1e-3f);
         const glm::vec3 tangent = glm::normalize(sunDir - upUnit * glm::dot(sunDir, upUnit));
-        // From ~340 km altitude above R=6371 km, geometric horizon dip is -18.4 deg.
-        // Place the sun at -16.8 deg (just ~1.6 deg above the limb) during 60-61.8 s,
-        // higher (+6 deg) right after swap so the polar clouds stay sunlit, and -26 deg at sunset.
+        const float dip = (planetRadius > 0.0f && distance > planetRadius) ? std::acos(planetRadius / distance)
+                                                                            : glm::radians(18.5f);
+        // Above the frame right after the swap, then down onto the limb as it enters the corner.
         const float elevEarly = glm::radians(6.0f);
-        const float elevLimb = glm::radians(-16.5f);
-        const float elevSet = glm::radians(-28.0f);
-        float elev = glm::mix(elevEarly, elevLimb, SmoothStep(kEarthSwap + 0.6f, 60.0f, t));
-        elev = glm::mix(elev, elevSet, SmoothStep(kSunsetStart, kSunsetEnd, t));
+        // Reference: just clear of the limb glow at 59.5-60.5 s, touching it at 61 s, half sunk at 62 s.
+        float overLimb = glm::mix(glm::radians(7.0f), glm::radians(2.6f), SmoothStep(kSunOnLimb, 61.0f, t));
+        overLimb = glm::mix(overLimb, glm::radians(-0.6f), SmoothStep(kSunDiscSetStart, 62.3f, t));
+        overLimb += glm::radians(-3.5f) * SmoothStep(62.3f, kSunDiscSetEnd, t);
+        const float elev = glm::mix(elevEarly, overLimb - dip, SmoothStep(kEarthSwap + 0.6f, kSunOnLimb, t));
         return glm::normalize(tangent * std::cos(elev) + upUnit * std::sin(elev));
     }
 

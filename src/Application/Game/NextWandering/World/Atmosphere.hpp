@@ -51,6 +51,13 @@ namespace NextWandering
         float CompensationEV = 1.15f;
     };
 
+    // Bloom a take adds on top of the user's bloom settings (a sun glare window); zero = none.
+    struct FSunGlare
+    {
+        float Bloom = 0.0f;
+        float Streak = 0.0f;
+    };
+
     // Shared building blocks of the per-take light directors.
     namespace AtmosphereMath
     {

@@ -46642,7 +46642,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 108,
+          "line": 110,
           "footprint": [
             4.74,
             3.54
@@ -46655,6 +46655,44 @@
           ],
           "triangles": 496,
           "colors": 14,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wa_bucket_wheels",
+          "category": "bucket",
+          "params": "R = 26, gap = 25, ww = 14, n = 12",
+          "paramList": [
+            {
+              "name": "R",
+              "default": "26"
+            },
+            {
+              "name": "gap",
+              "default": "25"
+            },
+            {
+              "name": "ww",
+              "default": "14"
+            },
+            {
+              "name": "n",
+              "default": "12"
+            }
+          ],
+          "line": 582,
+          "footprint": [
+            42.0,
+            54.08
+          ],
+          "height": 27.04,
+          "zMin": -27.04,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 2096,
+          "colors": 117,
           "warnings": 0,
           "ok": true
         },
@@ -46692,7 +46730,7 @@
               "default": "0.004"
             }
           ],
-          "line": 41,
+          "line": 43,
           "ok": false
         },
         {
@@ -46705,7 +46743,7 @@
               "default": "6371"
             }
           ],
-          "line": 46,
+          "line": 48,
           "ok": false
         },
         {
@@ -46718,7 +46756,7 @@
               "default": "1"
             }
           ],
-          "line": 149,
+          "line": 151,
           "footprint": [
             0.91,
             0.63
@@ -46748,7 +46786,7 @@
               "default": "true"
             }
           ],
-          "line": 1255,
+          "line": 1741,
           "footprint": [
             3.0,
             4.6
@@ -46774,7 +46812,7 @@
               "default": "1"
             }
           ],
-          "line": 909,
+          "line": 1395,
           "footprint": [
             1.2,
             4.24
@@ -46816,19 +46854,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 382,
+          "line": 618,
           "footprint": [
-            232.6,
-            499.5
+            232.78,
+            498.04
           ],
           "height": 258.2,
           "zMin": -17.0,
           "center": [
-            81.3,
-            -124.75
+            81.21,
+            -124.02
           ],
-          "triangles": 16188,
-          "colors": 999,
+          "triangles": 48116,
+          "colors": 2388,
           "warnings": 0,
           "ok": true
         },
@@ -46842,7 +46880,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 56,
+          "line": 58,
           "footprint": [
             10.4,
             2.2
@@ -46855,6 +46893,125 @@
           ],
           "triangles": 2600,
           "colors": 22,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wa_mh_body",
+          "category": "mh",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 929,
+          "footprint": [
+            23.46,
+            8.88
+          ],
+          "height": 10.2,
+          "zMin": 3.05,
+          "center": [
+            -0.43,
+            0.0
+          ],
+          "triangles": 688,
+          "colors": 35,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wa_mh_chassis",
+          "category": "mh",
+          "params": "",
+          "paramList": [],
+          "line": 889,
+          "footprint": [
+            22.49,
+            9.5
+          ],
+          "height": 3.91,
+          "zMin": 0.9,
+          "center": [
+            0.21,
+            0.0
+          ],
+          "triangles": 1356,
+          "colors": 19,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wa_mh_deck",
+          "category": "mh",
+          "params": "c",
+          "paramList": [
+            {
+              "name": "c"
+            }
+          ],
+          "line": 967,
+          "footprint": [
+            4.62,
+            9.5
+          ],
+          "height": 8.39,
+          "zMin": 2.89,
+          "center": [
+            9.56,
+            0.0
+          ],
+          "triangles": 1280,
+          "colors": 46,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wa_mh_lights",
+          "category": "mh",
+          "params": "",
+          "paramList": [],
+          "line": 1018,
+          "footprint": [
+            22.41,
+            7.8
+          ],
+          "height": 9.7,
+          "zMin": 1.95,
+          "center": [
+            0.19,
+            0.0
+          ],
+          "triangles": 292,
+          "colors": 16,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wa_mh_load",
+          "category": "mh",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 1037,
+          "footprint": [
+            16.36,
+            7.17
+          ],
+          "height": 9.73,
+          "zMin": 5.7,
+          "center": [
+            -2.0,
+            0.1
+          ],
+          "triangles": 286,
+          "colors": 2,
           "warnings": 0,
           "ok": true
         },
@@ -46896,19 +47053,19 @@
               "default": "\"\""
             }
           ],
-          "line": 574,
+          "line": 871,
           "footprint": [
-            22.2,
-            9.35
+            24.03,
+            9.5
           ],
-          "height": 9.51,
-          "zMin": 0.0,
+          "height": 10.2,
+          "zMin": -0.0,
           "center": [
-            -0.15,
+            -0.14,
             0.0
           ],
-          "triangles": 764,
-          "colors": 27,
+          "triangles": 10366,
+          "colors": 310,
           "warnings": 0,
           "ok": true
         },
@@ -46946,7 +47103,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 623,
+          "line": 1055,
           "footprint": [
             785.25,
             330.87
@@ -46982,7 +47139,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 678,
+          "line": 1110,
           "footprint": [
             4.0,
             41.1
@@ -46995,6 +47152,84 @@
           ],
           "triangles": 72,
           "colors": 6,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wa_belt",
+          "category": "misc",
+          "params": "a, b, w = 4, hood = true, walk = 1",
+          "paramList": [
+            {
+              "name": "a"
+            },
+            {
+              "name": "b"
+            },
+            {
+              "name": "w",
+              "default": "4"
+            },
+            {
+              "name": "hood",
+              "default": "true"
+            },
+            {
+              "name": "walk",
+              "default": "1"
+            }
+          ],
+          "line": 535,
+          "footprint": [
+            0.6,
+            4.8
+          ],
+          "height": 1.1,
+          "zMin": -0.8,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 76,
+          "colors": 4,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wa_crawler",
+          "category": "misc",
+          "params": "L = 20, W = 6, H = 6, seed = 1",
+          "paramList": [
+            {
+              "name": "L",
+              "default": "20"
+            },
+            {
+              "name": "W",
+              "default": "6"
+            },
+            {
+              "name": "H",
+              "default": "6"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 386,
+          "footprint": [
+            20.21,
+            6.12
+          ],
+          "height": 6.1,
+          "zMin": -0.1,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 1100,
+          "colors": 37,
           "warnings": 0,
           "ok": true
         },
@@ -47016,7 +47251,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 194,
+          "line": 196,
           "ok": false
         },
         {
@@ -47037,7 +47272,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 318,
+          "line": 320,
           "footprint": [
             8.79,
             8.18
@@ -47050,6 +47285,82 @@
           ],
           "triangles": 944,
           "colors": 16,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wa_house",
+          "category": "misc",
+          "params": "w = 20, d = 10, h = 7, seed = 1, lit = true, c = [0.26, 0.29, 0.33]",
+          "paramList": [
+            {
+              "name": "w",
+              "default": "20"
+            },
+            {
+              "name": "d",
+              "default": "10"
+            },
+            {
+              "name": "h",
+              "default": "7"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            },
+            {
+              "name": "lit",
+              "default": "true"
+            },
+            {
+              "name": "c",
+              "default": "[0.26, 0.29, 0.33]"
+            }
+          ],
+          "line": 493,
+          "footprint": [
+            21.46,
+            10.42
+          ],
+          "height": 9.78,
+          "zMin": -1.2,
+          "center": [
+            -0.52,
+            0.0
+          ],
+          "triangles": 888,
+          "colors": 51,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wa_louvre",
+          "category": "misc",
+          "params": "w = 2.0, h = 1.2",
+          "paramList": [
+            {
+              "name": "w",
+              "default": "2.0"
+            },
+            {
+              "name": "h",
+              "default": "1.2"
+            }
+          ],
+          "line": 481,
+          "footprint": [
+            2.16,
+            0.15
+          ],
+          "height": 0.68,
+          "zMin": -0.68,
+          "center": [
+            0.0,
+            -0.0
+          ],
+          "triangles": 104,
+          "colors": 7,
           "warnings": 0,
           "ok": true
         },
@@ -47071,7 +47382,7 @@
               "default": "-16"
             }
           ],
-          "line": 251,
+          "line": 253,
           "footprint": [
             35.99,
             36.05
@@ -47088,11 +47399,74 @@
           "ok": true
         },
         {
+          "name": "wa_rail",
+          "category": "misc",
+          "params": "a, b, h = 1.1, step = 2.0, c = we_HAZARD()",
+          "paramList": [
+            {
+              "name": "a"
+            },
+            {
+              "name": "b"
+            },
+            {
+              "name": "h",
+              "default": "1.1"
+            },
+            {
+              "name": "step",
+              "default": "2.0"
+            },
+            {
+              "name": "c",
+              "default": "we_HAZARD()"
+            }
+          ],
+          "line": 427,
+          "footprint": [
+            0.08,
+            0.09
+          ],
+          "height": 1.1,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            -0.0
+          ],
+          "triangles": 40,
+          "colors": 1,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wa_stair",
+          "category": "misc",
+          "params": "a, b, w = 1.0, rail = true",
+          "paramList": [
+            {
+              "name": "a"
+            },
+            {
+              "name": "b"
+            },
+            {
+              "name": "w",
+              "default": "1.0"
+            },
+            {
+              "name": "rail",
+              "default": "true"
+            }
+          ],
+          "line": 440,
+          "ok": false
+        },
+        {
           "name": "wa_substation",
           "category": "misc",
           "params": "",
           "paramList": [],
-          "line": 1201,
+          "line": 1687,
           "footprint": [
             34.14,
             48.07
@@ -47140,8 +47514,54 @@
               "default": "[0, 0, 1]"
             }
           ],
-          "line": 360,
+          "line": 362,
           "ok": false
+        },
+        {
+          "name": "wa_windows",
+          "category": "misc",
+          "params": "L = 12, n = 4, h = 1.2, w = 1.6, lit = true, seed = 1",
+          "paramList": [
+            {
+              "name": "L",
+              "default": "12"
+            },
+            {
+              "name": "n",
+              "default": "4"
+            },
+            {
+              "name": "h",
+              "default": "1.2"
+            },
+            {
+              "name": "w",
+              "default": "1.6"
+            },
+            {
+              "name": "lit",
+              "default": "true"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 460,
+          "footprint": [
+            10.8,
+            0.12
+          ],
+          "height": 0.7,
+          "zMin": -0.7,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 176,
+          "colors": 8,
+          "warnings": 0,
+          "ok": true
         },
         {
           "name": "wa_ore_mound",
@@ -47169,7 +47589,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 702,
+          "line": 1134,
           "footprint": [
             87.95,
             56.61
@@ -47197,7 +47617,7 @@
               "name": "tris"
             }
           ],
-          "line": 244,
+          "line": 246,
           "ok": false
         },
         {
@@ -47214,7 +47634,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 202,
+          "line": 204,
           "footprint": [
             5.2,
             2.52
@@ -47256,7 +47676,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 272,
+          "line": 274,
           "footprint": [
             36.16,
             36.16
@@ -47290,7 +47710,7 @@
               "default": "140"
             }
           ],
-          "line": 964,
+          "line": 1450,
           "footprint": [
             139.0,
             36.4
@@ -47324,7 +47744,7 @@
               "default": "140"
             }
           ],
-          "line": 1036,
+          "line": 1522,
           "footprint": [
             135.7,
             54.24
@@ -47358,7 +47778,7 @@
               "default": "-122"
             }
           ],
-          "line": 929,
+          "line": 1415,
           "footprint": [
             231.74,
             168.87
@@ -47392,7 +47812,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 887,
+          "line": 1373,
           "footprint": [
             4040.0,
             4040.0
@@ -47418,19 +47838,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 726,
+          "line": 1160,
           "footprint": [
             307.8,
-            95.0
+            96.46
           ],
           "height": 181.8,
           "zMin": -10.0,
           "center": [
             0.0,
-            0.0
+            -0.13
           ],
-          "triangles": 6472,
-          "colors": 403,
+          "triangles": 25992,
+          "colors": 1329,
           "warnings": 0,
           "ok": true
         },
@@ -47464,7 +47884,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 766,
+          "line": 1252,
           "footprint": [
             122.23,
             362.24
@@ -47518,7 +47938,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 830,
+          "line": 1316,
           "footprint": [
             123.61,
             396.24
@@ -47535,6 +47955,49 @@
           "ok": true
         },
         {
+          "name": "wa_shell_detail",
+          "category": "shell",
+          "params": "w, d, h, seed = 1, win = true, rail = true",
+          "paramList": [
+            {
+              "name": "w"
+            },
+            {
+              "name": "d"
+            },
+            {
+              "name": "h"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            },
+            {
+              "name": "win",
+              "default": "true"
+            },
+            {
+              "name": "rail",
+              "default": "true"
+            }
+          ],
+          "line": 556,
+          "footprint": [
+            0.68,
+            4.0
+          ],
+          "height": 1.13,
+          "zMin": -0.75,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 496,
+          "colors": 20,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "wa_spoil_dump",
           "category": "spoil",
           "params": "seed = 5",
@@ -47544,7 +48007,7 @@
               "default": "5"
             }
           ],
-          "line": 1055,
+          "line": 1541,
           "footprint": [
             80.64,
             73.21
@@ -47565,7 +48028,7 @@
           "category": "substation",
           "params": "",
           "paramList": [],
-          "line": 1237,
+          "line": 1723,
           "footprint": [
             4.6,
             3.9
@@ -47591,7 +48054,7 @@
               "default": "22"
             }
           ],
-          "line": 1186,
+          "line": 1672,
           "footprint": [
             130.0,
             163.01
@@ -47617,7 +48080,7 @@
               "default": "22"
             }
           ],
-          "line": 1155,
+          "line": 1641,
           "footprint": [
             17.6,
             5.85
@@ -47638,7 +48101,7 @@
           "category": "thaw",
           "params": "",
           "paramList": [],
-          "line": 1126,
+          "line": 1612,
           "footprint": [
             5.24,
             9.8
@@ -47659,7 +48122,7 @@
           "category": "thaw",
           "params": "",
           "paramList": [],
-          "line": 1136,
+          "line": 1622,
           "footprint": [
             22.43,
             84.42
@@ -47680,7 +48143,7 @@
           "category": "thaw",
           "params": "",
           "paramList": [],
-          "line": 1089,
+          "line": 1575,
           "footprint": [
             50.6,
             94.6
@@ -47710,19 +48173,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 539,
+          "line": 824,
           "footprint": [
-            89.49,
-            37.0
+            93.76,
+            36.16
           ],
-          "height": 50.0,
+          "height": 54.3,
           "zMin": -5.0,
           "center": [
-            17.75,
+            19.72,
             0.0
           ],
-          "triangles": 4336,
-          "colors": 270,
+          "triangles": 12688,
+          "colors": 607,
           "warnings": 0,
           "ok": true
         },
@@ -47744,19 +48207,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 484,
+          "line": 747,
           "footprint": [
-            255.57,
-            118.03
+            262.0,
+            125.11
           ],
           "height": 128.66,
           "zMin": -7.18,
           "center": [
-            14.23,
-            15.65
+            11.01,
+            12.31
           ],
-          "triangles": 8644,
-          "colors": 534,
+          "triangles": 27164,
+          "colors": 1310,
           "warnings": 0,
           "ok": true
         },
@@ -47786,19 +48249,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 749,
+          "line": 1221,
           "footprint": [
-            22.0,
-            10.0
+            29.35,
+            14.95
           ],
-          "height": 7.3,
+          "height": 9.78,
           "zMin": -4.0,
           "center": [
-            0.0,
-            0.0
+            -3.43,
+            -0.77
           ],
-          "triangles": 24,
-          "colors": 2,
+          "triangles": 1028,
+          "colors": 61,
           "warnings": 0,
           "ok": true
         }

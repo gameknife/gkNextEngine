@@ -20,13 +20,15 @@ namespace NextWandering::AntarcticStages
     constexpr float kEarthSwap = 57.5f;        // ground layer -> Earth layer
     constexpr float kAuroraVeilOut = 58.6f;
     constexpr float kAuroraOut = 64.8f;        // ribbon aurora fades as camera enters deep night
-    constexpr float kSunsetStart = 61.9f;      // sun sits on the oblique limb at 60-61.8 s, then sets
-    constexpr float kSunsetEnd = 63.3f;        // surface enters dark-teal night cloud deck
-    constexpr float kSunVisibleEnd = 63.2f;
+    constexpr float kSunOnLimb = 59.4f;        // sun glare pressed onto the limb as it enters the top-left corner
+    constexpr float kSunDiscSetStart = 61.5f;  // glare slides down the limb until ~62 s, sinks behind it by 62.6 s
+    constexpr float kSunDiscSetEnd = 62.9f;
+    constexpr float kSunsetStart = 61.8f;      // light on the cloud deck fades as the sun sets (reference 61-65 s)
+    constexpr float kSunsetEnd = 65.0f;        // surface enters dark-teal night cloud deck
     constexpr float kIgnitionStart = 67.25f;   // first engine clusters burst beside/ahead of the camera
     constexpr float kIgnitionWaveEnd = 70.8f;  // entire southern polar array burning
     constexpr float kLimbFadeOutStart = 67.8f; // retire the geometric limb ring once plasma spikes silhouette the globe
     constexpr float kLimbFadeOutEnd = 68.8f;
-    constexpr float kFrontFillIn = 68.0f;      // burning hemisphere lights the polar clouds cyan-teal
+    constexpr float kFrontFillIn = 67.4f;      // burning hemisphere lights the polar clouds cyan-teal
     constexpr float kFrontFillFull = 71.5f;
 }

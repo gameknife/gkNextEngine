@@ -6,6 +6,8 @@
 //
 // 布局约定（SCAD 米制，x 东、y 北、z 上）见 assets/scad/source/wandering/longtake_antarctic.scad。
 // 货运地图站点建筑（吊装门机、排土场、热融站、监测站、变电站、井口护栏）在第 9 节。
+// 矿区机械与台地建筑共用的细节件（履带、护栏、斜梯、窗带、百叶、机房、输送带、斗轮）在第 4 节开头；
+// 大量实例化的件里，材质印花只用固定 seed（每组印花参数各烘一张纹理）。
 // 游戏按模块名绑定的标记件：
 //   wa_cloud_anchor  局部云层锚点（kind / outer / half / inner / edge / ext / noise 写进节点 metadata）
 //   wa_earth_layer   地球层根节点（R = 地球半径，1:1000），子节点是地球、晨昏光环、太阳与星空
@@ -376,75 +378,311 @@ module wa_truss(a, b, w = 6, n = 10, rc = 0.45, rw = 0.22, up = [0, 0, 1])
     }
 }
 
+// ---- 细节件：履带、栏杆、梯子、窗带、百叶、机房（矿区机械与台地建筑共用，尺度由参数给） ----
+
+// 履带总成（局部原点 = 履带接地面中心，沿 X；L 长、W 宽、H 高）：
+//   链板环带（两端绕驱动轮 / 导向轮）+ 上下两排履带板齿 + 端部包角齿，环内是履带架、支重轮、托链轮、
+//   张紧油缸；两端轮毂盖刷警示黄。
+module wa_crawler(L = 20, W = 6, H = 6, seed = 1)
+{
+    r = H / 2;
+    x0 = L / 2 - r;
+    np = max(8, min(34, round(2 * x0 / (H * 0.30))));
+    pitch = 2 * x0 / np;
+    nw = max(3, min(9, round(2 * x0 / (r * 1.15))));
+    we_m_plate([0.12, 0.125, 0.135], s = max(1.6, H * 0.5), rows = 1, cols = 4, chip = 0.05, frost = 0.0, seed = 2)
+    {
+        difference()
+        {
+            hull() for (sx = [-x0, x0]) translate([sx, 0, r]) rotate([90, 0, 0]) cylinder(r = r, h = W, center = true, $fn = 16);
+            hull() for (sx = [-x0, x0]) translate([sx, 0, r]) rotate([90, 0, 0]) cylinder(r = r * 0.86, h = W + 0.2, center = true, $fn = 16);
+        }
+        for (i = [0 : np - 1], z = [H * 0.006, H * 0.994])
+            translate([-x0 + (i + 0.5) * pitch, 0, z]) we_boxc([pitch * 0.42, W * 1.02, H * 0.045]);
+        for (sx = [-1, 1], a = [-60 : 30 : 60])
+            translate([sx * x0, 0, r]) rotate([0, sx * a, 0]) translate([sx * r * 0.99, 0, 0]) we_boxc([H * 0.045, W * 1.02, pitch * 0.42]);
+    }
+    we_m_plate([0.15, 0.16, 0.18], s = max(1.6, H * 0.6), rows = 1, cols = 3, chip = 0.12, frost = 0.06, seed = 1)
+    {
+        translate([0, 0, r]) we_boxc([2 * x0, W * 0.62, H * 0.42]);
+        // 履带架侧面减重孔加强筋
+        for (i = [1 : nw - 1], sy = [-1, 1])
+            translate([-x0 + i * 2 * x0 / nw, sy * W * 0.315, r]) we_boxc([H * 0.05, H * 0.04, H * 0.40]);
+    }
+    we_m_metal([0.30, 0.31, 0.32], r = 0.5)
+    {
+        for (sx = [-x0, x0]) translate([sx, 0, r]) rotate([90, 0, 0]) cylinder(r = r * 0.8, h = W * 0.9, center = true, $fn = 14);
+        for (i = [0 : nw - 1])
+            translate([-x0 + (i + 0.5) * 2 * x0 / nw, 0, r * 0.38]) rotate([90, 0, 0]) cylinder(r = r * 0.26, h = W * 0.86, center = true, $fn = 10);
+        for (i = [1 : 2])
+            translate([-x0 + i * 2 * x0 / 3, 0, H - r * 0.32]) rotate([90, 0, 0]) cylinder(r = r * 0.16, h = W * 0.5, center = true, $fn = 8);
+    }
+    we_m_chrome() translate([x0 * 0.55, 0, r * 1.15]) rotate([0, 90, 0]) cylinder(r = r * 0.08, h = x0 * 0.55, center = true, $fn = 8);
+    we_m_paint(we_HAZARD())
+        for (sx = [-x0, x0], sy = [-1, 1])
+            translate([sx, sy * W * 0.46, r]) rotate([90, 0, 0]) cylinder(r = r * 0.32, h = W * 0.04, center = true, $fn = 12);
+}
+
+// 护栏：a → b 两点之间的立柱 + 扶手 + 中横杆 + 踢脚（警示黄漆）
+module wa_rail(a, b, h = 1.1, step = 2.0, c = we_HAZARD())
+{
+    L = norm(b - a);
+    n = max(1, min(30, round(L / step)));
+    we_m_paint(c)
+    {
+        for (i = [0 : n]) let (p = a + (b - a) * i / n) translate(p) cylinder(r = 0.045, h = h, $fn = 5);
+        we_link(a + [0, 0, h], b + [0, 0, h], 0.04, 5);
+        we_link(a + [0, 0, h * 0.52], b + [0, 0, h * 0.52], 0.03, 5);
+    }
+}
+
+// 斜梯：a（下端）→ b（上端），宽 w：两侧槽钢梯梁 + 踏板 + 两侧扶手
+module wa_stair(a, b, w = 1.0, rail = true)
+{
+    d = b - a;
+    hz = abs(d[2]);
+    n = max(3, min(40, round(hz / 0.26)));
+    side = wa_unit(wa_cross(d, [0, 0, 1]) + [1e-6, 0, 0]);
+    we_m_steel(we_STEELD(), s = 1.2)
+    {
+        for (s = [-1, 1]) we_link(a + side * s * w / 2, b + side * s * w / 2, 0.07, 4);
+        for (i = [1 : n - 1])
+            let (p = a + d * i / n)
+                we_link(p - side * w / 2, p + side * w / 2, 0.045, 4);
+    }
+    if (rail)
+        we_m_paint(we_HAZARD())
+            for (s = [-1, 1])
+                we_link(a + side * s * w / 2 + [0, 0, 1.0], b + side * s * w / 2 + [0, 0, 1.0], 0.035, 5);
+}
+
+// 一排窗（局部原点 = 窗带中心，窗面朝 -Y）：带框玻璃，lit 时部分窗透出暖光
+module wa_windows(L = 12, n = 4, h = 1.2, w = 1.6, lit = true, seed = 1)
+{
+    we_m_metal([0.10, 0.105, 0.11], r = 0.5)
+        for (i = [0 : n - 1])
+            translate([-L / 2 + (i + 0.5) * L / n, 0, 0]) difference()
+            {
+                we_boxc([w + 0.2, 0.12, h + 0.2]);
+                we_boxc([w, 0.3, h]);
+            }
+    we_m_glass()
+        for (i = [0 : n - 1])
+            if (!lit || we_rnd(seed * 31 + i, 3) != 0)
+                translate([-L / 2 + (i + 0.5) * L / n, 0.02, 0]) we_boxc([w, 0.05, h]);
+    if (lit)
+        we_m_emit(we_LAMP_WARM(), e = 7.0)
+            for (i = [0 : n - 1])
+                if (we_rnd(seed * 31 + i, 3) == 0)
+                    translate([-L / 2 + (i + 0.5) * L / n, 0.02, 0]) we_boxc([w, 0.05, h]);
+}
+
+// 百叶通风口（局部原点 = 中心，朝 -Y）
+module wa_louvre(w = 2.0, h = 1.2)
+{
+    we_m_metal([0.20, 0.21, 0.23], r = 0.55)
+    {
+        difference() { we_boxc([w + 0.16, 0.14, h + 0.16]); we_boxc([w, 0.3, h]); }
+        for (z = [-h / 2 + 0.1 : 0.2 : h / 2 - 0.05])
+            translate([0, -0.02, z]) rotate([30, 0, 0]) we_boxc([w, 0.03, 0.18]);
+    }
+}
+
+// 工业机房（局部原点 = 地面中心，w 沿 X、d 沿 Y、h 高）：混凝土勒脚 + 瓦楞钢墙 + 角柱 + 女儿墙与积雪屋面、
+//   两长边窗带、-X 端门（雨棚 + 台阶）、+X 端百叶、屋顶空调机组 / 风帽 / 排气管、落水管
+module wa_house(w = 20, d = 10, h = 7, seed = 1, lit = true, c = [0.26, 0.29, 0.33])
+{
+    we_m_conc(we_CONC(), s = 3.0) translate([0, 0, -1.2]) we_slab([w + 0.4, d + 0.4, 1.7]);
+    we_m_corrugated(c, s = 2.6, ribs = 18, rust = 0.0, seed = seed % 2) translate([0, 0, 0.5]) we_slab([w, d, h - 0.5]);
+    we_m_plate(we_STEELD(), s = 2.0, rows = 2, cols = 1, chip = 0.1, frost = 0.12, seed = 3)
+    {
+        for (sx = [-1, 1], sy = [-1, 1]) translate([sx * w / 2, sy * d / 2, 0.5]) we_slab([0.42, 0.42, h + 0.1]);
+        for (x = [-w / 2 + 6 : 6 : w / 2 - 3], sy = [-1, 1]) translate([x, sy * (d / 2 + 0.06), 0.5]) we_slab([0.26, 0.16, h - 0.5]);
+        // 女儿墙压顶
+        for (sy = [-1, 1]) translate([0, sy * d / 2, h]) we_slab([w + 0.3, 0.3, 0.55]);
+        for (sx = [-1, 1]) translate([sx * w / 2, 0, h]) we_slab([0.3, d + 0.3, 0.55]);
+    }
+    we_m_snow(we_SNOW(), s = 3.0) translate([0, 0, h]) we_slab([w - 0.3, d - 0.3, 0.38]);
+    nwin = max(1, floor(w / 4.5));
+    for (sy = [-1, 1])
+        translate([0, sy * (d / 2 + 0.05), h * 0.62]) rotate([0, 0, sy > 0 ? 180 : 0])
+            wa_windows(L = w - 3.0, n = nwin, h = min(1.3, h * 0.2), w = 1.7, lit = lit, seed = seed + (sy > 0 ? 7 : 0));
+    // 门 + 雨棚 + 台阶
+    we_m_steel([0.20, 0.22, 0.25], s = 1.0)
+    {
+        translate([-w / 2 - 0.06, -d * 0.18, 0.5]) we_slab([0.12, 1.3, 2.3]);
+        translate([-w / 2 - 0.6, -d * 0.18, 3.0]) rotate([0, 8, 0]) we_boxc([1.3, 2.1, 0.12]);
+        for (k = [0 : 1]) translate([-w / 2 - 0.5 - k * 0.35, -d * 0.18, 0.18 - k * 0.2]) we_boxc([0.4 + k * 0.35, 1.6, 0.18]);
+    }
+    we_m_emit(we_LAMP_WARM(), e = lit ? 14.0 : 0.0) translate([-w / 2 - 0.12, -d * 0.18, 2.95]) we_boxc([0.08, 0.4, 0.14]);
+    translate([w / 2 + 0.08, 0, h * 0.45]) rotate([0, 0, 90]) wa_louvre(w = min(d * 0.5, 3.0), h = min(h * 0.35, 2.0));
+    // 屋顶设备
+    we_m_plate([0.40, 0.42, 0.44], s = 1.2, rows = 1, cols = 2, chip = 0.05, frost = 0.08, seed = 5)
+    {
+        translate([w * 0.22, -d * 0.12, h + 0.38]) we_slab([2.4, 1.6, 1.1]);
+        translate([-w * 0.25, d * 0.15, h + 0.38]) cylinder(r = 0.45, h = 1.0, $fn = 10);
+    }
+    we_m_metal([0.12, 0.12, 0.13], r = 0.5)
+    {
+        translate([w * 0.22, -d * 0.12 - 0.81, h + 0.93]) we_boxc([1.6, 0.04, 0.7]);
+        translate([-w * 0.32, -d * 0.2, h + 0.38]) cylinder(r = 0.14, h = 2.4, $fn = 8);
+        for (sx = [-1, 1]) translate([sx * (w / 2 - 0.4), -d / 2 - 0.12, 0.5]) cylinder(r = 0.07, h = h, $fn = 6);
+    }
+}
+
+// 输送机皮带段：a → b（两端都在桁架顶面中心），带宽 w：黑色胶带 + 下层回程带 + 半圆防雪罩（每隔一段开窗）
+//   + 一侧检修走道与护栏；托辊架隐含在罩下
+module wa_belt(a, b, w = 4, hood = true, walk = 1)
+{
+    d = b - a;
+    side = wa_unit(wa_cross(d, [0, 0, 1]) + [1e-6, 0, 0]);
+    we_m_tire(1.4)
+    {
+        hull() { translate(a) we_boxc([0.6, w, 0.25]); translate(b) we_boxc([0.6, w, 0.25]); }
+    }
+    if (hood)
+        we_m_corrugated([0.40, 0.42, 0.44], s = 2.0, ribs = 14, rust = 0.0, seed = 4)
+            hull() { translate(a + [0, 0, 0.9]) we_boxc([0.6, w + 0.8, 1.6]); translate(b + [0, 0, 0.9]) we_boxc([0.6, w + 0.8, 1.6]); }
+    if (walk != 0)
+    {
+        we_m_steel(we_STEELD(), s = 1.5)
+            hull() { translate(a + side * walk * (w / 2 + 1.0) - [0, 0, 0.3]) we_boxc([0.6, 1.2, 0.12]);
+                     translate(b + side * walk * (w / 2 + 1.0) - [0, 0, 0.3]) we_boxc([0.6, 1.2, 0.12]); }
+        wa_rail(a + side * walk * (w / 2 + 1.6) - [0, 0, 0.3], b + side * walk * (w / 2 + 1.6) - [0, 0, 0.3], h = 1.1, step = 6);
+    }
+}
+
+// 巨型机械立面细节：在一个 w × d × h（底面中心原点）机壳的四面挂百叶、窗带、竖肋，并在顶面挂一圈护栏
+module wa_shell_detail(w, d, h, seed = 1, win = true, rail = true)
+{
+    // 竖向加劲肋
+    we_m_plate(we_STEELD(), s = 3.0, rows = 2, cols = 1, chip = 0.1, frost = 0.12, seed = 3)
+    {
+        for (x = [-w / 2 + 4 : 6 : w / 2 - 2], sy = [-1, 1]) translate([x, sy * (d / 2 + 0.12), 0]) we_slab([0.4, 0.3, h]);
+        for (y = [-d / 2 + 4 : 6 : d / 2 - 2], sx = [-1, 1]) translate([sx * (w / 2 + 0.12), y, 0]) we_slab([0.3, 0.4, h]);
+    }
+    // 百叶
+    for (x = [-w / 2 + 7 : 12 : w / 2 - 4], sy = [-1, 1])
+        translate([x, sy * (d / 2 + 0.2), h * 0.35]) rotate([0, 0, sy > 0 ? 180 : 0]) wa_louvre(w = 3.2, h = min(2.4, h * 0.3));
+    if (win)
+        for (sx = [-1, 1])
+            translate([sx * (w / 2 + 0.2), 0, h * 0.72]) rotate([0, 0, sx > 0 ? 90 : -90])
+                wa_windows(L = d - 4, n = max(2, floor(d / 4.5)), h = 1.3, w = 1.8, lit = true, seed = seed + (sx > 0 ? 3 : 0));
+    if (rail)
+    {
+        wa_rail([-w / 2 + 0.3, -d / 2 + 0.3, h], [w / 2 - 0.3, -d / 2 + 0.3, h], step = 3);
+        wa_rail([-w / 2 + 0.3, d / 2 - 0.3, h], [w / 2 - 0.3, d / 2 - 0.3, h], step = 3);
+        wa_rail([-w / 2 + 0.3, -d / 2 + 0.3, h], [-w / 2 + 0.3, d / 2 - 0.3, h], step = 3);
+        wa_rail([w / 2 - 0.3, -d / 2 + 0.3, h], [w / 2 - 0.3, d / 2 - 0.3, h], step = 3);
+    }
+}
+
+// 双斗轮滚筒（局部原点 = 轮轴中心，轴沿 X；R 轮半径、n 每轮斗数）：两只轮缘 + 辐条 + 中心轮毂、
+//   每轮一圈带三齿的铲斗、轮毂盖警示黄
+module wa_bucket_wheels(R = 26, gap = 25, ww = 14, n = 12)
+{
+    for (sx = [-1, 1])
+        translate([sx * gap / 2, 0, 0])
+        {
+            we_m_plate([0.18, 0.19, 0.21], s = 5.0, rows = 2, cols = 3, chip = 0.14, frost = 0.1, seed = sx > 0 ? 61 : 63)
+            {
+                rotate([0, 90, 0]) difference()
+                {
+                    cylinder(r = R * 0.86, h = ww, center = true, $fn = 24);
+                    cylinder(r = R * 0.76, h = ww + 1, center = true, $fn = 24);
+                }
+                for (a = [0 : 45 : 315]) rotate([a, 0, 0]) translate([0, 0, R * 0.42]) we_boxc([ww * 0.3, 1.4, R * 0.74]);
+            }
+            for (k = [0 : n - 1])
+                rotate([k * 360 / n, 0, 0]) translate([0, 0, R * 0.9])
+                {
+                    we_m_plate([0.26, 0.24, 0.20], s = 3.0, rows = 1, cols = 2, chip = 0.2, frost = 0.15, seed = 65)
+                        hull()
+                        {
+                            translate([0, 0, -R * 0.06]) we_boxc([ww * 0.9, R * 0.22, 0.4]);
+                            translate([0, R * 0.06, R * 0.08]) we_boxc([ww * 0.9, R * 0.12, 0.4]);
+                        }
+                    we_m_metal([0.50, 0.51, 0.52], r = 0.35)
+                        for (t = [-1, 0, 1]) translate([t * ww * 0.3, -R * 0.12, R * 0.1]) rotate([-30, 0, 0]) we_boxc([0.9, 0.7, 2.0]);
+                }
+            we_m_paint(we_HAZARD()) rotate([0, 90, 0]) cylinder(r = R * 0.18, h = ww + 0.6, center = true, $fn = 14);
+        }
+    we_m_grime([0.14, 0.145, 0.155], s = 3.0) rotate([0, 90, 0]) cylinder(r = R * 0.28, h = gap + ww + 3, center = true, $fn = 16);
+}
+
 // 1 号超级履带双塔掘进机（参考 26-31.5 s 左侧巨无霸前景主机）：
 //   局部原点 = 双塔主架底部地面
 //   +Y = 朝向井口方向；-Y = 朝向镜头方向延伸的 320 m 超长斜履带机身与斗轮前端；+X = 向右水平伸出的长输送臂
+//   主塔下两条 86 m 履带、机身下两组行走台车（履带 + 格构支腿）；主承台四面百叶 / 窗带 / 环形走道，
+//   上面是带窗的控制楼；机身两只机壳挂百叶与窗带；前端双斗轮带铲斗与斗齿；侧臂与副臂上有输送带与防雪罩
 module wa_mega_digger(seed = 1, tower_h = 245, body_len = 330, side_arm = 175, collision = "none")
 {
+    y1 = -body_len * 0.42;
+    y2 = -body_len * 0.82;
     gk_flatten()
     {
-        // 主塔下方超重型双排履带底座（下探 -20 m 贴合斜坡）
-        we_m_grime([0.13, 0.14, 0.16], s = 5.0)
+        // 主塔下两条巨型履带（垫块下探到 -10 m 贴合斜坡）+ 机身下两组行走台车
+        for (sx = [-26, 26])
         {
+            translate([sx, 0, 0]) rotate([0, 0, 90]) wa_crawler(L = 86, W = 18, H = 18, seed = seed + 1);
+            translate([sx * 0.95, y1, -4]) rotate([0, 0, 90]) wa_crawler(L = 68, W = 14, H = 14, seed = seed + 2);
+            translate([sx * 0.78, y2, -7]) rotate([0, 0, 90]) wa_crawler(L = 54, W = 12, H = 12, seed = seed + 3);
+        }
+        we_m_plate([0.12, 0.125, 0.135], s = 8.0, rows = 3, cols = 4, chip = 0.05, frost = 0.0, seed = 2)
             for (sx = [-26, 26])
             {
-                translate([sx, 0, 4]) we_boxc([18, 86, 28]);
-                translate([sx, -body_len * 0.42, -2]) we_boxc([14, 68, 24]);
-                translate([sx * 0.78, -body_len * 0.82, -6]) we_boxc([12, 54, 22]);
+                translate([sx, 0, -10]) we_slab([16, 80, 10.2]);
+                translate([sx * 0.95, y1, -14]) we_slab([12, 62, 10.2]);
+                translate([sx * 0.78, y2, -17]) we_slab([10, 48, 10.2]);
             }
-            // 主机身承台与控制大楼
-            translate([0, -18, 28]) we_boxc([64, 96, 22]);
-            translate([0, -10, 50]) we_boxc([54, 60, 16]);
+        // 主承台（承台底 17 m、顶 39 m）+ 四面细节 + 外挑环形走道与通往地面的斜梯
+        we_m_plate([0.17, 0.18, 0.20], s = 8.0, rows = 3, cols = 3, chip = 0.1, frost = 0.0, seed = seed + 4)
+        {
+            translate([0, -18, 17]) we_slab([64, 96, 22]);
+            for (sx = [-26, 26]) translate([sx, 0, 17.5]) we_boxc([12, 30, 1.2]);
+            translate([0, -18, 38.6]) we_slab([70, 102, 0.5]);
         }
+        translate([0, -18, 17]) wa_shell_detail(64, 96, 22, seed = seed + 5, win = true, rail = false);
+        wa_rail([-35, -69, 39.1], [35, -69, 39.1], step = 3.5);
+        wa_rail([-35, 33, 39.1], [35, 33, 39.1], step = 3.5);
+        for (sx = [-35, 35]) wa_rail([sx, -69, 39.1], [sx, 33, 39.1], step = 3.5);
+        wa_stair([36, -40, 0.2], [36, -10, 17.0], w = 1.6);
+        wa_stair([36, -10, 17.0], [36, 12, 39.0], w = 1.6);
+        // 控制楼（窗带 + 门 + 屋顶机组）
+        translate([0, -10, 39]) rotate([0, 0, 90]) wa_house(w = 60, d = 54, h = 19, seed = seed + 6, c = [0.24, 0.26, 0.29]);
+
         // 重钢巨型结构：高耸双柱门式主塔 + 超长斜向机身栈桥 + 侧向水平输送臂 + 密集拉索
         we_m_steel([0.16, 0.175, 0.195], s = 6.0)
         {
-            // 双柱巨型门式格构主塔（高 ~245 m，间距 42 m）
             wa_truss([-21, 0, 32], [-21, 8, tower_h], w = 18, n = 15, rc = 1.15, rw = 0.52);
             wa_truss([21, 0, 32], [21, 8, tower_h], w = 18, n = 15, rc = 1.15, rw = 0.52);
-            // 门式横梁与中间交叉加固桁架
             for (zh = [tower_h * 0.36, tower_h * 0.66, tower_h - 10])
                 wa_truss([-28, 4, zh], [28, 4, zh], w = 12, n = 6, rc = 0.95, rw = 0.45);
             we_link([-21, 4, tower_h * 0.36], [21, 4, tower_h * 0.66], r = 0.8, fn = 4);
             we_link([21, 4, tower_h * 0.36], [-21, 4, tower_h * 0.66], r = 0.8, fn = 4);
             we_link([-21, 6, tower_h * 0.66], [21, 8, tower_h - 10], r = 0.8, fn = 4);
             we_link([21, 6, tower_h * 0.66], [-21, 8, tower_h - 10], r = 0.8, fn = 4);
-            // 塔顶天车滑轮门梁
-            translate([0, 8, tower_h + 6]) we_boxc([68, 22, 10]);
 
-            // 朝 -Y（面向镜头/西南方）延伸的 330 m 巨型双轨履带机身长廊（参考 28-30 s 前景巨大斜机身！）
             wa_truss([-17, -25, 44], [-13, -body_len, 28], w = 16, n = 18, rc = 1.15, rw = 0.54);
             wa_truss([17, -25, 44], [13, -body_len, 28], w = 16, n = 18, rc = 1.15, rw = 0.54);
-            for (k = [1 : 7])
+            // 行走台车格构支腿：台车顶 → 机身桁架底
+            for (sx = [-1, 1])
             {
-                fy = -25 - (body_len - 25) * k / 8;
-                fz = 44 - 16 * k / 8;
-                translate([0, fy, fz]) we_boxc([44, 10, 15]);
+                wa_truss([sx * 24.7, y1, 10], [sx * 15.6, y1, 31], w = 6, n = 4, rc = 0.6, rw = 0.28);
+                wa_truss([sx * 20.3, y2, 5], [sx * 13.4, y2, 24], w = 5, n = 4, rc = 0.55, rw = 0.26);
+            }
+            // 斗轮臂头：两块侧板夹住轮轴
+            for (sx = [-1, 1]) hull()
+            {
+                translate([sx * 18, -body_len + 6, 28]) we_boxc([2.0, 12, 16]);
+                translate([sx * 18, -body_len - 16, 26]) rotate([0, 90, 0]) cylinder(r = 6, h = 2.0, center = true, $fn = 12);
             }
 
-            // 前端巨型圆弧采掘机头 / 双斗轮滚筒（位于 y = -body_len）
-            translate([0, -body_len - 16, 26]) rotate([0, 90, 0])
-            {
-                difference()
-                {
-                    cylinder(r = 26, h = 40, center = true, $fn = 20);
-                    cylinder(r = 16, h = 44, center = true, $fn = 20);
-                }
-                cylinder(r = 8, h = 44, center = true, $fn = 12);
-                for (a = [0 : 30 : 330])
-                    rotate([0, 0, a]) translate([25, 0, 0]) we_boxc([7, 5, 40]);
-            }
-
-            // 朝 +X（画面右侧）水平伸出的超长悬臂输送桁架（参考 28.5-30.5 s 向右探出的长臂）
             wa_truss([20, -body_len * 0.45, 34], [20 + side_arm, -body_len * 0.42, 46], w = 10, n = 13, rc = 0.65, rw = 0.30);
             translate([20 + side_arm, -body_len * 0.42, 24]) cylinder(r = 2.6, h = 22, $fn = 8);
-            // 机身旁第二个较低的右侧短副臂
             wa_truss([18, -body_len * 0.72, 26], [18 + side_arm * 0.62, -body_len * 0.70, 34], w = 7, n = 9, rc = 0.50, rw = 0.24);
-
-            // 朝 +Y（向井口侧）伸出的后部配重桁架臂
             wa_truss([0, 12, 82], [0, 108, 66], w = 14, n = 7, rc = 0.85, rw = 0.40);
 
-            // 密集斜拉钢索：主塔顶拉到超长机身、前端机头、右侧输送臂和后部配重臂
             for (sx = [-20, 20], f = [0.28, 0.55, 0.80, 0.98])
                 we_link([sx, 8, tower_h], [sx * 0.65, -body_len * f, 36 - 18 * f + 6], r = 0.55, fn = 4);
             we_link([21, 8, tower_h], [20 + side_arm * 0.55, -body_len * 0.43, 45], r = 0.48, fn = 4);
@@ -452,20 +690,40 @@ module wa_mega_digger(seed = 1, tower_h = 245, body_len = 330, side_arm = 175, c
             for (sx = [-18, 18])
                 we_link([sx, 8, tower_h], [sx * 0.4, 106, 72], r = 0.55, fn = 4);
         }
-        // 配重箱与工业外壳模块
-        we_m_plate([0.21, 0.23, 0.26], s = 6.0, rows = 3, cols = 3, chip = 0.1, frost = 0.25, seed = seed)
+        // 机身栈桥的七道门式横框
+        we_m_plate([0.16, 0.17, 0.19], s = 8.0, rows = 3, cols = 4, chip = 0.05, frost = 0.0, seed = 2)
+            for (k = [1 : 7])
+                translate([0, -25 - (body_len - 25) * k / 8, 44 - 16 * k / 8]) we_boxc([44, 10, 15]);
+        // 塔顶天车滑轮门梁（带滑轮组与检修走道）
+        we_m_plate([0.21, 0.23, 0.26], s = 6.0, rows = 2, cols = 4, chip = 0.1, frost = 0.0, seed = seed + 7)
+            translate([0, 8, tower_h + 1]) we_slab([68, 22, 10]);
+        we_m_metal([0.30, 0.31, 0.33], r = 0.45)
+            for (sx = [-24 : 8 : 24]) translate([sx, -3.4, tower_h + 2.5]) rotate([90, 0, 0]) cylinder(r = 2.4, h = 1.2, center = true, $fn = 14);
+        wa_rail([-34, -3.2, tower_h + 11], [34, -3.2, tower_h + 11], step = 4);
+        // 前端双斗轮
+        translate([0, -body_len - 16, 26]) wa_bucket_wheels(R = 26, gap = 25, ww = 14, n = 12);
+        // 输送带：侧臂、副臂、机身栈桥
+        wa_belt([20, -body_len * 0.45, 39.2], [20 + side_arm, -body_len * 0.42, 51.2], w = 4.0);
+        wa_belt([18, -body_len * 0.72, 29.7], [18 + side_arm * 0.62, -body_len * 0.70, 37.7], w = 3.2);
+        wa_belt([0, -26, 52.2], [0, -body_len + 8, 36.2], w = 5.0, hood = true, walk = -1);
+        // 配重箱与机身两只机壳
+        we_m_plate([0.21, 0.23, 0.26], s = 8.0, rows = 3, cols = 3, chip = 0.1, frost = 0.0, seed = seed)
         {
             translate([0, 114, 56]) we_boxc([36, 22, 28]);
-            translate([0, -body_len * 0.36, 44]) we_boxc([30, 56, 18]);
-            translate([0, -body_len * 0.68, 34]) we_boxc([26, 48, 16]);
+            translate([0, -body_len * 0.36, 35]) we_slab([30, 56, 18]);
+            translate([0, -body_len * 0.68, 26]) we_slab([26, 48, 16]);
         }
-        // 机身顶部与边缘薄积雪
+        translate([0, -body_len * 0.36, 35]) rotate([0, 0, 90]) wa_shell_detail(56, 30, 18, seed = seed + 8);
+        translate([0, -body_len * 0.68, 26]) rotate([0, 0, 90]) wa_shell_detail(48, 26, 16, seed = seed + 9);
+        we_m_hazard(2.5)
+            for (sx = [-1, 1]) translate([sx * 18.2, 114, 44]) we_boxc([0.3, 20, 3]);
         we_m_snow(we_SNOW(), s = 6.0)
         {
-            translate([0, -10, 58.2]) scale([1, 1, 0.1]) we_boxc([52, 58, 6]);
-            translate([0, -body_len * 0.36, 53.2]) scale([1, 1, 0.1]) we_boxc([28, 54, 5]);
+            translate([0, -body_len * 0.36, 53]) we_slab([28, 54, 0.4]);
+            translate([0, -body_len * 0.68, 42]) we_slab([24, 46, 0.4]);
+            translate([0, 114, 70]) we_slab([35, 21, 0.4]);
         }
-        // 航空红灯与暗暖作业灯
+        // 航空红灯与冷白作业灯
         we_m_emit(we_LAMP_RED(), e = 65.0)
         {
             for (sx = [-26, 26]) translate([sx, 8, tower_h + 12]) sphere(r = 1.2, $fn = 6);
@@ -473,56 +731,79 @@ module wa_mega_digger(seed = 1, tower_h = 245, body_len = 330, side_arm = 175, c
             translate([20 + side_arm, -body_len * 0.42, 52]) sphere(r = 1.1, $fn = 6);
         }
         we_m_emit(we_LAMP_COLD(), e = 28.0)
+        {
             for (k = [1 : 4])
                 translate([18, -body_len * k / 5, 36 - 16 * k / 5 + 8]) we_boxc([2.2, 1.0, 1.4]);
+            for (sx = [-33, 33], y = [-66, -40, 6, 30]) translate([sx, y, 37.5]) we_boxc([1.2, 1.6, 0.8]);
+        }
     }
 }
 
 // 2 号 V 形双臂巨型挖掘机（对照 28.5-34.5 s 画面中右标志性巨机）：
 //   局部原点 = 履带回转底盘中心地面；整体按 arm_len 等比缩放，两根厚重格构斜塔呈紧凑 V 字冲天张开
-//   + 朝右上方斜翘起的粗重采掘/配重主臂 + 侧向水平装车输送桁架臂与密集拉索
+//   + 朝右上方斜翘起的粗重采掘/配重主臂 + 侧向水平装车输送桁架臂与密集拉索。
+//   两条履带 + 回转支承（滚轮圈）+ 带百叶 / 窗带 / 顶部护栏的主机房 + 控制楼 + 斜梯；
+//   主臂顶端是带窗的头部机房，装车臂上有输送带与防雪罩
 module wa_v_digger(seed = 2, arm_len = 140, collision = "none")
 {
     s = arm_len / 195;
     gk_flatten()
     scale([s, s, s])
     {
-        // 超大履带底盘与回转机房（下探 -18 m 防悬空）
-        we_m_grime([0.13, 0.14, 0.16], s = 4.5)
+        for (sy = [-24, 24]) translate([0, sy, -6]) wa_crawler(L = 92, W = 18, H = 20, seed = seed + 1);
+        we_m_plate([0.12, 0.125, 0.135], s = 8.0, rows = 3, cols = 4, chip = 0.05, frost = 0.0, seed = 2)
+            for (sy = [-24, 24]) translate([0, sy, -10]) we_slab([84, 16, 4.2]);
+        // 回转支承：底座圆台 + 滚轮圈 + 齿圈
+        we_m_plate([0.13, 0.14, 0.16], s = 8.0, rows = 3, cols = 4, chip = 0.05, frost = 0.0, seed = 2)
         {
-            for (sy = [-24, 24]) translate([0, sy, 2]) we_boxc([92, 18, 24]);
-            translate([0, 0, 16]) cylinder(r = 32, h = 10, $fn = 20);
+            translate([0, 0, 14]) we_slab([70, 30, 2.5]);
+            translate([0, 0, 16]) cylinder(r = 32, h = 6, $fn = 28);
         }
-        we_m_plate([0.20, 0.22, 0.25], s = 5.0, rows = 3, cols = 4, chip = 0.12, frost = 0.22, seed = seed)
+        we_m_metal([0.30, 0.31, 0.33], r = 0.45)
         {
+            for (a = [0 : 15 : 345]) rotate([0, 0, a]) translate([31, 0, 23.5]) rotate([90, 0, 0]) cylinder(r = 1.5, h = 1.6, center = true, $fn = 8);
+            translate([0, 0, 22]) difference() { cylinder(r = 33, h = 3.0, $fn = 28); translate([0, 0, -1]) cylinder(r = 29, h = 5, $fn = 28); }
+        }
+        we_m_paint(we_HAZARD()) translate([0, 0, 25]) difference() { cylinder(r = 33.2, h = 0.8, $fn = 28); translate([0, 0, -1]) cylinder(r = 32.4, h = 3, $fn = 28); }
+        // 主机房 + 控制楼
+        we_m_plate([0.20, 0.22, 0.25], s = 8.0, rows = 3, cols = 4, chip = 0.12, frost = 0.0, seed = seed)
             translate([0, 0, 26]) we_slab([74, 48, 24]);
-            translate([-8, 0, 50]) we_slab([42, 32, 14]);
-        }
-        // V 形双巨塔 + 朝 +X/+Y 斜翘起的主采掘重臂（原片 32.5-33.5 s 极其醒目的斜翘巨臂！）+ 水平输送臂 + 拉索
+        translate([0, 0, 26]) wa_shell_detail(74, 48, 24, seed = seed + 2);
+        translate([-8, 0, 50]) wa_house(w = 42, d = 32, h = 14, seed = seed + 3, c = [0.25, 0.27, 0.30]);
+        wa_stair([46, -30, 0.5], [46, 4, 26], w = 1.8);
+        wa_stair([38.5, 4, 26], [38.5, -20, 50], w = 1.8);
+        we_m_steel(we_STEELD(), s = 1.5) translate([42, -10, 25.6]) we_slab([8, 30, 0.4]);
+        // V 形双巨塔 + 主工作臂 + 接地掘进走廊 + 装车输送臂 + 拉索
         we_m_steel([0.16, 0.175, 0.195], s = 5.0)
         {
-            // 左倾与右倾紧凑 V 形巨塔臂
             wa_truss([-11, 0, 40], [-72, 0, 174], w = 22, n = 13, rc = 1.35, rw = 0.62);
             wa_truss([ 11, 0, 40], [ 66, 0, 170], w = 22, n = 13, rc = 1.35, rw = 0.62);
             we_link([-44, 0, 108], [40, 0, 104], r = 1.3, fn = 4);
-            // 朝右前方（+X/+Y）斜上翘起的厚重主工作臂与顶部机房平台（对照 32.5 s & 33.5 s）
             wa_truss([16, 12, 36], [148, 86, 128], w = 24, n = 12, rc = 1.25, rw = 0.55);
-            translate([152, 88, 134]) we_boxc([42, 32, 20]);
-            // 朝左下方伸出的接地掘进长走廊
             wa_truss([-18, -14, 34], [-155, -52, 16], w = 15, n = 11, rc = 0.95, rw = 0.42);
-            // 朝右侧水平伸出的超长装车输送桁架臂（下方对接移动转载站）
             wa_truss([24, -18, 36], [195, -44, 46], w = 12, n = 13, rc = 0.78, rw = 0.36);
             translate([195, -44, 22]) cylinder(r = 2.8, h = 24, $fn = 8);
-            // 密集斜拉钢索
             we_link([ 66, 0, 170], [148, 86, 134], r = 0.75, fn = 4);
             we_link([-72, 0, 174], [148, 86, 134], r = 0.65, fn = 4);
             we_link([ 66, 0, 170], [192, -43, 50], r = 0.62, fn = 4);
             we_link([-72, 0, 174], [-150, -50, 22], r = 0.68, fn = 4);
             we_link([-72, 0, 174], [ 66, 0, 170], r = 0.60, fn = 4);
+            // 塔顶滑轮座
+            for (p = [[-72, 0, 174], [66, 0, 170]]) translate(p) we_boxc([10, 14, 6]);
         }
-        we_m_plate([0.23, 0.25, 0.28], s = 5.0, rows = 2, cols = 3, frost = 0.25, seed = seed + 9)
-            translate([152, 88, 146]) we_boxc([36, 26, 12]);
-        // 航空红灯与暖白照明灯
+        // 主臂头部机房
+        we_m_plate([0.23, 0.25, 0.28], s = 6.0, rows = 2, cols = 3, frost = 0.0, seed = seed + 9)
+        {
+            translate([152, 88, 124]) we_slab([42, 32, 20]);
+            translate([152, 88, 144]) we_slab([36, 26, 8]);
+        }
+        translate([152, 88, 124]) wa_shell_detail(42, 32, 20, seed = seed + 11);
+        we_m_snow(we_SNOW(), s = 5.0) translate([152, 88, 152]) we_slab([35, 25, 0.5]);
+        // 掘进走廊端部的斗轮（单轮）
+        translate([-158, -53, 16]) rotate([0, 0, 18]) wa_bucket_wheels(R = 16, gap = 0, ww = 10, n = 10);
+        // 装车臂输送带
+        wa_belt([24, -18, 42.2], [195, -44, 52.2], w = 4.2);
+        wa_belt([-18, -14, 41.7], [-150, -50, 23.7], w = 4.2, walk = -1);
         we_m_emit(we_LAMP_RED(), e = 58.0)
         {
             translate([-72, 0, 178]) sphere(r = 1.2, $fn = 6);
@@ -530,37 +811,51 @@ module wa_v_digger(seed = 2, arm_len = 140, collision = "none")
             translate([152, 88, 155]) sphere(r = 1.2, $fn = 6);
         }
         we_m_emit(we_LAMP_COLD(), e = 36.0)
+        {
             for (k = [1 : 3])
                 translate([24 + 48 * k, -18 - 6 * k, 44]) we_boxc([2.4, 1.2, 1.4]);
+            for (sx = [-36, 36], sy = [-23, 23]) translate([sx, sy, 49]) we_boxc([1.4, 1.4, 1.0]);
+        }
     }
 }
 
-// 移动破碎/装车转载塔（对照 30.0 s 右下 1 号机侧臂下方及 2 号机侧臂下方的履带式重型转载站）
+// 移动破碎 / 装车转载塔（对照 30.0 s 1 号机与 2 号机侧臂下方的履带式重型转载站）：
+//   四条履带 + 格构支腿 + 带百叶 / 窗带的破碎机房 + 顶层平台护栏与受料斗 + 斜梯 + 卸料臂输送带与溜槽
 module wa_transfer_station(seed = 1, collision = "none")
 {
     gk_flatten()
     {
-        // 四组重型履带底座
-        we_m_grime([0.14, 0.15, 0.17], s = 3.5)
-            for (sx = [-18, 18], sy = [-14, 14])
-                translate([sx, sy, 2]) we_boxc([18, 9, 14]);
-        // 主钢架机楼与巨型矿石受料漏斗仓
+        for (sx = [-18, 18], sy = [-14, 14]) translate([sx, sy, -1]) wa_crawler(L = 18, W = 8, H = 9, seed = seed + 1);
+        we_m_plate([0.12, 0.125, 0.135], s = 8.0, rows = 3, cols = 4, chip = 0.05, frost = 0.0, seed = 2)
+            for (sx = [-18, 18], sy = [-14, 14]) translate([sx, sy, -5]) we_slab([15, 7, 4.2]);
+        we_m_plate([0.15, 0.16, 0.17], s = 8.0, rows = 3, cols = 4, chip = 0.05, frost = 0.0, seed = 2)
+            for (sy = [-14, 14]) translate([0, sy, 6]) we_boxc([40, 3.0, 3.0]);
         we_m_steel([0.18, 0.20, 0.22], s = 4.0)
         {
-            wa_truss([-16, -12, 8], [-16, -12, 46], w = 6, n = 6, rc = 0.55, rw = 0.26);
-            wa_truss([ 16, -12, 8], [ 16, -12, 46], w = 6, n = 6, rc = 0.55, rw = 0.26);
-            wa_truss([-16,  12, 8], [-16,  12, 46], w = 6, n = 6, rc = 0.55, rw = 0.26);
-            wa_truss([ 16,  12, 8], [ 16,  12, 46], w = 6, n = 6, rc = 0.55, rw = 0.26);
-            translate([0, 0, 44]) we_boxc([40, 30, 5]);
-            // 卸料短悬臂（装车口）
+            for (sx = [-16, 16], sy = [-12, 12]) wa_truss([sx, sy, 8], [sx, sy, 46], w = 6, n = 6, rc = 0.55, rw = 0.26);
             wa_truss([16, 0, 28], [62, 0, 22], w = 6, n = 6, rc = 0.45, rw = 0.22);
         }
-        we_m_plate([0.24, 0.26, 0.29], s = 4.0, rows = 2, cols = 3, frost = 0.25, seed = seed)
+        we_m_plate([0.24, 0.26, 0.29], s = 6.0, rows = 2, cols = 3, chip = 0.1, frost = 0.0, seed = seed)
         {
-            translate([0, 0, 22]) we_boxc([34, 24, 18]);
-            // 顶部倒梯形大受料斗
-            translate([0, 0, 38]) cylinder(r1 = 10, r2 = 16, h = 12, $fn = 8);
+            translate([0, 0, 13]) we_slab([34, 24, 18]);
+            translate([0, 0, 41.5]) we_slab([40, 30, 5]);
+            // 受料斗（八棱台）+ 斗沿
+            translate([0, 0, 46.5]) cylinder(r1 = 10, r2 = 16, h = 7, $fn = 8);
         }
+        translate([0, 0, 13]) wa_shell_detail(34, 24, 18, seed = seed + 2, rail = false);
+        we_m_metal([0.30, 0.31, 0.33], r = 0.45)
+            translate([0, 0, 53.5]) difference() { cylinder(r = 16.6, h = 0.8, $fn = 8); translate([0, 0, -1]) cylinder(r = 15.6, h = 3, $fn = 8); }
+        wa_rail([-19.7, -14.7, 46.5], [19.7, -14.7, 46.5], step = 2.5);
+        wa_rail([-19.7, 14.7, 46.5], [19.7, 14.7, 46.5], step = 2.5);
+        wa_rail([-19.7, -14.7, 46.5], [-19.7, 14.7, 46.5], step = 2.5);
+        wa_stair([-26, 13, 0.3], [-17.2, 13, 13], w = 1.2);
+        wa_stair([-17.2, -6, 31], [-17.2, 10, 41.5], w = 1.2, rail = true);
+        we_m_steel(we_STEELD(), s = 1.5) translate([-18, 2, 30.6]) we_slab([2.2, 20, 0.4]);
+        // 卸料臂输送带 + 头部溜槽
+        wa_belt([19, 0, 31.2], [62, 0, 25.2], w = 3.0, walk = 1);
+        we_m_plate([0.30, 0.27, 0.20], s = 2.0, rows = 1, cols = 2, chip = 0.2, frost = 0.1, seed = seed + 5)
+            hull() { translate([63, 0, 24]) we_boxc([3, 3.4, 0.3]); translate([65.5, 0, 17]) we_boxc([2.2, 2.4, 0.3]); }
+        we_m_hazard(1.2) translate([0, -12.2, 13.2]) we_boxc([34, 0.1, 0.5]);
         we_m_emit(we_LAMP_WARM(), e = 45.0)
             for (sx = [-18, 18]) translate([sx, -15, 24]) we_boxc([3.2, 0.8, 1.8]);
         we_m_emit(we_LAMP_RED(), e = 50.0)
@@ -568,54 +863,191 @@ module wa_transfer_station(seed = 1, collision = "none")
     }
 }
 
-// 超大型露天矿山自卸卡车（对照 28-35 s 矿道上川流不息运转的巨型宽体矿卡，长 ~23 m、宽 ~8.8 m、高 ~7.6 m）：
-//   +X 为车头前进方向，+Z 朝上；带高亮度暖白大灯 + 前方雪雾地面反射光晕 + 满载黑灰矿石斗
-//   支持 anim_route / anim_speed / anim_phase / anim_ground = "terrain" 沿矿区公路动态运转！
+// 超大型露天矿山自卸卡车（对照 28-35 s 矿道上川流不息的巨型宽体矿卡，长 ~23 m、宽 ~9.4 m、高 ~9.3 m）：
+//   +X 为车头前进方向，+Z 朝上。前上平台：左置驾驶室、右侧空滤与电气柜、中间散热器格栅；
+//   横跨车头的斜梯从保险杠爬上平台；货斗前护檐盖过驾驶室，侧壁竖肋 + 腰筋 + 圆管斗沿，尾部上翘；
+//   斗下两根举升油缸、燃油箱 / 液压油箱、排气管穿出护檐；满载时斗里是一堆错落的黑灰矿块。
+//   支持 anim_route / anim_speed / anim_phase / anim_ground = "terrain" 沿矿区公路动态运转（整车一个节点）。
 module wa_mine_hauler(seed = 1, loaded = true, scale_k = 1.0, anim_route = [], anim_speed = 12.0,
                       anim_phase = 0, anim_base = 14.0, anim_ground = "")
 {
+    cab_c = we_rnd(seed, 3) == 0 ? we_ARMOR() : (we_rnd(seed, 3) == 1 ? [0.30, 0.31, 0.32] : [0.42, 0.36, 0.20]);
     gk_flatten()
     scale([scale_k, scale_k, scale_k])
     {
-        // 巨型矿山宽胎（4 轴 8 轮，车轮半径 2.1 m）
-        we_m_tire(s = 1.4)
-            for (ax = [6.6, 1.6, -3.4, -7.8], sy = [-3.9, 3.9])
-                translate([ax, sy, 2.1]) rotate([90, 0, 0]) cylinder(r = 2.1, h = 1.55, center = true, $fn = 12);
-        // 厚重底盘大梁与巨型高斜翻斗
-        we_m_grime([0.13, 0.14, 0.16], s = 3.0)
-            translate([-0.5, 0, 2.7]) we_boxc([21.5, 6.2, 1.6]);
-        we_m_plate([0.23, 0.25, 0.28], s = 3.5, rows = 2, cols = 4, chip = 0.12, frost = 0.18, seed = seed)
-        {
-            // 巨型矿石自卸货斗（高大宽阔，一眼能认出是重型矿卡）
-            translate([-2.8, 0, 5.4]) we_boxc([15.2, 8.2, 3.8]);
-            // 货斗前伸驾驶室防砸檐（经典巨型矿卡轮廓！）
-            translate([6.2, 0, 7.1]) we_boxc([4.8, 8.0, 0.55]);
-            // 货斗外侧加强筋
-            for (rx = [-9.2 : 3.2 : 3.6], sy = [-4.15, 4.15])
-                translate([rx, sy, 5.4]) we_boxc([0.45, 0.35, 3.7]);
-            // 偏置重装甲驾驶室与发动机舱
-            translate([8.4, 0, 4.5]) we_boxc([4.2, 7.2, 2.6]);
-            translate([7.6, -2.1, 6.1]) we_boxc([3.2, 2.6, 1.6]);
-        }
-        // 驾驶室玻璃
-        we_m_cabglass() translate([9.25, -2.1, 6.2]) we_boxc([0.25, 2.3, 1.1]);
-        // 货斗满载深黑灰碎矿石
-        if (loaded)
-            gk_material([0.11, 0.12, 0.135], roughness = 0.96)
-                translate([-2.8, 0, 7.2]) scale([1.0, 0.55, 0.34]) sphere(r = 6.8, $fn = 10);
-        // 醒目明亮暖白远光大灯 + 驾驶室顶排示宽灯 + 侧边作业灯（借引擎 Bloom 与风雪雾自然散射出真实车灯光晕，无硬边白饼）
-        we_m_emit([1.0, 0.95, 0.82], e = 220.0)
-            for (sy = [-2.8, -1.6, 1.6, 2.8])
-                translate([10.65, sy, 3.85]) we_boxc([0.6, 0.95, 0.85]);
-        // 驾驶室防砸檐前沿 3 盏琥珀色工程示宽灯
-        we_m_emit(we_LAMP_WARM(), e = 65.0)
-            for (sy = [-3.2, 0.0, 3.2])
-                translate([8.65, sy, 7.25]) we_boxc([0.45, 0.7, 0.45]);
-        // 车尾双红刹车警示灯
-        we_m_emit(we_LAMP_RED(), e = 85.0)
-            for (sy = [-3.2, 3.2])
-                translate([-10.55, sy, 3.9]) we_boxc([0.45, 1.2, 0.75]);
+        wa_mh_chassis();
+        wa_mh_body(seed);
+        wa_mh_deck(cab_c);
+        wa_mh_lights();
+        if (loaded) wa_mh_load(seed);
+        for (ax = [6.6, 1.6, -3.4, -7.8], sy = [-1, 1])
+            translate([ax, sy * 3.9, 2.1]) we_truck_wheel(r = 2.1, w = 1.5, side = sy, n = 12, fn = 14);
     }
+}
+
+// 底盘：箱形大梁与横梁、轴壳与轮边减速器、前保险杠（警示斜纹 + 拖钩）、举升油缸、燃油 / 液压油箱、挡泥皮
+module wa_mh_chassis()
+{
+    we_m_plate(we_ARMORD(), s = 4.5, rows = 2, cols = 4, chip = 0.1, frost = 0.0, seed = 91)
+    {
+        for (sy = [-1.55, 1.55]) translate([-0.6, sy, 2.85]) we_boxc([20.4, 0.8, 1.2]);
+        for (x = [-9.6, -5.6, -0.8, 4.2, 8.6]) translate([x, 0, 2.85]) we_boxc([0.6, 3.1, 0.9]);
+        // 前保险杠
+        translate([10.55, 0, 2.0]) gk_round_box([1.3, 8.6, 1.9], r = 0.12, segs = 1);
+        // 燃油箱（左）与液压油箱（右）夹在车架外侧、两组轮之间
+        translate([-0.9, -2.45, 3.0]) gk_round_box([0.75, 1.3, 1.6], r = 0.12, segs = 1);
+        translate([-0.9, 2.45, 3.0]) rotate([0, 90, 0]) cylinder(r = 0.68, h = 0.75, center = true, $fn = 14);
+    }
+    we_m_grime([0.15, 0.15, 0.16], s = 1.8)
+    {
+        for (ax = [6.6, 1.6, -3.4, -7.8])
+        {
+            translate([ax, 0, 2.1]) rotate([90, 0, 0]) cylinder(r = 0.42, h = 6.4, center = true, $fn = 10);
+            for (sy = [-1, 1]) translate([ax, sy * 2.75, 2.1]) rotate([90, 0, 0]) cylinder(r = 0.78, h = 0.7, center = true, $fn = 12);
+        }
+        for (ax = [-3.4, -7.8]) translate([ax, 0, 2.1]) scale([1, 0.8, 1]) sphere(r = 0.9, $fn = 10);
+        // 挡泥皮
+        for (sy = [-1, 1]) translate([-10.2, sy * 3.9, 1.6]) we_boxc([0.08, 1.7, 1.4]);
+    }
+    we_m_hazard(1.0)
+    {
+        translate([11.22, 0, 2.0]) we_boxc([0.05, 8.2, 0.55]);
+        translate([-11.0, 0, 3.4]) we_boxc([0.08, 5.0, 0.4]);
+    }
+    we_m_metal([0.30, 0.31, 0.32], r = 0.45)
+        for (sy = [-1, 1]) translate([11.25, sy * 1.2, 1.55]) rotate([0, 90, 0]) cylinder(r = 0.22, h = 0.4, center = true, $fn = 8);
+    // 举升油缸（缸筒 + 镀铬活塞杆），斗落下时斜躺在车架两侧
+    for (sy = [-1, 1])
+    {
+        we_m_grime([0.16, 0.16, 0.17], s = 1.0) we_link([3.4, sy * 2.15, 2.9], [5.6, sy * 2.15, 3.45], 0.3, 10);
+        we_m_chrome() we_link([5.5, sy * 2.15, 3.42], [6.6, sy * 2.15, 3.75], 0.17, 8);
+    }
+    we_m_chrome() translate([-0.9, -2.45, 3.82]) cylinder(r = 0.14, h = 0.08, $fn = 10);
+}
+
+// 货斗：底板 + 两侧壁（外侧竖肋、腰筋、底纵梁、圆管斗沿）+ 前壁 + 盖过驾驶室的护檐（下面三道托梁）+ 上翘尾板
+module wa_mh_body(seed = 1)
+{
+    we_m_plate([0.22, 0.23, 0.245], s = 6.0, rows = 3, cols = 4, chip = 0.1, frost = 0.0, seed = 77 + seed % 5)
+    {
+        // 底板（前低后高的 4° 斜底）
+        translate([-2.1, 0, 4.0]) rotate([0, -4, 0]) we_boxc([18.0, 8.1, 0.4]);
+        for (sy = [-1, 1])
+        {
+            translate([-2.2, sy * 4.05, 6.3]) we_boxc([18.2, 0.3, 4.4]);
+            for (rx = [-10.0 : 2.45 : 5.0]) translate([rx, sy * 4.27, 6.2]) we_boxc([0.36, 0.34, 4.3]);
+            translate([-2.2, sy * 4.3, 6.9]) we_boxc([18.2, 0.24, 0.3]);
+            translate([-2.2, sy * 4.22, 4.25]) we_boxc([18.3, 0.36, 0.5]);
+        }
+        // 前壁 + 护檐 + 护檐托梁与侧三角板
+        translate([6.9, 0, 6.9]) we_boxc([0.35, 8.4, 5.6]);
+        translate([9.0, 0, 9.55]) we_boxc([4.6, 8.6, 0.32]);
+        for (y = [-2.8, 0, 2.8]) translate([8.8, y, 9.2]) we_boxc([4.2, 0.24, 0.5]);
+        for (sy = [-1, 1]) translate([7.6, sy * 4.2, 8.6]) rotate([0, 40, 0]) we_boxc([0.3, 0.2, 2.4]);
+        // 上翘尾板
+        translate([-11.25, 0, 5.3]) rotate([0, 28, 0]) we_boxc([0.35, 8.1, 3.2]);
+        // 斗底铰接座
+        for (sy = [-1.4, 1.4]) translate([-9.6, sy, 3.5]) we_boxc([1.0, 0.5, 0.9]);
+    }
+    // 斗沿圆管护边：磨亮的一圈
+    we_m_plate([0.21, 0.22, 0.23], s = 1.0, rows = 1, cols = 4, chip = 0.24, frost = 0.18, seed = 34)
+        for (sy = [-1, 1]) translate([-2.2, sy * 4.15, 8.55]) rotate([0, 90, 0]) cylinder(r = 0.2, h = 18.3, center = true, $fn = 8);
+    // 排气管穿出护檐（斗体加热的尾气走斗内，出口在护檐左后角）
+    we_m_metal([0.40, 0.40, 0.42], r = 0.45)
+        for (sy = [-1, 1]) translate([7.3, sy * 3.7, 8.6]) cylinder(r = 0.2, h = 1.6, $fn = 10);
+    we_m_snow(we_SNOW(), s = 2.0)
+    {
+        translate([9.0, 0, 9.71]) we_slab([4.4, 8.3, 0.12]);
+        for (sy = [-1, 1]) translate([-2.2, sy * 4.15, 8.72]) scale([8.8, 0.18, 0.08]) sphere(r = 1, $fn = 10);
+    }
+}
+
+// 前上平台：花纹钢板平台 + 三面护栏、横跨车头的斜梯、左置驾驶室（带框风挡与侧窗、雨刷、顶部空调与信标）、
+//   中间散热器罩（大格栅）、右侧双空滤与电气柜、两侧后视镜
+module wa_mh_deck(c)
+{
+    we_m_plate(we_ARMORD(), s = 1.8, rows = 2, cols = 3, chip = 0.08, frost = 0.12, seed = 95)
+    {
+        translate([9.2, 0, 5.15]) we_boxc([3.9, 9.0, 0.28]);
+        // 散热器罩
+        translate([9.25, 0, 4.0]) gk_round_box([2.4, 3.6, 2.2], r = 0.1, segs = 1);
+        // 右侧电气柜
+        translate([9.9, 3.1, 5.9]) gk_round_box([1.0, 1.4, 1.3], r = 0.05, segs = 1);
+    }
+    // 散热器格栅
+    we_m_metal([0.10, 0.105, 0.11], r = 0.5)
+    {
+        translate([10.47, 0, 4.0]) we_boxc([0.06, 3.3, 1.9]);
+        for (z = [3.15 : 0.24 : 4.85]) translate([10.52, 0, z]) we_boxc([0.08, 3.3, 0.08]);
+    }
+    // 驾驶室
+    we_m_plate(c, s = 2.0, rows = 2, cols = 2, chip = 0.07, frost = 0.08, seed = 97)
+    {
+        translate([9.0, -2.75, 6.55]) gk_round_box([3.0, 2.9, 2.5], r = 0.12, segs = 2);
+        translate([9.0, -2.75, 7.86]) we_boxc([3.2, 3.1, 0.16]);
+    }
+    we_m_glass()
+    {
+        translate([10.52, -2.75, 6.95]) rotate([0, -10, 0]) we_boxc([0.08, 2.5, 1.2]);
+        for (sy = [-1, 1]) translate([9.05, -2.75 + sy * 1.46, 6.95]) we_boxc([2.2, 0.05, 1.0]);
+    }
+    we_m_metal([0.11, 0.115, 0.12], r = 0.5)
+    {
+        translate([10.55, -2.75, 6.95]) rotate([0, -10, 0]) difference() { we_boxc([0.12, 2.7, 1.4]); we_boxc([0.3, 2.5, 1.2]); }
+        for (y = [-3.3, -2.2]) translate([10.62, y, 6.6]) rotate([0, -10, 0]) we_boxc([0.04, 1.0, 0.04]);
+        // 后视镜与镜臂
+        for (y = [-4.5, 4.5])
+        {
+            we_link([10.9, y * 0.92, 5.3], [11.3, y, 6.4], 0.05, 5);
+            translate([11.3, y, 6.6]) we_boxc([0.12, 0.5, 0.9]);
+        }
+    }
+    // 右侧双空滤
+    we_m_plate([0.30, 0.31, 0.33], s = 1.0, rows = 1, cols = 2, chip = 0.06, frost = 0.2, seed = 99)
+        for (x = [8.2, 9.1]) translate([x, 2.2, 5.3]) cylinder(r = 0.38, h = 1.5, $fn = 12);
+    we_m_plate([0.26, 0.27, 0.29], s = 1.0, rows = 1, cols = 1, chip = 0.05, frost = 0.3, seed = 98)
+        translate([8.6, -2.75, 7.94]) we_slab([1.2, 1.4, 0.45]);
+    // 平台护栏（前沿 + 两侧）
+    wa_rail([11.1, -4.45, 5.29], [11.1, 4.45, 5.29], h = 1.05, step = 1.8);
+    for (sy = [-1, 1]) wa_rail([7.4, sy * 4.45, 5.29], [11.1, sy * 4.45, 5.29], h = 1.05, step = 1.8);
+    // 横跨车头的斜梯：从右侧保险杠爬到左侧平台
+    wa_stair([11.4, 3.8, 2.95], [11.4, -1.4, 5.2], w = 0.8);
+}
+
+// 灯具：保险杠与平台前沿大灯（带框）、护檐前沿琥珀示宽灯、驾驶室顶信标、车尾红灯
+module wa_mh_lights()
+{
+    we_m_metal([0.11, 0.115, 0.12], r = 0.5)
+        for (sy = [-3.3, -2.3, 2.3, 3.3]) translate([11.2, sy, 2.3]) difference() { we_boxc([0.16, 0.9, 0.7]); we_boxc([0.3, 0.74, 0.54]); }
+    we_m_emit([1.0, 0.95, 0.82], e = 200.0)
+    {
+        for (sy = [-3.3, -2.3, 2.3, 3.3]) translate([11.22, sy, 2.3]) we_boxc([0.08, 0.74, 0.54]);
+        for (sy = [-1.0, 1.0]) translate([11.13, sy, 5.65]) we_boxc([0.12, 0.8, 0.36]);
+    }
+    we_m_emit(we_LAMP_WARM(), e = 60.0)
+    {
+        for (sy = [-3.6, 0.0, 3.6]) translate([11.3, sy, 9.55]) we_boxc([0.18, 0.6, 0.3]);
+        translate([8.6, -2.75, 8.6]) cylinder(r = 0.18, h = 0.3, $fn = 8);
+    }
+    we_m_emit(we_LAMP_RED(), e = 80.0)
+        for (sy = [-3.4, 3.4]) translate([-10.95, sy, 3.85]) we_boxc([0.14, 1.0, 0.55]);
+}
+
+// 满载矿块：底层一整块平堆 + 一圈错落的棱角矿块，堆尖偏前
+module wa_mh_load(seed = 1)
+{
+    gk_material([0.11, 0.12, 0.135], roughness = 0.96)
+    {
+        translate([-2.0, 0, 7.2]) scale([8.6, 3.75, 1.5]) sphere(r = 1.0, $fn = 10);
+        for (k = [0 : 10])
+            let (x = we_rndr(seed * 17 + k, -9.0, 5.0), y = we_rndr(seed * 17 + k + 40, -3.0, 3.0),
+                 r = we_rndr(seed * 17 + k + 80, 0.8, 1.6), z = 7.9 + (1 - abs(x + 2) / 8) * 1.1)
+                translate([x, y, z]) rotate([we_rndr(seed + k, 0, 90), we_rndr(seed + k + 9, 0, 90), k * 47])
+                    scale([1.0, 0.8, 0.7]) sphere(r = r, $fn = 5);
+    }
+    we_m_snow([0.60, 0.64, 0.69], s = 2.0)
+        for (k = [0 : 3])
+            translate([we_rndr(seed * 5 + k, -8, 4), we_rndr(seed * 5 + k + 9, -2.5, 2.5), 8.6]) scale([1.6, 1.1, 0.25]) sphere(r = 1, $fn = 6);
 }
 
 // 3D 多车道平行车辙矿区公路带（按弧段分块，贴合地形高度，彻底还原 28-35 s 清晰平行车辙大公路！）
@@ -722,7 +1154,9 @@ module wa_ore_mound(rx = 42, ry = 28, h = 14, seed = 1, collision = "none")
     }
 }
 
-// 井口北缘 12 点钟方向的大型跨堤工业枢纽门架（对照 28.5-33.5 s 井口正对面中央宏伟建筑群）
+// 井口北缘 12 点钟方向的大型跨堤工业枢纽门架（对照 28.5-33.5 s 井口正对面中央宏伟建筑群）：
+//   两座 90 m 混凝土塔楼（每层楼板线 + 壁柱 + 朝井口与两侧的窗带，部分亮暖灯）+ 跨堤连桥（两排窗带 + 百叶）
+//   + 屋顶机组 / 通信桅杆 / 护栏 + 四根格构塔架与顶部横桁
 module wa_shaft_north_gate(collision = "none")
 {
     gk_flatten()
@@ -732,6 +1166,40 @@ module wa_shaft_north_gate(collision = "none")
             for (sx = [-95, 95]) translate([sx, 0, 35]) we_boxc([56, 95, 90]);
             translate([0, 10, 78]) we_boxc([245, 68, 34]);
         }
+        // 楼板线与壁柱（深色混凝土）
+        we_m_conc(we_CONCD(), s = 8)
+            for (sx = [-95, 95])
+            {
+                for (z = [9 : 9 : 72]) translate([sx, 0, z]) we_boxc([57.2, 96.2, 0.9]);
+                for (x = [-27 : 9 : 27]) translate([sx + x, -47.9, -10]) we_slab([1.4, 0.8, 90]);
+                for (y = [-45 : 15 : 45], ox = [-28.4, 28.4]) translate([sx + ox, y, -10]) we_slab([0.8, 1.4, 90]);
+            }
+        for (sx = [-95, 95], z = [13.5 : 9 : 67.5])
+        {
+            translate([sx, -48.3, z]) wa_windows(L = 50, n = 8, h = 2.6, w = 3.6, lit = true, seed = 7 + round(z) * 3 + (sx > 0 ? 1 : 0));
+            for (ox = [-1, 1])
+                translate([sx + ox * 28.3, -12, z]) rotate([0, 0, ox > 0 ? 90 : -90])
+                    wa_windows(L = 60, n = 6, h = 2.6, w = 3.6, lit = true, seed = 11 + round(z) * 5 + (sx > 0 ? 2 : 0) + (ox > 0 ? 1 : 0));
+        }
+        for (z = [69, 84]) translate([0, -24.3, z]) wa_windows(L = 128, n = 18, h = 3.0, w = 4.6, lit = true, seed = 40 + z * 2);
+        for (x = [-56 : 28 : 56]) translate([x, -24.4, 76.5]) wa_louvre(w = 8, h = 3);
+        // 屋顶：机组、风帽、通信桅杆、护栏、积雪
+        we_m_plate([0.36, 0.38, 0.40], s = 4.0, rows = 1, cols = 2, chip = 0.05, frost = 0.0, seed = 5)
+        {
+            for (sx = [-95, 95]) { translate([sx - 10, 10, 80]) we_slab([16, 22, 6]); translate([sx + 14, -20, 80]) cylinder(r = 3.5, h = 5, $fn = 12); }
+            for (x = [-50 : 25 : 50]) translate([x, 14, 95]) we_slab([12, 8, 3.5]);
+        }
+        we_m_snow(we_SNOW(), s = 8.0)
+        {
+            for (sx = [-95, 95]) translate([sx, 0, 80]) we_slab([55, 94, 0.6]);
+            translate([0, 10, 95]) we_slab([244, 67, 0.6]);
+        }
+        for (sx = [-95, 95])
+        {
+            wa_rail([sx - 27.5, -47, 80.6], [sx + 27.5, -47, 80.6], step = 3.5);
+            we_m_steel(wa_MASTGREY(), s = 2.0) wa_truss([sx + 18, 30, 80], [sx + 18, 30, 112], w = 2.0, n = 8, rc = 0.15, rw = 0.08);
+        }
+        wa_rail([-122, -23.5, 95.6], [122, -23.5, 95.6], step = 4);
         we_m_steel([0.18, 0.20, 0.23], s = 8)
         {
             for (sx = [-145, -55, 55, 145])
@@ -739,21 +1207,39 @@ module wa_shaft_north_gate(collision = "none")
             wa_truss([-150, -10, 168], [150, -10, 168], w = 14, n = 14, rc = 0.85, rw = 0.38);
         }
         we_m_emit(we_LAMP_WARM(), e = 36.0)
-            for (sx = [-110 : 22 : 110]) translate([sx, -26, 78]) we_boxc([6, 1.5, 4]);
+            for (sx = [-110 : 22 : 110]) translate([sx, -26, 62]) we_boxc([6, 1.5, 2]);
         we_m_emit(we_LAMP_RED(), e = 60.0)
+        {
             for (sx = [-145, -55, 55, 145]) translate([sx, -10, 180]) sphere(r = 1.8, $fn = 6);
+            for (sx = [-95, 95]) translate([sx + 18, 30, 113]) sphere(r = 0.9, $fn = 6);
+        }
     }
 }
 
-// 深灰工业厂房/施工箱房（无彩色，匹配原片 12-13 s 工地和 28-35 s 台地建筑）
+// 台地工棚 / 施工箱房（局部原点 = 地面中心，w 沿 X）：瓦楞钢墙工业机房（窗带、门与雨棚、百叶、屋顶机组），
+//   墙脚下探 4 m 的混凝土裙边贴合坡地，门侧堆两只集装箱和一台柴油发电机
 module wa_work_hut(seed = 1, w = 22, d = 10, h = 7, collision = "none")
 {
     gk_flatten()
     {
-        we_m_plate([0.22, 0.24, 0.27], s = 3.0, rows = 2, cols = 3, frost = 0.3, seed = seed)
-            translate([0, 0, h / 2 - 2]) we_boxc([w, d, h + 4]);
-        we_m_snow(we_SNOW(), s = 3.0)
-            translate([0, 0, h + 0.15]) scale([1, 1, 0.15]) we_boxc([w - 0.6, d - 0.6, 2.0]);
+        we_m_conc(we_CONCD(), s = 3.0) translate([0, 0, -4]) we_slab([w + 0.5, d + 0.5, 3.0]);
+        wa_house(w = w, d = d, h = h, seed = seed, lit = we_rnd(seed, 2) == 0,
+                 c = we_rnd(seed + 1, 3) == 0 ? [0.36, 0.33, 0.27] : [0.24, 0.26, 0.29]);
+        // 集装箱 ×2（门侧前方）
+        for (k = [0 : 1])
+            translate([-w / 2 - 4.5, d / 2 - 1.3 - k * 2.7, 0]) rotate([0, 0, 90])
+                we_m_corrugated(k == 0 ? [0.42, 0.30, 0.16] : [0.25, 0.30, 0.34], s = 2.4, ribs = 20, rust = 0.0, seed = k)
+                    we_slab([6.0, 2.4, 2.6]);
+        we_m_snow(we_SNOW(), s = 2.0) translate([-w / 2 - 4.5, d / 2 - 2.65, 2.6]) we_slab([5.2, 5.6, 0.15]);
+        // 柴油发电机组（底橇 + 机壳 + 排气管）
+        we_m_plate([0.30, 0.32, 0.24], s = 1.6, rows = 1, cols = 2, chip = 0.08, frost = 0.2, seed = 4)
+            translate([w / 2 - 2.5, -d / 2 - 2.2, 0]) we_slab([4.0, 1.8, 2.0]);
+        we_m_metal([0.14, 0.14, 0.15], r = 0.5)
+        {
+            translate([w / 2 - 2.5, -d / 2 - 2.2, 0]) we_slab([4.4, 2.1, 0.25]);
+            translate([w / 2 - 1.2, -d / 2 - 2.2, 2.0]) cylinder(r = 0.1, h = 1.2, $fn = 6);
+            we_link([w / 2 - 2.5, -d / 2 - 1.3, 1.2], [w / 2 - 2.5, -d / 2 - 0.05, 2.8], 0.06, 5);
+        }
     }
 }
 
@@ -1003,7 +1489,7 @@ module wa_rim_gantry(span = 32, h = 36, reach = 140)
             translate([4, 0, h - 5]) we_slab([6, span - 4, 5]);
         }
         // 机房（后腿上方）+ 司机室（前腿外挂在主梁下）
-        we_m_corrugated([0.30, 0.33, 0.37], s = 2.4, ribs = 14, rust = 0.12, seed = 61)
+        we_m_corrugated([0.30, 0.33, 0.37], s = 2.4, ribs = 14, rust = 0.0, seed = 61)
         {
             translate([14, 0, h + 4.4]) we_slab([12, span - 6, 5.2]);
             translate([88, -hy + 3.4, h - 4.2]) we_slab([4.4, 3.6, 4.0]);
@@ -1092,7 +1578,7 @@ module wa_thaw_station()
     {
         // 锅炉房
         we_m_conc(we_CONC(), s = 3.0) translate([0, 32, -0.5]) we_slab([22, 13, 2.0]);
-        we_m_corrugated([0.29, 0.31, 0.34], s = 2.6, ribs = 18, rust = 0.16, seed = 71)
+        we_m_corrugated([0.29, 0.31, 0.34], s = 2.6, ribs = 18, rust = 0.0, seed = 71)
             translate([0, 32, 1.5]) we_slab([21.4, 12.4, 8.5]);
         we_m_snow(we_SNOW(), s = 3.0) translate([0, 32, 10.0]) we_slab([22.2, 13.2, 0.4]);
         we_m_steel(we_STEELD(), s = 2.0)
@@ -1102,7 +1588,7 @@ module wa_thaw_station()
             for (sx = [-6, 6]) translate([sx, 36, 10]) cylinder(r1 = 1.0, r2 = 0.8, h = 12, $fn = 10);
         }
         // 保温热水罐
-        we_m_plate([0.55, 0.57, 0.60], s = 3.0, rows = 3, cols = 2, frost = 0.2, seed = 72)
+        we_m_plate([0.55, 0.57, 0.60], s = 3.0, rows = 3, cols = 2, frost = 0.0, seed = 72)
             for (sx = [-20, 20]) translate([sx, 32, 0]) cylinder(r = 5.2, h = 13, $fn = 16);
         we_m_snow(we_SNOW(), s = 2.0)
             for (sx = [-20, 20]) translate([sx, 32, 13]) cylinder(r1 = 5.3, r2 = 2.0, h = 1.4, $fn = 16);
@@ -1113,7 +1599,7 @@ module wa_thaw_station()
                 translate([0, y, 0]) cylinder(r = 0.22, h = 5.0, $fn = 6);
                 translate([0, y, 5.0]) we_boxc([4.0, 0.3, 0.3]);
             }
-        we_m_plate([0.62, 0.63, 0.65], s = 2.0, rows = 1, cols = 6, frost = 0.25, seed = 73)
+        we_m_plate([0.62, 0.63, 0.65], s = 2.0, rows = 1, cols = 6, frost = 0.0, seed = 73)
             for (sx = [-1.0, 1.0], seg = [[38.5, 62], [70, 120]])
                 translate([sx, (seg[0] + seg[1]) / 2, 5.75]) rotate([90, 0, 0])
                     cylinder(r = 0.55, h = seg[1] - seg[0], center = true, $fn = 10);
@@ -1137,7 +1623,7 @@ module wa_thaw_lit()
 {
     gk_flatten()
     {
-        we_m_plate([0.62, 0.63, 0.65], s = 2.0, rows = 1, cols = 2, frost = 0.1, seed = 74)
+        we_m_plate([0.62, 0.63, 0.65], s = 2.0, rows = 1, cols = 2, frost = 0.0, seed = 74)
             for (sx = [-1.0, 1.0]) translate([sx, 66, 5.75]) rotate([90, 0, 0]) cylinder(r = 0.55, h = 8.2, center = true, $fn = 10);
         we_m_snow([0.84, 0.87, 0.90], s = 2.0)
             for (sx = [-6, 6], k = [0 : 5])
@@ -1176,7 +1662,7 @@ module wa_survey_post(h = 22)
         }
         we_m_chrome() for (sx = [-1.1, 1.1]) translate([sx, 23.4, h + 0.9]) sphere(r = 0.28, $fn = 8);
         // 仪器方舱
-        we_m_plate([0.56, 0.52, 0.30], s = 2.5, rows = 2, cols = 3, frost = 0.2, seed = 81)
+        we_m_plate([0.56, 0.52, 0.30], s = 2.5, rows = 2, cols = 3, frost = 0.0, seed = 81)
             translate([-12, 20, 0]) we_slab([6.0, 2.5, 2.7]);
         we_m_snow(we_SNOW(), s = 2.0) translate([-12, 20, 2.7]) we_slab([6.2, 2.7, 0.25]);
         we_m_emit(we_LAMP_RED(), e = 14.0) translate([0, 22, h + 2.1]) sphere(r = 0.25, $fn = 6);
@@ -1238,7 +1724,7 @@ module wa_substation_lit()
 {
     gk_flatten()
     {
-        we_m_plate([0.38, 0.44, 0.40], s = 2.0, rows = 2, cols = 2, frost = 0.12, seed = 91)
+        we_m_plate([0.38, 0.44, 0.40], s = 2.0, rows = 2, cols = 2, frost = 0.0, seed = 91)
         {
             translate([7, 28, 1.0]) we_slab([4.6, 2.8, 3.4]);
             for (sy = [-1, 1]) translate([7, 28 + sy * 1.7, 1.2]) we_slab([3.8, 0.5, 2.8]);

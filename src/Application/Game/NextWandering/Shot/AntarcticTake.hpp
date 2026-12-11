@@ -44,11 +44,16 @@ namespace NextWandering
         void ApplyAtmosphere(Assets::Scene& scene, float shotTime, bool inShot, const FSkyInputs& sky, bool gameplay,
                              bool cinemaGrade);
         FExposureDirector Exposure(float shotTime, bool inShot);
+        // Extra bloom while the sun glare sits on the limb (59.5-62.5 s); shotTime < 0 = not in the shot.
+        FSunGlare SunGlare(float shotTime);
         FCameraShakeSample Shake(float shotTime, float strength);
-        // Direction to the sun from the camera (`up` = away from the Earth's centre) for the Earth
-        // phase: the authored direction, raised over the horizon after the swap, then set behind the
-        // limb. The game moves the sun sphere along it, so the disc and the light stay together.
-        glm::vec3 RaisedSunDirection(float shotTime, const glm::vec3& sunDir, const glm::vec3& up);
+        // Direction to the sun from the camera for the Earth phase. `fromCentre` = camera - Earth centre
+        // (not normalised), `planetRadius` in the same units: the authored azimuth is kept and the
+        // elevation is pinned to the horizon dip seen from the camera, so the sun rides the limb at
+        // any altitude, then sets behind it. The game moves the sun sphere along it, so the disc and
+        // the light stay together.
+        glm::vec3 RaisedSunDirection(float shotTime, const glm::vec3& sunDir, const glm::vec3& fromCentre,
+                                     float planetRadius);
         // Shot snowfall before the altitude fade.
         float SnowTarget(float shotTime);
         // Cinema focus: distance to the memorial plaque early on, deep focus later.

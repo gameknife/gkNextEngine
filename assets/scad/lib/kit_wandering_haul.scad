@@ -471,7 +471,7 @@ module nw_fuel_station()
                 translate([sx, sy, 0.72]) cylinder(r = 0.11, h = 0.85, center = true, $fn = 8);
         }
         // 加油岛遮雪钢顶棚（两立柱 + 挑檐 + 底部暖色工作灯）
-        we_m_plate([0.22, 0.24, 0.27], s = 2.2, rows = 1, cols = 3, chip = 0.06, frost = 0.10, seed = 331)
+        we_m_plate([0.22, 0.24, 0.27], s = 2.2, rows = 1, cols = 3, chip = 0.06, frost = 0.02, seed = 331)
         {
             for (sx = [-3.6, 3.6])
                 translate([sx, 0.5, 0.30]) we_slab([0.32, 0.32, 3.55]);
@@ -558,7 +558,7 @@ module nw_garage()
                 translate([0, 0, 7.75]) we_frame_rect(w = 13.0, d = 13.0, bar = 0.55, h = 0.65);
             }
             // 北侧进出井大门框 + 控制观察窗（带中挺与雨檐）
-            we_m_plate([0.19, 0.21, 0.24], s = 2.2, rows = 3, cols = 2, chip = 0.08, frost = 0.12, seed = 341)
+            we_m_plate([0.19, 0.21, 0.24], s = 2.2, rows = 3, cols = 2, chip = 0.08, frost = 0.02, seed = 341)
             {
                 translate([0, 6.24, 2.55]) we_boxc([5.8, 0.24, 5.1]);
                 translate([0, 6.65, 5.25]) rotate([14, 0, 0]) we_boxc([6.4, 1.1, 0.16]);
@@ -577,7 +577,7 @@ module nw_garage()
             we_m_glass()
                 translate([0, 6.26, 6.15]) we_boxc([6.34, 0.03, 1.00]);
             // 四腿 X 撑矿山井架塔（7° 收分 + 4 层圈梁 + 四面 X 斜撑 + 后斜抗推撑腿 + 顶天轮房）
-            we_m_plate([0.20, 0.22, 0.25], s = 3.0, rows = 3, cols = 2, chip = 0.08, frost = 0.12, seed = 343)
+            we_m_plate([0.20, 0.22, 0.25], s = 3.0, rows = 3, cols = 2, chip = 0.08, frost = 0.02, seed = 343)
             {
                 for (sx = [-1, 1], sy = [-1, 1])
                     translate([sx * 4.2, sy * 4.2, 15.0]) rotate([sy * 7, sx * -7, 0]) we_boxc([0.56, 0.56, 30.4]);
@@ -644,13 +644,13 @@ module nw_garage()
                 translate([0, -7.5, 0]) we_slab([28.4, 1.0, 1.8]);
                 for (sx = [-13.6, 13.6]) translate([sx, 0, 0]) we_slab([1.0, 16.0, 1.8]);
             }
-            we_m_corrugated([0.24, 0.27, 0.31], s = 2.6, ribs = 18, rust = 0.14)
+            we_m_corrugated([0.24, 0.27, 0.31], s = 2.6, ribs = 18, rust = 0.0)
             {
                 translate([0, -7.5, 1.8]) we_slab([28.0, 0.55, 8.2]);
                 for (sx = [-13.6, 13.6]) translate([sx, 0, 1.8]) we_slab([0.55, 15.6, 8.2]);
             }
             // 外置钢结构柱、檐口包边、双坡工业屋架与屋顶排风球
-            we_m_plate(we_STEELD(), s = 2.8, rows = 2, cols = 3, chip = 0.08, frost = 0.12, seed = 347)
+            we_m_plate(we_STEELD(), s = 2.8, rows = 2, cols = 3, chip = 0.08, frost = 0.02, seed = 347)
             {
                 for (sx = [-13.6, -6.8, 0, 6.8, 13.6])
                     translate([sx, -7.8, 0]) we_slab([0.65, 0.65, 10.2]);
@@ -700,7 +700,7 @@ module nw_garage()
                     translate([sx, sy, 3.1]) we_boxc([0.85, 0.85, 6.4]);
                 translate([0, 0, 6.35]) we_frame_rect(w = 10.8, d = 8.8, bar = 0.45, h = 0.55);
             }
-            we_m_plate([0.24, 0.27, 0.30], s = 2.0, rows = 2, cols = 2, chip = 0.08, frost = 0.12, seed = 351)
+            we_m_plate([0.24, 0.27, 0.30], s = 2.0, rows = 2, cols = 2, chip = 0.08, frost = 0.02, seed = 351)
             {
                 // 侧面进气百叶罩 + 屋顶热交换器箱 + 防爆检修门 + 墙面配电仪表箱
                 translate([5.25, 0, 2.1]) we_boxc([0.16, 1.6, 2.8]);
@@ -800,7 +800,7 @@ module nw_flint_loader()
         we_m_hazard(0.7)
             for (sy = [-5.58, 5.58]) translate([0, sy, 0.38]) we_boxc([11.8, 0.12, 0.36]);
         // 门式承重工字钢柱 + 对角斜腋撑 + 上下纵横大梁（铆接锻钢装甲质感，避免大尺度豹纹锈斑）
-        we_m_plate([0.16, 0.17, 0.19], s = 2.2, rows = 3, cols = 1, chip = 0.12, frost = 0.10, seed = 370)
+        we_m_plate([0.16, 0.17, 0.19], s = 2.2, rows = 3, cols = 1, chip = 0.12, frost = 0.02, seed = 370)
         {
             for (sx = [-5.5, 5.5], sy = [-6.2, 6.2])
             {
@@ -821,7 +821,7 @@ module nw_flint_loader()
             for (sy = [-1.45, 1.45])
                 translate([0, sy, 5.65]) rotate([0, 90, 0]) cylinder(r = 0.08, h = 3.2, center = true, $fn = 8);
         // 装甲钢矿石主料仓（错缝装甲板 + 外部密集竖肋与腰梁 + 顶部防雪罩 + 锥形下料斗）
-        we_m_plate(we_ARMOR(), s = 2.4, rows = 3, cols = 3, chip = 0.09, frost = 0.10, seed = 371)
+        we_m_plate(we_ARMOR(), s = 2.4, rows = 3, cols = 3, chip = 0.09, frost = 0.02, seed = 371)
         {
             translate([0, 0, 10.95]) gk_round_box([10.4, 9.4, 6.6], r = 0.16, segs = 1);
             // 料仓四壁加劲竖肋 + 两道环向腰梁
@@ -885,7 +885,7 @@ module nw_flint_loader()
         // 桁架式上料斜皮带机：从南侧矿堆受料斗斜升至料仓顶（带防风弧顶罩 + X 撑支腿 + 矿料带）
         translate([0, -19.5, 7.6]) rotate([27, 0, 0])
         {
-            we_m_plate([0.28, 0.31, 0.35], s = 2.4, rows = 1, cols = 4, chip = 0.08, frost = 0.12, seed = 377)
+            we_m_plate([0.28, 0.31, 0.35], s = 2.4, rows = 1, cols = 4, chip = 0.08, frost = 0.02, seed = 377)
             {
                 for (sy = [-1.15, 1.15])
                 {
@@ -940,9 +940,9 @@ module nw_warehouse()
                 // 前装卸混凝土台沿（带防撞倒角）
                 translate([0, -7.8, 0]) we_slab([34.4, 1.4, 0.45]);
             }
-            we_m_corrugated([0.27, 0.30, 0.34], s = 2.8, ribs = 18, rust = 0.14)
+            we_m_corrugated([0.27, 0.30, 0.34], s = 2.8, ribs = 18, rust = 0.0)
                 translate([0, 0, 2.2]) we_slab([34.0, 14.0, 8.8]);
-            we_m_plate(we_STEELD(), s = 3.0, rows = 2, cols = 4, chip = 0.08, frost = 0.12, seed = 381)
+            we_m_plate(we_STEELD(), s = 3.0, rows = 2, cols = 4, chip = 0.08, frost = 0.02, seed = 381)
             {
                 // 外部钢壁柱（每隔 6.8 m）
                 for (x = [-17.0 : 6.8 : 17.0], sy = [-7.1, 7.1])

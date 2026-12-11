@@ -133,6 +133,9 @@ private:
     NextWandering::FConvoySystem convoy_;
     NextWandering::FEnginePlume plume_;
     NextWandering::FShotPlasma shotPlasma_{};
+    // Bloom the Antarctic take adds on top of the user's setting for the sun glare (removed again each frame).
+    float glareBloomAdded_ = 0.0f;
+    float glareStreakAdded_ = 0.0f;
     NextWandering::FSnowfall snowfall_{};
     NextWandering::FWheelTracks wheelTracks_;
     NextWandering::FHeightFog handoffFog_{};

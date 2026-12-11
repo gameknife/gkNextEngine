@@ -65,6 +65,14 @@ void NextWanderingGameInstance::LoadTake(int index, const std::string& sceneOver
     loadingTake_ = true;
     ClearInputState();
     UpdateShotMusic(false);
+    {
+        // Take back the Antarctic sun-glare bloom if the take is left while it is on screen.
+        auto& userSettings = GetEngine().GetUserSettings();
+        userSettings.BloomIntensity = std::max(0.0f, userSettings.BloomIntensity - glareBloomAdded_);
+        userSettings.BloomAnamorphicIntensity = std::max(0.0f, userSettings.BloomAnamorphicIntensity - glareStreakAdded_);
+        glareBloomAdded_ = 0.0f;
+        glareStreakAdded_ = 0.0f;
+    }
     config_.SelectTake(index);
     takeId_ = config_.TakeId();
     takeRequested_ = false;
@@ -122,7 +130,8 @@ void NextWanderingGameInstance::UpdateAntarcticStageVisuals(float shotTime, bool
         const glm::vec3 up = activeCamera_.Position - earthCenter;
         if (inShot && showEarth && distance > 1.0f && glm::length(up) > 1.0f)
         {
-            const glm::vec3 dir = Antarctic::RaisedSunDirection(shotTime, fromCamera / distance, glm::normalize(up));
+            const glm::vec3 dir =
+                Antarctic::RaisedSunDirection(shotTime, fromCamera / distance, up, levelIndex_.EarthRadius);
             sunLocal = glm::vec3(glm::inverse(parentWorld) * glm::vec4(activeCamera_.Position + dir * distance, 1.0f));
         }
         if (glm::any(glm::greaterThan(glm::abs(sunLocal - sun.Translation()), glm::vec3(0.01f))))
@@ -150,6 +159,17 @@ void NextWanderingGameInstance::UpdateAntarcticStageVisuals(float shotTime, bool
         userSettings.AutoExposureMinEV = expDir.MinEV;
         userSettings.AutoExposureMaxEV = expDir.MaxEV;
         userSettings.AutoExposureCompensationEV = expDir.CompensationEV;
+
+        // The sun pressed onto the limb (59.5-62.5 s) is a huge glare with a horizontal streak in the
+        // reference. Bloom clamps and Karis-weights single bright pixels, so a brighter disc cannot
+        // make it; lift the bloom itself for that window. Only the shot's own increment is added and
+        // removed, so console/user bloom settings survive.
+        const NextWandering::FSunGlare glare = Antarctic::SunGlare(inShot ? shotTime : -1.0f);
+        userSettings.BloomIntensity = glm::clamp(userSettings.BloomIntensity - glareBloomAdded_ + glare.Bloom, 0.0f, 2.0f);
+        userSettings.BloomAnamorphicIntensity =
+            glm::clamp(userSettings.BloomAnamorphicIntensity - glareStreakAdded_ + glare.Streak, 0.0f, 2.0f);
+        glareBloomAdded_ = glare.Bloom;
+        glareStreakAdded_ = glare.Streak;
     }
     if (weatherHandoffSeconds_ > 0.0f)
     {

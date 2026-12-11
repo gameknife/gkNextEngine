@@ -2272,7 +2272,7 @@ module we_mega_bwe(scale_k = 1.0, boom_pitch = 26, slew = 0, wheel_spin = -10, s
             for (sy = [-12.5, 12.5])
             {
                 // 履带主箱梁（锻钢与油污铁件，带斜切装甲裙边与张紧油缸）
-                we_m_plate([0.14, 0.15, 0.17], s = 3.2, rows = 2, cols = 4, chip = 0.14, frost = 0.08, seed = sy > 0 ? 167 : 169)
+                we_m_plate([0.14, 0.15, 0.17], s = 3.2, rows = 2, cols = 4, chip = 0.14, frost = 0.02, seed = sy > 0 ? 167 : 169)
                 {
                     translate([0, sy, 3.3]) gk_round_box([31.6, 5.2, 6.2], r = 0.35, segs = 1);
                     for (sx = [-15.5, 15.5])
@@ -2288,7 +2288,7 @@ module we_mega_bwe(scale_k = 1.0, boom_pitch = 26, slew = 0, wheel_spin = -10, s
                             we_boxc([0.36, 5.8, 1.05]);
                 }
                 // 履带侧装甲护裙 + 支腿承力箱柱 + 斜撑翼板（错缝装甲板 PBR）
-                we_m_plate(we_STEELD(), s = 4.5, rows = 2, cols = 4, chip = 0.08, frost = 0.14, seed = sy > 0 ? 171 : 173)
+                we_m_plate(we_STEELD(), s = 4.5, rows = 2, cols = 4, chip = 0.08, frost = 0.02, seed = sy > 0 ? 171 : 173)
                 {
                     translate([0, sy + (sy > 0 ? 2.65 : -2.65), 4.6]) we_boxc([28.0, 0.45, 2.2]);
                     for (tx = [-8.2, 8.2])
@@ -2302,7 +2302,7 @@ module we_mega_bwe(scale_k = 1.0, boom_pitch = 26, slew = 0, wheel_spin = -10, s
                 // 履带内侧 / 外侧巨型负重轮（多台阶钢轮 + 警示黄毂盖 + 螺母圈，镜头穿越拱门时的视觉焦点！）
                 in_y = sy > 0 ? 9.75 : -9.75;
                 in_dir = sy > 0 ? -1 : 1;
-                we_m_plate([0.28, 0.30, 0.33], s = 2.6, rows = 2, cols = 2, chip = 0.12, frost = 0.08, seed = 175)
+                we_m_plate([0.28, 0.30, 0.33], s = 2.6, rows = 2, cols = 2, chip = 0.12, frost = 0.02, seed = 175)
                     for (tx = [-11.0 : 4.4 : 11.0])
                     {
                         translate([tx, in_y, 2.95]) rotate([90, 0, 0]) cylinder(r = 2.05, h = 0.85, center = true, $fn = 16);
@@ -2322,7 +2322,7 @@ module we_mega_bwe(scale_k = 1.0, boom_pitch = 26, slew = 0, wheel_spin = -10, s
             }
 
             // 2. 门式承重横桥（底面 z = 9.4 m，严守拱门净空；加装甲板缝、上下翼缘、侧检修廊、警示斜纹边）
-            we_m_plate([0.19, 0.21, 0.24], s = 4.8, rows = 2, cols = 4, chip = 0.08, frost = 0.14, seed = 177)
+            we_m_plate([0.19, 0.21, 0.24], s = 4.8, rows = 2, cols = 4, chip = 0.08, frost = 0.02, seed = 177)
             {
                 translate([0, 0, 11.4]) gk_round_box([20.2, 31.2, 4.0], r = 0.22, segs = 1);
                 // 横桥前后立面竖向加劲肋与上下翼缘凸条
@@ -2580,7 +2580,7 @@ module we_bldg_conveyor(length = 240, slope = 12, pier = 14, winch = true, flow 
                 }
             }
             // 顶部带斜加劲角撑的周期性龙门桁架框 + 中央检修走道脊 + 两侧外缘维修护栏
-            we_m_plate(we_STEELD(), s = 4.5, rows = 2, cols = 3, chip = 0.08, frost = 0.14, seed = 195)
+            we_m_plate(we_STEELD(), s = 4.5, rows = 2, cols = 3, chip = 0.08, frost = 0.02, seed = 195)
             {
                 for (ly = [10 : 20 : length - 6])
                 {
@@ -3936,7 +3936,7 @@ module we_prop_stacker(boom = 46, pitch = 18, h = 11, winch = true)
             for (sx = [-5.25, 5.25], sy = [-4.2, 4.2])
                 translate([sx, sy, 1.15]) we_boxc([0.14, 1.45, 0.48]);
         // 门式装甲承台 + 回转机房 + A 形格构桅塔
-        we_m_plate([0.19, 0.21, 0.25], s = 3.6, rows = 2, cols = 3, chip = 0.08, frost = 0.14, seed = 201)
+        we_m_plate([0.19, 0.21, 0.25], s = 3.6, rows = 2, cols = 3, chip = 0.08, frost = 0.02, seed = 201)
         {
             translate([0, 0, 4.25]) gk_round_box([9.4, 10.2, 2.65], r = 0.16, segs = 1);
             translate([0, 0, 7.25]) cylinder(r = 4.55, h = 0.55, $fn = 16);
@@ -3976,7 +3976,7 @@ module we_prop_stacker(boom = 46, pitch = 18, h = 11, winch = true)
             }
         }
         // 桁架长臂（4 弦杆 + 节间横撑、斜腹杆、检修侧走道 + 臂端导流卸料罩）
-        we_m_plate([0.30, 0.33, 0.37], s = 3.4, rows = 2, cols = 3, chip = 0.08, frost = 0.12, seed = 205)
+        we_m_plate([0.30, 0.33, 0.37], s = 3.4, rows = 2, cols = 3, chip = 0.08, frost = 0.02, seed = 205)
         {
             for (sy = [-1.5, 1.5], sz = [-1.2, 1.2])
                 we_link([0, sy, h + sz], tip + [0, sy, sz], 0.30, 6);
@@ -4011,7 +4011,7 @@ module we_prop_stacker(boom = 46, pitch = 18, h = 11, winch = true)
         we_m_hazard(0.8)
             translate([-19.25, 0, h + 2.0]) we_boxc([0.14, 4.7, 0.75]);
         // 粗白斜拉管索（带两头套筒拉耳）
-        we_m_plate([0.62, 0.64, 0.67], s = 2.4, rows = 2, cols = 1, chip = 0.04, frost = 0.08, seed = 207)
+        we_m_plate([0.62, 0.64, 0.67], s = 2.4, rows = 2, cols = 1, chip = 0.04, frost = 0.02, seed = 207)
         {
             we_link([-0.5, 0, h + 20.0], tip + [0, 0, 1.2], 0.42, 8);
             we_link([-0.5, 0, h + 20.0], mid + [0, 0, 1.2], 0.36, 8);
@@ -4916,7 +4916,7 @@ module we_bldg_tank_cluster(seed = 1)
             x = (k - (n - 1) / 2) * 6.4;
             y = (k % 2) * 1.6 - 0.8;
             tc = k % 2 == 0 ? [0.54, 0.57, 0.60] : [0.38, 0.42, 0.47];
-            we_m_plate(tc, s = 2.8, rows = 3, cols = 4, chip = 0.06, frost = 0.12, seed = (seed + k) % 4)
+            we_m_plate(tc, s = 2.8, rows = 3, cols = 4, chip = 0.06, frost = 0.02, seed = (seed + k) % 4)
             {
                 translate([x, y, 0.2]) cylinder(r = r, h = h, $fn = 16);
                 translate([x, y, h + 0.2]) cylinder(r1 = r + 0.08, r2 = 0.55, h = 1.05, $fn = 16);
@@ -4942,7 +4942,7 @@ module we_bldg_tank_cluster(seed = 1)
             translate([x, y, h + 1.25]) we_beacon_lamp(r = 0.18, c = we_LAMP_RED(), e = 18.0);
         }
         // 前排主管线（保温管箍 + 支架）
-        we_m_plate([0.34, 0.37, 0.41], s = 2.0, rows = 1, cols = 4, chip = 0.06, frost = 0.10, seed = seed % 3)
+        we_m_plate([0.34, 0.37, 0.41], s = 2.0, rows = 1, cols = 4, chip = 0.06, frost = 0.02, seed = seed % 3)
             translate([0, -5.6, 3.2]) rotate([0, 90, 0]) cylinder(r = 0.45, h = n * 6.4 + 2.0, center = true, $fn = 10);
         we_m_grime([0.15, 0.16, 0.18], s = 1.2)
             for (x = [-n * 3.2 : 6.4 : n * 3.2])

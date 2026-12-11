@@ -76,6 +76,19 @@ CN171 驾驶员：把渣土拉上东台地，把环片、变压器、保温管�
   不能上车、不进车队列表。
 - 门机顶上的 `we_part_relay_beacon` 随两份环片合同变亮（`beaconContracts`）。
 - 场景里原有的渣堆和台地道具按 `wa_haul_clear` 避开站点和服务道路；西翼远景的 V 形挖掘机挪到 −122°，给吊装台让位。
+- 工区机械按第一段的近景标准做：`wa_mine_hauler`（前上平台 + 护栏 + 横跨车头的斜梯、左置驾驶室、散热器格栅、
+  空滤、举升油缸、带轮辋与轮边盖的 8 只矿胎、肋板货斗与护檐，约 1 万三角 / 台）、`wa_mega_digger` /
+  `wa_v_digger`（履带、回转支承、带百叶与窗带的机房、环形走道与斜梯、带斗齿的斗轮、输送带防雪罩）、
+  `wa_transfer_station`、`wa_work_hut`（瓦楞钢机房 + 集装箱 + 发电机）、`wa_shaft_north_gate`（楼层线 + 窗带）。
+  共用细节件在 `kit_wandering_antarctic.scad` 第 4 节开头：`wa_crawler`、`wa_rail`、`wa_stair`、`wa_windows`、
+  `wa_louvre`、`wa_house`、`wa_belt`、`wa_shell_detail`、`wa_bucket_wheels`。轮廓与电影 28–35 s 的构图不变。
+- 场景里有上百台矿卡和几十座工棚：**材质印花的 `seed` 不能跟实例 seed 走**。每个不同的印花参数都要单独烘一次
+  纹理，30 座工棚各用自己的 seed 时 SCAD assemble 要 11.8 s，固定成两三种变体后是 0.16 s。实例之间的差异放在几何
+  （窗子亮不亮、颜色两三档）上。整张图现在 4.1M 三角，evaluate + assemble 约 9 s。
+- 印花只有 256 px、按平铺单元原样重复：`we_m_plate` 的霜斑（`frost`）、`we_m_grime` 的锈斑、`we_m_steel` 的迷彩斑、
+  `we_m_corrugated` 的冰点（`rust`）在几十米的墙面和机壳上会排成一眼可见的阵列。大面积的建筑与机械主体一律用
+  `frost = 0`（或 ≤ 0.02）的 `we_m_plate`、`rust = 0` 的瓦楞板，履带和大块铁件用暗色无霜钢板代替锈斑；
+  冷感由积雪几何和着色器的世界坐标宏尺度打散给出。霜斑和锈斑只留在小件和细杆件上。
 
 ## 5. 井口安全
 

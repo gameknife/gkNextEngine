@@ -1,6 +1,7 @@
 {
   "name": "nextwandering-wheel-tracks",
   "target": "NextWandering",
+  "scene": "assets/scad/source/wandering/longtake_surface.scad",
   "tags": ["nextwandering"],
   "defaults": { "waitFrames": 2, "stepTimeoutMs": 22000 },
   "viewport": { "width": 1280, "height": 720 },

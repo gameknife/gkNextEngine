@@ -84,8 +84,7 @@ private:
     void UpdateAntarcticStageVisuals(float shotTime, bool inShot, bool useLocalClouds);
     bool IsAntarcticTake() const { return config_.TakeId() == "antarctic"; }
     float EarthSwapTime() const;
-    // Loads another take's scene from the start of its timeline (nw.take, PageUp / PageDown).
-    void SwitchTake(int index);
+    void LoadTake(int index, const std::string& sceneOverride = {});
     // Contracts and map area of the selected take, for the next scene load.
     void LoadTakeHaul();
     void RecoverSuitToGarage();
@@ -161,6 +160,7 @@ private:
     float cinemaInputAge_ = 1.0e6f;
     glm::dvec2 lastShotMouse_{0.0};
     bool sceneReady_ = false;
+    bool loadingTake_ = false;
     bool showHud_ = true;
     bool showControls_ = false; // Esc key reference
     int nearTransporterIdx_ = -1;
@@ -174,7 +174,7 @@ private:
     bool refuelingNow_ = false;
     bool truckNearBoundary_ = false;     // the driven truck is inside the work area's warning band
     std::string debugWarp_;
-    std::string takeId_ = "surface";
+    std::string takeId_;
     bool takeRequested_ = false;
     // Second take: where the ignition wave starts (planet centre -> the camera's nadir at ignition)
     // and the pole the engine array surrounds, both engine space.

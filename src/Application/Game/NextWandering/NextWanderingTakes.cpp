@@ -58,12 +58,12 @@ void NextWanderingGameInstance::ResolveShotMusic()
     }
 }
 
-void NextWanderingGameInstance::SwitchTake(int index)
+void NextWanderingGameInstance::LoadTake(int index, const std::string& sceneOverride)
 {
-    if (index < 0 || index >= static_cast<int>(config_.Takes.size()))
-    {
-        return;
-    }
+    const bool switching = sceneReady_;
+    sceneReady_ = false;
+    loadingTake_ = true;
+    ClearInputState();
     UpdateShotMusic(false);
     config_.SelectTake(index);
     takeId_ = config_.TakeId();
@@ -71,10 +71,15 @@ void NextWanderingGameInstance::SwitchTake(int index)
     LoadTakeHaul();
     shotClock_.Configure(config_.Shot.DurationSeconds, config_.Shot.BeatTimes);
     shotClock_.SetTime(0.0f);
+    shotClock_.SetForcedTime(forcedShotTime_);
+    shotClock_.SetDecorLockToShot(plumeLockToShot_);
     ResolveShotMusic();
-    liveWatcher_.Open(config_.ScenePath);
-    SPDLOG_INFO("[NextWandering] switching to take '{}' ('{}')", takeId_, liveWatcher_.LoadPath());
-    PushToast(IsAntarcticTake() ? "长镜头二：南极竖井" : "长镜头一：行星发动机");
+    liveWatcher_.Open(sceneOverride.empty() ? config_.ScenePath : sceneOverride);
+    SPDLOG_INFO("[NextWandering] loading take '{}' ('{}', live={})", takeId_, liveWatcher_.LoadPath(), liveWatcher_.IsLive());
+    if (switching)
+    {
+        PushToast(IsAntarcticTake() ? "长镜头二：南极竖井" : "长镜头一：行星发动机");
+    }
     GetEngine().RequestLoadScene({.filename = liveWatcher_.LoadPath()});
 }
 

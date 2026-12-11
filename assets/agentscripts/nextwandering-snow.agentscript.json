@@ -1,6 +1,7 @@
 {
   "name": "nextwandering-snow",
   "target": "NextWandering",
+  "scene": "assets/scad/source/wandering/longtake_surface.scad",
   "tags": ["nextwandering"],
   "defaults": { "waitFrames": 2, "stepTimeoutMs": 20000 },
   "viewport": { "width": 1280, "height": 720 },

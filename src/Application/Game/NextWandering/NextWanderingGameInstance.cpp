@@ -379,9 +379,9 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                              pendingWarp_ = debugWarp_;
                              hasPendingWarp_ = !debugWarp_.empty();
                          });
-    cvars.RegisterString("nw.take", "surface", &takeId_, NextCVar::ECVarFlags::None,
-                         "Long take to play: surface (the engine and the station) or antarctic (the polar "
-                         "shaft and the engine array); changing it reloads the scene",
+    cvars.RegisterString("nw.take", "", &takeId_, NextCVar::ECVarFlags::None,
+                         "Select a long take: surface (the engine and the station) or antarctic (the polar "
+                         "shaft and the engine array). Leave unset at startup to show the map selection.",
                          [this]() { takeRequested_ = true; });
     cvars.RegisterString("nw.suitColor", "red", &suitColor_, NextCVar::ECVarFlags::None,
                          "On-foot suit fabric: red (default, reads against the snow) or white",
@@ -391,7 +391,10 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
 void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQueryRegistry& reg)
 {
     reg.Add("mode", [this]() -> std::string { return ModeName(); });
-    reg.Add("take", [this]() -> std::string { return config_.TakeId(); });
+    reg.Add("take", [this]() -> std::string
+    {
+        return (loadingTake_ || sceneReady_) ? config_.TakeId() : std::string{};
+    });
     // The scaled Earth layer is up (after the ground/Earth swap of the active take).
     reg.Add("earthLayer", [this]() { return (lastStageMask_ & 4u) != 0u && lastStageMask_ != 0xFFFFFFFFu; });
     reg.Add("shotTime", [this]() { return static_cast<double>(shotClock_.ShotTime()); });
@@ -559,37 +562,24 @@ void NextWanderingGameInstance::OnInit()
         config_.Takes.push_back({.ScenePath = config_.ScenePath, .Shot = config_.Shot, .Bounds = config_.Bounds});
     }
 
-    // --scene picks the take whose scene it names; otherwise nw.take does.
-    std::string scene;
-    int take = config_.FindTake(takeId_);
-    if (GOption && !GOption->SceneName.empty())
+    const std::string& scene = GetEngine().GetOptions().SceneName;
+    if (scene.empty() && !takeRequested_)
     {
-        scene = GOption->SceneName;
-        if (const int byScene = config_.FindTakeByScene(scene); byScene >= 0)
-        {
-            take = byScene;
-        }
+        return;
     }
+
+    // An explicit scene picks its matching take, with nw.take as the fallback for custom scenes.
+    const int byScene = config_.FindTakeByScene(scene);
+    int take = byScene >= 0 ? byScene : config_.FindTake(takeId_);
     if (take < 0)
     {
-        SPDLOG_WARN("[NextWandering] unknown take '{}'; playing '{}'", takeId_, config_.Takes.front().Id);
+        if (!takeId_.empty())
+        {
+            SPDLOG_WARN("[NextWandering] unknown take '{}'; playing '{}'", takeId_, config_.Takes.front().Id);
+        }
         take = 0;
     }
-    config_.SelectTake(take);
-    takeId_ = config_.TakeId();
-    takeRequested_ = false;
-    LoadTakeHaul();
-    if (scene.empty())
-    {
-        scene = config_.ScenePath;
-    }
-    shotClock_.Configure(config_.Shot.DurationSeconds, config_.Shot.BeatTimes);
-    shotClock_.SetForcedTime(forcedShotTime_);
-    shotClock_.SetDecorLockToShot(plumeLockToShot_);
-    ResolveShotMusic();
-    liveWatcher_.Open(scene);
-    SPDLOG_INFO("[NextWandering] loading scene '{}' (live={})", liveWatcher_.LoadPath(), liveWatcher_.IsLive());
-    GetEngine().RequestLoadScene({.filename = liveWatcher_.LoadPath()});
+    LoadTake(take, scene);
 }
 
 void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<Assets::Node>>& nodes,
@@ -779,6 +769,7 @@ void NextWanderingGameInstance::OnSceneLoaded()
                           runtimeLightsEnabled_);
     scene.MarkTransformDirty();
     sceneReady_ = true;
+    loadingTake_ = false;
 
     SPDLOG_INFO("[NextWandering] bound {} camkeys, {} transporters, {} plumes, {} winch anchors, {} ice bodies, "
                 "{} deck bodies, {} moving parts, {} route vehicles",
@@ -1651,8 +1642,40 @@ uint32_t NextWanderingGameInstance::GetFrameRateLimit() const
 
 void NextWanderingGameInstance::OnTick(double deltaSeconds)
 {
-    const float dt = static_cast<float>(std::min(deltaSeconds, 0.1));
+    if (loadingTake_)
+    {
+        if (!GetEngine().GetSceneLoadError().empty())
+        {
+            loadingTake_ = false;
+            if (!takeRequested_)
+            {
+                takeId_.clear();
+            }
+        }
+        return;
+    }
 
+    if (takeRequested_)
+    {
+        takeRequested_ = false;
+        if (!takeId_.empty() && (!sceneReady_ || takeId_ != config_.TakeId()))
+        {
+            const int take = config_.FindTake(takeId_);
+            if (take >= 0)
+            {
+                LoadTake(take);
+                return;
+            }
+            PushToast(fmt::format("没有镜头 '{}'", takeId_));
+        }
+        takeId_ = sceneReady_ ? config_.TakeId() : std::string{};
+    }
+    if (!sceneReady_)
+    {
+        return;
+    }
+
+    const float dt = static_cast<float>(std::min(deltaSeconds, 0.1));
     std::string reloadPath;
     if (liveWatcher_.Tick(dt, reloadPath))
     {
@@ -1660,26 +1683,6 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         UpdateShotMusic(false);
         GetEngine().RequestLoadScene({.filename = reloadPath});
         return;
-    }
-
-    if (!sceneReady_)
-    {
-        return;
-    }
-    if (takeRequested_)
-    {
-        takeRequested_ = false;
-        if (takeId_ != config_.TakeId())
-        {
-            const int take = config_.FindTake(takeId_);
-            if (take >= 0)
-            {
-                SwitchTake(take);
-                return;
-            }
-            PushToast(fmt::format("没有镜头 '{}'", takeId_));
-            takeId_ = config_.TakeId();
-        }
     }
     const bool warped = hasPendingWarp_;
     if (warped)
@@ -2054,6 +2057,19 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
 
 bool NextWanderingGameInstance::OnRenderUI()
 {
+    if (!sceneReady_)
+    {
+        if (!loadingTake_)
+        {
+            const int selected = hud_.DrawMapSelection(config_.Takes, !GetEngine().GetSceneLoadError().empty());
+            if (selected >= 0)
+            {
+                LoadTake(selected);
+            }
+        }
+        return true;
+    }
+
     NextWandering::FHudSnapshot snap{};
     snap.ModeName = ModeName();
     snap.ShotTime = shotClock_.ShotTime();
@@ -2239,6 +2255,19 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     const bool down = event.type == SDL_EVENT_KEY_DOWN;
     const bool repeat = event.key.repeat != 0;
     const SDL_Keycode key = event.key.key;
+    if (!sceneReady_)
+    {
+        if (!loadingTake_ && down && !repeat && key >= SDLK_1 && key <= SDLK_9)
+        {
+            const int index = static_cast<int>(key - SDLK_1);
+            if (index < static_cast<int>(config_.Takes.size()))
+            {
+                LoadTake(index);
+                return true;
+            }
+        }
+        return false;
+    }
     if (down)
     {
         cinemaInputAge_ = 0.0f;
@@ -2335,7 +2364,7 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     {
         const int count = static_cast<int>(config_.Takes.size());
         const int step = key == SDLK_PAGEDOWN ? 1 : count - 1;
-        SwitchTake((config_.ActiveTake + step) % count);
+        LoadTake((config_.ActiveTake + step) % count);
         return true;
     }
 
@@ -2547,6 +2576,10 @@ bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat
 
 bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 {
+    if (!sceneReady_)
+    {
+        return false;
+    }
     if (mode_ == EMode::Shot)
     {
         cinemaInputAge_ = 0.0f;
@@ -2575,6 +2608,10 @@ bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 
 bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 {
+    if (!sceneReady_)
+    {
+        return false;
+    }
     const bool mapDrag = orbitalMap_.IsOpen() && (rmbDown_ || lmbDown_);
     if (mode_ == EMode::Shot)
     {
@@ -2629,6 +2666,10 @@ bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 
 bool NextWanderingGameInstance::OnScroll(double /*xoffset*/, double yoffset)
 {
+    if (!sceneReady_)
+    {
+        return false;
+    }
     if (mode_ == EMode::Shot)
     {
         cinemaInputAge_ = 0.0f;
@@ -2659,6 +2700,10 @@ bool NextWanderingGameInstance::OnScroll(double /*xoffset*/, double yoffset)
 
 const char* NextWanderingGameInstance::ModeName() const
 {
+    if (!sceneReady_)
+    {
+        return loadingTake_ ? "loading" : "menu";
+    }
     switch (mode_)
     {
     case EMode::FreeCam: return "freecam";
@@ -2671,7 +2716,7 @@ const char* NextWanderingGameInstance::ModeName() const
 
 bool NextWanderingGameInstance::CinemaUiVisible() const
 {
-    return mode_ == EMode::Shot && (shotClock_.IsPaused() || cinemaInputAge_ < kCinemaUiSeconds);
+    return sceneReady_ && mode_ == EMode::Shot && (shotClock_.IsPaused() || cinemaInputAge_ < kCinemaUiSeconds);
 }
 
 bool NextWanderingGameInstance::IsFleetTruck(int index) const

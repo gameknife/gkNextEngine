@@ -15,6 +15,91 @@
 
 namespace NextWandering
 {
+    int FWanderingHud::DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed) const
+    {
+        using namespace Ui;
+        const ImGuiViewport* vp = ImGui::GetMainViewport();
+        BeginFrame(vp);
+        const float width = std::min(vp->Size.x - Px(48.0f), Px(1000.0f));
+        if (width < Px(200.0f) || vp->Size.y < Px(150.0f))
+        {
+            return -1;
+        }
+
+        const int columns = width >= Px(760.0f) && takes.size() > 1 ? 2 : 1;
+        const int rows = (static_cast<int>(takes.size()) + columns - 1) / columns;
+        const float gap = Px(20.0f);
+        const float cardWidth = (width - (columns - 1) * gap) / columns;
+        const float cardHeight = Px(164.0f);
+        const float headerHeight = Px(118.0f);
+        const float contentHeight = headerHeight + rows * cardHeight + (rows - 1) * gap + Px(38.0f);
+        const float left = vp->Pos.x + (vp->Size.x - width) * 0.5f;
+        const float top = vp->Pos.y + std::max(Px(16.0f), (vp->Size.y - contentHeight) * 0.5f);
+
+        ImGui::SetNextWindowPos(vp->Pos);
+        ImGui::SetNextWindowSize(vp->Size);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        ImGui::Begin("##NextWanderingMapSelection", nullptr,
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                         ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
+
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImVec2 end(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
+        const ImU32 lower = Mix(Col::Ink, Col::PlateRaised, 0.55f) | IM_COL32_A_MASK;
+        draw->AddRectFilledMultiColor(vp->Pos, end, Col::Ink, Col::Ink, lower, lower);
+        draw->AddRectFilled(ImVec2(left, top), ImVec2(left + Px(36.0f), top + Px(3.0f)), Col::Amber);
+        Text(draw, EFont::Heading, ImVec2(left, top + Px(14.0f)), Col::Text, "NextWandering", 1.0f, false, 1.70f);
+        Text(draw, EFont::Bold, ImVec2(left, top + Px(74.0f)), Col::TextDim, "选择地图", 1.0f);
+
+        int selected = -1;
+        for (int i = 0; i < static_cast<int>(takes.size()); ++i)
+        {
+            const FTakeConfig& take = takes[static_cast<size_t>(i)];
+            const bool surface = take.Id == "surface";
+            const bool antarctic = take.Id == "antarctic";
+            const std::string_view title = surface ? "火石保障区 N-017"
+                : antarctic ? "S-1 竖井南工区" : std::string_view(take.Id);
+            const std::string_view description = surface ? "从暴雪矿场飞向领航员空间站"
+                : antarctic ? "穿过南极竖井，见证发动机阵列点火" : "";
+            const ImU32 accent = antarctic ? Col::Nav : Col::Amber;
+            const ImVec2 min(left + (i % columns) * (cardWidth + gap),
+                             top + headerHeight + (i / columns) * (cardHeight + gap));
+            const ImVec2 max(min.x + cardWidth, min.y + cardHeight);
+            ImGui::SetCursorScreenPos(min);
+            if (ImGui::InvisibleButton(take.Id.c_str(), ImVec2(cardWidth, cardHeight)))
+            {
+                selected = i;
+            }
+            const bool hovered = ImGui::IsItemHovered();
+            if (hovered)
+            {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            }
+            Plate(draw, min, max, 1.0f, {.Fill = hovered ? Mix(Col::PlateRaised, accent, 0.12f) : Col::PlateRaised,
+                                       .Outline = hovered ? accent : Col::Hairline, .AccentBar = accent});
+            const float textX = min.x + Px(24.0f);
+            const std::string duration = fmt::format("长镜头 · {:.0f} 秒", take.Shot.DurationSeconds);
+            Text(draw, EFont::Body, ImVec2(textX, min.y + Px(20.0f)), accent, duration, 1.0f);
+            Text(draw, EFont::Heading, ImVec2(textX, min.y + Px(52.0f)), Col::Text, title, 1.0f);
+            TextWrapped(draw, EFont::Body, ImVec2(textX, min.y + Px(98.0f)), Col::TextDim, description,
+                        cardWidth - Px(48.0f), 1.0f);
+            if (i < 9)
+            {
+                const std::string key = std::to_string(i + 1);
+                Keycap(draw, ImVec2(max.x - Px(18.0f) - KeycapWidth(key), min.y + Px(17.0f)), key, 1.0f, hovered);
+            }
+        }
+
+        if (loadFailed)
+        {
+            Text(draw, EFont::Bold, ImVec2(left, top + contentHeight - Px(24.0f)), Col::Danger,
+                 "地图加载失败，请重新选择。", 1.0f);
+        }
+        ImGui::End();
+        ImGui::PopStyleVar();
+        return selected;
+    }
+
     FHudActions FWanderingHud::Draw(const FHudSnapshot& snapshot)
     {
         FHudActions actions{};

@@ -11,7 +11,17 @@
     "height": 720
   },
   "steps": [
-    { "type": "log", "message": "1. Verify cinema long-take boot and bindings" },
+    { "type": "log", "message": "1. Boot to the map selection and open N-017 with the mouse" },
+    { "type": "wait-frames", "n": 16, "readyQuery": "scene.ready" },
+    { "type": "assert", "query": "game.mode", "op": "eq", "value": "menu" },
+    { "type": "assert", "query": "game.take", "op": "eq", "value": "" },
+    { "type": "assert", "query": "game.camKeyCount", "op": "eq", "value": 0 },
+    { "type": "screenshot", "out": "screenshots/nw_map_selection", "ui": true },
+    { "type": "mouse-move", "to": { "norm": [0.35, 0.55] } },
+    { "type": "click", "at": { "norm": [0.35, 0.55] } },
+    { "type": "wait-until", "query": "game.mode", "op": "eq", "value": "shot", "timeoutMs": 120000, "fatal": true },
+    { "type": "wait-frames", "n": 3, "readyQuery": "scene.ready", "timeoutMs": 120000, "fatal": true },
+    { "type": "assert", "query": "game.take", "op": "eq", "value": "surface" },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },
     { "type": "assert", "query": "game.camKeyCount", "op": "ge", "value": 16 },
     { "type": "assert", "query": "game.convoyCount", "op": "ge", "value": 2 },

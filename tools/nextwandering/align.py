@@ -30,7 +30,8 @@ from pathlib import Path
 BEAT_TIMES = [0.0, 5.0, 9.0, 16.8, 21.3, 26.3, 30.15, 34.3, 41.3, 48.3]
 # Second long take: scene, reference directory and beat starts (gameplay.json takes[].shot.beatTimes)
 TAKES = {
-    "surface": {"scene": "", "ref": "nextwandering_ref", "beats": BEAT_TIMES},
+    "surface": {"scene": "assets/scad/source/wandering/longtake_surface.scad", "ref": "nextwandering_ref",
+                "beats": BEAT_TIMES},
     "antarctic": {"scene": "assets/scad/source/wandering/longtake_antarctic.scad", "ref": "nextwandering2_ref",
                   "beats": [0.0, 8.0, 14.0, 21.0, 27.0, 35.0, 39.0, 52.0, 57.5, 67.5]},
 }
@@ -135,8 +136,7 @@ def main() -> int:
         "viewport": {"width": args.width, "height": args.height},
         "steps": steps,
     }
-    if take["scene"]:
-        script["scene"] = take["scene"]
+    script["scene"] = take["scene"]
 
     with tempfile.NamedTemporaryFile("w", suffix=".agentscript.json", delete=False, encoding="utf-8") as tmp:
         json.dump(script, tmp, indent=2)

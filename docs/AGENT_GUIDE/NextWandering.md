@@ -74,8 +74,12 @@
 
 ## 3. 键位速查
 
+用 `gnb run NextWandering` 启动后，先在地图选择页点击火石保障区 N-017 或 S-1 竖井南工区。选定后才加载场景，
+并从头播放对应的长镜头。调试和对位工具可传 `--scene` 或 `--cvar "nw.take surface"` 直达指定地图。
+
 | 模式 | 按键 | 功能 |
 |---|---|---|
+| 地图选择 | 左键点选 / `1` / `2` | 进入火石保障区 N-017 或 S-1 竖井南工区 |
 | 全局 | `Tab` | 电影播放 ⇄ 定格步行勘路 / 任意时刻一键无损回归长镜头轨道 |
 | 全局 | `H` | 显隐 HUD |
 | `Shot` | `Space` / `Left`/`Right` / `1`–`9` | 暂停 / 步进 ±1 s / 跳至第 1–9 节拍 |
@@ -93,7 +97,7 @@
 | 全图 | 左键点选 / `1`/`2`/`3` / `Enter` / `N` | 选中站点、合同或车辆（点空白处取消）/ 切换合同、车队、站点页签 / 详情卡主操作（追踪合同、驾驶这台、把站点的合同设为目标）/ 开关 N-017 保障进度卡 |
 
 长镜头会读取应用数据目录里的 `longtake.wav`（Windows 默认是 `%APPDATA%/gkNext/NextWandering/longtake.wav`）。
-配乐跟随 54 秒镜头时钟，支持暂停、跳节拍与循环。文件由本机提供，随游戏启动读取。
+配乐跟随 54 秒镜头时钟，支持暂停、跳节拍与循环。文件由本机提供，选定对应地图后读取。
 
 ## 4. CVar、Agent Queries 与验证命令
 
@@ -142,6 +146,7 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --beats 1-10 --frames 40 
 $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "21.25,34.25,43.25" --frames 40 --ui
 $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,170,230>0,430,0" --frames 40
 .\gnb.bat shot --target NextWandering --frames 120 --ui
+.\gnb.bat shot --target NextWandering --scene assets/scad/source/wandering/longtake_surface.scad --frames 120 --ui
 ```
 
 对位参考帧放在 gitignored 的 `external/nextwandering_ref/`（`beat_<n>.jpg` 或 `t_<镜头秒，两位小数>.jpg`），

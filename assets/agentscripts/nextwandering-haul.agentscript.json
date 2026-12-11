@@ -1,6 +1,7 @@
 {
   "name": "nextwandering-haul",
   "target": "NextWandering",
+  "scene": "assets/scad/source/wandering/longtake_surface.scad",
   "tags": ["nextwandering"],
   "defaults": {
     "waitFrames": 2,

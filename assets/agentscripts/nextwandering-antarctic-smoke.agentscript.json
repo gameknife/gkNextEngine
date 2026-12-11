@@ -1,7 +1,6 @@
 {
   "name": "nextwandering-antarctic-smoke",
   "target": "NextWandering",
-  "scene": "assets/scad/source/wandering/longtake_antarctic.scad",
   "tags": ["nextwandering"],
   "defaults": {
     "waitFrames": 2,
@@ -12,7 +11,11 @@
     "height": 720
   },
   "steps": [
-    { "type": "log", "message": "1. The antarctic scene selects the second take and binds its rail" },
+    { "type": "log", "message": "1. Open the Antarctic map from the map selection with the 2 key" },
+    { "type": "assert", "query": "game.mode", "op": "eq", "value": "menu" },
+    { "type": "key", "code": "2" },
+    { "type": "wait-until", "query": "game.mode", "op": "eq", "value": "shot", "timeoutMs": 120000, "fatal": true },
+    { "type": "wait-frames", "n": 3, "readyQuery": "scene.ready", "timeoutMs": 120000, "fatal": true },
     { "type": "assert", "query": "game.take", "op": "eq", "value": "antarctic" },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },
     { "type": "assert", "query": "game.camKeyCount", "op": "ge", "value": 40 },

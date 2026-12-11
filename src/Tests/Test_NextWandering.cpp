@@ -255,6 +255,44 @@ TEST_CASE("FCameraRail keeps long-take velocity continuous across uneven keys", 
     CHECK(turnAfter == Catch::Approx(turnBefore).epsilon(0.08).margin(1e-4f));
 }
 
+TEST_CASE("FCameraRail split key isolates spatial scale swaps while keeping rotation smooth", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    const glm::quat q0 = glm::angleAxis(glm::radians(-90.0f), glm::vec3(1, 0, 0));
+    const glm::quat q1 = glm::angleAxis(glm::radians(-60.0f), glm::vec3(1, 0, 0));
+    const glm::quat q2 = glm::angleAxis(glm::radians(-30.0f), glm::vec3(1, 0, 0));
+
+    FCameraRail rail;
+    rail.SetKeys({
+        {0.0f, {0.0f, 1000.0f, 0.0f},  q0, 50.0f, 100.0f, 0.0f, EKeyEase::Linear},
+        {1.0f, {0.0f, 11000.0f, 0.0f}, q0, 50.0f, 100.0f, 0.0f, EKeyEase::Linear},
+        {2.0f, {0.0f, 21000.0f, 0.0f}, q1, 48.0f, 100.0f, 0.0f, EKeyEase::Split},
+        {3.0f, {0.0f, 21050.0f, -100.0f}, q2, 46.0f, 100.0f, 0.0f, EKeyEase::Linear},
+        {4.0f, {0.0f, 21100.0f, -200.0f}, q2, 44.0f, 100.0f, 0.0f, EKeyEase::Linear},
+    });
+    REQUIRE(FCameraRail::ParseEase("split") == EKeyEase::Split);
+
+    // Ground side keeps flying at ~10000 m/s right up to the split instead of braking toward 112 m/s.
+    CHECK(rail.SpeedAt(1.99f) > 9000.0f);
+    // Orbital side starts cleanly at ~112 units/s instead of inheriting a 10000 m/s vertical bulge.
+    const float orbitalSpeed = glm::length(glm::vec3(0.0f, 50.0f, -100.0f));
+    CHECK(rail.SpeedAt(2.01f) == Catch::Approx(orbitalSpeed).epsilon(0.05));
+    // Orbital side travels straight along its own line without vertical Catmull-Rom overshoot.
+    const FCameraSample midOrbital = rail.Sample(2.5f);
+    CHECK(midOrbital.Position.y == Catch::Approx(21025.0f).margin(1.0f));
+    CHECK(midOrbital.Position.z == Catch::Approx(-50.0f).margin(1.0f));
+
+    // Rotation stays C1-continuous across the split key.
+    const float dt = 0.02f;
+    const glm::quat r0 = rail.Sample(2.0f - dt).Rotation;
+    const glm::quat r1 = rail.Sample(2.0f).Rotation;
+    const glm::quat r2 = rail.Sample(2.0f + dt).Rotation;
+    const float turnBefore = glm::angle(glm::normalize(glm::conjugate(r0) * r1));
+    const float turnAfter = glm::angle(glm::normalize(glm::conjugate(r1) * r2));
+    CHECK(turnBefore > 0.005f);
+    CHECK(turnAfter == Catch::Approx(turnBefore).epsilon(0.08).margin(1e-4f));
+}
+
 TEST_CASE("FOrbitalMap lifts the ground camera over the whole area and lands back on it", "[Unit][NextWandering]")
 {
     using namespace NextWandering;

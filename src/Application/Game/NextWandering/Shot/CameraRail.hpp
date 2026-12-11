@@ -17,13 +17,16 @@ namespace NextWandering
 {
     // Key easing only shapes the two ends of the whole rail: "in" on the first key starts the move
     // from rest, "out" on the last key settles it to rest. Interior keys never stop the camera —
-    // a long take keeps flying through its keys with a continuous velocity.
+    // a long take keeps flying through its keys with a continuous velocity. "split" on an interior
+    // key marks a spatial scale boundary (e.g. 1:1 ground -> 1:1000 Earth swap) so position tangents
+    // and speed slopes are solved independently on either side while rotation and FOV stay C1.
     enum class EKeyEase : uint8_t
     {
         Linear,
         EaseIn,
         EaseOut,
         EaseInOut,
+        Split,
     };
 
     struct FCameraKey
@@ -74,11 +77,13 @@ namespace NextWandering
         static void FillEngineCamera(const FCameraSample& sample, Assets::Camera& outCamera);
 
     private:
-        static constexpr int kArcSamples = 48;
+        static constexpr int kArcSamples = 256;
 
         struct FSegment
         {
             float Length = 0.0f;
+            float ArcSlope0 = 0.0f;
+            float ArcSlope1 = 0.0f;
             // Cumulative arc length at u = i / kArcSamples, i = 0..kArcSamples.
             float ArcLut[kArcSamples + 1] = {};
             glm::quat CtrlA{1.0f, 0.0f, 0.0f, 0.0f};
@@ -94,7 +99,6 @@ namespace NextWandering
         std::vector<FCameraKey> keys_;
         std::vector<FSegment> segments_;
         std::vector<float> cumArc_;
-        std::vector<float> arcSlope_;
         std::vector<float> fovSlope_;
         std::vector<float> focalSlope_;
         std::vector<float> apertureSlope_;

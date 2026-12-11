@@ -22,14 +22,6 @@ namespace NextWandering::Antarctic
         const glm::vec3 kFogColor(0.62f, 0.68f, 0.74f);
         constexpr float kFogRadiance = 46.0f;
 
-        float HarmonicNoise(float t, float baseFreq, float phase)
-        {
-            const float w0 = 6.2831853f * baseFreq;
-            return 0.52f * std::sin(t * w0 + phase) +
-                   0.31f * std::sin(t * w0 * 1.73205f + phase * 1.618f + 1.13f) +
-                   0.17f * std::sin(t * w0 * 2.82843f + phase * 2.414f + 2.71f);
-        }
-
         Assets::FLocalCloudLayer CylinderCloud(const FCloudAnchor& anchor, float amount, float cloudTime,
                                                 const glm::vec3& seed, float diffuseFill, float shadow)
         {
@@ -339,26 +331,11 @@ namespace NextWandering::Antarctic
         return glm::normalize(tangent * std::cos(elev) + upUnit * std::sin(elev));
     }
 
-    FCameraShakeSample Shake(float t, float strength)
+    FCameraShakeSample Shake(float /*t*/, float /*strength*/)
     {
-        FCameraShakeSample out{};
-        if (strength <= 0.0f || t >= kEarthSwap)
-        {
-            return out;
-        }
-        glm::vec3 euler(0.0f);
-        const float wind = Bump(14.5f, 27.5f, 1.5f, t);
-        euler.x += 0.10f * wind * HarmonicNoise(t, 3.1f, 0.6f);
-        euler.y += 0.07f * wind * HarmonicNoise(t, 2.6f, 2.4f);
-        euler.z += 0.11f * wind * HarmonicNoise(t, 3.7f, 4.1f);
-        const float digger = Bump(28.5f, 33.5f, 0.8f, t);
-        euler.x += 0.14f * digger * HarmonicNoise(t, 2.2f, 1.7f);
-        euler.z += 0.10f * digger * HarmonicNoise(t, 2.8f, 5.1f);
-        const float climb = Bump(52.5f, kEarthSwap, 1.0f, t);
-        euler.x += 0.09f * climb * HarmonicNoise(t, 4.4f, 0.2f);
-        euler.y += 0.06f * climb * HarmonicNoise(t, 3.9f, 3.0f);
-        out.EulerDeg = euler * strength;
-        return out;
+        // The Antarctic long take is a stabilized aerial/orbital CG crane shot with no handheld or
+        // high-frequency buffet; synthetic multi-harmonic jitter aliases harshly at 24 fps.
+        return {};
     }
 
     float SnowTarget(float t)

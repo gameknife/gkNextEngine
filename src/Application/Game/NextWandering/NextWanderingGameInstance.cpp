@@ -1668,8 +1668,6 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         motion_.Update(shotTime, !roaming, dt, obstacles, GetEngine().GetPhysicsEngine());
     }
     plume_.Update(shotClock_.DecorTime());
-    const uint32_t stageMaskBefore = lastStageMask_;
-    UpdateShotStageVisuals(shotTime, dt);
     refuelingNow_ = false;
 
     NextWandering::FCameraSample desiredCam = activeCamera_;
@@ -1815,6 +1813,10 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     }
 
     activeCamera_ = cameraHandoff_.Update(dt, desiredCam);
+    // Evaluate stage visuals, sun direction, and Earth tangent limb after activeCamera_ is updated
+    // for this frame so orbital objects never lag a frame behind fast camera moves.
+    const uint32_t stageMaskBefore = lastStageMask_;
+    UpdateShotStageVisuals(shotTime, dt);
     {
         const glm::vec3 curForward = glm::normalize(activeCamera_.Rotation * glm::vec3(0.0f, 0.0f, -1.0f));
         float angularSpeed = 0.0f;

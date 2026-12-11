@@ -181,6 +181,10 @@ namespace NextWandering
         {
             return EKeyEase::EaseInOut;
         }
+        if (text == "split")
+        {
+            return EKeyEase::Split;
+        }
         return EKeyEase::Linear;
     }
 
@@ -206,7 +210,6 @@ namespace NextWandering
         keys_.clear();
         segments_.clear();
         cumArc_.clear();
-        arcSlope_.clear();
         fovSlope_.clear();
         focalSlope_.clear();
         apertureSlope_.clear();
@@ -239,9 +242,12 @@ namespace NextWandering
         const size_t i2 = seg + 1;
         const glm::vec3& p1 = keys_[i1].Position;
         const glm::vec3& p2 = keys_[i2].Position;
-        // Extrapolate virtual endpoints so the start and end tangents stay smooth.
-        const glm::vec3 p0 = i1 > 0 ? keys_[i1 - 1].Position : p1 - (p2 - p1);
-        const glm::vec3 p3 = i2 + 1 < keys_.size() ? keys_[i2 + 1].Position : p2 + (p2 - p1);
+        // Extrapolate virtual endpoints at rail ends and spatial scale splits so tangents stay smooth
+        // without bleeding a 1:1 ground span into a 1:1000 orbital span.
+        const bool breakStart = (i1 == 0) || (keys_[i1].Ease == EKeyEase::Split);
+        const bool breakEnd = (i2 + 1 >= keys_.size()) || (keys_[i2].Ease == EKeyEase::Split);
+        const glm::vec3 p0 = !breakStart ? keys_[i1 - 1].Position : p1 - (p2 - p1);
+        const glm::vec3 p3 = !breakEnd ? keys_[i2 + 1].Position : p2 + (p2 - p1);
         return CentripetalCatmullRom(p0, p1, p2, p3, u);
     }
 
@@ -249,7 +255,6 @@ namespace NextWandering
     {
         segments_.clear();
         cumArc_.clear();
-        arcSlope_.clear();
         fovSlope_.clear();
         focalSlope_.clear();
         apertureSlope_.clear();
@@ -277,7 +282,8 @@ namespace NextWandering
             cumArc_[s + 1] = cumArc_[s] + seg.Length;
         }
 
-        // 2) Pacing: monotone cubic of travelled distance over time, plus fov/focal/aperture.
+        // 2) Pacing: monotone cubic of travelled distance over time (solved independently across
+        //    any spatial scale Split keys), plus continuous fov/focal/aperture.
         std::vector<float> times(n), fov(n), focal(n), aperture(n);
         for (size_t i = 0; i < n; ++i)
         {
@@ -288,7 +294,30 @@ namespace NextWandering
         }
         const bool flatStart = StartsFromRest(keys_.front().Ease);
         const bool flatEnd = EndsAtRest(keys_.back().Ease);
-        arcSlope_ = PchipSlopes(times, cumArc_, flatStart, flatEnd);
+        size_t spanStart = 0;
+        while (spanStart + 1 < n)
+        {
+            size_t spanEnd = spanStart + 1;
+            while (spanEnd + 1 < n && keys_[spanEnd].Ease != EKeyEase::Split)
+            {
+                ++spanEnd;
+            }
+            const size_t spanCount = spanEnd - spanStart + 1;
+            std::vector<float> spanTimes(spanCount), spanArc(spanCount);
+            for (size_t i = 0; i < spanCount; ++i)
+            {
+                spanTimes[i] = times[spanStart + i];
+                spanArc[i] = cumArc_[spanStart + i];
+            }
+            const std::vector<float> slopes =
+                PchipSlopes(spanTimes, spanArc, spanStart == 0 && flatStart, spanEnd == n - 1 && flatEnd);
+            for (size_t s = spanStart; s < spanEnd; ++s)
+            {
+                segments_[s].ArcSlope0 = slopes[s - spanStart];
+                segments_[s].ArcSlope1 = slopes[s - spanStart + 1];
+            }
+            spanStart = spanEnd;
+        }
         fovSlope_ = PchipSlopes(times, fov, false, false);
         focalSlope_ = PchipSlopes(times, focal, false, false);
         apertureSlope_ = PchipSlopes(times, aperture, false, false);
@@ -350,7 +379,8 @@ namespace NextWandering
         const float t0 = keys_[seg].Time;
         const float h = std::max(keys_[seg + 1].Time - t0, 1.0e-5f);
         const float s = std::clamp((timeSeconds - t0) / h, 0.0f, 1.0f);
-        const float arc = Hermite(cumArc_[seg], cumArc_[seg + 1], arcSlope_[seg], arcSlope_[seg + 1], h, s);
+        const FSegment& sg = segments_[seg];
+        const float arc = Hermite(cumArc_[seg], cumArc_[seg + 1], sg.ArcSlope0, sg.ArcSlope1, h, s);
         return std::clamp(arc, cumArc_[seg], cumArc_[seg + 1]);
     }
 
@@ -423,8 +453,8 @@ namespace NextWandering
         const float t0 = keys_[seg].Time;
         const float h = std::max(keys_[seg + 1].Time - t0, 1.0e-5f);
         const float s = std::clamp((timeSeconds - t0) / h, 0.0f, 1.0f);
-        return std::max(0.0f, HermiteDerivative(cumArc_[seg], cumArc_[seg + 1], arcSlope_[seg],
-                                                arcSlope_[seg + 1], h, s));
+        const FSegment& sg = segments_[seg];
+        return std::max(0.0f, HermiteDerivative(cumArc_[seg], cumArc_[seg + 1], sg.ArcSlope0, sg.ArcSlope1, h, s));
     }
 
     void FCameraRail::FillEngineCamera(const FCameraSample& sample, Assets::Camera& outCamera)

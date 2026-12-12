@@ -4,7 +4,7 @@ category: project
 status: 已实施
 owner: NextWandering
 created: 2026-12-04
-last_updated: 2026-12-05
+last_updated: 2026-12-12
 ---
 
 # NextWandering：把《流浪地球》长镜头做成能下场开重卡拉火石的 SnowRunner 极地世界
@@ -207,7 +207,8 @@ src/Application/Game/NextWandering/
 
 ## 6. MVP 里程碑总览
 
-详见 [nextwandering-mvp-plan.md](nextwandering-mvp-plan.md)：
+下列范围对应已实施的演示版。面向发布的后续取舍见[独立游戏设计](nextwandering-indie-design.md)。
+
 - **W0**：54 s 逐帧拆镜 + 尺度探针 + 北线断桥/南线深雪谷路线落位。
 - **W1**：引擎四项轻量通用扩展（E1 自发光 + E3 camkey + E4 8×8 差角转向/偏心力 + E2 HDR Bloom）。
 - **W2**：C++ 工程骨架、`.scad` 实时热重建、白盒长镜头轨道与 `align.py` 对齐闭环。
@@ -239,7 +240,7 @@ src/Application/Game/NextWandering/
 
 ## 相关文档
 
-- [NextWandering MVP 开发计划](nextwandering-mvp-plan.md)
+- [独立游戏开发计划](nextwandering-indie-plan.md)
 - [SCAD 资产生成实战手册](../../AGENT_GUIDE/ScadAssetPlaybook.md) · [SCAD 加载器](../../AGENT_GUIDE/SCADLoader.md) ·
   [SCAD 地形](../../AGENT_GUIDE/ScadTerrain.md) · [ScadRig](../../AGENT_GUIDE/ScadRig.md)
 - [NextAstrobot 架构与契约](../../AGENT_GUIDE/NextAstrobot.md) · [TruckerDemo 架构](../trucker-demo/architecture.md)

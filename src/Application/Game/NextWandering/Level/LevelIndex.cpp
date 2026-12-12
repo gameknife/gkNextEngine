@@ -131,7 +131,9 @@ namespace NextWandering
             else if (name == "we_veh_transport")
             {
                 FTransporterNodeSet rig{};
-                rig.Id = Assets::Scad::MetadataString(meta, "id", fmt::format("convoy_{}", convoyCounter));
+                rig.Id = Assets::Scad::MetadataString(meta, "id", "");
+                rig.ExplicitId = !rig.Id.empty();
+                if (!rig.ExplicitId) rig.Id = fmt::format("convoy_{}", convoyCounter);
                 rig.ConvoyIndex = static_cast<int>(Assets::Scad::MetadataNumber(meta, "slot", convoyCounter));
                 rig.CruiseSpeed = std::max(0.0f, static_cast<float>(Assets::Scad::MetadataNumber(meta, "speed", 6.2)));
                 rig.Fleet = Assets::Scad::MetadataBool(meta, "fleet", true);

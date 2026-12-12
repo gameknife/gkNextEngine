@@ -2,6 +2,7 @@
 
 #include "Engine/Common/CoreMinimal.hpp"
 
+#include <nlohmann/json_fwd.hpp>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -137,6 +138,10 @@ namespace NextWandering
         // Contracts back to their initial state, every prop home, every bay empty.
         void ResetProgress();
         void LoadBulk(int truck, const std::string& type, const std::string& from);
+
+        // Empty truck IDs denote non-playable scene vehicles. Import commits only after all checks pass.
+        nlohmann::json Snapshot(const std::vector<std::string>& fleet) const;
+        bool Restore(const nlohmann::json& data, const std::vector<std::string>& fleet);
 
         // ---- definitions ----
         int BayCapacity() const { return bayCapacity_; }

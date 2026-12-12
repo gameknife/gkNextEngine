@@ -98,6 +98,11 @@ void NextWanderingGameInstance::OpenReview()
     haul_.UpdateVisuals(GetEngine().GetScene(), physics, false, true, true, 0.0f);
     reviewReturnCamera_ = activeCamera_;
     review_.ShowReport();
+    if (workLive_ && !reportSeen_)
+    {
+        reportSeen_ = true;
+        SaveWork(true);
+    }
     hud_.ClearNotices();
     GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
 }

@@ -1,0 +1,49 @@
+{
+  "name": "nextwandering-save-write",
+  "target": "NextWandering",
+  "defaults": {
+    "waitFrames": 2,
+    "stepTimeoutMs": 20000
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "tags": [
+    "nextwandering"
+  ],
+  "waitReady": false,
+  "steps": [
+    {"type":"wait-frames","n":10,"readyQuery":"scene.ready","timeoutMs":120000},
+    {"type":"assert","query":"game.mode","op":"eq","value":"menu","fatal":true},
+    {"type":"key","code":"RETURN"},
+    {"type":"wait-until","query":"game.mode","op":"eq","value":"drive","timeoutMs":120000,"fatal":true},
+    {"type":"wait-frames","n":45,"readyQuery":"scene.ready","timeoutMs":120000},
+    {"type":"assert","query":"game.resumed","op":"eq","value":false,"fatal":true},
+    {"type":"assert","query":"game.saveStatus","op":"eq","value":"ready","fatal":true},
+    {"type":"cvar","name":"nw.debugWarp","set":"relay3"},
+    {"type":"wait-frames","n":38,"readyQuery":"scene.ready","timeoutMs":120000},
+    {"type":"wait-until","query":"game.speedKmh","op":"lt","value":2,"timeoutMs":20000,"fatal":true},
+    {"type":"key","code":"t"},
+    {"type":"assert","query":"game.requiredDone","op":"eq","value":1,"fatal":true},
+    {"type":"cvar","name":"nw.debugWarp","set":"warehouse"},
+    {"type":"wait-frames","n":38,"readyQuery":"scene.ready","timeoutMs":120000},
+    {"type":"wait-until","query":"game.speedKmh","op":"lt","value":2,"timeoutMs":20000,"fatal":true},
+    {"type":"key","code":"t"},
+    {"type":"cvar","name":"nw.debugWarp","set":"bridge_w"},
+    {"type":"wait-frames","n":38,"readyQuery":"scene.ready","timeoutMs":120000},
+    {"type":"wait-until","query":"game.speedKmh","op":"lt","value":2,"timeoutMs":20000,"fatal":true},
+    {"type":"key","code":"t"},
+    {"type":"assert","query":"game.requiredDone","op":"eq","value":1,"fatal":true},
+    {"type":"assert","query":"game.bayUsed","op":"eq","value":0,"fatal":true},
+    {"type":"cvar","name":"nw.debugWarp","set":"warehouse"},
+    {"type":"wait-frames","n":38,"readyQuery":"scene.ready","timeoutMs":120000},
+    {"type":"wait-until","query":"game.speedKmh","op":"lt","value":2,"timeoutMs":20000,"fatal":true},
+    {"type":"key","code":"t"},
+    {"type":"wait-frames","n":10,"readyQuery":"scene.ready","timeoutMs":120000},
+    {"type":"assert","query":"game.bayCargo","op":"eq","value":"girder","fatal":true},
+    {"type":"assert","query":"game.resumeSite","op":"eq","value":"warehouse","fatal":true},
+    {"type":"assert","query":"game.saveStatus","op":"eq","value":"ready","fatal":true},
+    {"type":"screenshot","out":"screenshots/nw_save_write","ui":true}
+  ]
+}

@@ -15,7 +15,7 @@
 
 namespace NextWandering
 {
-    int FWanderingHud::DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, bool& startShift) const
+    int FWanderingHud::DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, bool& startShift, bool resume, const std::string& label) const
     {
         using namespace Ui;
         const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -71,9 +71,9 @@ namespace NextWandering
             }
             Plate(draw, min, max, 1.0f, {.Fill = Mix(Col::PlateRaised, Col::Amber, hovered ? 0.22f : 0.09f),
                                        .Outline = Col::Amber, .AccentBar = Col::Amber});
-            Text(draw, EFont::Heading, ImVec2(left + Px(24), min.y + Px(15)), Col::Amber, "西线复通", 1.0f);
+            Text(draw, EFont::Heading, ImVec2(left + Px(24), min.y + Px(15)), Col::Amber, resume ? "继续运输" : "西线复通", 1.0f);
             TextWrapped(draw, EFont::Body, ImVec2(left + Px(24), min.y + Px(57)), Col::Text,
-                        "三单试驾  /  交付首车矿料，架起钢桥，把补给送上西脊。进度仅本次有效。", width - Px(48), 1.0f);
+                        label, width - Px(48), 1.0f);
             Keycap(draw, ImVec2(max.x - Px(22) - KeycapWidth("Enter"), min.y + Px(20)), "Enter", 1.0f, hovered);
         }
         for (int i = 0; i < static_cast<int>(takes.size()); ++i)
@@ -168,7 +168,7 @@ namespace NextWandering
         const auto next = remaining > 0 ? fmt::format("还有 {} 份委托，按 M 打开合同板继续运输", remaining)
                                         : std::string("北区合同全部完成");
         Text(dl, EFont::Body, ImVec2(left, y + Px(208)), Col::Nav, next, 1.0f);
-        Text(dl, EFont::Body, ImVec2(left, y + Px(242)), Col::TextDim, "本次进度仅在当前工区保留", 1.0f);
+        Text(dl, EFont::Body, ImVec2(left, y + Px(242)), Col::TextDim, s.SaveLabel, 1.0f);
         dl->AddLine(ImVec2(left, y + Px(282)), ImVec2(end, y + Px(282)), Col::Hairline);
         const FKeyHintItem keys[] = {{"Enter", "查看西线现场"}, {"Esc", s.Map.Progress > 0 ? "返回全图" : "继续运输"}};
         KeyStrip(dl, x + width * 0.5f, y + Px(305), keys, 1.0f, false);
@@ -283,6 +283,15 @@ namespace NextWandering
         const float controls = anim_.Fade("controls", snapshot.ShowControls && haul.Roaming && !mapUp, 0.15f, 0.15f);
         Ui::DrawControlsOverlay(fg, vp, snapshot, controls);
         notices_.Draw(fg, vp, 1.0f, mapUp ? console_.RightInset() : 0.0f);
+        if (snapshot.ShowSave && !mapUp)
+        {
+            using namespace Ui;
+            const auto size = Measure(EFont::Body, snapshot.SaveLabel);
+            const ImVec2 origin(vp->Pos.x + vp->Size.x - size.x - Px(34), vp->Pos.y + Px(24));
+            fg->AddRectFilled(ImVec2(origin.x - Px(10), origin.y - Px(6)),
+                              ImVec2(origin.x + size.x + Px(10), origin.y + size.y + Px(6)), Col::Ink);
+            Text(fg, EFont::Body, origin, snapshot.SaveWarning ? Col::Amber : Col::Ok, snapshot.SaveLabel, 1.0f);
+        }
         return actions;
     }
 }

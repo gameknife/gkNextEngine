@@ -7,9 +7,9 @@
 [UI 重设计（视觉语言、组件与管理主界面）](../projects/nextwandering/nextwandering-ui-design.md)、
 [电影质感画面升级设计（零场景资产修改）](../projects/nextwandering/nextwandering-cinematic-upgrade-design.md)（已实施）。
 
-**西线复通试驾**　在无场景参数的首页按 Enter 或点击「西线复通」，直接驾驶满载车从东线出发。
+**西线复通试驾**　在无场景参数的首页按 Enter。首次驾驶满载车从东线出发，有存档时继续上次工区。
 `contracts.json` 的 `shift.required` 决定推荐顺序和交班条件。首班、架桥、西脊三单完成后仍可自由运输。
-`game.requiredDone`、`game.shiftComplete` 独立于全区进度。进度仅本次有效，切图、重建和重启会重置。
+`game.requiredDone`、`game.shiftComplete` 独立于全区进度。正式班次自动保存。数字 1、2 和显式指定场景的演示独立运行，不读写班次进度。
 北区关键路线在 `World/HaulWorld.cpp` 的 `GuideNorth` 里，按 `n017_map.py` 和 `n017_layout.scad` 的东、北坐标选取弯道和具名路口。改路后同步核对这些点。驾驶时只显示前方约 175 m 内的一个地标，偏离建议线超过 65 m 时保留自由驾驶和终点指引。`game.routeHint` 返回左上角实时提示，合同站点仍查 `game.nextStop`。
 
 **开发控制台**　按 Esc 下方的反引号键（无需 Shift）打开，输入命令后按 Enter 执行并自动关闭，Esc 取消。驾驶时可用 `nw.debugWarp relay3` 传送到中继台，停稳后按 T 交付。传送只改变位置，不会补齐货物或完成合同。控制台打开期间隐藏前景 HUD。回归脚本 `nextwandering-dev-console` 通过按键和文本输入验证首页、驾驶与交货，`game.consoleOpen` 用于查询开关状态。
@@ -22,6 +22,15 @@
 
 数字 1、2 和显式场景参数仍进入原演示。验收见 `nextwandering-shift-north` 和 `nextwandering-cargo-origin`。
 详见[独立游戏设计](../projects/nextwandering/nextwandering-indie-design.md)。
+
+## 按站存档与验证
+
+- 启动时不传场景。首页 Enter 开始或继续。地面按 PageUp / PageDown 切换工区，两区共用一个本地档，分别保留车队、货物、合同和交班已读状态。演示入口的切图维持原有行为。
+- 车辆停稳在站点作业圈内会更新续玩停车点。装卸、退货、货损、换车、救援、追踪变化会触发保存，交班、切区、正常卸载场景时同步提交。F6 手动保存。续玩时保货、保油，按站重新停车，失效站点回车库。未动过的车辆保留初始位置。坡上姿态、速度和绞盘连接不写入存档。
+- 桌面正式档在 `NextPlatform::UserPaths::GetUserDataDir("NextWandering")/work`，Windows 默认是 `%APPDATA%\gkNextRenderer\NextWandering\work`。主档 `shift.json`，备份 `shift.bak`。同目录临时文件写后重读校验，再替换主档。版本过新或主备都无法读取时保留原件，进入不保存的试驾。写入失败时先处理磁盘空间或权限，再按 F6 重试。Ctrl+F7 只在失败时生效，放弃后本次不再写档。
+- `ShiftPersistence.cpp` 负责车辆及工区切换，`World/ShiftStore.cpp` 负责文件与合同簿快照。实物以来源、品种、编号对应，货舱按车辆显式 ID 关联。任务以合同、品种、来源、终点定位。只在全部校验成功后替换初装货和任务进度，恢复场景时不派发完成事件。
+- `gnb validate` 只用内存档，单跑 `nextwandering-save-read` 会构造已交一根钢梁的独立夹具。`nextwandering-save-areas` 验证双区往返。运行 `python tools/nextwandering/verify_save.py` 生成一次性 `NW_TEST_SAVE_SLOT`，串行启动多个进程验证主档、交班前后重启、备份修复和停车点失效。该变量仅对验证进程生效，路径是系统临时目录下的 `NextWandering-validation/<slot>`，日常批量验证请勿设置。
+- 查询 `game.saveStatus` 可能返回 `empty / ready / backup / invalid / newer / failed`。`game.resumed` 表示当前工区是否恢复过，`game.resumeSite` 是当前车的续玩站点，`game.pendingResult` 表示三单已完成且尚未打开交班记录。
 
 ## 1. 架构与目录
 

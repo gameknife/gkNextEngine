@@ -60,6 +60,12 @@ void NextWanderingGameInstance::ResolveShotMusic()
 
 void NextWanderingGameInstance::LoadTake(int index, const std::string& sceneOverride, bool startShift)
 {
+    if (workLive_ && !SaveWork(true))
+    {
+        takeId_ = config_.TakeId();
+        return;
+    }
+    workLive_ = false;
     startShift_ = startShift;
     const bool switching = sceneReady_;
     sceneReady_ = false;

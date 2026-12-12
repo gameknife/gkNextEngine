@@ -1,0 +1,284 @@
+#include "Engine/Common/CoreMinimal.hpp"
+#include "Application/Game/NextWandering/NextWanderingGameInstance.hpp"
+
+#include "Engine/Runtime/Engine.hpp"
+#include "Engine/Runtime/Platform/UserPaths.hpp"
+#include <SDL3/SDL.h>
+#include <map>
+#include <set>
+
+namespace
+{
+    using ESaveStatus = NextWandering::FShiftStore::EStatus;
+
+    // Per-site parking, independent of the live chassis position, velocity and film clock.
+    NextWandering::FConvoyPose StationPose(const NextWandering::FSiteMarker& site, int slot, bool north)
+    {
+        glm::vec3 offset(0);
+        float yaw = 0.0f;
+        if (north && site.Id == "loader")
+        {
+            offset = {34, 0, -12};
+            yaw = 10;
+        }
+        else if (site.Id == "warehouse" || site.Id == "depot")
+        {
+            // Face the yard exit, clear of the gantry legs and the outdoor stock row.
+            offset = {0, 0, 11};
+            yaw = -90;
+        }
+        else if (north && site.Id == "bridge_w")
+        {
+            offset = {-0.5f, 0, -10};
+            yaw = -90;
+        }
+        else if (north && site.Id == "ridge_obs")
+        {
+            offset = {3, 0, 2};
+        }
+        else if (site.Id == "stranded")
+        {
+            offset = {0, 0, 12};
+        }
+        else if (!north && site.Id == "loader")
+        {
+            offset = {12, 0, 0};
+        }
+        const auto turn = glm::angleAxis(glm::radians(yaw), glm::vec3(0, 1, 0));
+        const float side = (slot % 2 == 0 ? -1.0f : 1.0f) * ((slot + 1) / 2);
+        offset += turn * glm::vec3(0, 0, side * 12.0f);
+        return {site.Position + site.Rotation * offset, site.Rotation * turn};
+    }
+}
+
+void NextWanderingGameInstance::OpenStore()
+{
+    if (GetEngine().GetOptions().AgentValidation)
+    {
+        // Only an explicit alphanumeric test run ID can share a disk slot across processes.
+        const char* value = SDL_getenv("NW_TEST_SAVE_SLOT");
+        const std::string slot = value ? value : "";
+        if (slot.empty() || slot.size() > 64 ||
+            slot.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_") != std::string::npos)
+        {
+            store_.Open({});
+            return;
+        }
+        store_.Open(std::filesystem::temp_directory_path() / "NextWandering-validation" / slot);
+        return;
+    }
+    store_.Open(NextPlatform::UserPaths::GetUserDataDir("NextWandering") / "work");
+}
+
+std::string NextWanderingGameInstance::SaveLabel() const
+{
+    switch (store_.Status)
+    {
+    case ESaveStatus::Newer: return "存档版本较新，已保护原件。本次试驾不保存";
+    case ESaveStatus::Invalid: return "存档无法恢复，已保护原件。本次试驾不保存";
+    case ESaveStatus::Backup: return "将从上一次有效备份恢复";
+    case ESaveStatus::Failed: return "保存失败  F6 重试  /  Ctrl+F7 放弃未存更改并停止保存";
+    default: break;
+    }
+    if (!sceneReady_)
+    {
+        if (store_.Status == ESaveStatus::Empty)
+            return "交付矿料，架起钢桥，把补给送上西脊。按站自动保存，PgDn 切换工区。";
+        return store_.LastTake() == "antarctic" ? "S-1 南工区  /  按站恢复车辆和货物，PgUp 返回北区"
+                                                : "N-017 北区  /  按站恢复车辆和货物，PgDn 切换工区";
+    }
+    if (!workLive_) return "自由运输 · 本次不保存";
+    if (playerTruckIdx_ >= 0 && playerTruckIdx_ < static_cast<int>(stations_.size()))
+    {
+        const auto& station = stations_[playerTruckIdx_];
+        if (haul_.Book().Site(station)) return "已保存 · 续玩停车点 " + haul_.Book().SiteName(station);
+    }
+    return "已保存 · 货物随车保留";
+}
+
+void NextWanderingGameInstance::UpdateStation()
+{
+    const int truck = ActiveTruck();
+    if (truck < 0) return;
+    if (stations_[truck] == "@spawn")
+    {
+        stations_[truck] = haul_.Book().GarageSite();
+        saveDirty_ = true;
+    }
+    // A drive-through should not move the next spawn away from the last stop.
+    if (vehicle_.SpeedKmh() > 2.0f) return;
+    const auto* site = haul_.SiteAt(vehicle_.GroundPosition());
+    if (site && stations_[truck] != site->Id)
+    {
+        stations_[truck] = site->Id;
+        saveDirty_ = true;
+    }
+}
+
+bool NextWanderingGameInstance::SaveWork(bool force)
+{
+    if (!workLive_) return true;
+    const auto& book = haul_.Book();
+    if (!force && (store_.Status == ESaveStatus::Failed ||
+        (!saveDirty_ && savedRevision_ == book.Revision() && savedTracked_ == book.Tracked() &&
+         savedTruck_ == playerTruckIdx_))) return true;
+
+    nlohmann::json vehicles = nlohmann::json::object();
+    for (int i = 0; i < static_cast<int>(fleetIds_.size()); ++i)
+    {
+        if (fleetIds_[i].empty()) continue;
+        const float fuel = i == ActiveTruck() ? vehicle_.FuelLiters() :
+            (truckFuel_[i] < 0 ? vehicle_.FuelCapacity() : truckFuel_[i]);
+        vehicles[fleetIds_[i]] = {{"fuel", fuel}, {"station", stations_[i]}};
+    }
+    nlohmann::json state = {{"book", book.Snapshot(fleetIds_)}, {"vehicles", vehicles},
+                            {"active", fleetIds_.at(playerTruckIdx_)}, {"reportSeen", reportSeen_}};
+    if (!store_.Commit(config_.TakeId(), state))
+    {
+        SPDLOG_ERROR("[NextWandering] checkpoint failed for {}", config_.TakeId());
+        return false;
+    }
+    savedTracked_ = book.Tracked();
+    savedRevision_ = book.Revision();
+    savedTruck_ = playerTruckIdx_;
+    saveDirty_ = false;
+    saveNotice_ = 2.5f;
+    return true;
+}
+
+bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
+{
+    try
+    {
+        const auto& cars = data.at("vehicles");
+        if (!cars.is_object()) return false;
+        int active = -1;
+        size_t count = 0;
+        auto fuel = truckFuel_;
+        auto stations = stations_;
+        for (int i = 0; i < static_cast<int>(fleetIds_.size()); ++i)
+        {
+            const auto& id = fleetIds_[i];
+            if (id.empty()) continue;
+            ++count;
+            if (data.at("active") == id) active = i;
+            const auto& car = cars.at(id);
+            fuel[i] = car.at("fuel").get<float>();
+            if (!(fuel[i] >= 0 && fuel[i] <= std::max(50.0f, config_.Vehicle.FuelCapacityL))) return false;
+            auto& station = stations[i];
+            station = car.contains("station") && car.at("station").is_string() ?
+                car.at("station").get<std::string>() : haul_.Book().GarageSite();
+            if (!haul_.FindSite(station) && station != "@spawn") station = haul_.Book().GarageSite();
+        }
+        const bool seen = data.at("reportSeen").get<bool>();
+        if (active < 0 || count != cars.size() || !haul_.Book().Restore(data.at("book"), fleetIds_)) return false;
+        reportSeen_ = seen;
+        truckFuel_ = std::move(fuel);
+        stations_ = std::move(stations);
+        playerTruckIdx_ = active;
+        return true;
+    }
+    catch (const nlohmann::json::exception&)
+    {
+        return false;
+    }
+}
+
+void NextWanderingGameInstance::StartWork()
+{
+    auto& book = haul_.Book();
+    book.BeginShift();
+    fleetIds_.assign(convoy_.Count(), {});
+    stations_.assign(convoy_.Count(), "@spawn");
+    resumed_ = false;
+    reportSeen_ = false;
+    std::set<std::string> unique;
+    int first = -1;
+    for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
+    {
+        if (!IsFleetTruck(i)) continue;
+        const auto* rig = convoy_.GetTransporter(i);
+        if (!rig->ExplicitId || !unique.insert(rig->Id).second)
+        {
+            PushToast("车辆编号异常，无法恢复班次", 6.0f);
+            return;
+        }
+        fleetIds_[i] = rig->Id;
+        if (first < 0) first = i;
+    }
+    if (first < 0 || !haul_.FindSite(book.GarageSite()))
+    {
+        PushToast("车队或调度站缺失，原存档未修改", 6.0f);
+        return;
+    }
+    // A stand-alone reader uses the same manifest and inventory as the writer. A paired
+    // run must read the actual file and must never repair a missing checkpoint with this fixture.
+    if (seedReadTest_ && GetEngine().GetOptions().AgentValidation && !SDL_getenv("NW_TEST_SAVE_SLOT") &&
+        !IsAntarcticTake() && store_.Status == ESaveStatus::Empty)
+    {
+        auto fixture = book;
+        for (const char* site : {"relay3", "warehouse", "bridge_w", "warehouse"})
+        {
+            if (!fixture.Interact(first, site).Ok) return;
+        }
+        nlohmann::json cars = nlohmann::json::object();
+        for (const auto& id : fleetIds_)
+        {
+            if (!id.empty()) cars[id] = {{"fuel", 315.0f}, {"station", id == fleetIds_[first] ? "warehouse" : "@spawn"}};
+        }
+        store_.Commit(config_.TakeId(), {{"book", fixture.Snapshot(fleetIds_)}, {"vehicles", cars},
+                                       {"active", fleetIds_[first]}, {"reportSeen", false}});
+    }
+    bool recovered = store_.Status == ESaveStatus::Backup;
+    if (const auto* data = store_.Find(config_.TakeId()))
+    {
+        resumed_ = RestoreWork(*data);
+        if (!resumed_ && store_.UseBackup())
+        {
+            recovered = true;
+            if (const auto* previous = store_.Find(config_.TakeId()))
+                resumed_ = RestoreWork(*previous);
+            if (!resumed_) store_.Status = ESaveStatus::Invalid;
+        }
+    }
+    if (!resumed_)
+    {
+        playerTruckIdx_ = first;
+        if (!IsAntarcticTake()) stations_[first] = book.ConvoyCargoFrom();
+    }
+
+    // Rebuild construction and collision before creating the live truck.
+    haul_.UpdateVisuals(GetEngine().GetScene(), GetEngine().GetPhysicsEngine(), false, true, true, 0.0f);
+    std::map<std::string, int> slots;
+    for (int n = 0; n < static_cast<int>(fleetIds_.size()); ++n)
+    {
+        const int i = (playerTruckIdx_ + n) % static_cast<int>(fleetIds_.size());
+        if (fleetIds_[i].empty() || stations_[i] == "@spawn") continue;
+        const auto* marker = haul_.FindSite(stations_[i]);
+        if (!marker) continue;
+        auto pose = StationPose(*marker, slots[marker->Id]++, !IsAntarcticTake());
+        pose.Position.y = levelIndex_.SampleGroundHeight(pose.Position.x, pose.Position.z, pose.Position.y);
+        convoy_.Park(i, pose);
+    }
+    if (!BoardTruck(playerTruckIdx_)) return;
+    showControls_ = false;
+    cameraHandoff_.Cancel();
+    workLive_ = !store_.Blocked();
+    if (workLive_)
+    {
+        UpdateStation();
+        SaveWork(true);
+    }
+    if (!workLive_ || store_.Status == ESaveStatus::Failed)
+        PushToast(SaveLabel(), 8.0f);
+    else if (recovered)
+        PushToast("已从备份恢复班次", 6.0f);
+    else if (resumed_)
+        PushToast("已恢复班次 · " + (stations_[playerTruckIdx_] == "@spawn" ?
+            TruckCode(playerTruckIdx_) : book.SiteName(stations_[playerTruckIdx_])), 4.0f);
+    else if (IsAntarcticTake())
+        PushToast("南工区调度站 · 按 M 查看合同", 5.0f);
+    else
+        hud_.Notify(NextWandering::Ui::ENoticeKind::Info, "西桥已断 · 沿东谷绕行",
+                    "W 前进  A / D 转向  S 制动  M 全图", 8.0f);
+}

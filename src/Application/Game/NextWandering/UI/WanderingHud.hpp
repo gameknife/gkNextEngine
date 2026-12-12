@@ -36,6 +36,9 @@ namespace NextWandering
     struct FHudSnapshot
     {
         std::string ModeName = "shot";
+        std::string SaveLabel;
+        bool ShowSave = false;
+        bool SaveWarning = false;
         bool Reviewing = false;
         bool Flying = false;
         float FlightProgress = 0.0f;
@@ -105,7 +108,7 @@ namespace NextWandering
     class FWanderingHud
     {
     public:
-        int DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, bool& startShift) const;
+        int DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, bool& startShift, bool resume, const std::string& label) const;
 
         // Draws this frame's HUD; returns what the player asked for through it (map console).
         FHudActions Draw(const FHudSnapshot& snapshot);

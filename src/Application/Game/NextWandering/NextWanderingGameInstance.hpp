@@ -22,6 +22,7 @@
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
 #include "Application/Game/NextWandering/World/EnginePlume.hpp"
 #include "Application/Game/NextWandering/World/HaulWorld.hpp"
+#include "Application/Game/NextWandering/World/ShiftStore.hpp"
 #include "Application/Game/NextWandering/World/RuntimeLights.hpp"
 #include "Application/Game/NextWandering/World/SceneMotion.hpp"
 #include "Application/Game/NextWandering/World/Snowfall.hpp"
@@ -89,6 +90,12 @@ private:
     void LoadTake(int index, const std::string& sceneOverride = {}, bool startShift = false);
     // Contracts and map area of the selected take, for the next scene load.
     void LoadTakeHaul();
+    void OpenStore();
+    void StartWork();
+    bool RestoreWork(const nlohmann::json& data);
+    bool SaveWork(bool force);
+    void UpdateStation();
+    std::string SaveLabel() const;
     void RecoverSuitToGarage();
     void ResolveShotMusic();
     void UpdateSnowfall(float shotTime, float dt, bool resetMotion);
@@ -176,6 +183,18 @@ private:
     float cinemaInputAge_ = 1.0e6f;
     glm::dvec2 lastShotMouse_{0.0};
     bool sceneReady_ = false;
+    NextWandering::FShiftStore store_;
+    std::vector<std::string> fleetIds_;
+    std::vector<std::string> stations_;
+    bool workLive_ = false;
+    bool saveDirty_ = false;
+    bool reportSeen_ = false;
+    bool resumed_ = false;
+    bool seedReadTest_ = false;
+    int savedTracked_ = -1;
+    int savedTruck_ = -1;
+    uint64_t savedRevision_ = 0;
+    float saveNotice_ = 0;
     bool startShift_ = false;
     bool loadingTake_ = false;
     bool showHud_ = true;

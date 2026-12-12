@@ -11,6 +11,8 @@
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
 #include "Application/Game/NextWandering/World/HaulBook.hpp"
+#include "Application/Game/NextWandering/World/ShiftStore.hpp"
+#include <fstream>
 #include "Application/Game/NextWandering/World/SceneMotion.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 #include "Engine/Assets/Core/Model.hpp"
@@ -1328,4 +1330,145 @@ TEST_CASE("Truck mix follows wheel contact, slip and engine state", "[Unit][Next
     CHECK(truck.Gain[Mix::Deep] == 2 * first);
     Mix coast(1500, 1, 1, false, false, 12);
     CHECK(coast.Gain[Mix::Idle] + coast.Gain[Mix::Pull] + coast.Gain[Mix::High] == 0);
+}
+
+TEST_CASE("Haul snapshot replaces initial stock and resolves physical cargo by identity", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    auto book = MakeHaulBook();
+    book.LoadBulk(0, "flint_bulk", "loader");
+    REQUIRE(book.Interact(0, "relay3").Ok);
+    book.SetTracked(book.FindContract("bridge"));
+    REQUIRE(book.Interact(0, "warehouse").Ok);
+    REQUIRE(book.Interact(0, "bridge").Ok);
+    REQUIRE(book.Interact(1, "warehouse").Ok);
+    REQUIRE(book.Interact(2, "stranded").Ok);
+    REQUIRE(book.ApplyShock(2, 31).Ok);
+    const std::vector<std::string> ids{"lead", "second", "third"};
+    auto state = book.Snapshot(ids);
+    const auto original = state;
+    auto restored = MakeHaulBook();
+    restored.LoadBulk(0, "flint_bulk", "loader");
+    const auto fresh = restored.Snapshot(ids);
+    bool valid = false;
+    auto targetIds = ids;
+    SECTION("Truck order changes, next delivery uses the next drop slot")
+    {
+        REQUIRE(restored.Restore(state, {"lead", "third", "second"}));
+        CHECK(restored.Bay(0).empty());
+        CHECK(restored.FragileIntegrity(1) == 69);
+        CHECK(restored.BayHas(2, "girder"));
+        CHECK(restored.Delivered(restored.FindContract("bridge"), 0) == 1);
+        CHECK(restored.Tracked() == restored.FindContract("bridge"));
+        REQUIRE(restored.Interact(2, "bridge").Ok);
+        CHECK(restored.IsDone("bridge"));
+        CHECK(restored.Instances()[1].DropIndex == 1);
+        CHECK(restored.DepotStock("warehouse", "girder") == 0);
+        valid = true;
+    }
+    SECTION("Locked task has progress")
+    {
+        state["tasks"][0][1] = 0;
+        state["tasks"][4][1] = 1;
+        state["props"][4]["site"] = "relay3";
+        state["props"][4]["truck"] = "";
+        state["bays"]["third"] = nlohmann::json::array();
+    }
+    SECTION("Unknown truck") { state["bays"]["missing"] = nlohmann::json::array(); }
+    SECTION("Duplicated truck") { targetIds[1] = "lead"; }
+    SECTION("Duplicated prop") { state["props"].push_back(original["props"][0]); }
+    SECTION("Lost prop") { state["props"].erase(0); }
+    SECTION("Same cargo aboard twice") { state["bays"]["second"].push_back(original["bays"]["second"][0]); }
+    SECTION("Overloaded") { state["bays"]["third"].push_back({"loader", "flint_bulk", -1}); }
+    SECTION("Wrong bulk origin") { state["bays"]["lead"].push_back({"bridge", "flint_bulk", -1}); }
+    SECTION("Cloned drop") { state["props"][0]["drop"] = 1; }
+    SECTION("Damaged beyond limit") { state["props"][4]["integrity"] = -1; }
+    SECTION("False delivery") { state["tasks"][3][1] = 2; }
+    SECTION("Duplicate task") { state["tasks"][1] = original["tasks"][0]; }
+    SECTION("Unknown target") { state["tracked"] = "missing"; }
+    if (!valid)
+    {
+        CHECK_FALSE(restored.Restore(state, targetIds));
+        CHECK(restored.Snapshot(ids) == fresh);
+    }
+}
+
+TEST_CASE("Shift store protects incompatible saves and preserves separate work areas", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    using Status = FShiftStore::EStatus;
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / fmt::format("nw-test-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+    REQUIRE(fs::create_directory(root));
+    struct Cleanup
+    {
+        fs::path Dir;
+        ~Cleanup() { std::error_code ec; fs::remove_all(Dir, ec); }
+    } cleanup{root};
+    const auto file = root / "shift.json";
+    const auto backup = root / "shift.bak";
+    FShiftStore store;
+    store.Open(root);
+    REQUIRE(store.Status == Status::Empty);
+    const nlohmann::json north = {{"active", "north"}, {"book", {{"stranded_core", 1}}}, {"vehicles", {{"north", 133}}}};
+    const nlohmann::json south = {{"active", "south"}, {"book", {{"stranded_core", 0}}}, {"vehicles", {{"south", 298}}}};
+    REQUIRE(store.Commit("surface", north));
+    REQUIRE(store.Commit("antarctic", south));
+    store.Open(root);
+    REQUIRE(store.Status == Status::Ready);
+    CHECK(store.LastTake() == "antarctic");
+    REQUIRE(store.Find("surface"));
+    REQUIRE(store.Find("antarctic"));
+    CHECK(*store.Find("surface") == north);
+    CHECK(*store.Find("antarctic") == south);
+    SECTION("Torn write falls back and keeps working backup")
+    {
+        std::ofstream(file) << "{";
+        store.Open(root);
+        REQUIRE(store.Status == Status::Backup);
+        CHECK(store.LastTake() == "surface");
+        REQUIRE(store.Commit("antarctic", south));
+        store.Open(root);
+        CHECK(store.Status == Status::Ready);
+        CHECK(store.UseBackup());
+        CHECK(store.LastTake() == "surface");
+    }
+    SECTION("Unverified edits cannot replace a committed area")
+    {
+        auto corrupted = nlohmann::json::parse(std::ifstream(file));
+        corrupted["data"]["last"] = "surface";
+        std::ofstream(file) << corrupted;
+        store.Open(root);
+        CHECK(store.Status == Status::Backup);
+        CHECK(store.Find("antarctic") == nullptr);
+    }
+    SECTION("Neither file is usable")
+    {
+        std::ofstream(file) << "{";
+        std::ofstream(backup) << "x";
+        store.Open(root);
+        CHECK(store.Status == Status::Invalid);
+        CHECK_FALSE(store.Commit("surface", north));
+        CHECK(fs::file_size(file) == 1);
+        CHECK(fs::file_size(backup) == 1);
+    }
+    SECTION("Future version wins over old backup")
+    {
+        std::ofstream(file) << R"({"version":2})";
+        store.Open(root);
+        CHECK(store.Status == Status::Newer);
+        CHECK_FALSE(store.Commit("surface", north));
+        CHECK(nlohmann::json::parse(std::ifstream(file))["version"] == 2);
+    }
+    SECTION("Blocked temp write leaves previous checkpoint and can retry")
+    {
+        REQUIRE(fs::create_directory(root / "shift.tmp"));
+        CHECK_FALSE(store.Commit("surface", north));
+        CHECK(store.Status == Status::Failed);
+        FShiftStore other;
+        other.Open(root);
+        CHECK(other.LastTake() == "antarctic");
+        REQUIRE(fs::remove(root / "shift.tmp"));
+        CHECK(store.Commit("surface", north));
+    }
 }

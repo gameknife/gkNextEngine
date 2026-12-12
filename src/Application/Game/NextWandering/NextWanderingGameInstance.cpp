@@ -398,6 +398,11 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                              pendingWarp_ = debugWarp_;
                              hasPendingWarp_ = !debugWarp_.empty();
                          });
+    if (GetEngine().GetOptions().AgentValidation)
+    {
+        cvars.RegisterBool("nw.seedReadTest", false, &seedReadTest_, NextCVar::ECVarFlags::None,
+                           "Seed a partial bridge checkpoint for an isolated read validation");
+    }
     cvars.RegisterString("nw.take", "", &takeId_, NextCVar::ECVarFlags::None,
                          "Select a long take: surface (the engine and the station) or antarctic (the polar "
                          "shaft and the engine array). Leave unset at startup to show the map selection.",
@@ -523,6 +528,24 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
                 FillHaulHud(hud);
                 return hud.RouteHint;
             });
+    reg.Add("resumed", [this]() { return resumed_; });
+    reg.Add("pendingResult", [this]() { return haul_.Book().ShiftComplete() && !reportSeen_; });
+    reg.Add("saveStatus", [this]() -> std::string
+            {
+                using Status = NextWandering::FShiftStore::EStatus;
+                switch (store_.Status)
+                {
+                case Status::Empty: return "empty";
+                case Status::Ready: return "ready";
+                case Status::Backup: return "backup";
+                case Status::Invalid: return "invalid";
+                case Status::Newer: return "newer";
+                case Status::Failed: return "failed";
+                }
+                return "unknown";
+            });
+    reg.Add("resumeSite", [this]() -> std::string
+            { return workLive_ && ActiveTruck() >= 0 ? stations_[ActiveTruck()] : ""; });
     reg.Add("shiftComplete", [this]() { return haul_.Book().ShiftComplete(); });
     reg.Add("contractsTotal", [this]() { return static_cast<int64_t>(haul_.Book().Contracts().size()); });
     reg.Add("completed", [this]() -> std::string
@@ -632,6 +655,7 @@ void NextWanderingGameInstance::OnInit()
     const std::string& scene = GetEngine().GetOptions().SceneName;
     if (scene.empty() && !takeRequested_)
     {
+        OpenStore();
         return;
     }
 
@@ -837,22 +861,9 @@ void NextWanderingGameInstance::OnSceneLoaded()
     scene.MarkTransformDirty();
     sceneReady_ = true;
     loadingTake_ = false;
-    if (startShift_ && haul_.Book().BeginShift())
+    if (startShift_)
     {
-        // Clear the loader gantry and leave room behind the truck for the chase camera.
-        const auto* loader = haul_.FindSite(haul_.Book().ConvoyCargoFrom());
-        if (loader && IsFleetTruck(0))
-        {
-            glm::vec3 pos = loader->Position + glm::vec3(34.0f, 0.0f, -12.0f);
-            pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
-            convoy_.Park(0, {pos, glm::angleAxis(glm::radians(10.0f), glm::vec3(0, 1, 0))});
-            if (BoardTruck(0))
-            {
-                cameraHandoff_.Cancel();
-                hud_.Notify(NextWandering::Ui::ENoticeKind::Info, "西桥已断 · 沿东谷绕行",
-                            "W 前进  A / D 转向  S 制动  M 全图", 8.0f);
-            }
-        }
+        StartWork();
     }
 
     SPDLOG_INFO("[NextWandering] bound {} camkeys, {} transporters, {} plumes, {} winch anchors, {} ice bodies, "
@@ -868,6 +879,11 @@ void NextWanderingGameInstance::OnSceneLoaded()
 
 void NextWanderingGameInstance::OnSceneUnloaded()
 {
+    if (workLive_)
+    {
+        SaveWork(true);
+        workLive_ = false;
+    }
     wheelTracks_.Clear();
     shotPlasma_ = {};
     snowfall_ = {};
@@ -1137,6 +1153,12 @@ void NextWanderingGameInstance::HaulInteract()
     const int previous = book.Tracked();
     const bool wasComplete = book.ShiftComplete();
     const NextWandering::FHaulResult res = book.Interact(truck, site->Id);
+    if (workLive_ && res.Ok)
+    {
+        stations_[truck] = site->Id;
+        saveDirty_ = true;
+        if (!wasComplete && book.ShiftComplete()) SaveWork(true);
+    }
     SyncCargoLoad();
     if (res.Ok && res.Action == NextWandering::EHaulAction::Unload && driveAudio_)
     {
@@ -1190,6 +1212,11 @@ void NextWanderingGameInstance::RecoverToGarage()
     winch_.Detach();
     slippingSeconds_ = 0.0f;
     const int returned = haul_.Book().ReturnTruckCargo(truck);
+    if (workLive_)
+    {
+        stations_[truck] = haul_.Book().GarageSite();
+        saveDirty_ = true;
+    }
     pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
     vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos, rot);
     haul_.ResetShockTracking();
@@ -1817,7 +1844,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
             const int take = config_.FindTake(takeId_);
             if (take >= 0)
             {
-                LoadTake(take);
+                LoadTake(take, {}, workLive_);
                 return;
             }
             PushToast(fmt::format("没有镜头 '{}'", takeId_));
@@ -1831,8 +1858,10 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
 
     const float dt = static_cast<float>(std::min(deltaSeconds, 0.1));
     std::string reloadPath;
+    saveNotice_ = std::max(0.0f, saveNotice_ - dt);
     if (liveWatcher_.Tick(dt, reloadPath))
     {
+        if (workLive_ && !SaveWork(true)) return;
         SPDLOG_INFO("[NextWandering] live SCAD change detected; rebuilding '{}'", reloadPath);
         UpdateShotMusic(false);
         GetEngine().RequestLoadScene({.filename = reloadPath});
@@ -2051,6 +2080,11 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         desiredCam = orbitalMap_.Compose(desiredCam);
     }
 
+    if (workLive_)
+    {
+        UpdateStation();
+        SaveWork(false);
+    }
     UpdateDriveAudio(dt, mode_ == EMode::Drive && !orbitalMap_.IsOpen());
     activeCamera_ = cameraHandoff_.Update(dt, desiredCam);
     // Evaluate stage visuals, sun direction, and Earth tangent limb after activeCamera_ is updated
@@ -2243,10 +2277,11 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
         if (!loadingTake_)
         {
             bool startShift = false;
-            const int selected = hud_.DrawMapSelection(config_.Takes, !GetEngine().GetSceneLoadError().empty(), startShift);
+            const int selected = hud_.DrawMapSelection(config_.Takes, !GetEngine().GetSceneLoadError().empty(), startShift,
+                !store_.Blocked() && store_.Find(store_.LastTake()), SaveLabel());
             if (selected >= 0)
             {
-                LoadTake(selected, {}, startShift);
+                LoadTake(startShift ? config_.FindTake(store_.LastTake()) : selected, {}, startShift);
             }
         }
         return {Runtime::EUiDeveloperLayer::Console};
@@ -2254,6 +2289,9 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
 
     NextWandering::FHudSnapshot snap{};
     snap.ModeName = ModeName();
+    snap.SaveWarning = startShift_ && (store_.Blocked() || store_.Status == NextWandering::FShiftStore::EStatus::Failed);
+    snap.ShowSave = snap.SaveWarning || (workLive_ && saveNotice_ > 0.0f);
+    if (snap.ShowSave || review_.Open()) snap.SaveLabel = SaveLabel();
     snap.Reviewing = review_.Open();
     snap.Flying = review_.Playing();
     snap.FlightProgress = review_.Time / review_.duration;
@@ -2453,7 +2491,7 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     {
         if (!loadingTake_ && down && !repeat && (key == SDLK_RETURN || key == SDLK_KP_ENTER))
         {
-            const int north = config_.FindTake("surface");
+            const int north = config_.FindTake(store_.LastTake());
             if (north >= 0)
             {
                 LoadTake(north, {}, true);
@@ -2470,6 +2508,20 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             }
         }
         return false;
+    }
+    if (workLive_ && down && !repeat && key == SDLK_F6)
+    {
+        UpdateStation();
+        SaveWork(true);
+        return true;
+    }
+    if (workLive_ && down && !repeat && key == SDLK_F7 && (event.key.mod & SDL_KMOD_CTRL) &&
+        store_.Status == NextWandering::FShiftStore::EStatus::Failed)
+    {
+        workLive_ = false;
+        startShift_ = false;
+        PushToast("已放弃本次未保存的更改，后续操作不再存档", 6.0f);
+        return true;
     }
     const bool enter = key == SDLK_RETURN || key == SDLK_KP_ENTER;
     if (review_.Open())
@@ -2590,12 +2642,12 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         return true;
     }
 
-    // PageUp / PageDown: the other long take.
-    if ((key == SDLK_PAGEUP || key == SDLK_PAGEDOWN) && mode_ == EMode::Shot && config_.Takes.size() > 1)
+    // PageUp / PageDown: the other work area or cinematic take.
+    if ((key == SDLK_PAGEUP || key == SDLK_PAGEDOWN) && (mode_ == EMode::Shot || workLive_) && config_.Takes.size() > 1)
     {
         const int count = static_cast<int>(config_.Takes.size());
         const int step = key == SDLK_PAGEDOWN ? 1 : count - 1;
-        LoadTake((config_.ActiveTake + step) % count);
+        LoadTake((config_.ActiveTake + step) % count, {}, workLive_);
         return true;
     }
 
@@ -2737,6 +2789,7 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             const glm::vec3 right = glm::normalize(glm::cross(fwd, glm::vec3(0.0f, 1.0f, 0.0f)));
             const glm::quat upright = glm::normalize(glm::quat_cast(glm::mat3(fwd, glm::vec3(0.0f, 1.0f, 0.0f), right)));
             vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos, upright);
+            saveDirty_ = true;
             return true;
         }
         return false;

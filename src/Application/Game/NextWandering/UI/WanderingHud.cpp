@@ -15,7 +15,7 @@
 
 namespace NextWandering
 {
-    int FWanderingHud::DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed) const
+    int FWanderingHud::DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, bool& startShift) const
     {
         using namespace Ui;
         const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -31,7 +31,9 @@ namespace NextWandering
         const float gap = Px(20.0f);
         const float cardWidth = (width - (columns - 1) * gap) / columns;
         const float cardHeight = Px(164.0f);
-        const float headerHeight = Px(118.0f);
+        const auto north = std::find_if(takes.begin(), takes.end(), [](const auto& take) { return take.Id == "surface"; });
+        const float shiftHeight = north != takes.end() ? Px(124.0f) : 0.0f;
+        const float headerHeight = Px(118.0f) + shiftHeight;
         const float contentHeight = headerHeight + rows * cardHeight + (rows - 1) * gap + Px(38.0f);
         const float left = vp->Pos.x + (vp->Size.x - width) * 0.5f;
         const float top = vp->Pos.y + std::max(Px(16.0f), (vp->Size.y - contentHeight) * 0.5f);
@@ -49,9 +51,31 @@ namespace NextWandering
         draw->AddRectFilledMultiColor(vp->Pos, end, Col::Ink, Col::Ink, lower, lower);
         draw->AddRectFilled(ImVec2(left, top), ImVec2(left + Px(36.0f), top + Px(3.0f)), Col::Amber);
         Text(draw, EFont::Heading, ImVec2(left, top + Px(14.0f)), Col::Text, "NextWandering", 1.0f, false, 1.70f);
-        Text(draw, EFont::Bold, ImVec2(left, top + Px(74.0f)), Col::TextDim, "选择地图", 1.0f);
+        Text(draw, EFont::Bold, ImVec2(left, top + shiftHeight + Px(74.0f)), Col::TextDim, "长镜头与自由运输", 1.0f);
 
         int selected = -1;
+        if (north != takes.end())
+        {
+            const ImVec2 min(left, top + Px(78.0f));
+            const ImVec2 max(left + width, min.y + Px(100.0f));
+            ImGui::SetCursorScreenPos(min);
+            if (ImGui::InvisibleButton("##westShift", ImVec2(width, max.y - min.y)))
+            {
+                startShift = true;
+                selected = static_cast<int>(north - takes.begin());
+            }
+            const bool hovered = ImGui::IsItemHovered();
+            if (hovered)
+            {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            }
+            Plate(draw, min, max, 1.0f, {.Fill = Mix(Col::PlateRaised, Col::Amber, hovered ? 0.22f : 0.09f),
+                                       .Outline = Col::Amber, .AccentBar = Col::Amber});
+            Text(draw, EFont::Heading, ImVec2(left + Px(24), min.y + Px(15)), Col::Amber, "西线复通", 1.0f);
+            TextWrapped(draw, EFont::Body, ImVec2(left + Px(24), min.y + Px(57)), Col::Text,
+                        "三单试驾  /  交付首车矿料，架起钢桥，把补给送上西脊。进度仅本次有效。", width - Px(48), 1.0f);
+            Keycap(draw, ImVec2(max.x - Px(22) - KeycapWidth("Enter"), min.y + Px(20)), "Enter", 1.0f, hovered);
+        }
         for (int i = 0; i < static_cast<int>(takes.size()); ++i)
         {
             const FTakeConfig& take = takes[static_cast<size_t>(i)];

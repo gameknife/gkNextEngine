@@ -385,6 +385,8 @@ namespace NextWandering
         out.Area = book_.Area();
         out.ContractsDone = book_.DoneCount();
         out.ContractsTotal = static_cast<int>(book_.Contracts().size());
+        out.RequiredCount = book_.RequiredCount();
+        out.RequiredDone = book_.RequiredDone();
         out.Contracts.clear();
         for (int c = 0; c < static_cast<int>(book_.Contracts().size()); ++c)
         {
@@ -479,7 +481,37 @@ namespace NextWandering
 
         out.HasTarget = false;
         out.TargetInRange = false;
-        const std::string stop = book_.NextStop(truck);
+        std::string stop = book_.NextStop(truck);
+        out.RouteHint.clear();
+        if (out.RequiredCount > 0 && !book_.ShiftComplete())
+        {
+            const auto* here = SiteAt(playerGround);
+            if (here && here->Id != stop && book_.CanTopUp(truck, here->Id))
+            {
+                stop = here->Id;
+                out.RouteHint = "按 T 再装一件，可一趟送齐";
+            }
+            else if (stop == "relay3" && !book_.IsDone("west_bridge"))
+            {
+                out.RouteHint = "沿东谷绕行，经过油罐车后转向西北";
+            }
+            else if (stop == "warehouse")
+            {
+                out.RouteHint = "沿矿坑北侧向西，进仓库装两段钢梁";
+            }
+            else if (stop == "bridge_w")
+            {
+                out.RouteHint = "沿西线南下，在断桥北岸交付";
+            }
+            else if (stop == "garage" && book_.IsDone("west_bridge"))
+            {
+                out.RouteHint = "过钢桥向南，取电池和给养各一件";
+            }
+            else if (stop == "ridge_obs")
+            {
+                out.RouteHint = "过钢桥向北，在岔口向西上山";
+            }
+        }
         if (const FSiteMarker* target = stop.empty() ? nullptr : FindSite(stop))
         {
             out.HasTarget = true;

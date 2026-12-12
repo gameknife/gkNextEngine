@@ -84,7 +84,7 @@ private:
     void UpdateAntarcticStageVisuals(float shotTime, bool inShot, bool useLocalClouds);
     bool IsAntarcticTake() const { return config_.TakeId() == "antarctic"; }
     float EarthSwapTime() const;
-    void LoadTake(int index, const std::string& sceneOverride = {});
+    void LoadTake(int index, const std::string& sceneOverride = {}, bool startShift = false);
     // Contracts and map area of the selected take, for the next scene load.
     void LoadTakeHaul();
     void RecoverSuitToGarage();
@@ -163,6 +163,7 @@ private:
     float cinemaInputAge_ = 1.0e6f;
     glm::dvec2 lastShotMouse_{0.0};
     bool sceneReady_ = false;
+    bool startShift_ = false;
     bool loadingTake_ = false;
     bool showHud_ = true;
     bool showControls_ = false; // Esc key reference

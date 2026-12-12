@@ -58,8 +58,9 @@ void NextWanderingGameInstance::ResolveShotMusic()
     }
 }
 
-void NextWanderingGameInstance::LoadTake(int index, const std::string& sceneOverride)
+void NextWanderingGameInstance::LoadTake(int index, const std::string& sceneOverride, bool startShift)
 {
+    startShift_ = startShift;
     const bool switching = sceneReady_;
     sceneReady_ = false;
     loadingTake_ = true;

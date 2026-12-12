@@ -151,6 +151,11 @@ namespace NextWandering
         int Delivered(int contract, int task) const;
         bool IsDone(std::string_view id) const;
         int DoneCount() const;
+        bool BeginShift();
+        int RequiredCount() const { return shiftActive_ ? static_cast<int>(required_.size()) : 0; }
+        int RequiredDone() const;
+        bool ShiftComplete() const { return shiftActive_ && RequiredDone() == RequiredCount(); }
+        bool CanTopUp(int truck, std::string_view site) const;
         bool IsFuelOpen(std::string_view siteId) const;
         // Contract the map's "设为目标" tracks for a site: the tracked one if it still needs the site
         // (as pickup or drop), else the first active contract that does; -1 when none.
@@ -199,6 +204,7 @@ namespace NextWandering
 
         std::vector<FBayItem>& MutableBay(int truck);
         void RefreshStates(std::vector<std::string>* newlyDone);
+        void RecommendNext();
         bool IsComplete(int contract) const;
         int CountInBay(int truck, std::string_view type, std::string_view from = {}) const;
         std::vector<int> ContractOrder() const;
@@ -223,6 +229,8 @@ namespace NextWandering
         std::vector<std::vector<FBayItem>> bays_;
         std::vector<int> siteDrops_; // delivered-prop count per site (parallel to sites_)
         int tracked_ = -1;
+        std::vector<int> required_;
+        bool shiftActive_ = false;
         uint64_t revision_ = 1;
     };
 }

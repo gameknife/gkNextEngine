@@ -163,6 +163,32 @@ namespace NextWandering
             }
         }
 
+        required_.clear();
+        shiftActive_ = false;
+        if (const auto shift = root.find("shift"); shift != root.end())
+        {
+            const auto ids = shift->find("required");
+            if (ids == shift->end() || !ids->is_array() || ids->empty())
+            {
+                return fail("shift requires a non-empty required list");
+            }
+            for (const auto& id : *ids)
+            {
+                const int index = id.is_string() ? FindContract(id.get<std::string>()) : -1;
+                if (index < 0 || std::find(required_.begin(), required_.end(), index) != required_.end())
+                {
+                    return fail("unknown or repeated shift contract: " + id.dump());
+                }
+                for (const auto& prerequisite : contracts_[index].Requires)
+                {
+                    if (std::find(required_.begin(), required_.end(), FindContract(prerequisite)) == required_.end())
+                    {
+                        return fail("shift must list prerequisite earlier: " + prerequisite);
+                    }
+                }
+                required_.push_back(index);
+            }
+        }
         instances_.clear();
         ResetProgress();
         return true;
@@ -194,7 +220,7 @@ namespace NextWandering
         siteDrops_.assign(sites_.size(), 0);
         RefreshStates(nullptr);
         tracked_ = -1;
-        CycleTracked();
+        RecommendNext();
         ++revision_;
     }
 
@@ -319,6 +345,57 @@ namespace NextWandering
         {
             return inst.Type == cargo && inst.Home == siteId && inst.Where == ECargoLocation::Depot;
         }));
+    }
+
+    bool FHaulBook::BeginShift()
+    {
+        shiftActive_ = !required_.empty();
+        if (shiftActive_)
+        {
+            RecommendNext();
+        }
+        return shiftActive_;
+    }
+
+    int FHaulBook::RequiredDone() const
+    {
+        return shiftActive_ ? static_cast<int>(std::count_if(required_.begin(), required_.end(),
+            [this](int index) { return State(index) == EContractState::Done; })) : 0;
+    }
+
+    void FHaulBook::RecommendNext()
+    {
+        if (shiftActive_)
+        {
+            for (int index : required_)
+            {
+                if (State(index) == EContractState::Active)
+                {
+                    tracked_ = index;
+                    return;
+                }
+            }
+        }
+        CycleTracked();
+    }
+
+    bool FHaulBook::CanTopUp(int truck, std::string_view site) const
+    {
+        if (!shiftActive_ || State(tracked_) != EContractState::Active)
+        {
+            return false;
+        }
+        const auto& tasks = contracts_[tracked_].Tasks;
+        for (size_t i = 0; i < tasks.size(); ++i)
+        {
+            const auto& task = tasks[i];
+            if (task.From == site && Delivered(tracked_, static_cast<int>(i)) + CountInBay(truck, task.Cargo, site) < task.Count &&
+                DepotStock(site, task.Cargo) != 0 && BayUsedSlots(truck) + CargoType(task.Cargo)->Slots <= bayCapacity_)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     void FHaulBook::CycleTracked()
@@ -606,7 +683,7 @@ namespace NextWandering
             RefreshStates(&res.Completed);
             if (State(tracked_) != EContractState::Active)
             {
-                CycleTracked();
+                RecommendNext();
             }
             ++revision_;
         }

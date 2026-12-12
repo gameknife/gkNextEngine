@@ -1,6 +1,7 @@
 {
   "bayCapacity": 4,
   "garage": "garage",
+  "shift": { "required": ["first_flint", "west_bridge", "ridge_station"] },
   "convoyCargo": { "type": "flint_bulk", "from": "loader" },
   "beaconContracts": ["first_flint", "stranded_core"],
   "cargo": [

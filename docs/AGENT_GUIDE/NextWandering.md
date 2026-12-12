@@ -7,6 +7,12 @@
 [UI 重设计（视觉语言、组件与管理主界面）](../projects/nextwandering/nextwandering-ui-design.md)、
 [电影质感画面升级设计（零场景资产修改）](../projects/nextwandering/nextwandering-cinematic-upgrade-design.md)（已实施）。
 
+**西线复通试驾**　在无场景参数的首页按 Enter 或点击「西线复通」，直接驾驶满载车从东线出发。
+`contracts.json` 的 `shift.required` 决定推荐顺序和交班条件。首班、架桥、西脊三单完成后仍可自由运输。
+`game.requiredDone`、`game.shiftComplete` 独立于全区进度。进度仅本次有效，切图、重建和重启会重置。
+数字 1、2 和显式场景参数仍进入原演示。验收见 `nextwandering-shift-north` 和 `nextwandering-cargo-origin`。
+详见[独立游戏设计](../projects/nextwandering/nextwandering-indie-design.md)。
+
 ## 1. 架构与目录
 
 - **纯原生 C++ 子应用**：`src/Application/Game/NextWandering/`（`gk_add_application` 链接 `ScadLoader` 与 `NextGameplay`，不依赖任何 C# / `.NET` 运行时）。

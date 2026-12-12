@@ -157,6 +157,9 @@ namespace NextWandering
         bool Roaming = false;
         int ContractsDone = 0;
         int ContractsTotal = 0;
+        int RequiredCount = 0;
+        int RequiredDone = 0;
+        std::string RouteHint;
         FAreaDef Area{};
         std::vector<FHaulHudContract> Contracts;
         std::vector<FHaulHudSystem> Systems;

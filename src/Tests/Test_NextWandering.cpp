@@ -776,6 +776,40 @@ TEST_CASE("FHaulBook loads what active contracts need, within bay capacity and d
     CHECK(book.IsDone("power"));
 }
 
+TEST_CASE("FHaulBook shift is opt-in and recommends only outstanding jobs", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FHaulBook book;
+    const auto load = [&](const std::string& ids)
+    {
+        return book.LoadJson(std::string("{\"shift\":{\"required\":") + ids + "}," +
+                             std::string(kHaulJson).substr(std::string(kHaulJson).find('{') + 1));
+    };
+    CHECK_FALSE(load("[]"));
+    CHECK_FALSE(load(R"(["bridge","bridge"])"));
+    CHECK_FALSE(load(R"(["unknown"])"));
+    CHECK_FALSE(load(R"(["core"])"));
+    REQUIRE(load(R"(["first_flint","bridge"])"));
+    CHECK(book.RequiredCount() == 0);
+    REQUIRE(book.BeginShift());
+    book.AddCargoInstance("girder", "warehouse", 0);
+    book.AddCargoInstance("girder", "warehouse", 1);
+    book.SetTracked(book.FindContract("bridge"));
+    REQUIRE(book.Interact(0, "warehouse").Ok);
+    CHECK(book.CanTopUp(0, "warehouse"));
+    REQUIRE(book.Interact(0, "warehouse").Ok);
+    CHECK_FALSE(book.CanTopUp(0, "warehouse"));
+    REQUIRE(book.Interact(0, "bridge").Ok);
+    CHECK(book.RequiredDone() == 1);
+    CHECK_FALSE(book.ShiftComplete());
+    CHECK(book.Tracked() == book.FindContract("first_flint"));
+    book.LoadBulk(0, "flint_bulk", "loader");
+    REQUIRE(book.Interact(0, "relay3").Ok);
+    CHECK(book.ShiftComplete());
+    CHECK(book.DoneCount() == 2);
+    CHECK(book.Tracked() == book.FindContract("power"));
+}
+
 TEST_CASE("FHaulBook keeps ridge and old town supplies separate", "[Unit][NextWandering]")
 {
     using namespace NextWandering;

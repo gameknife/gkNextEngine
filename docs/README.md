@@ -137,7 +137,7 @@
 
 ## 剩余计划
 
-- [NextWandering 独立游戏开发计划](projects/nextwandering/nextwandering-indie-plan.md)（待实施，先验证北区三单实路，再做续玩、南区接力与独立出包）
+- [NextWandering 独立游戏开发计划](projects/nextwandering/nextwandering-indie-plan.md)（试驾中，先验证北区三单实路，再做续玩、南区接力与独立出包）
 - [NextDayz 皮克斯感 Low-Poly 视觉升级](projects/nextdayz/nextdayz-visual-upgrade-plan.md)（待实施；`V0-1` 微缩样板间 → `V1` SCAD 圆角/扫掠与 SSS/Sheen/Foliage 底座 → `V2–V5` 光影、角色、植被与地域建筑重塑）
 - [大地图 GI 覆盖：Voxel / AmbientCube clipmap](plans/ambientcube-clipmap-plan.md)（阶段 1–4 已实施：
   5 级贴合场景布局、probe 发布规则、DDA 多级行走、环形寻址、brick 粒度管线、近场跟随滚动、级间过渡、pong

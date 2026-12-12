@@ -461,6 +461,8 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
             { return static_cast<double>(haul_.Book().FragileIntegrity(HaulTruck())); });
     reg.Add("relayDelivered", [this]() { return haul_.Book().IsDone("first_flint"); });
     reg.Add("contractsDone", [this]() { return static_cast<int64_t>(haul_.Book().DoneCount()); });
+    reg.Add("requiredDone", [this]() { return static_cast<int64_t>(haul_.Book().RequiredDone()); });
+    reg.Add("shiftComplete", [this]() { return haul_.Book().ShiftComplete(); });
     reg.Add("contractsTotal", [this]() { return static_cast<int64_t>(haul_.Book().Contracts().size()); });
     reg.Add("completed", [this]() -> std::string
             {
@@ -770,6 +772,22 @@ void NextWanderingGameInstance::OnSceneLoaded()
     scene.MarkTransformDirty();
     sceneReady_ = true;
     loadingTake_ = false;
+    if (startShift_ && haul_.Book().BeginShift())
+    {
+        // Clear the loader gantry and leave room behind the truck for the chase camera.
+        const auto* loader = haul_.FindSite(haul_.Book().ConvoyCargoFrom());
+        if (loader && IsFleetTruck(0))
+        {
+            glm::vec3 pos = loader->Position + glm::vec3(34.0f, 0.0f, -12.0f);
+            pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
+            convoy_.Park(0, {pos, glm::angleAxis(glm::radians(10.0f), glm::vec3(0, 1, 0))});
+            if (BoardTruck(0))
+            {
+                cameraHandoff_.Cancel();
+                PushToast("西桥已断，沿东线绕过矿坑。按 M 查看全图", 7.0f);
+            }
+        }
+    }
 
     SPDLOG_INFO("[NextWandering] bound {} camkeys, {} transporters, {} plumes, {} winch anchors, {} ice bodies, "
                 "{} deck bodies, {} moving parts, {} route vehicles",
@@ -1047,10 +1065,17 @@ void NextWanderingGameInstance::HaulInteract()
         return;
     }
     NextWandering::FHaulBook& book = haul_.Book();
+    const bool wasComplete = book.ShiftComplete();
     const NextWandering::FHaulResult res = book.Interact(truck, site->Id);
     SyncCargoLoad();
     if (!res.Completed.empty())
     {
+        if (!wasComplete && book.ShiftComplete())
+        {
+            hud_.Notify(NextWandering::Ui::ENoticeKind::Milestone, "西线复通 · 交班完成",
+                        "钢桥通车，西脊恢复值守。可继续自由运输", 8.0f);
+            return;
+        }
         for (const std::string& id : res.Completed)
         {
             const int c = book.FindContract(id);
@@ -2061,10 +2086,11 @@ bool NextWanderingGameInstance::OnRenderUI()
     {
         if (!loadingTake_)
         {
-            const int selected = hud_.DrawMapSelection(config_.Takes, !GetEngine().GetSceneLoadError().empty());
+            bool startShift = false;
+            const int selected = hud_.DrawMapSelection(config_.Takes, !GetEngine().GetSceneLoadError().empty(), startShift);
             if (selected >= 0)
             {
-                LoadTake(selected);
+                LoadTake(selected, {}, startShift);
             }
         }
         return true;
@@ -2257,6 +2283,15 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     const SDL_Keycode key = event.key.key;
     if (!sceneReady_)
     {
+        if (!loadingTake_ && down && !repeat && (key == SDLK_RETURN || key == SDLK_KP_ENTER))
+        {
+            const int north = config_.FindTake("surface");
+            if (north >= 0)
+            {
+                LoadTake(north, {}, true);
+                return true;
+            }
+        }
         if (!loadingTake_ && down && !repeat && key >= SDLK_1 && key <= SDLK_9)
         {
             const int index = static_cast<int>(key - SDLK_1);

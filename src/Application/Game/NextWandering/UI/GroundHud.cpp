@@ -121,6 +121,10 @@ namespace NextWandering::Ui
             const float lineCap = Measure(EFont::Caption, "A").y;
 
             const std::string code = fmt::format("CONTRACT {} / {}", haul.ContractsDone, haul.ContractsTotal);
+            const bool shift = haul.RequiredCount > 0;
+            const bool complete = shift && haul.RequiredDone == haul.RequiredCount;
+            const float shiftHeight = shift ? lineBold + Px(9.0f) : 0.0f;
+            const float hintHeight = haul.RouteHint.empty() ? 0.0f : lineBody + Px(9.0f);
             std::string title;
             std::string nav;
             std::string dist;
@@ -154,6 +158,7 @@ namespace NextWandering::Ui
             {
                 w = std::max(w, KeyHintWidth("J", "选择合同"));
             }
+            w = std::max(w, Measure(EFont::Body, haul.RouteHint).x);
             w += pad * 2.0f;
             float h = pad + lineCap + Px(4.0f) + lineBold + Px(8.0f);
             if (!nav.empty())
@@ -161,10 +166,17 @@ namespace NextWandering::Ui
                 h += lineBody + Px(8.0f);
             }
             h += c ? static_cast<float>(c->Tasks.size()) * (lineBody + Px(5.0f)) : Px(30.0f);
-            h += pad - Px(4.0f);
+            h += pad - Px(4.0f) + shiftHeight + hintHeight;
 
             Plate(dl, ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), a, FPlateStyle{.AccentBar = c ? Col::Amber : 0});
             float y = y0 + pad;
+            if (shift)
+            {
+                const std::string progress = fmt::format("西线复通   {} / {}   {}", haul.RequiredDone, haul.RequiredCount,
+                                                         complete ? "已交班" : "运输中");
+                Text(dl, EFont::Bold, ImVec2(x0 + pad, y), complete ? Col::Ok : Col::Text, progress, a);
+                y += shiftHeight;
+            }
             Caption(dl, ImVec2(x0 + pad, y), Col::TextDim, code, a);
             y += lineCap + Px(4.0f);
             Text(dl, EFont::Bold, ImVec2(x0 + pad, y), c ? Col::Amber : Col::Text, title, a);
@@ -184,6 +196,11 @@ namespace NextWandering::Ui
             {
                 KeyHint(dl, ImVec2(x0 + pad, y), "J", "选择合同", a, Col::TextDim);
                 return;
+            }
+            if (!haul.RouteHint.empty())
+            {
+                Text(dl, EFont::Body, ImVec2(x0 + pad, y), Col::Text, haul.RouteHint, a);
+                y += hintHeight;
             }
             for (const FHaulHudTask& t : c->Tasks)
             {

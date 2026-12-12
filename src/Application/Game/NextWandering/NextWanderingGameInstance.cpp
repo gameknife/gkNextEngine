@@ -39,14 +39,15 @@ std::unique_ptr<NextGameInstanceBase> CreateGameInstance(Vulkan::WindowConfig& c
                                                          Runtime::Config::Options& options, NextEngine* engine)
 {
     Modules::Scad::Register();
-    NextWandering::RegisterShotPlasmaPass();
+    if (!NextWandering::northSample) NextWandering::RegisterShotPlasmaPass();
     NextWandering::RegisterSnowfallPass();
     return std::make_unique<NextWanderingGameInstance>(config, options, engine);
 }
 
 namespace
 {
-    constexpr const char* kConfigPath = "assets/configs/nextwandering/gameplay.json";
+    constexpr const char* kConfigPath = NextWandering::northSample ?
+        "assets/configs/frostline/north.json" : "assets/configs/nextwandering/gameplay.json";
     // Load / unload only with the truck (nearly) stopped inside the site ring.
     constexpr float kHaulMaxSpeedMs = 2.0f;
 
@@ -389,6 +390,7 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                        "Disable diesel consumption while driving the 8x8 transporter");
     cvars.RegisterBool("nw.debugHud", false, &debugHud_, NextCVar::ECVarFlags::None,
                        "Show the development overlay (mode, beat, shot time) over the player UI");
+    if constexpr (NextWandering::northSample) return;
     // Only records the request: moving the truck mid-cvar-write would race the physics tick.
     cvars.RegisterString("nw.debugWarp", "", &debugWarp_, NextCVar::ECVarFlags::None,
                          "Debug: warp the truck (Drive) or the suit (Foot) to a haul site id; from the film, "
@@ -528,6 +530,7 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
                 FillHaulHud(hud);
                 return hud.RouteHint;
             });
+    reg.Add("dispatchOpen", [this]() { return northDispatch_; });
     reg.Add("resumed", [this]() { return resumed_; });
     reg.Add("pendingResult", [this]() { return haul_.Book().ShiftComplete() && !reportSeen_; });
     reg.Add("saveStatus", [this]() -> std::string
@@ -646,6 +649,16 @@ void NextWanderingGameInstance::OnInit()
 #endif
 
     GOption->KeepCPUMeshData = true;
+    if constexpr (NextWandering::northSample)
+    {
+        if (!config_.Load(kConfigPath) || config_.Takes.empty())
+        {
+            throw std::runtime_error("Missing north sample configuration");
+        }
+        config_.Takes.front().Music.clear();
+        LoadTake(0, {}, true);
+        return;
+    }
     config_.Load(kConfigPath);
     if (config_.Takes.empty())
     {
@@ -702,7 +715,7 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
         tracks.end());
 
     // Inject winter suit character rig & 3D winch steel cable before GPU primitive buffer sizing.
-    suitPlayer_.InjectRigAssets(models, materials);
+    if (!NextWandering::northSample) suitPlayer_.InjectRigAssets(models, materials);
     winch_.InjectCableAsset(models, materials);
     EnhancePolarSnowMaterials(materials);
     wheelTracks_.InjectAssets(nodes, models, materials);
@@ -777,7 +790,7 @@ void NextWanderingGameInstance::OnSceneLoaded()
     }
     convoy_.Bind(levelIndex_, config_.Vehicle.WheelRadius);
     plume_.Bind(levelIndex_.Plumes);
-    suitPlayer_.OnSceneLoaded(scene);
+    if (!NextWandering::northSample) suitPlayer_.OnSceneLoaded(scene);
     winch_.OnSceneLoaded(scene);
     winch_.BindAnchors(levelIndex_.WinchAnchors, config_.Winch);
     // A rebuilt scene starts the haul over: fresh contracts, every prop at its depot, full tanks.
@@ -861,7 +874,14 @@ void NextWanderingGameInstance::OnSceneLoaded()
     scene.MarkTransformDirty();
     sceneReady_ = true;
     loadingTake_ = false;
-    if (startShift_)
+    if (NextWandering::northSample)
+    {
+        if (!haul_.Book().BeginShift() || !IsFleetTruck(0) || !BoardTruck(0))
+            throw std::runtime_error("North sample requires a bound carrier and contract");
+        cameraHandoff_.Cancel();
+        PushToast("北风线 · 已装车   W 前进   S 制动   M 调度台", 7.0f);
+    }
+    else if (startShift_)
     {
         StartWork();
     }
@@ -1171,6 +1191,12 @@ void NextWanderingGameInstance::HaulInteract()
     {
         if (!wasComplete && book.ShiftComplete())
         {
+            if (NextWandering::northSample)
+            {
+                hud_.Notify(NextWandering::Ui::ENoticeKind::Milestone, "北风线 · 供热恢复",
+                            "风标站开始回传气象数据，按 Enter 查看交班记录", 8.0f);
+                return;
+            }
             hud_.Notify(NextWandering::Ui::ENoticeKind::Milestone, "西线复通 · 交班完成",
                         "西脊收到，已恢复值守。停车按 Enter 查看交班记录", 8.0f);
             return;
@@ -1232,8 +1258,8 @@ void NextWanderingGameInstance::RecoverToGarage()
             return;
         }
     }
-    PushToast(returned > 0 ? fmt::format("救援车已把 CN171 拖回车库，车上 {} 件货物退回原仓库", returned)
-                           : std::string("救援车已把 CN171 拖回车库"),
+    PushToast(returned > 0 ? fmt::format("救援车已把车辆拖回车库，车上 {} 件货物退回原仓库", returned)
+                           : std::string("救援车已把车辆拖回车库"),
               3.6f);
 }
 
@@ -1285,7 +1311,7 @@ void NextWanderingGameInstance::UpdateTruckBounds()
         RecoverToGarage();
         vehicleCamera_.Reset(vehicle_);
         cameraHandoff_.Cancel();
-        PushToast("CN171 越过井口坠落，救援队把它吊回了调度站", 3.6f);
+        PushToast("车辆越过井口坠落，救援队把它吊回了调度站", 3.6f);
         return;
     }
     const glm::vec2 p(ground.x, ground.z);
@@ -1307,7 +1333,7 @@ void NextWanderingGameInstance::UpdateTruckBounds()
     haul_.ResetShockTracking();
     vehicleCamera_.Reset(vehicle_);
     cameraHandoff_.Cancel();
-    PushToast("CN171 驶出了安全作业边界，救援车把它拖回了作业区", 3.6f);
+    PushToast("车辆驶出了安全作业边界，救援车把它拖回了作业区", 3.6f);
 }
 
 void NextWanderingGameInstance::CycleTrackedContract()
@@ -1836,7 +1862,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         return;
     }
 
-    if (takeRequested_)
+    if (!NextWandering::northSample && takeRequested_)
     {
         takeRequested_ = false;
         if (!takeId_.empty() && (!sceneReady_ || takeId_ != config_.TakeId()))
@@ -1859,7 +1885,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     const float dt = static_cast<float>(std::min(deltaSeconds, 0.1));
     std::string reloadPath;
     saveNotice_ = std::max(0.0f, saveNotice_ - dt);
-    if (liveWatcher_.Tick(dt, reloadPath))
+    if (!NextWandering::northSample && liveWatcher_.Tick(dt, reloadPath))
     {
         if (workLive_ && !SaveWork(true)) return;
         SPDLOG_INFO("[NextWandering] live SCAD change detected; rebuilding '{}'", reloadPath);
@@ -1872,7 +1898,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         TickReview(dt);
         return;
     }
-    const bool warped = hasPendingWarp_;
+    const bool warped = !NextWandering::northSample && hasPendingWarp_;
     if (warped)
     {
         hasPendingWarp_ = false;
@@ -2001,7 +2027,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     else if (mode_ == EMode::Drive)
     {
         NextWandering::FDriveInput driveIn{};
-        const bool mapOpen = orbitalMap_.IsOpen();
+        const bool mapOpen = northDispatch_ || orbitalMap_.IsOpen();
         if (mapOpen)
         {
             // Looking at the map: the truck holds where it is.
@@ -2013,6 +2039,19 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
             driveIn.Brake = keyBack_ ? 1.0f : 0.0f;
             driveIn.Steer = (keyRight_ ? 1.0f : 0.0f) - (keyLeft_ ? 1.0f : 0.0f);
             driveIn.Handbrake = keySpace_;
+            if constexpr (NextWandering::northSample)
+            {
+                // Limit accumulated wheel drift on the straight departure. Steering takes over permanently.
+                const glm::vec3 forward = vehicle_.BodyRotation() * glm::vec3(1, 0, 0);
+                if (keyLeft_ || keyRight_ || forward.x < 0.98f || vehicle_.ForwardSpeedMs() < -0.5f)
+                {
+                    northLaunchAssist_ = false;
+                }
+                if (northLaunchAssist_ && keyForward_ && !keySpace_)
+                {
+                    driveIn.Steer = std::clamp(-1.4f * forward.z, -0.06f, 0.06f);
+                }
+            }
         }
 
         NextPhysics* physics = GetEngine().GetPhysicsEngine();
@@ -2267,13 +2306,14 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
 Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::FUiFrameContext&)
 {
     // The HUD uses foreground draw lists, which otherwise cover the console input line.
-    if (DevTools::FUiDevPanels::Get().IsConsoleOpen())
+    if (!NextWandering::northSample && DevTools::FUiDevPanels::Get().IsConsoleOpen())
     {
         ClearInputState();
         return {Runtime::EUiDeveloperLayer::Console};
     }
     if (!sceneReady_)
     {
+        if (NextWandering::northSample) return {Runtime::EUiDeveloperLayer::None};
         if (!loadingTake_)
         {
             bool startShift = false;
@@ -2320,6 +2360,8 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
     snap.NearBoundary = (mode_ == EMode::Foot && suitPlayer_.IsNearBoundary()) ||
                         (mode_ == EMode::Drive && truckNearBoundary_);
     snap.ShowControls = showControls_;
+    snap.NorthDispatch = northDispatch_;
+    if (NextWandering::northSample) snap.RoadX = vehicle_.GroundPosition().x;
     {
         const int truck = mode_ == EMode::Foot && nearTransporterIdx_ >= 0 ? nearTransporterIdx_
                           : ActiveTruck() >= 0                             ? ActiveTruck()
@@ -2378,7 +2420,7 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
     }
 
     ApplyHudActions(hud_.Draw(snap));
-    return {Runtime::EUiDeveloperLayer::Console};
+    return {NextWandering::northSample ? Runtime::EUiDeveloperLayer::None : Runtime::EUiDeveloperLayer::Console};
 }
 
 void NextWanderingGameInstance::ApplyHudActions(const NextWandering::FHudActions& actions)
@@ -2487,6 +2529,28 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     const bool down = event.type == SDL_EVENT_KEY_DOWN;
     const bool repeat = event.key.repeat != 0;
     const SDL_Keycode key = event.key.key;
+    if constexpr (NextWandering::northSample)
+    {
+        if (!sceneReady_ || key == SDLK_TAB || key == SDLK_F9 || key == SDLK_E) return true;
+        if (!review_.Open() && (key == SDLK_M || key == SDLK_ESCAPE))
+        {
+            if (down && !repeat)
+            {
+                ClearInputState();
+                northDispatch_ = !northDispatch_;
+            }
+            return true;
+        }
+        if (northDispatch_)
+        {
+            if (down && !repeat && key == SDLK_RETURN && haul_.Book().ShiftComplete())
+            {
+                northDispatch_ = false;
+                OpenReview();
+            }
+            return true;
+        }
+    }
     if (!sceneReady_)
     {
         if (!loadingTake_ && down && !repeat && (key == SDLK_RETURN || key == SDLK_KP_ENTER))
@@ -2745,7 +2809,7 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             }
             return true;
         }
-        if (key == SDLK_C)
+        if (!NextWandering::northSample && key == SDLK_C)
         {
             vehicleCamera_.ToggleViewMode();
             return true;
@@ -3030,6 +3094,7 @@ std::string NextWanderingGameInstance::TruckCode(int index) const
     {
         hull += IsFleetTruck(i) ? 1 : 0;
     }
+    if (NextWandering::northSample) return "R8-04";
     return fmt::format("CN171-{:02d}", hull);
 }
 

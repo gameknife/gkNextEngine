@@ -39,6 +39,8 @@ namespace NextWandering
         std::string SaveLabel;
         bool ShowSave = false;
         bool SaveWarning = false;
+        bool NorthDispatch = false;
+        float RoadX = 0;
         bool Reviewing = false;
         bool Flying = false;
         float FlightProgress = 0.0f;

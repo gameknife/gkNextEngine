@@ -1,0 +1,115 @@
+{
+  "atmosphere": {
+    "skyIdx": 2,
+    "skyIntensity": 175.0,
+    "skyColor": [
+      0.74,
+      0.8,
+      0.88
+    ],
+    "sunIntensity": 235.0,
+    "sunColor": [
+      0.92,
+      0.96,
+      1.0
+    ],
+    "sunRotation": 0.78,
+    "sunElevationDeg": 24,
+    "heightFogEnabled": true,
+    "fogColor": [
+      0.72,
+      0.78,
+      0.86
+    ],
+    "fogRadiance": 64.0,
+    "fogDensity": 0.00072,
+    "fogHeightFalloff": 0.004,
+    "fogBaseHeight": -6.0,
+    "fogStartDistance": 24.0,
+    "fogMaxOpacity": 0.68,
+    "gameplayFogDensity": 0.006,
+    "gameplayFogStartDistance": 24,
+    "bloomIntensity": 0.22,
+    "bloomThreshold": 1.25
+  },
+  "vehicle": {
+    "massKg": 16500.0,
+    "chassisHalfExtent": [
+      5.85,
+      0.95,
+      1.65
+    ],
+    "centerOfMassOffset": [
+      0.0,
+      -0.52,
+      0.0
+    ],
+    "maxSteerAngleDeg": 30.0,
+    "secondAxleSteerScale": 0.58,
+    "steerRate": 2.0,
+    "steerReturnRate": 1.7,
+    "axleX": [
+      3.8,
+      1.55,
+      -1.55,
+      -3.8
+    ],
+    "trackHalfWidth": 1.55,
+    "wheelMountY": -0.15,
+    "wheelRadius": 0.85,
+    "wheelWidth": 0.58,
+    "wheelInertia": 32.0,
+    "wheelAngularDamping": 1.2,
+    "maxBrakeTorqueNm": 24000.0,
+    "maxHandBrakeTorqueNm": 26000.0,
+    "suspensionMin": 0.18,
+    "suspensionMax": 0.68,
+    "frontSuspensionFrequency": 0.92,
+    "rearSuspensionFrequency": 0.92,
+    "suspensionDamping": 0.72,
+    "frontAntiRoll": 100.0,
+    "rearAntiRoll": 140.0,
+    "maxTorqueNm": 3650.0,
+    "differentialRatio": 5.8,
+    "lowGearMaxSpeedMps": 6.2,
+    "highGearTargetSpeedMps": 22.0,
+    "highGearStallSpeedMps": 3.2,
+    "fuelCapacityL": 360.0,
+    "fuelIdleRateLps": 0.06,
+    "fuelThrottleRateLps": 0.85,
+    "fuelAwdMultiplier": 1.45,
+    "fuelSlipPenaltyLps": 0.95
+  },
+  "winch": {
+    "maxRangeMeters": 32.0,
+    "maxForceNewtons": 195000.0,
+    "holdDamping": 18000.0,
+    "reelSpeedMps": 2.8
+  },
+  "scene": "assets/scad/source/frostline/relay.scad",
+  "contracts": "assets/configs/frostline/jobs.json",
+  "playerRig": "",
+  "bounds": {
+    "min": [
+      -202,
+      -120
+    ],
+    "max": [
+      202,
+      120
+    ],
+    "warningMarginMeters": 24,
+    "towBackMeters": 18
+  },
+  "map": {
+    "min": [
+      -225,
+      -150
+    ],
+    "max": [
+      225,
+      150
+    ],
+    "pitRadius": 0
+  }
+}

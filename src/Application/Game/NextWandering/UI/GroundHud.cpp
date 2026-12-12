@@ -1,4 +1,5 @@
 #include "Engine/Common/CoreMinimal.hpp"
+#include "Application/Game/NextWandering/NextWanderingConfig.hpp"
 #include "Application/Game/NextWandering/UI/GroundHud.hpp"
 
 #include "Application/Game/NextWandering/UI/Kit/UiDraw.hpp"
@@ -173,7 +174,7 @@ namespace NextWandering::Ui
             float y = y0 + pad;
             if (shift)
             {
-                const std::string progress = fmt::format("西线复通   {} / {}   {}", haul.RequiredDone, haul.RequiredCount,
+                const std::string progress = fmt::format("{}   {} / {}   {}", northSample ? "北风供热" : "西线复通", haul.RequiredDone, haul.RequiredCount,
                                                          complete ? "已交班 · Enter 查看" : "运输中");
                 Text(dl, EFont::Bold, ImVec2(x0 + pad, y), complete ? Col::Ok : Col::Text, progress, a);
                 y += shiftHeight;
@@ -748,7 +749,11 @@ namespace NextWandering::Ui
             // Once the tracked load is complete the depot may offer cargo for another contract.
             const bool leaving = haul.RequiredCount > 0 && !finished && haul.HasTarget && !haul.TargetInRange;
             const bool extraLoad = leaving && haul.PromptAction == EHaulAction::Load && haul.PromptActionable;
-            if (haul.TargetTruck >= 0 && haul.PromptAction != EHaulAction::Unload)
+            if (northSample && leaving && haul.BayUsed > 0)
+            {
+                DrawPrompt(dl, vp, "满载 · 风标气象站", "W", "沿雪道向东出发", true, "", aSite);
+            }
+            else if (haul.TargetTruck >= 0 && haul.PromptAction != EHaulAction::Unload)
             {
                 DrawPrompt(dl, vp, fmt::format("{}在 {}", haul.TargetCargo, haul.TargetName), "M", "定位车辆", true, "", aSite);
             }
@@ -793,11 +798,13 @@ namespace NextWandering::Ui
         }
 
         // Controls reference hint, quiet.
-        const float hw = KeyHintWidth("Esc", "操作说明");
+        const char* helpKey = northSample ? "M" : "Esc";
+        const char* helpText = northSample ? "地面调度" : "操作说明";
+        const float hw = KeyHintWidth(helpKey, helpText);
         const ImVec2 h0(vp->Pos.x + (vp->Size.x - hw) * 0.5f, vp->Pos.y + vp->Size.y - Px(kMargin) - Px(24.0f));
         Plate(dl, ImVec2(h0.x - Px(6.0f), h0.y - Px(5.0f)), ImVec2(h0.x + hw + Px(10.0f), h0.y + Px(29.0f)), 1.0f,
               FPlateStyle{.Chamfer = 6.0f});
-        KeyHint(dl, h0, "Esc", "操作说明", 0.9f, Col::TextDim);
+        KeyHint(dl, h0, helpKey, helpText, 0.9f, Col::TextDim);
     }
 
     void DrawControlsOverlay(ImDrawList* dl, const ImGuiViewport* vp, const FHudSnapshot& s, float alpha)

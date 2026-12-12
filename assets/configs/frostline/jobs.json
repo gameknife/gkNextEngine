@@ -1,0 +1,19 @@
+{
+  "area": {"code":"FR-08", "label":"北风线", "caption":"WIND RIDGE", "title":"霜岭气象网", "finale":"风标站恢复值守"},
+  "bayCapacity": 4,
+  "garage": "yard",
+  "shift":{"required":["warm_link"]},
+  "convoyCargo":{"type":"heat_stone","from":"yard"},
+  "cargo":[{"id":"heat_stone","name":"蓄热矿料","slots":4,"bulk":true}],
+  "sites":[
+    {"id":"yard","name":"北风堆场","kind":"depot","code":"A01","fuel":true},
+    {"id":"mast","name":"风标气象站","kind":"tower","code":"B08","fuel":true,"fuelRequires":"warm_link"}
+  ],
+  "systems":[{"id":"heat","name":"极夜供热","code":"HEAT"}],
+  "contracts":[{
+    "id":"warm_link","system":"heat","title":"点亮风标站",
+    "brief":"沿橙色路标向东。停进风标站的卸料区，为蓄热炉送一车矿料。",
+    "reward":"气象站恢复供热并开放补给",
+    "tasks":[{"cargo":"heat_stone","count":1,"from":"yard","to":"mast"}]
+  }]
+}

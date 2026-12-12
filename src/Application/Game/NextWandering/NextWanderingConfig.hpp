@@ -10,6 +10,11 @@
 
 namespace NextWandering
 {
+#if NW_NORTH_SAMPLE
+    inline constexpr bool northSample = true;
+#else
+    inline constexpr bool northSample = false;
+#endif
     struct FShotConfig
     {
         std::string PathName = "longtake";

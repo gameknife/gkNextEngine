@@ -1,6 +1,7 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/Vehicle/VehicleCamera.hpp"
 
+#include "Application/Game/NextWandering/NextWanderingConfig.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -13,9 +14,9 @@ namespace NextWandering
     void FVehicleCamera::Reset(const FTransporterVehicle& vehicle)
     {
         mode_ = EViewMode::OrbitWheelWatch;
-        yawOffset_ = -0.22f;
-        pitch_ = 0.22f;
-        distance_ = 13.5f;
+        yawOffset_ = northSample ? -0.34f : -0.22f;
+        pitch_ = northSample ? 0.30f : 0.22f;
+        distance_ = northSample ? 19.0f : 13.5f;
         glm::vec3 fwd = vehicle.RenderBodyRotation() * glm::vec3(1.0f, 0.0f, 0.0f);
         fwd.y = 0.0f;
         smoothedForward_ = glm::length(fwd) > 0.05f ? glm::normalize(fwd) : glm::vec3(0.0f, 0.0f, -1.0f);

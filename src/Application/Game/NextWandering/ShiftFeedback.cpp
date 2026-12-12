@@ -39,7 +39,7 @@ void NextWanderingGameInstance::UpdateDriveAudio(float dt, bool driving)
         for (size_t i = 0; i < Mix::Count; ++i)
         {
             const auto local = fmt::format("local/nextwandering/{}.wav", Mix::names[i]);
-            drivePaths_[i] = Utilities::FileHelper::IsAssetAvailable(local)
+            drivePaths_[i] = !NextWandering::northSample && Utilities::FileHelper::IsAssetAvailable(local)
                 ? local : fmt::format("assets/sounds/nextwandering/{}.wav", Mix::names[i]);
         }
         spdlog::info("NextWandering drive audio: {}", drivePaths_[0]);
@@ -71,14 +71,15 @@ void NextWanderingGameInstance::UpdateDriveAudio(float dt, bool driving)
         }
         else
         {
-            audio->UpdateLoop(drivePaths_[i], gain, drivePitch_[i]);
+            audio->UpdateLoop(drivePaths_[i], NextWandering::northSample ? gain * 0.42f : gain, drivePitch_[i]);
         }
     }
 }
 
 void NextWanderingGameInstance::OpenReview()
 {
-    if (review_.Open() || !haul_.Book().ShiftComplete() || !haul_.FindSite("bridge_w") || !haul_.FindSite("ridge_obs"))
+    if (review_.Open() || !haul_.Book().ShiftComplete() || !haul_.FindSite(NextWandering::northSample ? "yard" : "bridge_w") ||
+        !haul_.FindSite(NextWandering::northSample ? "mast" : "ridge_obs"))
     {
         return;
     }
@@ -135,10 +136,24 @@ void NextWanderingGameInstance::TickReview(float dt)
     {
         GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
     }
-    const auto* bridge = haul_.FindSite("bridge_w");
-    const auto* ridge = haul_.FindSite("ridge_obs");
-    // The site marker is at the north landing, 29 m beyond the centre of the deck.
-    activeCamera_ = review_.Camera(bridge->Position + glm::vec3(0, 0, 29), ridge->Position);
+    if constexpr (NextWandering::northSample)
+    {
+        const glm::vec3 station = haul_.FindSite("mast")->Position;
+        const float t = review_.Playing() ? glm::smoothstep(0.0f, review_.duration, review_.Time) : 1.0f;
+        activeCamera_.Position = station + glm::vec3(-95.0f + 123.0f * t, 6.0f + 24.0f * t,
+                                                      10.0f + 32.0f * std::sin(t * 2.56f));
+        const glm::vec3 target = station + glm::vec3(-54.0f * (1 - t) * (1 - t), 2 + 11 * t, -16 * t);
+        const glm::vec3 delta = target - activeCamera_.Position;
+        activeCamera_.Rotation = glm::quatLookAtRH(glm::normalize(delta), glm::vec3(0, 1, 0));
+        activeCamera_.FovDeg = 48.0f;
+        activeCamera_.FocalDistance = glm::length(delta);
+    }
+    else
+    {
+        const auto* bridge = haul_.FindSite("bridge_w");
+        const auto* ridge = haul_.FindSite("ridge_obs");
+        activeCamera_ = review_.Camera(bridge->Position + glm::vec3(0, 0, 29), ridge->Position);
+    }
     if (!review_.Playing())
     {
         // Place the station to the left of the report.

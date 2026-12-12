@@ -1,5 +1,19 @@
 # NextWandering — 极地长镜头交互复刻 × SnowRunner 8×8 越野指南
 
+## 原创北区样板 NW-08
+
+`NextWanderingNorth` 是独立目标，启动即为单趟驾驶。W 前进，S 刹车，A / D 转向。出发时按住 W 有轻微方向修正，第一次手动转向后解除。M 或 Esc 查看地面调度台。风标站停稳按 T，Enter 交班，再按 Enter 看约 10 秒回放。样板没有按站续玩、步行或演示选图。关闭重开可重新运输。
+
+```powershell
+python tools/nextwandering/ui_glyphs.py
+.\gnb.bat build NextWanderingNorth
+.\gnb.bat run NextWanderingNorth
+```
+
+[样板依赖、验收与制作估算](../projects/nextwandering/nextwandering-north-assets.md)包含实际驾驶脚本和资产追踪。下文按原版目标说明。
+
+## 原版演示
+
 `NextWandering` 是基于 `gkNextEngine` 纯原生 C++ 与 SCAD 工作流打造的极地科幻交互式 Demo：将 54 秒"暴雪露天矿场 8×8 运矿重卡车队 → 堆取料机与塔吊 → 巨型斗轮挖掘机与履带拱门 → 红光斜坡传送带与北侧工业区 → 行星发动机基座巨构城、贴装甲塔身穿云 → 12 辐炽橙喷口与主光柱白屏 → 地球顶冠云海与成片发动机光针 → 整颗地球转入背阳面、太阳从边缘升起、星海银河 → 穿过四环领航员国际空间站并定格"一镜到底实时光追长镜头（逐秒对照参考片排布），与 ***SnowRunner* 风格 8×8 重型极地卡车越野（分动箱 `L/A/H/R` + `AWD` + `DiffLock` 互锁 + 多挂点物理绞盘 + 四态冰雪路况）与火石保障区 N-017 的合同运输地图** 融为一体，并支持任意时刻 `Tab` 定格下车探索与一键无损回轨。
 
 相关设计文档：[NextWandering 设计与 MVP](../projects/nextwandering/nextwandering-mvp-design.md)、

@@ -27,7 +27,7 @@ namespace NextWandering
                 return;
             }
             const std::string& name = node->GetName();
-            if (name == "we_part_chassis" && !out.Chassis)
+            if ((name == "we_part_chassis" || name == "fr_body") && !out.Chassis)
             {
                 out.Chassis = node;
             }
@@ -35,11 +35,11 @@ namespace NextWandering
             {
                 out.FlintCore = node;
             }
-            else if (name == "we_part_ore_load" && !out.OreLoad)
+            else if ((name == "we_part_ore_load" || name == "fr_payload") && !out.OreLoad)
             {
                 out.OreLoad = node;
             }
-            else if (name == "we_part_wheel")
+            else if (name == "we_part_wheel" || name == "fr_tyre")
             {
                 out.Wheels.push_back(node);
             }
@@ -128,7 +128,7 @@ namespace NextWandering
                 key.Rotation = glm::normalize(node->WorldRotation());
                 idx.CameraKeys.push_back(key);
             }
-            else if (name == "we_veh_transport")
+            else if (name == "we_veh_transport" || name == "fr_carrier")
             {
                 FTransporterNodeSet rig{};
                 rig.Id = Assets::Scad::MetadataString(meta, "id", "");

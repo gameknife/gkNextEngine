@@ -195,6 +195,8 @@ private:
     int savedTruck_ = -1;
     uint64_t savedRevision_ = 0;
     float saveNotice_ = 0;
+    bool northDispatch_ = false;
+    bool northLaunchAssist_ = true;
     bool startShift_ = false;
     bool loadingTake_ = false;
     bool showHud_ = true;

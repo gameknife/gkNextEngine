@@ -1,4 +1,5 @@
 #include "Engine/Common/CoreMinimal.hpp"
+#include "Application/Game/NextWandering/NextWanderingConfig.hpp"
 #include "Application/Game/NextWandering/UI/WanderingHud.hpp"
 
 #include "Application/Game/NextWandering/UI/CinemaHud.hpp"
@@ -124,6 +125,43 @@ namespace NextWandering
         return selected;
     }
 
+    static void DrawDispatchDesk(const FHudSnapshot& s, const ImGuiViewport* vp)
+    {
+        using namespace Ui;
+        auto* dl = ImGui::GetForegroundDrawList(const_cast<ImGuiViewport*>(vp));
+        const float w = std::min(Px(780), vp->Size.x - Px(36));
+        const float h = Px(416);
+        const float x = vp->Pos.x + (vp->Size.x - w) / 2;
+        const float y = vp->Pos.y + (vp->Size.y - h) / 2;
+        const float left = x + Px(34), right = x + w - Px(34);
+        const auto point = [&](float t, float row) { return ImVec2(glm::mix(left, right, t), y + Px(row)); };
+        const bool done = s.Haul.RequiredDone == 1;
+        const bool loaded = s.Haul.BayUsed > 0;
+        const float distance = std::abs((loaded ? 140.0f : -140.0f) - s.RoadX);
+        dl->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y), IM_COL32(5, 11, 17, 125));
+        Plate(dl, ImVec2(x, y), ImVec2(x + w, y + h), 1, FPlateStyle{.Fill = IM_COL32(12, 21, 30, 249), .AccentBar = Col::Amber});
+        Caption(dl, point(0, 24), Col::Amber, "FR-08    /    WIND RIDGE                          R8-04    /    8x8", 1);
+        Text(dl, EFont::Heading, point(0, 52), Col::Text, "霜岭气象网 · 地面调度台", 1);
+        Text(dl, EFont::Bold, point(0, 116), Col::Text, "A01   北风堆场", 1);
+        const char* end = "B08   风标气象站";
+        Text(dl, EFont::Bold, ImVec2(right - Measure(EFont::Bold, end).x, y + Px(116)), done ? Col::Ok : Col::Text, end, 1);
+        dl->AddLine(point(0, 170), point(1, 170), Col::Hairline, Px(4));
+        for (int i = 0; i <= 14; ++i)
+            dl->AddLine(point(i / 14.0f, 164), point(i / 14.0f, 176), Col::TextDim, Px(1));
+        const float pos = glm::clamp((s.RoadX + 140.0f) / 280.0f, 0.0f, 1.0f);
+        dl->AddLine(point(0, 170), point(pos, 170), Col::Amber, Px(4));
+        dl->AddCircleFilled(point(pos, 170), Px(11), Col::Amber);
+        dl->AddCircleFilled(point(pos, 170), Px(5), Col::Ink);
+        Text(dl, EFont::Bold, point(0, 207), done ? Col::Ok : Col::Amber,
+             done ? "风标站已恢复供热 · 气象数据回传中" :
+             fmt::format("{}    /    纵向距离 {:.0f} m", loaded ? "满载 · 向东运送蓄热矿料" : "空车 · 返回堆场装货", distance), 1);
+        Text(dl, EFont::Body, point(0, 249), Col::TextDim,
+             done ? "按 Enter 打开交班记录" : "沿橙色标杆行驶，在灯圈里停稳，按 T 装卸。", 1);
+        dl->AddLine(point(0, 295), point(1, 295), Col::Hairline);
+        Text(dl, EFont::Body, point(0, 317), Col::Text, "W 前进    S 制动    A / D 转向    4 倒车挡    2 自动挡    B 回堆场", 1);
+        Text(dl, EFont::Body, point(0, 362), Col::Nav, "M / Esc 返回驾驶", 1);
+    }
+
     static void DrawReview(const FHudSnapshot& s, const ImGuiViewport* vp)
     {
         using namespace Ui;
@@ -138,7 +176,7 @@ namespace NextWandering
             const float bar = vp->Size.y * 0.105f;
             dl->AddRectFilled(origin, ImVec2(right, origin.y + bar), IM_COL32(7, 12, 18, 255));
             dl->AddRectFilled(ImVec2(origin.x, bottom - bar), ImVec2(right, bottom), IM_COL32(7, 12, 18, 255));
-            const char* place = s.FlightProgress < 0.32f ? "西线钢桥 · 已通车"
+            const char* place = northSample ? (s.FlightProgress < 0.5f ? "北风线 · 运输完成" : "风标站 · 气象数据已接通") : s.FlightProgress < 0.32f ? "西线钢桥 · 已通车"
                               : s.FlightProgress < 0.68f ? "西脊山路 · 冰河浅滩" : "西脊观测站 · 值守中";
             Text(dl, EFont::Bold, ImVec2(origin.x + Px(34), bottom - bar * 0.5f - Px(12)), Col::Text, place, 1.0f);
             const float w = KeyHintWidth("Space", "跳过");
@@ -156,21 +194,21 @@ namespace NextWandering
         dl->AddRectFilled(origin, ImVec2(right, bottom), IM_COL32(6, 13, 22, 45));
         Plate(dl, ImVec2(x, y), ImVec2(x + width, y + Px(360)), 1.0f,
               FPlateStyle{.Fill = IM_COL32(12, 19, 28, 243), .Outline = Alpha(Col::Amber, 0.7f), .Chamfer = 16.0f});
-        Caption(dl, ImVec2(left, y + Px(25)), Col::Amber, "N-017   /   SHIFT REPORT", 1.0f);
-        Text(dl, EFont::Heading, ImVec2(left, y + Px(52)), Col::Text, "西线复通 · 交班完成", 1.0f);
+        Caption(dl, ImVec2(left, y + Px(25)), Col::Amber, northSample ? "FR-08   /   SHIFT REPORT" : "N-017   /   SHIFT REPORT", 1.0f);
+        Text(dl, EFont::Heading, ImVec2(left, y + Px(52)), Col::Text, northSample ? "北风线 · 交班完成" : "西线复通 · 交班完成", 1.0f);
         const auto& h = s.Haul;
         const int remaining = h.ContractsTotal - h.ContractsDone;
-        const auto progress = fmt::format("关键合同  {}/{}     全区合同  {}/{}", h.RequiredDone, h.RequiredCount,
+        const auto progress = northSample ? "北风堆场   /   风标气象站      280 m" : fmt::format("关键合同  {}/{}     全区合同  {}/{}", h.RequiredDone, h.RequiredCount,
                                           h.ContractsDone, h.ContractsTotal);
         Text(dl, EFont::Body, ImVec2(left, y + Px(98)), Col::TextDim, progress, 1.0f);
         SegmentMeter(dl, ImVec2(left, y + Px(133)), ImVec2(end, y + Px(141)), 1.0f, h.RequiredCount, Col::Ok, 1.0f);
-        Text(dl, EFont::Bold, ImVec2(left, y + Px(163)), Col::Text, "中继台供油 · 钢桥通车 · 西脊恢复值守", 1.0f);
-        const auto next = remaining > 0 ? fmt::format("还有 {} 份委托，按 M 打开合同板继续运输", remaining)
+        Text(dl, EFont::Bold, ImVec2(left, y + Px(163)), Col::Text, northSample ? "蓄热炉已点燃，风标站恢复值守" : "中继台供油 · 钢桥通车 · 西脊恢复值守", 1.0f);
+        const auto next = northSample ? "已交付 1 车蓄热矿料 · 补给点已开放" : remaining > 0 ? fmt::format("还有 {} 份委托，按 M 打开合同板继续运输", remaining)
                                         : std::string("北区合同全部完成");
         Text(dl, EFont::Body, ImVec2(left, y + Px(208)), Col::Nav, next, 1.0f);
-        Text(dl, EFont::Body, ImVec2(left, y + Px(242)), Col::TextDim, s.SaveLabel, 1.0f);
+        Text(dl, EFont::Body, ImVec2(left, y + Px(242)), Col::TextDim, northSample ? "独立试驾 · 关闭后重置" : s.SaveLabel, 1.0f);
         dl->AddLine(ImVec2(left, y + Px(282)), ImVec2(end, y + Px(282)), Col::Hairline);
-        const FKeyHintItem keys[] = {{"Enter", "查看西线现场"}, {"Esc", s.Map.Progress > 0 ? "返回全图" : "继续运输"}};
+        const FKeyHintItem keys[] = {{"Enter", northSample ? "查看风标站" : "查看西线现场"}, {"Esc", s.Map.Progress > 0 ? "返回全图" : "继续运输"}};
         KeyStrip(dl, x + width * 0.5f, y + Px(305), keys, 1.0f, false);
     }
 
@@ -186,6 +224,11 @@ namespace NextWandering
         Ui::BeginFrame(vp);
         anim_.BeginFrame(dt);
         notices_.Update(dt);
+        if (northSample && snapshot.NorthDispatch)
+        {
+            DrawDispatchDesk(snapshot, vp);
+            return actions;
+        }
         if (snapshot.Reviewing)
         {
             DrawReview(snapshot, vp);
@@ -233,7 +276,7 @@ namespace NextWandering
         const char* modeLabel = "CINEMA";
         if (snapshot.ModeName == "freecam") modeLabel = "FREECAM (F9)";
         else if (snapshot.ModeName == "foot") modeLabel = "ROAM ON FOOT (FROZEN)";
-        else if (snapshot.ModeName == "drive") modeLabel = "CN171-11 8x8 DRIVE";
+        else if (snapshot.ModeName == "drive") modeLabel = northSample ? "R8-04  /  8x8" : "CN171-11 8x8 DRIVE";
 
         const std::string header = fmt::format(
             "NEXTWANDERING  |  {}  |  BEAT {}/{}  |  {:05.2f}s / {:.0f}s{}",

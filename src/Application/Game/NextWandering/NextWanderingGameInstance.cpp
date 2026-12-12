@@ -271,6 +271,22 @@ namespace
                name == "we_sky_earth_limb" || name == "we_sky_sun";
     }
 
+    bool HasVisibleMesh(const Assets::Node& node)
+    {
+        if (const auto* render = node.GetComponent<Runtime::RenderComponent>(); render && render->GetVisible())
+        {
+            return true;
+        }
+        for (const auto& child : node.Children())
+        {
+            if (child && HasVisibleMesh(*child))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void DisableModelLodsRecursive(const Assets::Node& node, std::vector<Assets::Model>& models)
     {
         if (const auto render = node.GetComponent<Runtime::RenderComponent>())
@@ -342,6 +358,8 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     cvars.RegisterFloat("nw.shotTime", -1.0f, &forcedShotTime_, NextCVar::ECVarFlags::None,
                         "Lock long-take timeline to a fixed second (< 0 resumes normal clock)",
                         [this]() { shotClock_.SetForcedTime(forcedShotTime_); }, -1.0, 120.0);
+    cvars.RegisterBool("nw.driveAudio", true, &driveAudio_, NextCVar::ECVarFlags::None,
+                       "Play transporter, snow, winch and delivery sounds");
     cvars.RegisterBool("nw.letterbox", true, &letterboxEnabled_, NextCVar::ECVarFlags::None,
                        "Display 2.39:1 cinema letterbox bars in Shot mode");
     cvars.RegisterBool("nw.plumeLockToShot", false, &plumeLockToShot_, NextCVar::ECVarFlags::None,
@@ -417,6 +435,37 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
         NextAudio* audio = GetEngine().GetAudio();
         return audio && !shotMusicPath_.empty() && audio->IsSoundPlaying(shotMusicPath_);
     });
+    reg.Add("review", [this]() -> std::string
+            {
+                return review_.Playing() ? "flight" : review_.Open() ? "report" : "ground";
+            });
+    reg.Add("reviewTime", [this]() { return static_cast<double>(review_.Time); });
+    reg.Add("hopperVisible", [this]()
+            {
+                const auto* truck = convoy_.GetTransporter(HaulTruck());
+                return truck && truck->OreLoad && HasVisibleMesh(*truck->OreLoad);
+            });
+    reg.Add("driveSound", [this]()
+            {
+                const auto* path = "assets/sounds/nextwandering/idle.wav";
+                auto* audio = GetEngine().GetAudio();
+                return audio && audio->IsSoundPlaying(path);
+            });
+    reg.Add("playingCues", [this]()
+            {
+                std::string cues;
+                if (auto* audio = GetEngine().GetAudio())
+                {
+                    for (const auto* name : {"idle", "pull", "snow", "reel", "received"})
+                    {
+                        if (audio->IsSoundPlaying(fmt::format("assets/sounds/nextwandering/{}.wav", name)))
+                        {
+                            cues += std::string(name) + " ";
+                        }
+                    }
+                }
+                return cues;
+            });
     reg.Add("camKeyCount", [this]() { return static_cast<int64_t>(cameraRail_.KeyCount()); });
     reg.Add("camX", [this]() { return static_cast<double>(activeCamera_.Position.x); });
     reg.Add("camY", [this]() { return static_cast<double>(activeCamera_.Position.y); });
@@ -817,6 +866,8 @@ void NextWanderingGameInstance::OnSceneUnloaded()
     shotPlasma_ = {};
     snowfall_ = {};
     sceneReady_ = false;
+    CloseReview();
+    UpdateDriveAudio(0.0f, false);
     UpdateShotMusic(false);
     winch_.OnSceneUnloaded();
     vehicle_.Exit(GetEngine().GetPhysicsEngine());
@@ -1081,12 +1132,19 @@ void NextWanderingGameInstance::HaulInteract()
     const bool wasComplete = book.ShiftComplete();
     const NextWandering::FHaulResult res = book.Interact(truck, site->Id);
     SyncCargoLoad();
+    if (res.Ok && res.Action == NextWandering::EHaulAction::Unload && driveAudio_)
+    {
+        if (auto* audio = GetEngine().GetAudio())
+        {
+            audio->PlaySfx("assets/sounds/nextwandering/received.wav", 0.62f);
+        }
+    }
     if (!res.Completed.empty())
     {
         if (!wasComplete && book.ShiftComplete())
         {
             hud_.Notify(NextWandering::Ui::ENoticeKind::Milestone, "西线复通 · 交班完成",
-                        "钢桥通车，西脊恢复值守。可继续自由运输", 8.0f);
+                        "西脊收到，已恢复值守。停车按 Enter 查看交班记录", 8.0f);
             return;
         }
         for (const std::string& id : res.Completed)
@@ -1516,10 +1574,10 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float dt)
         const float weight = 1.0f - glm::smoothstep(0.0f, kWeatherHandoffSeconds, weatherHandoffSeconds_);
         handoffFog_.BlendInto(scene.GetEnvSettings(), weight);
     }
-    if (!inShot && orbitalMap_.IsVisible())
+    if (!inShot && (orbitalMap_.IsVisible() || review_.Open()))
     {
         // From a kilometre up the roaming haze would grey the whole basin out: thin it while the map is up.
-        const float clear = glm::smoothstep(0.0f, 0.8f, orbitalMap_.Progress());
+        const float clear = review_.Open() ? 0.80f : glm::smoothstep(0.0f, 0.8f, orbitalMap_.Progress());
         Assets::EnvironmentSetting& env = scene.GetEnvSettings();
         env.Atmosphere.FogDensity *= 1.0f - 0.8f * clear;
         env.Atmosphere.FogMaxOpacity *= 1.0f - 0.55f * clear;
@@ -1774,6 +1832,11 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         GetEngine().RequestLoadScene({.filename = reloadPath});
         return;
     }
+    if (review_.Open())
+    {
+        TickReview(dt);
+        return;
+    }
     const bool warped = hasPendingWarp_;
     if (warped)
     {
@@ -1982,6 +2045,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         desiredCam = orbitalMap_.Compose(desiredCam);
     }
 
+    UpdateDriveAudio(dt, mode_ == EMode::Drive && !orbitalMap_.IsOpen());
     activeCamera_ = cameraHandoff_.Update(dt, desiredCam);
     // Evaluate stage visuals, sun direction, and Earth tangent limb after activeCamera_ is updated
     // for this frame so orbital objects never lag a frame behind fast camera moves.
@@ -2152,6 +2216,10 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
         }
     }
 
+    if (review_.Open())
+    {
+        renderCamera = activeCamera_;
+    }
     NextWandering::FCameraRail::FillEngineCamera(renderCamera, outRenderCamera);
     return true;
 }
@@ -2174,6 +2242,9 @@ bool NextWanderingGameInstance::OnRenderUI()
 
     NextWandering::FHudSnapshot snap{};
     snap.ModeName = ModeName();
+    snap.Reviewing = review_.Open();
+    snap.Flying = review_.Playing();
+    snap.FlightProgress = review_.Time / review_.duration;
     snap.ShotTime = shotClock_.ShotTime();
     snap.ShotDuration = shotClock_.Duration();
     snap.Beat = shotClock_.CurrentBeat();
@@ -2268,6 +2339,11 @@ void NextWanderingGameInstance::ApplyHudActions(const NextWandering::FHudActions
     {
         return;
     }
+    if (actions.Review)
+    {
+        OpenReview();
+        return;
+    }
     if (actions.SelectTab)
     {
         mapConsole_.Tab = *actions.SelectTab;
@@ -2301,7 +2377,11 @@ void NextWanderingGameInstance::ApplyHudActions(const NextWandering::FHudActions
 void NextWanderingGameInstance::MapPrimaryAction()
 {
     const std::string& sel = mapConsole_.Selected;
-    if (sel.rfind("contract:", 0) == 0)
+    if (sel == "n017")
+    {
+        OpenReview();
+    }
+    else if (sel.rfind("contract:", 0) == 0)
     {
         TrackContractFromMap(sel.substr(9));
     }
@@ -2378,6 +2458,34 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             }
         }
         return false;
+    }
+    const bool enter = key == SDLK_RETURN || key == SDLK_KP_ENTER;
+    if (review_.Open())
+    {
+        if (down && !repeat && (enter || key == SDLK_ESCAPE || key == SDLK_SPACE))
+        {
+            if (review_.Playing())
+            {
+                review_.ShowReport();
+                GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
+            }
+            else if (enter)
+            {
+                review_.Play();
+                GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
+            }
+            else
+            {
+                CloseReview();
+            }
+        }
+        return true;
+    }
+    if (down && !repeat && enter && !showControls_ && !orbitalMap_.IsVisible() && !orbitalMap_.IsOpen() &&
+        (mode_ == EMode::Foot || mode_ == EMode::Drive) && haul_.Book().ShiftComplete())
+    {
+        OpenReview();
+        return true;
     }
     if (down)
     {
@@ -2687,6 +2795,10 @@ bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat
 
 bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 {
+    if (review_.Open())
+    {
+        return true;
+    }
     if (!sceneReady_)
     {
         return false;
@@ -2719,6 +2831,10 @@ bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 
 bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 {
+    if (review_.Open())
+    {
+        return true;
+    }
     if (!sceneReady_)
     {
         return false;
@@ -2777,6 +2893,10 @@ bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 
 bool NextWanderingGameInstance::OnScroll(double /*xoffset*/, double yoffset)
 {
+    if (review_.Open())
+    {
+        return true;
+    }
     if (!sceneReady_)
     {
         return false;

@@ -12,6 +12,7 @@
 #include "Application/Game/NextWandering/Shot/FreeCam.hpp"
 #include "Application/Game/NextWandering/Shot/OrbitalMap.hpp"
 #include "Application/Game/NextWandering/Shot/ShotClock.hpp"
+#include "Application/Game/NextWandering/Shot/ShiftReview.hpp"
 #include "Application/Game/NextWandering/UI/WanderingHud.hpp"
 #include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
 #include "Application/Game/NextWandering/Vehicle/VehicleCamera.hpp"
@@ -91,6 +92,10 @@ private:
     void ResolveShotMusic();
     void UpdateSnowfall(float shotTime, float dt, bool resetMotion);
     void UpdateShotMusic(bool playing);
+    void UpdateDriveAudio(float dt, bool driving);
+    void OpenReview();
+    void CloseReview();
+    void TickReview(float dt);
 
     // Haul play: the truck the player drove last stays physical (handbrake on) while they walk;
     // switching trucks parks the old one where it stands.
@@ -150,6 +155,12 @@ private:
     NextWandering::FRuntimeLights runtimeLights_;
     NextWandering::FSceneMotion motion_;
     NextWandering::FWanderingHud hud_;
+    NextWandering::FShiftReview review_;
+    NextWandering::FCameraSample reviewReturnCamera_;
+    bool resumePhysics_ = false;
+    bool driveAudio_ = true;
+    float audioTime_ = 0.0f;
+    std::array<float, 4> driveGains_{};
     NextWandering::FOrbitalMap orbitalMap_;
     NextWandering::FMapConsoleState mapConsole_; // tab and selection; kept while the map is closed
     std::string mapHover_;                       // marker under the cursor on the map

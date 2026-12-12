@@ -11,6 +11,11 @@
 `contracts.json` 的 `shift.required` 决定推荐顺序和交班条件。首班、架桥、西脊三单完成后仍可自由运输。
 `game.requiredDone`、`game.shiftComplete` 独立于全区进度。进度仅本次有效，切图、重建和重启会重置。
 北区关键路线在 `World/HaulWorld.cpp` 的 `GuideNorth` 里，按 `n017_map.py` 和 `n017_layout.scad` 的东、北坐标选取弯道和具名路口。改路后同步核对这些点。驾驶时只显示前方约 175 m 内的一个地标，偏离建议线超过 65 m 时保留自由驾驶和终点指引。`game.routeHint` 返回左上角实时提示，合同站点仍查 `game.nextStop`。
+
+**交班回看**　三单完成后停车或步行按 Enter。再次按 Enter 播放 10 秒，Space 跳过，结果卡上按 Esc 返回。全图按 N 选择区域后也可按 Enter。机位取自 `bridge_w` 和 `ridge_obs`，改站点或桥长后检查桥面中心偏移和塔顶留白。`ShiftFeedback.cpp` 负责冻结和恢复物理及相机，`Shot/ShiftReview.hpp` 只计算镜头。用 `nextwandering-review` 验证，查询 `game.review`（ground / report / flight）、`game.reviewTime` 和 `game.hopperVisible`。
+
+**驾驶声音**　用 Python 和 NumPy 运行 `python tools/nextwandering/drive_audio.py` 重新合成 `assets/sounds/nextwandering/` 下的五个 WAV。前四轨按六秒周期同步，怠速和牵引按转速、油门与载重混合，雪声取接地轮滑移，绞盘声取收绳状态。成功卸货单独播放确认音。用 `nw.driveAudio=false` 关闭驾驶音效，`game.playingCues` 查询后端正在播放的声音。任务推进和回看均不依赖音频设备。
+
 数字 1、2 和显式场景参数仍进入原演示。验收见 `nextwandering-shift-north` 和 `nextwandering-cargo-origin`。
 详见[独立游戏设计](../projects/nextwandering/nextwandering-indie-design.md)。
 

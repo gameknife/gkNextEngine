@@ -124,6 +124,56 @@ namespace NextWandering
         return selected;
     }
 
+    static void DrawReview(const FHudSnapshot& s, const ImGuiViewport* vp)
+    {
+        using namespace Ui;
+        auto* dl = ImGui::GetForegroundDrawList(const_cast<ImGuiViewport*>(vp));
+        const ImVec2 origin = vp->Pos;
+        const float cx = origin.x + vp->Size.x * 0.5f;
+        const float cy = origin.y + vp->Size.y * 0.5f;
+        const float bottom = origin.y + vp->Size.y;
+        const float right = origin.x + vp->Size.x;
+        if (s.Flying)
+        {
+            const float bar = vp->Size.y * 0.105f;
+            dl->AddRectFilled(origin, ImVec2(right, origin.y + bar), IM_COL32(7, 12, 18, 255));
+            dl->AddRectFilled(ImVec2(origin.x, bottom - bar), ImVec2(right, bottom), IM_COL32(7, 12, 18, 255));
+            const char* place = s.FlightProgress < 0.32f ? "西线钢桥 · 已通车"
+                              : s.FlightProgress < 0.68f ? "西脊山路 · 冰河浅滩" : "西脊观测站 · 值守中";
+            Text(dl, EFont::Bold, ImVec2(origin.x + Px(34), bottom - bar * 0.5f - Px(12)), Col::Text, place, 1.0f);
+            const float w = KeyHintWidth("Space", "跳过");
+            KeyHint(dl, ImVec2(right - Px(34) - w, bottom - bar * 0.5f - Px(12)), "Space", "跳过", 1.0f, Col::TextDim);
+            dl->AddLine(ImVec2(origin.x, bottom - bar), ImVec2(origin.x + vp->Size.x * s.FlightProgress, bottom - bar),
+                        Col::Amber, Px(3));
+            return;
+        }
+
+        const float width = std::min(Px(574), vp->Size.x - Px(40));
+        const float x = right - width - Px(36);
+        const float y = cy - Px(180);
+        const float left = x + Px(32);
+        const float end = x + width - Px(32);
+        dl->AddRectFilled(origin, ImVec2(right, bottom), IM_COL32(6, 13, 22, 45));
+        Plate(dl, ImVec2(x, y), ImVec2(x + width, y + Px(360)), 1.0f,
+              FPlateStyle{.Fill = IM_COL32(12, 19, 28, 243), .Outline = Alpha(Col::Amber, 0.7f), .Chamfer = 16.0f});
+        Caption(dl, ImVec2(left, y + Px(25)), Col::Amber, "N-017   /   SHIFT REPORT", 1.0f);
+        Text(dl, EFont::Heading, ImVec2(left, y + Px(52)), Col::Text, "西线复通 · 交班完成", 1.0f);
+        const auto& h = s.Haul;
+        const int remaining = h.ContractsTotal - h.ContractsDone;
+        const auto progress = fmt::format("关键合同  {}/{}     全区合同  {}/{}", h.RequiredDone, h.RequiredCount,
+                                          h.ContractsDone, h.ContractsTotal);
+        Text(dl, EFont::Body, ImVec2(left, y + Px(98)), Col::TextDim, progress, 1.0f);
+        SegmentMeter(dl, ImVec2(left, y + Px(133)), ImVec2(end, y + Px(141)), 1.0f, h.RequiredCount, Col::Ok, 1.0f);
+        Text(dl, EFont::Bold, ImVec2(left, y + Px(163)), Col::Text, "中继台供油 · 钢桥通车 · 西脊恢复值守", 1.0f);
+        const auto next = remaining > 0 ? fmt::format("还有 {} 份委托，按 M 打开合同板继续运输", remaining)
+                                        : std::string("北区合同全部完成");
+        Text(dl, EFont::Body, ImVec2(left, y + Px(208)), Col::Nav, next, 1.0f);
+        Text(dl, EFont::Body, ImVec2(left, y + Px(242)), Col::TextDim, "本次进度仅在当前工区保留", 1.0f);
+        dl->AddLine(ImVec2(left, y + Px(282)), ImVec2(end, y + Px(282)), Col::Hairline);
+        const FKeyHintItem keys[] = {{"Enter", "查看西线现场"}, {"Esc", s.Map.Progress > 0 ? "返回全图" : "继续运输"}};
+        KeyStrip(dl, x + width * 0.5f, y + Px(305), keys, 1.0f, false);
+    }
+
     FHudActions FWanderingHud::Draw(const FHudSnapshot& snapshot)
     {
         FHudActions actions{};
@@ -136,6 +186,11 @@ namespace NextWandering
         Ui::BeginFrame(vp);
         anim_.BeginFrame(dt);
         notices_.Update(dt);
+        if (snapshot.Reviewing)
+        {
+            DrawReview(snapshot, vp);
+            return actions;
+        }
         ImDrawList* draw = ImGui::GetBackgroundDrawList(const_cast<ImGuiViewport*>(vp));
 
         // 2.39:1 cinema letterbox bars during Shot mode (smoothly retracts on roam/drive).

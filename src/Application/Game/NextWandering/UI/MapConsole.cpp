@@ -1268,6 +1268,15 @@ namespace NextWandering::Ui
                 SegmentMeter(dl, ImVec2(x, y), ImVec2(x + w, y + Px(10.0f)), frac, std::max(1, haul.ContractsTotal), Col::Amber, a);
                 y += Px(12.0f);
 
+                if (haul.RequiredCount > 0 && haul.RequiredDone == haul.RequiredCount)
+                {
+                    if (ConsoleButton(dl, "##shift_report", ImVec2(x, y), ImVec2(x + w, y + bh),
+                                      "查看交班记录", "Enter", true, true, a))
+                    {
+                        out.Review = true;
+                    }
+                    y += bh + Px(8.0f);
+                }
                 y = ConsoleSection(dl, x, w, y, haul.Area.SystemsLabel, "SYSTEMS", a);
                 for (const FHaulHudSystem& sys : haul.Systems)
                 {
@@ -1284,7 +1293,10 @@ namespace NextWandering::Ui
                     y += Px(18.0f);
                 }
                 y += Px(4.0f);
-                y += TextWrapped(dl, EFont::Body, ImVec2(x, y), Col::TextDim, haul.Area.Finale, w, a);
+                const auto& finale = haul.RequiredCount > 0
+                    ? (haul.RequiredDone == haul.RequiredCount ? "西线已复通，可继续接单。" : "完成关键合同即可交班，其余委托可选做。")
+                    : haul.Area.Finale;
+                y += TextWrapped(dl, EFont::Body, ImVec2(x, y), Col::TextDim, finale, w, a);
                 return y + Px(18.0f) - min.y;
             }
 

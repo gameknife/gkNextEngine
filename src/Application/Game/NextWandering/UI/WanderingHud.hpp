@@ -36,6 +36,9 @@ namespace NextWandering
     struct FHudSnapshot
     {
         std::string ModeName = "shot";
+        bool Reviewing = false;
+        bool Flying = false;
+        float FlightProgress = 0.0f;
         float ShotTime = 0.0f;
         float ShotDuration = 54.0f;
         int Beat = 1;

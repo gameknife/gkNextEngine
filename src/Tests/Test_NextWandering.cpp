@@ -5,6 +5,7 @@
 #include "Application/Game/NextWandering/Shot/CameraShake.hpp"
 #include "Application/Game/NextWandering/Shot/OrbitalMap.hpp"
 #include "Application/Game/NextWandering/Shot/ShotClock.hpp"
+#include "Application/Game/NextWandering/Shot/ShiftReview.hpp"
 #include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
@@ -808,6 +809,33 @@ TEST_CASE("FHaulBook shift is opt-in and recommends only outstanding jobs", "[Un
     CHECK(book.ShiftComplete());
     CHECK(book.DoneCount() == 2);
     CHECK(book.Tracked() == book.FindContract("power"));
+}
+
+TEST_CASE("North shift review can skip, replay and finish above the station", "[Unit][NextWandering]")
+{
+    NextWandering::FShiftReview review;
+    CHECK_FALSE(review.Open());
+    review.ShowReport();
+    CHECK(review.Open());
+    review.Play();
+    review.Advance(2.0f);
+    review.ShowReport();
+    CHECK_FALSE(review.Playing());
+    review.Play();
+    CHECK(review.Time == 0.0f);
+    const glm::vec3 bridge(-300, -3, -23);
+    const glm::vec3 ridge(-598, 23, -196);
+    CHECK(glm::distance(review.Camera(bridge, ridge).Position, bridge) < 55.0f);
+    for (int i = 0; i < 100; ++i)
+    {
+        review.Advance(0.1f);
+        const auto camera = review.Camera(bridge, ridge);
+        CHECK(std::abs(glm::length(camera.Rotation) - 1.0f) < 0.001f);
+        CHECK(camera.FocalDistance > 20.0f);
+    }
+    CHECK_FALSE(review.Playing());
+    CHECK(review.Open());
+    CHECK(glm::distance(review.Camera(bridge, ridge).Position, ridge) < 55.0f);
 }
 
 TEST_CASE("North shift dispatch follows cargo and counts required contracts only", "[Unit][NextWandering]")

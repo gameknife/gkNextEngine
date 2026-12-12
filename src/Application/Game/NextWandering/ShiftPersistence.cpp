@@ -133,9 +133,10 @@ bool NextWanderingGameInstance::SaveWork(bool force)
     }
     nlohmann::json state = {{"book", book.Snapshot(fleetIds_)}, {"vehicles", vehicles},
                             {"active", fleetIds_.at(playerTruckIdx_)}, {"reportSeen", reportSeen_}};
-    if (!store_.Commit(config_.TakeId(), state))
+    if (testSaveError_) store_.Status = ESaveStatus::Failed;
+    if (testSaveError_ || !store_.Commit(config_.TakeId(), state))
     {
-        SPDLOG_ERROR("[NextWandering] checkpoint failed for {}", config_.TakeId());
+        if (!testSaveError_) SPDLOG_ERROR("[NextWandering] checkpoint failed for {}", config_.TakeId());
         return false;
     }
     savedTracked_ = book.Tracked();

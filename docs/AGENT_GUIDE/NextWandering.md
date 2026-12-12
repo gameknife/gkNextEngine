@@ -37,11 +37,18 @@ python tools/nextwandering/ui_glyphs.py
 数字 1、2 和显式场景参数仍进入原演示。验收见 `nextwandering-shift-north` 和 `nextwandering-cargo-origin`。
 详见[独立游戏设计](../projects/nextwandering/nextwandering-indie-design.md)。
 
+## 暂停与救援
+
+- 从首页按 Enter 进入的班次和独立北风线样板都使用地面暂停菜单。地面按 Esc 或游戏失焦时暂停。全图或调度台打开时，Esc 先收图。交班回看沿用原先的跳过与返回。首页数字键进入的演示保留原有 Esc 操作说明和 B 快速救援。
+- 暂停后可鼠标点击或按键选择。Enter / Esc 继续，2 看操作，3 切换本次运行的驾驶音效、飘雪和界面。可存档班次按 4 选工区，F6 保存并继续。驾驶时按 5 查看救援说明。6 进入退出确认，Enter 退出，原版可按 1 返回首页。退出前提示续玩停车点，无法保存时保留现场，可重试或二次确认停止写档。操作系统强制终止进程不会经过这个确认页。
+- 行车中有货按 B 先确认，Enter 退货回库，Esc 取消。空车直接救援。R 原地扶正保留货物。关卡加载失败后可按 Enter 重试，Esc 返回原版首页或退出单趟样板。
+- [ShiftPause.cpp](../../src/Application/Game/NextWandering/ShiftPause.cpp) 在进入和离开时清理输入，只恢复自己暂停的物理。暂停期间跳过游戏更新、驾驶循环音效和鼠标镜头。验证命令为 `.\gnb.bat validate --script assets/agentscripts/nextwandering-pause.agentscript.json`。脚本用坡上挂绞盘 30 秒检查物理步数、车位、油量、货舱和恢复输入。仅自动验证注册 `nw.testFocusLost` 和 `nw.testSaveError`，用于模拟失焦和写盘失败。人工仍要验证实际窗口切换。
+
 ## 按站存档与验证
 
 - 启动时不传场景。首页 Enter 开始或继续。地面按 PageUp / PageDown 切换工区，两区共用一个本地档，分别保留车队、货物、合同和交班已读状态。演示入口的切图维持原有行为。
 - 车辆停稳在站点作业圈内会更新续玩停车点。装卸、退货、货损、换车、救援、追踪变化会触发保存，交班、切区、正常卸载场景时同步提交。F6 手动保存。续玩时保货、保油，按站重新停车，失效站点回车库。未动过的车辆保留初始位置。坡上姿态、速度和绞盘连接不写入存档。
-- 桌面正式档在 `NextPlatform::UserPaths::GetUserDataDir("NextWandering")/work`，Windows 默认是 `%APPDATA%\gkNextRenderer\NextWandering\work`。主档 `shift.json`，备份 `shift.bak`。同目录临时文件写后重读校验，再替换主档。版本过新或主备都无法读取时保留原件，进入不保存的试驾。写入失败时先处理磁盘空间或权限，再按 F6 重试。Ctrl+F7 只在失败时生效，放弃后本次不再写档。
+- 桌面正式档在 `NextPlatform::UserPaths::GetUserDataDir("NextWandering")/work`，Windows 默认是 `%APPDATA%\gkNextRenderer\NextWandering\work`。主档 `shift.json`，备份 `shift.bak`。同目录临时文件写后重读校验，再替换主档。版本过新或主备都无法读取时保留原件，进入不保存的试驾。写入失败时先处理磁盘空间或权限，再按 F6 重试。Ctrl+F7 只在失败时进入放弃确认，确认后本次不再写档。
 - `ShiftPersistence.cpp` 负责车辆及工区切换，`World/ShiftStore.cpp` 负责文件与合同簿快照。实物以来源、品种、编号对应，货舱按车辆显式 ID 关联。任务以合同、品种、来源、终点定位。只在全部校验成功后替换初装货和任务进度，恢复场景时不派发完成事件。
 - `gnb validate` 只用内存档，单跑 `nextwandering-save-read` 会构造已交一根钢梁的独立夹具。`nextwandering-save-areas` 验证双区往返。运行 `python tools/nextwandering/verify_save.py` 生成一次性 `NW_TEST_SAVE_SLOT`，串行启动多个进程验证主档、交班前后重启、备份修复和停车点失效。该变量仅对验证进程生效，路径是系统临时目录下的 `NextWandering-validation/<slot>`，日常批量验证请勿设置。
 - 查询 `game.saveStatus` 可能返回 `empty / ready / backup / invalid / newer / failed`。`game.resumed` 表示当前工区是否恢复过，`game.resumeSite` 是当前车的续玩站点，`game.pendingResult` 表示三单已完成且尚未打开交班记录。

@@ -402,6 +402,8 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                          });
     if (GetEngine().GetOptions().AgentValidation)
     {
+        cvars.RegisterBool("nw.testFocusLost", false, &testFocusLost_, NextCVar::ECVarFlags::None, "Simulate loss of focus");
+        cvars.RegisterBool("nw.testSaveError", false, &testSaveError_, NextCVar::ECVarFlags::None, "Simulate a failed checkpoint");
         cvars.RegisterBool("nw.seedReadTest", false, &seedReadTest_, NextCVar::ECVarFlags::None,
                            "Seed a partial bridge checkpoint for an isolated read validation");
     }
@@ -435,6 +437,17 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
         return sceneReady_ ? static_cast<double>(NextWandering::FHeightFog::Read(GetEngine().GetScene().GetEnvSettings()).Density) : 0.0;
     });
     reg.Add("beat", [this]() { return static_cast<int64_t>(shotClock_.CurrentBeat()); });
+    reg.Add("pauseOpen", [this]() { return break_ != EBreak::None; });
+    reg.Add("rescueOpen", [this]() { return break_ == EBreak::Rescue; });
+    reg.Add("saveErrorOpen", [this]() { return break_ == EBreak::SaveError; });
+    reg.Add("physicsPaused", [this]() { auto* p = GetEngine().GetPhysicsEngine(); return p && p->IsPaused(); });
+    reg.Add("pauseStable", [this]()
+    {
+        auto* physics = GetEngine().GetPhysicsEngine();
+        return break_ != EBreak::None && physics && physics->GetBodyStats().simulatedSteps == breakSteps_ &&
+               vehicle_.FuelLiters() == breakFuel_ && glm::distance(vehicle_.BodyPosition(), breakPosition_) < 0.001f;
+    });
+    reg.Add("inputHeld", [this]() { return keyForward_ || keyWinchReel_ || keySpace_ || keyBack_; });
     reg.Add("paused", [this]() { return shotClock_.IsPaused(); });
     // Cinema timeline + key hints are up (paused, or input in the last 3 s).
     reg.Add("cinemaUi", [this]() { return CinemaUiVisible(); });
@@ -899,6 +912,7 @@ void NextWanderingGameInstance::OnSceneLoaded()
 
 void NextWanderingGameInstance::OnSceneUnloaded()
 {
+    SetBreak(EBreak::None);
     if (workLive_)
     {
         SaveWork(true);
@@ -1177,7 +1191,7 @@ void NextWanderingGameInstance::HaulInteract()
     {
         stations_[truck] = site->Id;
         saveDirty_ = true;
-        if (!wasComplete && book.ShiftComplete()) SaveWork(true);
+        if (!wasComplete && book.ShiftComplete()) Checkpoint();
     }
     SyncCargoLoad();
     if (res.Ok && res.Action == NextWandering::EHaulAction::Unload && driveAudio_)
@@ -1854,6 +1868,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         if (!GetEngine().GetSceneLoadError().empty())
         {
             loadingTake_ = false;
+            if (startShift_) SetBreak(EBreak::LoadError);
             if (!takeRequested_)
             {
                 takeId_.clear();
@@ -1862,6 +1877,12 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         return;
     }
 
+    if (break_ != EBreak::None) return;
+    if (CanPause() && (GetEngine().GetOptions().AgentValidation ? testFocusLost_ : SDL_GetKeyboardFocus() == nullptr))
+    {
+        SetBreak(EBreak::Menu);
+        return;
+    }
     if (!NextWandering::northSample && takeRequested_)
     {
         takeRequested_ = false;
@@ -2124,7 +2145,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         UpdateStation();
         SaveWork(false);
     }
-    UpdateDriveAudio(dt, mode_ == EMode::Drive && !orbitalMap_.IsOpen());
+    UpdateDriveAudio(dt, mode_ == EMode::Drive && !northDispatch_ && !orbitalMap_.IsOpen());
     activeCamera_ = cameraHandoff_.Update(dt, desiredCam);
     // Evaluate stage visuals, sun direction, and Earth tangent limb after activeCamera_ is updated
     // for this frame so orbital objects never lag a frame behind fast camera moves.
@@ -2305,6 +2326,11 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
 
 Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::FUiFrameContext&)
 {
+    if (break_ != EBreak::None)
+    {
+        DrawBreak();
+        return {Runtime::EUiDeveloperLayer::None};
+    }
     // The HUD uses foreground draw lists, which otherwise cover the console input line.
     if (!NextWandering::northSample && DevTools::FUiDevPanels::Get().IsConsoleOpen())
     {
@@ -2360,6 +2386,7 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
     snap.NearBoundary = (mode_ == EMode::Foot && suitPlayer_.IsNearBoundary()) ||
                         (mode_ == EMode::Drive && truckNearBoundary_);
     snap.ShowControls = showControls_;
+    snap.CanPause = CanPause();
     snap.NorthDispatch = northDispatch_;
     if (NextWandering::northSample) snap.RoadX = vehicle_.GroundPosition().x;
     {
@@ -2529,6 +2556,27 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     const bool down = event.type == SDL_EVENT_KEY_DOWN;
     const bool repeat = event.key.repeat != 0;
     const SDL_Keycode key = event.key.key;
+    if (break_ != EBreak::None)
+    {
+        if (down && !repeat) BreakKey(key);
+        return true;
+    }
+    if (CanPause() && !northDispatch_ && !orbitalMap_.IsOpen())
+    {
+        if (key == SDLK_ESCAPE)
+        {
+            if (down && !repeat) SetBreak(EBreak::Menu);
+            return true;
+        }
+        if (down && repeat && (key == SDLK_W || key == SDLK_S || key == SDLK_A || key == SDLK_D ||
+                               key == SDLK_SPACE || key == SDLK_F)) return true;
+        if (down && !repeat && key == SDLK_B && mode_ == EMode::Drive && haul_.Book().BayUsedSlots(ActiveTruck()) > 0)
+        {
+            rescueFromMenu_ = false;
+            SetBreak(EBreak::Rescue);
+            return true;
+        }
+    }
     if constexpr (NextWandering::northSample)
     {
         if (!sceneReady_ || key == SDLK_TAB || key == SDLK_F9 || key == SDLK_E) return true;
@@ -2576,15 +2624,13 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     if (workLive_ && down && !repeat && key == SDLK_F6)
     {
         UpdateStation();
-        SaveWork(true);
+        Checkpoint();
         return true;
     }
     if (workLive_ && down && !repeat && key == SDLK_F7 && (event.key.mod & SDL_KMOD_CTRL) &&
         store_.Status == NextWandering::FShiftStore::EStatus::Failed)
     {
-        workLive_ = false;
-        startShift_ = false;
-        PushToast("已放弃本次未保存的更改，后续操作不再存档", 6.0f);
+        SetBreak(EBreak::Discard);
         return true;
     }
     const bool enter = key == SDLK_RETURN || key == SDLK_KP_ENTER;
@@ -2924,7 +2970,7 @@ bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat
 
 bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 {
-    if (review_.Open())
+    if (break_ != EBreak::None || review_.Open())
     {
         return true;
     }
@@ -2960,7 +3006,7 @@ bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 
 bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 {
-    if (review_.Open())
+    if (break_ != EBreak::None || review_.Open())
     {
         return true;
     }
@@ -3022,7 +3068,7 @@ bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 
 bool NextWanderingGameInstance::OnScroll(double /*xoffset*/, double yoffset)
 {
-    if (review_.Open())
+    if (break_ != EBreak::None || review_.Open())
     {
         return true;
     }

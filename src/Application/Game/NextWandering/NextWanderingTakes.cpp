@@ -60,7 +60,7 @@ void NextWanderingGameInstance::ResolveShotMusic()
 
 void NextWanderingGameInstance::LoadTake(int index, const std::string& sceneOverride, bool startShift)
 {
-    if (workLive_ && !SaveWork(true))
+    if (workLive_ && !Checkpoint())
     {
         takeId_ = config_.TakeId();
         return;

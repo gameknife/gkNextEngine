@@ -75,6 +75,20 @@ private:
     // Playable truck (not a film-only one): boardable, on the fleet page and the HUD.
     bool IsFleetTruck(int index) const;
     bool CinemaUiVisible() const;
+    enum class EBreak { None, Menu, Controls, Settings, Areas, Rescue, Quit, SaveError, Discard, LoadError };
+    void SetBreak(EBreak page);
+    void BreakKey(SDL_Keycode key);
+    void DrawBreak();
+    bool CanPause() const;
+    bool Checkpoint();
+    EBreak break_ = EBreak::None;
+    bool breakOwnsPhysics_ = false;
+    bool testFocusLost_ = false;
+    bool testSaveError_ = false;
+    bool rescueFromMenu_ = false;
+    glm::vec3 breakPosition_{};
+    float breakFuel_ = 0;
+    uint64_t breakSteps_ = 0;
     void ClearInputState();
 
     void EnterFootRoam();

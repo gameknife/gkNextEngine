@@ -798,8 +798,8 @@ namespace NextWandering::Ui
         }
 
         // Controls reference hint, quiet.
-        const char* helpKey = northSample ? "M" : "Esc";
-        const char* helpText = northSample ? "地面调度" : "操作说明";
+        const char* helpKey = "Esc";
+        const char* helpText = s.CanPause ? "暂停" : "操作说明";
         const float hw = KeyHintWidth(helpKey, helpText);
         const ImVec2 h0(vp->Pos.x + (vp->Size.x - hw) * 0.5f, vp->Pos.y + vp->Size.y - Px(kMargin) - Px(24.0f));
         Plate(dl, ImVec2(h0.x - Px(6.0f), h0.y - Px(5.0f)), ImVec2(h0.x + hw + Px(10.0f), h0.y + Px(29.0f)), 1.0f,

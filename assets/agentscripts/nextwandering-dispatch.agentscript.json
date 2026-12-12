@@ -50,6 +50,8 @@
     {"type":"wait-frames","n":30},
     {"type":"assert","query":"game.activeTruck","op":"eq","value":1},
     {"type":"key","code":"b"},
+    {"type":"assert","query":"game.rescueOpen","op":"eq","value":true,"fatal":true},
+    {"type":"key","code":"RETURN"},
     {"type":"wait-frames","n":40},
     {"type":"assert","query":"game.bayUsed","op":"eq","value":0},
     {"type":"cvar","name":"nw.debugWarp","set":"warehouse"},

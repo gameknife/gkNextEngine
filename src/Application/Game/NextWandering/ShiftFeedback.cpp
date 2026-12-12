@@ -88,6 +88,7 @@ void NextWanderingGameInstance::OpenReview()
         PushToast("请先停车再查看交班记录");
         return;
     }
+    if (workLive_ && !Checkpoint()) return;
     ClearInputState();
     UpdateDriveAudio(0.0f, false);
     auto* physics = GetEngine().GetPhysicsEngine();
@@ -102,7 +103,13 @@ void NextWanderingGameInstance::OpenReview()
     if (workLive_ && !reportSeen_)
     {
         reportSeen_ = true;
-        SaveWork(true);
+        if (!SaveWork(true))
+        {
+            reportSeen_ = false;
+            CloseReview();
+            SetBreak(EBreak::SaveError);
+            return;
+        }
     }
     hud_.ClearNotices();
     GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();

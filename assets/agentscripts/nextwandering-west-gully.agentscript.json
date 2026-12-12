@@ -31,6 +31,8 @@
     {"type":"key","code":"w","action":"up"},
     {"type":"assert","query":"game.playerZ","op":"lt","value":0},
     {"type":"key","code":"b"},
+    {"type":"assert","query":"game.rescueOpen","op":"eq","value":true},
+    {"type":"key","code":"RETURN"},
     {"type":"wait-frames","n":50},
     {"type":"assert","query":"game.nextStop","op":"eq","value":"loader"},
     {"type":"assert","query":"game.routeHint","op":"contains","value":"重装"},

@@ -59,10 +59,12 @@ namespace Assets::Scad::EvalDetail
                 {"terrain_snow_crust", {"snow_crust", 12.0f, 16, 0.7f, 0.98f, 1.31f}},
                 {"terrain_snow_deep", {"snow", 9.0f, 17}},
                 // The effective IOR lifts black ice's neutral Fresnel reflection under the overcast sky.
-                {"terrain_ice", {"black_ice", 8.0f, 18, 0.09f, 0.22f, 1.55f}},
-                {"terrain_ice_bed", {"ice", 6.0f, 19}},
-                {"terrain_moraine", {"gravel", 3.0f, 20}},
-                {"terrain_road_snow", {"frost", 3.0f, 21}},
+                {"terrain_ice", {"black_ice", 22.0f, 18, 0.72f, 0.86f, 1.68f}},
+                {"terrain_ice_bed", {"polar_ice", 24.0f, 19, 0.62f, 0.88f, 1.62f}},
+                {"terrain_moraine", {"moraine", 5.4f, 20, 1.06f, 0.98f, 1.46f}},
+                {"terrain_road_snow", {"haul_concrete", 12.0f, 21, 0.86f, 0.94f, 1.48f}},
+                {"terrain_haul_yard", {"haul_yard", 12.0f, 23, 0.86f, 0.94f, 1.48f}},
+                {"terrain_water", {"lake_ice", 38.0f, 22, 0.38f, 0.76f, 1.78f}},
             };
             const auto found = table.find(materialName);
             if (found == table.end()) return;
@@ -540,6 +542,13 @@ namespace Assets::Scad::EvalDetail
                 cs.faceted = true;
                 cs.terrainWater = water;
                 cs.terrainDecal = decal;
+                if (!src.roadUvs.empty())
+                {
+                    cs.roadUvs = src.roadUvs;
+                    if (glm::determinant(glm::dmat3(xform)) < 0.0)
+                        for (size_t i = 0; i + 2 < cs.roadUvs.size(); i += 3)
+                            std::swap(cs.roadUvs[i + 1], cs.roadUvs[i + 2]);
+                }
                 cs.materialName = materialName;
                 if (water && hasWaterMaterial)
                 {
@@ -549,7 +558,7 @@ namespace Assets::Scad::EvalDetail
                 {
                     cs.material.mountainSnow = true;
                 }
-                else if (detail && !water)
+                else if (detail && (!water || data->spec.palette == "polar"))
                 {
                     ApplyTerrainPrint(materialName, cs.material);
                 }

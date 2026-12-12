@@ -87,7 +87,10 @@ TERR = ["gkterr1", [sizeX, sizeY], [cellsX, cellsY], seed,
   `grass_dark` = 深粉雪（雪窝、河槽、雪垄）、`dry_grass` = 裸冰（冰湖、冰舌）、`sand` = 冰碛砾石、`snow` =
   新雪。雪线在 `0.6 × paletteSpan` 以上（所以底色要铺 `grass` 而不是 `snow`，山脊才会自己转白、
   地图上读得出起伏），陡于 33° 的面露岩；`unpavedRoads`，细节道路的车辙层用 `terrain_road_snow`
-  （压实雪），不出沥青。NextWandering 把地表映射成玩法路况，见 [NextWandering](NextWandering.md)。
+  （保留旧名）。混凝土的横向坐标以道路中心线为零，纵向按沿线里程计算，裁剪时插值到每个顶点。
+  轮印为静态磨耗，按 3.1 m 轮距布置。没有中心线的极地 `paint road` 使用 `terrain_haul_yard`，南区矿道另有独立车辙。
+  细节模式下极地水面默认用低粗糙度冰层，显式 `water` 参数优先。冰碛砾石用顶点明暗保留远景色差。
+  NextWandering 把地表映射成玩法路况，见 [NextWandering](NextWandering.md)。
   `gk_terrain(TERR, detail = true, snow_cover = true)` 可为极地雪岩地表启用连续积雪，南极长镜头使用该外观。
   坡度、坡向与世界空间噪声决定积雪覆盖，地形高度、碰撞、biome 和道路贴花沿用原数据。
 - **内外两圈地形套接**（细节内圈 + 粗外圈背景）：渲染网格的顶点会在格内抖动最多 0.35 格（只有地形自己

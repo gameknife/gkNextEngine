@@ -51,6 +51,7 @@ namespace Assets::Scad
             // Authored per-corner normals parallel to soup (empty = computed by
             // the loader). Only sculpt primitives author them; CSG results drop them.
             TriSoup normals;
+            std::vector<glm::vec2> roadUvs;
         };
         using GeomList = std::vector<ColoredSoup>;
 
@@ -604,6 +605,7 @@ namespace Assets::Scad
                     bucket.faceted = bucket.faceted || cs.faceted;
                     bucket.terrainWater = bucket.terrainWater || cs.terrainWater;
                     bucket.terrainDecal = bucket.terrainDecal || cs.terrainDecal;
+                    bucket.roadUvs.insert(bucket.roadUvs.end(), cs.roadUvs.begin(), cs.roadUvs.end());
                     AppendNormalSpan(bucket.normalSpans, bucket.tris.size() / 3, cs.soup.size() / 3, cs.shading);
                     AppendAuthoredNormals(bucket.normals, bucket.tris.size(), cs.soup.size(), cs.normals);
                     bucket.tris.insert(bucket.tris.end(), cs.soup.begin(), cs.soup.end());

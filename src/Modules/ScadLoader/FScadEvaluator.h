@@ -161,6 +161,7 @@ namespace Assets::Scad
         // know their exact surface). Empty when nothing in the bucket authored
         // any; a zero entry means "compute this corner".
         std::vector<glm::dvec3> normals;
+        std::vector<glm::vec2> roadUvs;
         bool terrainDecal = false; // draped overlay (road ribbons): own node, no collision / raycast
         bool terrainWater = false; // translucent terrain water surface (split to a
                                    // dedicated node, no raycast visibility)

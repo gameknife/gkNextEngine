@@ -208,7 +208,7 @@ namespace Assets
             return materialIdx;
         }
 
-        void ProjectSnowCrust(const Scad::SceneMeshBucket& bucket, std::span<const glm::vec3> positions,
+        void ProjectPolarSurface(const Scad::SceneMeshBucket& bucket, std::span<const glm::vec3> positions,
                               std::span<const glm::vec3> normals, std::span<glm::vec2> uvs,
                               std::span<glm::vec4> tangents)
         {
@@ -216,14 +216,21 @@ namespace Assets
             const glm::vec2 wind = glm::normalize(glm::vec2(7.4f, -2.2f));
             const glm::vec2 across(-wind.y, wind.x);
             const float inverseScale = 1.0f / bucket.material.texture->scale;
+            const bool road = bucket.roadUvs.size() == uvs.size();
+            const bool gravel = bucket.materialName == "terrain_moraine";
             for (size_t i = 0; i < uvs.size(); ++i)
             {
+                if (road)
+                {
+                    uvs[i] = bucket.roadUvs[i] * inverseScale;
+                    continue;
+                }
                 const glm::vec2 xy(bucket.tris[i]);
                 const glm::vec2 windSpace(glm::dot(xy, wind), glm::dot(xy, across));
                 // Continuous offsets on different scales break the stencil across the basin.
                 const glm::vec2 warp(glm::perlin(windSpace / 38.0f),
                                      glm::perlin(windSpace / 27.0f + glm::vec2(17.3f, 41.7f)));
-                uvs[i] = windSpace * inverseScale + warp * 0.75f;
+                uvs[i] = windSpace * inverseScale + warp * (gravel ? 0.98f : 0.75f);
             }
 
             for (size_t i = 0; i + 2 < uvs.size(); i += 3)
@@ -244,7 +251,12 @@ namespace Assets
                     const glm::vec3 bitangent = (uv1.x * edge2 - uv2.x * edge1) / det;
                     handedness = glm::dot(glm::cross(normal, tangent), bitangent) < 0.0f ? -1.0f : 1.0f;
                 }
-                tangent = glm::normalize(tangent - normal * glm::dot(normal, tangent));
+                tangent -= normal * glm::dot(normal, tangent);
+                if (glm::dot(tangent, tangent) < 1e-12f)
+                {
+                    tangent = glm::cross(normal, std::abs(normal.y) < 0.9f ? glm::vec3(0, 1, 0) : glm::vec3(1, 0, 0));
+                }
+                tangent = glm::normalize(tangent);
                 for (size_t j = i; j < i + 3; ++j)
                 {
                     uvs[j] -= origin;
@@ -302,9 +314,10 @@ namespace Assets
                 std::vector<glm::vec4> tangents(localPos.size(), glm::vec4(1, 0, 0, 1));
                 if (bucket.material.texture)
                 {
-                    if (bucket.faceted && bucket.materialName == "terrain_snow_crust")
+                    if (bucket.faceted && (bucket.materialName == "terrain_snow_crust" ||
+                                           bucket.materialName == "terrain_moraine" || !bucket.roadUvs.empty()))
                     {
-                        ProjectSnowCrust(bucket, localPos, normals, uvs, tangents);
+                        ProjectPolarSurface(bucket, localPos, normals, uvs, tangents);
                     }
                     else
                     {
@@ -324,7 +337,16 @@ namespace Assets
                                       : std::vector<float>(localPos.size(), 1.0f);
                     for (size_t i = 0; i < tangents.size(); ++i)
                     {
-                        tangents[i].w = EncodeTangentW(tangents[i].w, occlusion[i], macroVariation);
+                        float shade = occlusion[i];
+                        if (bucket.materialName == "terrain_moraine")
+                        {
+                            // Embed the long-wave dark fines in the vertex shading channel so
+                            // they survive even when the individual pebbles reach the last mip.
+                            const glm::vec2 p(bucket.tris[i]);
+                            const float fines = glm::perlin(p / 23.0f) + 0.44f * glm::perlin(p / 8.5f);
+                            shade *= 1.0f - 0.34f * glm::smoothstep(-0.45f, 0.48f, fines);
+                        }
+                        tangents[i].w = EncodeTangentW(tangents[i].w, shade, macroVariation);
                     }
                 }
 

@@ -73,8 +73,8 @@ module we_m_frost(c = we_CONC(), s = 3.2)
 
 module we_m_ice(c = we_ICE(), s = 3.8)
 {
-    gk_material(c, roughness = 0.26, metalness = 0.05)
-        gk_texture("ice", scale = s, relief = 0.45) children();
+    gk_material(c, roughness = 0.88, metalness = 0, ior = 1.62)
+        gk_texture("polar_ice", scale = s * 6, relief = 0.62) children();
 }
 
 module we_m_steel(c = we_STEEL(), s = 4.0)

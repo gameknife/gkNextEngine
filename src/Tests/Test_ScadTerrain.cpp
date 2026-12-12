@@ -1153,6 +1153,62 @@ TEST_CASE("ScadTerrain scene: non-terrain geometry keeps default flags", "[Unit]
     CHECK(result.terrains.empty());
 }
 
+TEST_CASE("ScadTerrain polar: lake override and road print follow the ribbon", "[Unit][Scad][ScadTerrain]")
+{
+    const std::string terrain = R"(
+        T = ["gkterr1",[100,100],[42,42],42,[0,0,0,52],undef,"polar",[
+            ["lake",[-25,22],12,3], ["road",[[-36,-20],[20,-20],[20,35]],8.5],
+            ["paint",[[-42,-8],[-9,-8],[-9,3],[-42,3]],"sand"]]];
+    )";
+    const auto result = EvalTerrainSceneProgram(terrain + "gk_terrain(T,detail=true);");
+    bool lake = false, gravel = false, east = false, north = false;
+    for (const auto& root : result.roots)
+    {
+        for (const auto& bucket : root.meshes)
+        {
+            if (bucket.terrainWater || bucket.materialName == "terrain_moraine")
+            {
+                REQUIRE(bucket.material.texture != nullptr);
+                CHECK(bucket.material.style.ior > 1.4f);
+                lake |= bucket.terrainWater;
+                gravel |= bucket.materialName == "terrain_moraine";
+            }
+            if (bucket.materialName != "terrain_road_snow") continue;
+            REQUIRE(bucket.material.texture != nullptr);
+            REQUIRE(bucket.roadUvs.size() == bucket.tris.size());
+            float maxError = 0.0f;
+            for (size_t i = 0; i < bucket.tris.size(); ++i)
+            {
+                const glm::vec2 p(bucket.tris[i]);
+                const auto uv = bucket.roadUvs[i];
+                if (p.x < -10 && p.x > -26)
+                {
+                    east = true;
+                    maxError = std::max(maxError, std::abs(uv.x - (p.y + 20)));
+                }
+                if (p.y > 13 && p.y < 26)
+                {
+                    north = true;
+                    maxError = std::max(maxError, std::abs(uv.x - (20 - p.x)));
+                }
+            }
+            CHECK(maxError < 0.01f);
+        }
+    }
+    CHECK(lake);
+    CHECK(gravel);
+    CHECK(east);
+    CHECK(north);
+    const auto custom = EvalTerrainSceneProgram(terrain + "gk_terrain(T,detail=true,water=[undef,0.25,0]);");
+    for (const auto& root : custom.roots)
+        for (const auto& bucket : root.meshes)
+            if (bucket.terrainWater)
+            {
+                CHECK(bucket.material.texture == nullptr);
+                CHECK(bucket.material.roughness == Catch::Approx(0.25f));
+            }
+}
+
 TEST_CASE("ScadTerrain scene: water argument sets only the water surface material", "[Unit][Scad][ScadTerrain]")
 {
     auto collect = [](const SceneEvalResult& result, std::vector<SceneMeshBucket>& water,

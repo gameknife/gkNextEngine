@@ -1061,7 +1061,7 @@ module wa_mine_road_sector(R = 2340, a0 = -120, a1 = -100, width = 42, z_mid = 6
     gk_flatten()
     {
         // 灰暗泥雪压实矿区路基（顶面略高于台地网格，彻底消除局部断口）
-        we_m_grime([0.25, 0.27, 0.30], s = 14)
+        gk_material([0.36,0.38,0.40], roughness=0.94, ior=1.48) gk_texture("haul_yard",scale=12,relief=0.86)
             for (k = [0 : n - 1])
             {
                 a = a0 + (k + 0.5) * da;
@@ -1069,7 +1069,7 @@ module wa_mine_road_sector(R = 2340, a0 = -120, a1 = -100, width = 42, z_mid = 6
                 translate(wa_polar(R, a, z_mid - 1.10) - o) rotate([0, 0, a]) we_boxc([width, ch, 3.6]);
             }
         // 深色重卡压实双幅轮胎暗辙带（自然粗犷泥岩质感）
-        we_m_grime([0.14, 0.155, 0.175], s = 10)
+        gk_material([0.235,0.25,0.27], roughness=0.55, ior=1.48) gk_texture("haul_yard",scale=12,relief=0.35)
             for (k = [0 : n - 1])
             {
                 a = a0 + (k + 0.5) * da;
@@ -1117,9 +1117,9 @@ module wa_mine_road_straight(a, b, width = 30, collision = "none")
     gk_flatten()
     rotate([0, 0, yaw]) rotate([0, pitch, 0])
     {
-        we_m_grime([0.25, 0.27, 0.30], s = 12)
+        gk_material([0.36,0.38,0.40], roughness=0.94, ior=1.48) gk_texture("haul_yard",scale=12,relief=0.86)
             translate([0, 0, -1.4]) we_boxc([L, width, 3.5]);
-        we_m_grime([0.14, 0.155, 0.175], s = 9)
+        gk_material([0.235,0.25,0.27], roughness=0.55, ior=1.48) gk_texture("haul_yard",scale=12,relief=0.35)
             for (dy = [-width * 0.26, width * 0.26])
                 translate([0, dy, 0.42]) we_boxc([L, 3.4, 0.20]);
         we_m_snow([0.41, 0.44, 0.48], s = 10)

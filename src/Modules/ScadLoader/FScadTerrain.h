@@ -169,6 +169,7 @@ namespace Assets::Scad
             glm::vec4 color{0.5f, 0.5f, 0.5f, 1.0f};
             std::string materialName;
             TriSoup tris; // SCAD space (Z-up)
+            std::vector<glm::vec2> roadUvs; // Lateral and longitudinal metres, parallel to clipped ribbon triangles.
         };
         std::vector<ColoredTris> landGeom;  // land + skirt + bottom, per color (minus road beds)
         std::vector<ColoredTris> waterGeom; // translucent water surfaces

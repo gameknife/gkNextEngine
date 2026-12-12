@@ -278,8 +278,67 @@ function tex_ice(smooth_roughness_scale = 1) =
                rough = tx_select(fracture, 0.90, _sh(0.26 * smooth_roughness_scale, 0.16 * smooth_roughness_scale, cloud)),
                tilt = 7, blur = 1);
 
-// 裸露冰原的完整冰面更平滑，裂纹沿用原来的粗糙度。
-function tex_black_ice() = tex_ice(smooth_roughness_scale = 0.12);
+// Polar ice. The same distance field cuts the normal-map trough, frosts the
+// broken lips and raises their roughness. Only scattered branches reach the surface.
+function _polar_sheet(polish, density, milk, contrast) =
+    let(cloud = tx_fbm(3,4,4,236),
+        wave = tx_fbm(8,9,3,237),
+        edge = tx_warp(tx_cells(density,231,"edge"),wave,tx_fbm(9,7,3,239),0.046),
+        groove = tx_invert(tx_smoothstep(edge,0.002,0.026)),
+        lip = tx_band(edge,0.021,0.019),
+        branch = tx_mul(tx_invert(tx_smoothstep(tx_cells(7,233,"edge"),0.001,0.024)),
+                        tx_smoothstep(wave,0.47,0.68),tx_invert(tx_smoothstep(edge,0.04,0.31))),
+        split = tx_max(groove,branch),
+        frost = tx_mul(tx_max(lip,branch),_sh(0.26,0.74,wave)),
+        tint = tx_mul([0.86,0.94,1],_sh(milk,0.23,cloud),tx_invert(tx_mul(contrast,groove))),
+        shine = tx_mul(polish,_sh(0.64,0.58,cloud)))
+    tx_surface(tx_mix(tint,[0.98,1,1],tx_mul(frost,contrast)),
+               height = tx_add(_sh(0.61,0.002,cloud),tx_mul(lip,0.068),tx_mul(split,-0.53)),
+               rough = tx_mix(shine,0.78,tx_max(tx_mul(0.65,split),frost)),
+               metal = 0, tilt = 5, blur = 1);
+
+function tex_black_ice() = _polar_sheet(0.011,4,0.61,0.67);
+function tex_polar_ice() = _polar_sheet(0.016,4,0.66,0.62);
+function tex_lake_ice() = _polar_sheet(0.008,3,0.23,0.28);
+
+// Exposed aggregate, frost in pockets, and patches of finer compacted material.
+function tex_moraine() =
+    let(patch = tx_fbm(8,11,3,301),
+        loose = tx_smoothstep(patch,0.30,0.72),
+        grit = tx_fbm(74,61,2,305),
+        chip = tx_cells(38,311,"rand"),
+        rim = tx_smoothstep(tx_cells(38,311,"edge"),0.016,0.18),
+        stone = tx_mul(rim,tx_invert(tx_smoothstep(tx_cells(38,311,"dist"),0.23,0.79))),
+        body = tx_mul(stone,_sh(0.08,0.92,loose),tx_smoothstep(chip,0.14,0.73)),
+        coarse = tx_mul(_sh(0.42,0.72,chip),_sh(0.68,0.42,rim)),
+        fine = _sh(0.46,0.54,grit),
+        tone = tx_mul(tx_mix(fine,coarse,loose),_sh(0.86,0.24,patch)),
+        dust = tx_mul(tx_invert(rim),tx_smoothstep(patch,0.55,0.76)))
+    tx_surface(tx_mix(tx_mul(tone,tx_mix([0.84,0.90,0.98],[1,0.93,0.84],chip)),[0.9,0.94,1],dust),
+               height = tx_add(0.13,tx_mul(body,0.59),tx_mul(grit,0.41)),
+               rough = tx_mix(0.96,0.49,tx_mul(body,chip)), tilt = 14, blur = 0);
+
+// Across and along the road in a 12 metre repeat. The main wheel pair is
+// 3.1 m apart; feathered shoulders, lateral drift and faint tread vary the wear.
+function _haul_slab(tracks) =
+    let(across = tx_offset(tx_stripes(1,0),0.5,0),
+        grain = tx_fbm(84,78,2,321),
+        dust = tx_fbm(13,3,3,322),
+        wear = tx_fbm(5,5,4,323),
+        track = tx_warp(tx_max(tx_band(across,0.371,0.089),tx_band(across,0.629,0.089)),
+                        tx_fbm(2,3,2,325),0.5,0.037),
+        wheel = tracks ? tx_mul(tx_smoothstep(track,0.06,0.82),_sh(0.38,0.62,dust)) : 0,
+        tread = tx_mul(wheel,tx_band(tx_stripes(13,37),0.5,0.29),tx_smoothstep(wear,0.46,0.68)),
+        seam = tx_invert(tx_smoothstep(tx_offset(tx_course(2,1,0,331,"edge"),0.25,0),0.001,0.014)),
+        pores = tx_smoothstep(tx_hash(192,192,337),0.93,1),
+        tone = tx_mul(tx_add(0.51,tx_mul(wear,0.35),tx_mul(grain,0.33)),tx_invert(tx_mul(seam,0.46)),
+                      tx_invert(tx_mul(wheel,0.52)),tx_invert(tx_mul(tread,0.32)),tx_invert(tx_mul(pores,0.28))))
+    tx_surface(tx_mul(tone,[0.98,0.98,0.95]),
+               height = tx_add(0.52,tx_mul(grain,0.23),tx_mul(seam,-0.33),tx_mul(wheel,-0.15),tx_mul(pores,-0.18)),
+               rough = tx_mix(_sh(0.74,0.23,dust),0.29,wheel), tilt = 10, blur = 0);
+
+function tex_haul_concrete() = _haul_slab(true);
+function tex_haul_yard() = _haul_slab(false);
 
 // ---- 建筑（乘在本色上）----
 // 石灰抹灰：柔和污斑、竖向雨痕、局部剥落露出砖色（palette[1]），剥落处凹下、边缘翘起。

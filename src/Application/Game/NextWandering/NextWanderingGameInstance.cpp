@@ -183,8 +183,11 @@ namespace
             {
                 continue;
             }
-            // Preserve the surface roughness authored for the globe and bare ice.
-            if (entry.name_ == "Earth Blue Marble" || entry.name_ == "terrain_ice")
+            // These prints carry their own roughness, Fresnel response and relief.
+            if (entry.name_ == "Earth Blue Marble" || entry.name_ == "terrain_ice" ||
+                entry.name_ == "terrain_water" || entry.name_ == "terrain_ice_bed" ||
+                entry.name_ == "terrain_moraine" || entry.name_ == "terrain_road_snow" ||
+                entry.name_ == "terrain_haul_yard")
             {
                 continue;
             }

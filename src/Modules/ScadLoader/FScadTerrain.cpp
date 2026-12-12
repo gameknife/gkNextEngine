@@ -217,7 +217,7 @@ namespace Assets::Scad
             // matching print instead of meadow.
             const char* const* materialNames = nullptr;
             // Graded (gravel) road ribbons take the palette's road colour and
-            // a packed-snow print instead of brown gravel.
+            // an oriented wear print instead of brown gravel.
             bool roadColorTracks = false;
         };
 
@@ -347,7 +347,7 @@ namespace Assets::Scad
             // line; land cover comes from paint.
             static const char* const polarNames[static_cast<size_t>(ETerrainBiome::Count)] = {
                 "terrain_snow_crust", "terrain_snow_deep", "terrain_ice", "terrain_moraine", "terrain_rock",
-                "terrain_rock_high", "terrain_snow", "terrain_ice_bed", "terrain_road", "terrain_pad"};
+                "terrain_rock_high", "terrain_snow", "terrain_ice_bed", "terrain_haul_yard", "terrain_pad"};
             static const FPaletteDef polar = {
                 {
                     {0.78f, 0.81f, 0.86f, 1.0f}, // Grass     -> wind crust
@@ -2002,7 +2002,8 @@ namespace Assets::Scad
             // emits the pieces on the facet planes, lifted by the triangle's
             // per-corner lift interpolated across it.
             const auto drape = [&](FTerrainData::ColoredTris& out, const glm::dvec2& p0, const glm::dvec2& p1,
-                                   const glm::dvec2& p2, double l0, double l1, double l2)
+                                   const glm::dvec2& p2, double l0, double l1, double l2,
+                                   const glm::dvec2& uv0, const glm::dvec2& uv1, const glm::dvec2& uv2)
             {
                 const double minX = std::min({p0.x, p1.x, p2.x});
                 const double maxX = std::max({p0.x, p1.x, p2.x});
@@ -2021,6 +2022,17 @@ namespace Assets::Scad
                     const double w1 = cross2(p - p0, p2 - p0) / ribbonArea;
                     const double w2 = cross2(p1 - p0, p - p0) / ribbonArea;
                     return (1.0 - w1 - w2) * l0 + w1 * l1 + w2 * l2;
+                };
+                // Use the same barycentrics as the drape. World projection would send the
+                // polished wheel paths straight across the inside of a bend.
+                const auto append = [&](const glm::dvec3& point)
+                {
+                    out.tris.push_back(point);
+                    if (out.materialName != "terrain_road_snow") return;
+                    const glm::dvec2 d = glm::dvec2(point) - p0;
+                    const double w1 = cross2(d, p2 - p0) / ribbonArea;
+                    const double w2 = cross2(p1 - p0, d) / ribbonArea;
+                    out.roadUvs.emplace_back(uv0 + w1 * (uv1 - uv0) + w2 * (uv2 - uv0));
                 };
                 std::vector<glm::dvec2> poly;
                 std::vector<glm::dvec2> next;
@@ -2082,9 +2094,9 @@ namespace Assets::Scad
                             for (size_t k = 1; k + 1 < poly.size(); ++k)
                             {
                                 if (std::abs(cross2(poly[k] - poly[0], poly[k + 1] - poly[0])) < 1e-6) continue;
-                                out.tris.push_back(root);
-                                out.tris.push_back(lifted(poly[k]));
-                                out.tris.push_back(lifted(poly[k + 1]));
+                                append(root);
+                                append(lifted(poly[k]));
+                                append(lifted(poly[k + 1]));
                             }
                         }
                     }
@@ -2171,6 +2183,7 @@ namespace Assets::Scad
                     const double lifts[4] = {bury, layer.lift, layer.lift, bury};
                     bool havePrevious = false;
                     glm::dvec2 previous[4];
+                    glm::dvec2 previousUv[4];
                     for (const FSample& sample : samples)
                     {
                         const glm::dvec2 n(-sample.t.y, sample.t.x); // left
@@ -2189,16 +2202,21 @@ namespace Assets::Scad
                         }
                         const double inset = std::min(0.3, 0.3 * std::min(hl, hr));
                         const glm::dvec2 current[4] = {right, right + n * inset, left - n * inset, left};
+                        const double along = sample.s + sample.cap * radius;
+                        const glm::dvec2 uv[4] = {{-hr, along}, {inset - hr, along}, {hl - inset, along}, {hl, along}};
                         if (havePrevious)
                         {
                             // Counter-clockwise from above.
                             for (int k = 0; k < 3; ++k)
                             {
-                                drape(out, previous[k], current[k], previous[k + 1], lifts[k], lifts[k], lifts[k + 1]);
-                                drape(out, previous[k + 1], current[k], current[k + 1], lifts[k + 1], lifts[k], lifts[k + 1]);
+                                drape(out, previous[k], current[k], previous[k + 1], lifts[k], lifts[k], lifts[k + 1],
+                                      previousUv[k], uv[k], previousUv[k + 1]);
+                                drape(out, previous[k + 1], current[k], current[k + 1], lifts[k + 1], lifts[k], lifts[k + 1],
+                                      previousUv[k + 1], uv[k], uv[k + 1]);
                             }
                         }
                         std::copy(std::begin(current), std::end(current), std::begin(previous));
+                        std::copy(std::begin(uv), std::end(uv), std::begin(previousUv));
                         havePrevious = true;
                     }
                 }

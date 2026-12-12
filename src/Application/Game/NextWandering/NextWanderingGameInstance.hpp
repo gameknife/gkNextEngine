@@ -52,7 +52,7 @@ public:
     void OnSceneUnloaded() override;
 
     bool OverrideRenderCamera(Assets::Camera& outRenderCamera) const override;
-    bool OnRenderUI() override;
+    Runtime::FUiFrameResult RenderUiFrame(const Runtime::FUiFrameContext& context) override;
 
     bool OnKey(SDL_Event& event) override;
     bool OnMouseButton(SDL_Event& event) override;

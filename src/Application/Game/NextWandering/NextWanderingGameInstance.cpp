@@ -22,6 +22,7 @@
 #include "Engine/Runtime/Subsystems/NextAudio.hpp"
 #include "Engine/Runtime/Subsystems/NextPhysics.hpp"
 #include "Engine/Utilities/FileHelper.hpp"
+#include "Modules/DevTools/UiDevPanels.hpp"
 #include "Modules/ScadLoader/ScadModule.hpp"
 
 #include <algorithm>
@@ -435,6 +436,7 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
         NextAudio* audio = GetEngine().GetAudio();
         return audio && !shotMusicPath_.empty() && audio->IsSoundPlaying(shotMusicPath_);
     });
+    reg.Add("consoleOpen", []() { return DevTools::FUiDevPanels::Get().IsConsoleOpen(); });
     reg.Add("review", [this]() -> std::string
             {
                 return review_.Playing() ? "flight" : review_.Open() ? "report" : "ground";
@@ -2228,8 +2230,14 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
     return true;
 }
 
-bool NextWanderingGameInstance::OnRenderUI()
+Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::FUiFrameContext&)
 {
+    // The HUD uses foreground draw lists, which otherwise cover the console input line.
+    if (DevTools::FUiDevPanels::Get().IsConsoleOpen())
+    {
+        ClearInputState();
+        return {Runtime::EUiDeveloperLayer::Console};
+    }
     if (!sceneReady_)
     {
         if (!loadingTake_)
@@ -2241,7 +2249,7 @@ bool NextWanderingGameInstance::OnRenderUI()
                 LoadTake(selected, {}, startShift);
             }
         }
-        return true;
+        return {Runtime::EUiDeveloperLayer::Console};
     }
 
     NextWandering::FHudSnapshot snap{};
@@ -2332,7 +2340,7 @@ bool NextWanderingGameInstance::OnRenderUI()
     }
 
     ApplyHudActions(hud_.Draw(snap));
-    return true;
+    return {Runtime::EUiDeveloperLayer::Console};
 }
 
 void NextWanderingGameInstance::ApplyHudActions(const NextWandering::FHudActions& actions)

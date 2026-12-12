@@ -12,6 +12,8 @@
 `game.requiredDone`、`game.shiftComplete` 独立于全区进度。进度仅本次有效，切图、重建和重启会重置。
 北区关键路线在 `World/HaulWorld.cpp` 的 `GuideNorth` 里，按 `n017_map.py` 和 `n017_layout.scad` 的东、北坐标选取弯道和具名路口。改路后同步核对这些点。驾驶时只显示前方约 175 m 内的一个地标，偏离建议线超过 65 m 时保留自由驾驶和终点指引。`game.routeHint` 返回左上角实时提示，合同站点仍查 `game.nextStop`。
 
+**开发控制台**　按 Esc 下方的反引号键（无需 Shift）打开，输入命令后按 Enter 执行并自动关闭，Esc 取消。驾驶时可用 `nw.debugWarp relay3` 传送到中继台，停稳后按 T 交付。传送只改变位置，不会补齐货物或完成合同。控制台打开期间隐藏前景 HUD。回归脚本 `nextwandering-dev-console` 通过按键和文本输入验证首页、驾驶与交货，`game.consoleOpen` 用于查询开关状态。
+
 **交班回看**　三单完成后停车或步行按 Enter。再次按 Enter 播放 10 秒，Space 跳过，结果卡上按 Esc 返回。全图按 N 选择区域后也可按 Enter。机位取自 `bridge_w` 和 `ridge_obs`，改站点或桥长后检查桥面中心偏移和塔顶留白。`ShiftFeedback.cpp` 负责冻结和恢复物理及相机，`Shot/ShiftReview.hpp` 只计算镜头。用 `nextwandering-review` 验证，查询 `game.review`（ground / report / flight）、`game.reviewTime` 和 `game.hopperVisible`。
 
 **驾驶声音**　`Vehicle/DriveMix.hpp` 按转速、实际油门和载重混合 idle、pull、high，按每个接地轮的材质、车速和滑移混合 road、ice、snow、deep 以及 skid_road、skid_ice、skid_snow。冰雪边界可以同时听到多种地表，离地轮无贡献。收绳播放 reel，交货单独播放 received。`ShiftFeedback.cpp` 通过 `NextAudio::UpdateLoop` 平滑调节增益和音高，各轨按自身长度循环。用 `nw.driveAudio=false` 关闭，`game.playingCues` 可查播放状态。

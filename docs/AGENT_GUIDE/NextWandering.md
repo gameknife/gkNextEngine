@@ -14,7 +14,9 @@
 
 **交班回看**　三单完成后停车或步行按 Enter。再次按 Enter 播放 10 秒，Space 跳过，结果卡上按 Esc 返回。全图按 N 选择区域后也可按 Enter。机位取自 `bridge_w` 和 `ridge_obs`，改站点或桥长后检查桥面中心偏移和塔顶留白。`ShiftFeedback.cpp` 负责冻结和恢复物理及相机，`Shot/ShiftReview.hpp` 只计算镜头。用 `nextwandering-review` 验证，查询 `game.review`（ground / report / flight）、`game.reviewTime` 和 `game.hopperVisible`。
 
-**驾驶声音**　用 Python 和 NumPy 运行 `python tools/nextwandering/drive_audio.py` 重新合成 `assets/sounds/nextwandering/` 下的五个 WAV。前四轨按六秒周期同步，怠速和牵引按转速、油门与载重混合，雪声取接地轮滑移，绞盘声取收绳状态。成功卸货单独播放确认音。用 `nw.driveAudio=false` 关闭驾驶音效，`game.playingCues` 查询后端正在播放的声音。任务推进和回看均不依赖音频设备。
+**驾驶声音**　`Vehicle/DriveMix.hpp` 按转速、实际油门和载重混合 idle、pull、high，按每个接地轮的材质、车速和滑移混合 road、ice、snow、deep 以及 skid_road、skid_ice、skid_snow。冰雪边界可以同时听到多种地表，离地轮无贡献。收绳播放 reel，交货单独播放 received。`ShiftFeedback.cpp` 通过 `NextAudio::UpdateLoop` 平滑调节增益和音高，各轨按自身长度循环。用 `nw.driveAudio=false` 关闭，`game.playingCues` 可查播放状态。
+
+**本机试听**　启动后首次驾驶时按文件名优先查找运行根目录下的 `local/nextwandering/<轨名>.wav`（仅循环轨）。试听文件不纳入版本管理或发行清单。移出本地目录并重启即恢复 `assets/sounds/nextwandering/` 的原创样音，可用 Python 和 NumPy 运行 `python tools/nextwandering/drive_audio.py` 重新合成。制作发行包时使用无本地覆盖的运行目录。
 
 数字 1、2 和显式场景参数仍进入原演示。验收见 `nextwandering-shift-north` 和 `nextwandering-cargo-origin`。
 详见[独立游戏设计](../projects/nextwandering/nextwandering-indie-design.md)。

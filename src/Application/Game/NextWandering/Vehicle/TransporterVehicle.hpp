@@ -113,6 +113,7 @@ namespace NextWandering
         float ForwardSpeedMs() const { return forwardSpeed_; }
         float SpeedKmh() const { return std::abs(forwardSpeed_) * 3.6f; }
         float CurrentSteer() const { return currentSteer_; }
+        float Throttle() const { return std::abs(currentThrottle_); }
         float Rpm() const { return telemetry_.rpm; }
         float FuelLiters() const { return fuelLiters_; }
         float FuelCapacity() const { return fuelCapacity_; }

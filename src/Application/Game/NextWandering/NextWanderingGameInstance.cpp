@@ -447,21 +447,25 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
             });
     reg.Add("driveSound", [this]()
             {
-                const auto* path = "assets/sounds/nextwandering/idle.wav";
                 auto* audio = GetEngine().GetAudio();
-                return audio && audio->IsSoundPlaying(path);
+                return audio && std::any_of(drivePaths_.begin(), drivePaths_.end(),
+                    [audio](const auto& path) { return !path.empty() && audio->IsSoundPlaying(path); });
             });
     reg.Add("playingCues", [this]()
             {
                 std::string cues;
                 if (auto* audio = GetEngine().GetAudio())
                 {
-                    for (const auto* name : {"idle", "pull", "snow", "reel", "received"})
+                    for (size_t i = 0; i < drivePaths_.size(); ++i)
                     {
-                        if (audio->IsSoundPlaying(fmt::format("assets/sounds/nextwandering/{}.wav", name)))
+                        if (!drivePaths_[i].empty() && audio->IsSoundPlaying(drivePaths_[i]))
                         {
-                            cues += std::string(name) + " ";
+                            cues += std::string(NextWandering::FDriveMix::names[i]) + " ";
                         }
+                    }
+                    if (audio->IsSoundPlaying("assets/sounds/nextwandering/received.wav"))
+                    {
+                        cues += "received ";
                     }
                 }
                 return cues;

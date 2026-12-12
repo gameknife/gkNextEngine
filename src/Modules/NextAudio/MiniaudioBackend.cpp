@@ -112,6 +112,23 @@ namespace Modules::Audio
         ma_sound_start(sound);
     }
 
+    bool FMiniaudioBackend::UpdateLoop(const std::string& soundName, float volume, float pitch)
+    {
+        ma_sound* sound = GetOrLoadSound(soundName);
+        if (!sound)
+        {
+            return false;
+        }
+        ma_sound_set_volume(sound, std::clamp(volume, 0.0f, 1.0f));
+        ma_sound_set_pitch(sound, std::clamp(pitch, 0.25f, 4.0f));
+        if (ma_sound_is_playing(sound))
+        {
+            return true;
+        }
+        ma_sound_set_looping(sound, true);
+        return ma_sound_start(sound) == MA_SUCCESS;
+    }
+
     bool FMiniaudioBackend::SyncSound(const std::string& soundName, float seconds, float volume)
     {
         ma_sound* sound = GetOrLoadSound(soundName);

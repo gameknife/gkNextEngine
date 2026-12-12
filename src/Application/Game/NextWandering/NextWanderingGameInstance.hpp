@@ -14,6 +14,7 @@
 #include "Application/Game/NextWandering/Shot/ShotClock.hpp"
 #include "Application/Game/NextWandering/Shot/ShiftReview.hpp"
 #include "Application/Game/NextWandering/UI/WanderingHud.hpp"
+#include "Application/Game/NextWandering/Vehicle/DriveMix.hpp"
 #include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
 #include "Application/Game/NextWandering/Vehicle/VehicleCamera.hpp"
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
@@ -159,8 +160,9 @@ private:
     NextWandering::FCameraSample reviewReturnCamera_;
     bool resumePhysics_ = false;
     bool driveAudio_ = true;
-    float audioTime_ = 0.0f;
-    std::array<float, 4> driveGains_{};
+    std::array<std::string, NextWandering::FDriveMix::Count> drivePaths_{};
+    std::array<float, NextWandering::FDriveMix::Count> driveGains_{};
+    std::array<float, NextWandering::FDriveMix::Count> drivePitch_{};
     NextWandering::FOrbitalMap orbitalMap_;
     NextWandering::FMapConsoleState mapConsole_; // tab and selection; kept while the map is closed
     std::string mapHover_;                       // marker under the cursor on the map

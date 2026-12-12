@@ -6,6 +6,7 @@
 #include "Application/Game/NextWandering/Shot/OrbitalMap.hpp"
 #include "Application/Game/NextWandering/Shot/ShotClock.hpp"
 #include "Application/Game/NextWandering/Shot/ShiftReview.hpp"
+#include "Application/Game/NextWandering/Vehicle/DriveMix.hpp"
 #include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
@@ -1295,4 +1296,36 @@ TEST_CASE("NextWandering surface suit rig plants every gait and wears a glass he
     }
     INFO("suit triangles: " << triangles);
     CHECK(triangles < 14000);
+}
+
+TEST_CASE("Truck mix follows wheel contact, slip and engine state", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    using Mix = FDriveMix;
+    Mix parked(650, 0, 0, true, false, 0);
+    parked.AddContact(ESurfaceType::PackedRoad, 0);
+    CHECK(parked.Gain[Mix::Idle] > 0);
+    CHECK(parked.Gain[Mix::Road] == 0);
+    CHECK(parked.Gain[Mix::SkidRoad] == 0);
+    parked.AddContact(ESurfaceType::BlackIce, -0.9f);
+    CHECK(parked.Gain[Mix::SkidIce] > 0);
+    CHECK(parked.Gain[Mix::Ice] == 0);
+
+    Mix truck(2300, 1, 1, true, true, 18);
+    CHECK(truck.Gain[Mix::High] > 0);
+    CHECK(truck.Gain[Mix::Reel] > 0);
+    CHECK(truck.Gain[Mix::Road] == 0);
+    truck.AddContact(ESurfaceType::PackedRoad, 0);
+    truck.AddContact(ESurfaceType::BlackIce, 0);
+    truck.AddContact(ESurfaceType::ShallowSnow, 0);
+    truck.AddContact(ESurfaceType::DeepSnow, 0);
+    CHECK(truck.Gain[Mix::Road] > 0);
+    CHECK(truck.Gain[Mix::Ice] > 0);
+    CHECK(truck.Gain[Mix::Snow] > 0);
+    CHECK(truck.Gain[Mix::Deep] > truck.Gain[Mix::Snow]);
+    const float first = truck.Gain[Mix::Deep];
+    truck.AddContact(ESurfaceType::DeepSnow, 0);
+    CHECK(truck.Gain[Mix::Deep] == 2 * first);
+    Mix coast(1500, 1, 1, false, false, 12);
+    CHECK(coast.Gain[Mix::Idle] + coast.Gain[Mix::Pull] + coast.Gain[Mix::High] == 0);
 }

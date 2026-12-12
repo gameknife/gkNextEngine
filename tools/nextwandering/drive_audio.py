@@ -1,7 +1,7 @@
 """Original N-017 transport cues. No input recordings or third-party samples.
 
 Run python tools/nextwandering/drive_audio.py from this checkout (requires NumPy).
-The four beds have six-second periods, shared with the in-game mixer.
+These fallback loops are independent of any local audition files.
 """
 from pathlib import Path
 import wave
@@ -44,6 +44,13 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     write("idle", motor(48, 7))
     write("pull", motor(88, 12) + 0.08 * np.sin(TAU * 352 * T + np.sin(TAU * T)))
+    write("high", 0.60 * motor(108, 42))
+    write("road", 0.16 * noise(33, 180, 95) + 0.04 * noise(34, 750, 330))
+    write("ice", 0.13 * noise(35, 340, 150) + 0.07 * noise(36, 1450, 550))
+    write("deep", (0.19 + 0.07 * noise(37, 42, 16)) * noise(38, 260, 155))
+    write("skid_road", 0.20 * noise(39, 540, 200))
+    write("skid_ice", 0.16 * noise(40, 970, 360))
+    write("skid_snow", 0.21 * noise(41, 430, 240) + 0.07 * noise(43, 2000, 900))
     churn = (0.65 + 0.35 * np.sin(TAU * 7 * T + 0.5 * np.sin(TAU * 3 * T)))
     write("snow", churn * (0.34 * noise(18, 430, 200) + 0.18 * noise(19, 2800, 1400)))
     ratchet = (0.5 + 0.5 * np.sin(TAU * 17 * T)) ** 9

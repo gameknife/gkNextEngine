@@ -177,6 +177,8 @@ namespace NextWandering
         bool PromptActionable = false; // T would act here once the truck is stopped
         bool PromptReady = false;      // ... and it is stopped
 
+        int TargetTruck = -1;
+        std::string TargetCargo;
         bool HasTarget = false;
         bool TargetInRange = false; // already inside the target's ring
         std::string TargetName;
@@ -207,6 +209,7 @@ namespace NextWandering
         const std::vector<FSiteMarker>& Sites() const { return sites_; }
         const FSiteMarker* FindSite(std::string_view id) const;
         // Site whose ring contains the ground position (nearest centre wins), or null.
+        FHaulDestination Destination(int truck, const glm::vec3& groundPos) const;
         const FSiteMarker* SiteAt(const glm::vec3& groundPos) const;
         const FHaulMinimap& Minimap() const { return minimap_; }
 

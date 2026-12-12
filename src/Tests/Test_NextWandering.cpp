@@ -810,6 +810,81 @@ TEST_CASE("FHaulBook shift is opt-in and recommends only outstanding jobs", "[Un
     CHECK(book.Tracked() == book.FindContract("power"));
 }
 
+TEST_CASE("North shift dispatch follows cargo and counts required contracts only", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FHaulBook book;
+    std::vector<uint8_t> bytes;
+    Utilities::Package::FPackageFileSystem pakSys(Utilities::Package::EPM_OsFile);
+    REQUIRE(pakSys.LoadFile("assets/configs/nextwandering/contracts.json", bytes));
+    REQUIRE(book.LoadJson(std::string(bytes.begin(), bytes.end())));
+    REQUIRE(book.BeginShift());
+    REQUIRE(book.RequiredCount() == 3);
+    for (int i = 0; i < 2; ++i)
+    {
+        book.AddCargoInstance("girder", "warehouse", i);
+        book.AddCargoInstance("pipe", "warehouse", i);
+        book.AddCargoInstance("supply", "oldtown", i);
+    }
+    const int bridge = book.FindContract("west_bridge");
+    const int first = book.FindContract("first_flint");
+    book.SetTracked(bridge);
+
+    SECTION("Split loads follow the other truck only when the depot runs out")
+    {
+        REQUIRE(book.Interact(0, "warehouse").Ok);
+        CHECK(book.Destination(0, "warehouse").TopUp);
+        CHECK(book.Destination(0, "warehouse").Site == "warehouse");
+        CHECK(book.Destination(0).Site == "bridge_w");
+        CHECK(book.Destination(1).Site == "warehouse");
+        REQUIRE(book.Interact(1, "warehouse").Ok);
+        CHECK(book.Destination(1, "warehouse").Site == "bridge_w");
+        REQUIRE(book.Interact(1, "bridge_w").Ok);
+        CHECK(book.Destination(1).Carrier == 0);
+        CHECK(book.Destination(1).Cargo == "girder");
+        CHECK(book.Destination(1).Site.empty());
+        CHECK(book.Destination(0).Site == "bridge_w");
+        CHECK(book.RequiredDone() == 0);
+        REQUIRE(book.ReturnTruckCargo(0) == 1);
+        CHECK(book.Destination(1).Site == "warehouse");
+        CHECK(book.Destination(1).Carrier == -1);
+    }
+
+    SECTION("Early bridge does not skip the first delivery")
+    {
+        REQUIRE(book.Interact(0, "warehouse").Ok);
+        REQUIRE(book.Interact(0, "warehouse").Ok);
+        REQUIRE(book.Interact(0, "bridge_w").Ok);
+        CHECK(book.Tracked() == first);
+        book.LoadBulk(1, "flint_bulk", "loader");
+        REQUIRE(book.Interact(1, "relay3").Ok);
+        CHECK(book.Tracked() == book.FindContract("ridge_station"));
+        CHECK(book.RequiredDone() == 2);
+        CHECK_FALSE(book.ShiftComplete());
+    }
+
+    SECTION("Three side jobs return to the shift without completing it")
+    {
+        book.AddCargoInstance("cable", "warehouse", 0);
+        book.AddCargoInstance("insulator", "warehouse", 0);
+        for (const std::string id : {"east_power", "shaft_heat", "oldtown_supply"})
+        {
+            const int side = book.FindContract(id);
+            book.SetTracked(side);
+            const auto& task = book.Contracts()[side].Tasks.front();
+            REQUIRE(book.Interact(0, task.From).Ok);
+            CHECK(book.Tracked() == side);
+            REQUIRE(book.Interact(0, task.From).Ok);
+            REQUIRE(book.Interact(0, task.To).Ok);
+            CHECK(book.IsDone(id));
+            CHECK(book.Tracked() == first);
+        }
+        CHECK(book.DoneCount() == 3);
+        CHECK(book.RequiredDone() == 0);
+        CHECK_FALSE(book.ShiftComplete());
+    }
+}
+
 TEST_CASE("FHaulBook keeps ridge and old town supplies separate", "[Unit][NextWandering]")
 {
     using namespace NextWandering;

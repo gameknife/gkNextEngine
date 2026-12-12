@@ -110,6 +110,14 @@ namespace NextWandering
         Return,
     };
 
+    struct FHaulDestination
+    {
+        std::string Site;
+        int Carrier = -1; // instead of a site when another truck holds the remaining stock
+        bool TopUp = false;
+        std::string Cargo; // cargo id aboard Carrier
+    };
+
     struct FHaulResult
     {
         bool Ok = false;
@@ -166,10 +174,8 @@ namespace NextWandering
         int Tracked() const { return tracked_; }
         void CycleTracked();
         void SetTracked(int contract);
-        // Where the tracked contract sends this truck next: the drop site of cargo it already carries
-        // for the contract, else the pickup site of the first task still short. Empty when nothing
-        // is tracked.
-        std::string NextStop(int truck) const;
+        FHaulDestination Destination(int truck, std::string_view here = {}) const;
+        std::string NextStop(int truck) const { return Destination(truck).Site; }
 
         // ---- cargo ----
         const std::vector<FCargoInstance>& Instances() const { return instances_; }

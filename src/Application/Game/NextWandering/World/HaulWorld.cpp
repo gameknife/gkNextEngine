@@ -378,6 +378,12 @@ namespace NextWandering
         }
     }
 
+    FHaulDestination FHaulWorld::Destination(int truck, const glm::vec3& groundPos) const
+    {
+        const auto* here = SiteAt(groundPos);
+        return book_.Destination(truck, here ? here->Id : std::string_view{});
+    }
+
     void FHaulWorld::BuildHud(FHaulHud& out, int truck, const glm::vec3& playerGround, bool driving, float speedMs,
                               float maxHaulSpeedMs)
     {
@@ -483,14 +489,15 @@ namespace NextWandering
 
         out.HasTarget = false;
         out.TargetInRange = false;
-        std::string stop = book_.NextStop(truck);
+        const auto destination = Destination(truck, playerGround);
+        const auto& stop = destination.Site;
+        out.TargetTruck = destination.Carrier;
+        out.TargetCargo = destination.Carrier >= 0 ? book_.CargoName(destination.Cargo) : std::string{};
         out.RouteHint.clear();
         if (out.RequiredCount > 0 && !book_.ShiftComplete())
         {
-            const auto* here = SiteAt(playerGround);
-            if (here && here->Id != stop && book_.CanTopUp(truck, here->Id))
+            if (destination.TopUp)
             {
-                stop = here->Id;
                 out.RouteHint = "按 T 再装一件，可一趟送齐";
             }
             else if (stop == "relay3" && !book_.IsDone("west_bridge"))

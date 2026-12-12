@@ -133,7 +133,8 @@ namespace NextWandering::Ui
                 title = c->Title;
                 if (haul.HasTarget)
                 {
-                    nav = haul.TargetInRange ? fmt::format("已到达 {}", haul.TargetName) : fmt::format("前往 {}", haul.TargetName);
+                    nav = haul.TargetTruck >= 0 ? fmt::format("{}在 {}", haul.TargetCargo, haul.TargetName)
+                                                : fmt::format("{} {}", haul.TargetInRange ? "已到达" : "前往", haul.TargetName);
                     dist = haul.TargetInRange ? std::string() : fmt::format("{:.0f} m", haul.TargetDistance);
                 }
             }
@@ -722,7 +723,11 @@ namespace NextWandering::Ui
             // Once the tracked load is complete the depot may offer cargo for another contract.
             const bool leaving = haul.RequiredCount > 0 && !finished && haul.HasTarget && !haul.TargetInRange;
             const bool extraLoad = leaving && haul.PromptAction == EHaulAction::Load && haul.PromptActionable;
-            if (extraLoad)
+            if (haul.TargetTruck >= 0 && haul.PromptAction != EHaulAction::Unload)
+            {
+                DrawPrompt(dl, vp, fmt::format("{}在 {}", haul.TargetCargo, haul.TargetName), "M", "定位车辆", true, "", aSite);
+            }
+            else if (extraLoad)
             {
                 DrawPrompt(dl, vp, fmt::format("下一站 · {}", haul.TargetName), "T", "可选 · " + haul.Prompt,
                            haul.PromptReady, needsStop ? "先停稳" : "", aSite);

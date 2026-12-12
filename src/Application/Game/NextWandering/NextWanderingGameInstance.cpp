@@ -481,7 +481,11 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
                 const int t = haul_.Book().Tracked();
                 return t >= 0 ? haul_.Book().Contracts()[static_cast<size_t>(t)].Id : std::string();
             });
-    reg.Add("nextStop", [this]() -> std::string { return haul_.Book().NextStop(HaulTruck()); });
+    reg.Add("nextStop", [this]() -> std::string
+            {
+                const auto dest = haul_.Destination(HaulTruck(), PlayerGround());
+                return dest.Carrier >= 0 ? fmt::format("truck:{}", dest.Carrier) : dest.Site;
+            });
     reg.Add("activeTruck", [this]() { return static_cast<int64_t>(ActiveTruck()); });
     reg.Add("bayUsed", [this]() { return static_cast<int64_t>(haul_.Book().BayUsedSlots(HaulTruck())); });
     reg.Add("bayCargo", [this]() -> std::string
@@ -1088,8 +1092,10 @@ void NextWanderingGameInstance::HaulInteract()
             if (c == previous && book.Tracked() >= 0 && book.Tracked() != previous)
             {
                 const auto& next = book.Contracts()[static_cast<size_t>(book.Tracked())];
+                const auto dest = haul_.Destination(truck, vehicle_.GroundPosition());
+                const auto action = dest.Carrier >= 0 ? "按 M 定位 " + TruckCode(dest.Carrier) : "前往" + book.SiteName(dest.Site);
                 hud_.Notify(NextWandering::Ui::ENoticeKind::Handoff,
-                            fmt::format("{} · 前往{}", next.Title, book.SiteName(book.NextStop(truck))),
+                            fmt::format("{} · {}", next.Title, action),
                             fmt::format("{}已完成 · {}", def.Title, def.Reward), 7.0f);
                 continue;
             }
@@ -1212,6 +1218,16 @@ void NextWanderingGameInstance::ToggleOrbitalMap()
     // Whatever was held (throttle, a sprint) must not keep acting on the truck or the suit below.
     ClearInputState();
     orbitalMap_.Toggle();
+    if (orbitalMap_.IsOpen())
+    {
+        const int carrier = haul_.Destination(HaulTruck(), PlayerGround()).Carrier;
+        if (carrier >= 0 && IsFleetTruck(carrier))
+        {
+            mapConsole_.Tab = NextWandering::EMapTab::Fleet;
+            mapConsole_.Selected = fmt::format("truck:{}", carrier);
+            orbitalMap_.FlyTo(convoy_.CurrentPose(carrier).Position);
+        }
+    }
 }
 
 int NextWanderingGameInstance::HaulTruck() const
@@ -1254,6 +1270,14 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
         const float stored = static_cast<size_t>(i) < truckFuel_.size() ? truckFuel_[static_cast<size_t>(i)] : -1.0f;
         truck.FuelFraction = live ? vehicle_.FuelLiters() / capacity : (stored < 0.0f ? 1.0f : stored / capacity);
         truck.BayUsed = haul_.Book().BayUsedSlots(i);
+        if (i == out.TargetTruck)
+        {
+            out.HasTarget = true;
+            out.TargetName = truck.Code;
+            out.TargetPosition = pos;
+            out.TargetDistance = glm::length(glm::vec2(pos.x - out.PlayerPosition.x, pos.z - out.PlayerPosition.z));
+            out.RouteHint = "按 M 定位车辆，按 Enter 接管";
+        }
         out.Trucks.push_back(std::move(truck));
     }
 }

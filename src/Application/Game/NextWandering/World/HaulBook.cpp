@@ -421,30 +421,53 @@ namespace NextWandering
         }
     }
 
-    std::string FHaulBook::NextStop(int truck) const
+    FHaulDestination FHaulBook::Destination(int truck, std::string_view here) const
     {
         if (State(tracked_) != EContractState::Active)
         {
             return {};
         }
-        const FContractDef& def = contracts_[static_cast<size_t>(tracked_)];
-        for (size_t t = 0; t < def.Tasks.size(); ++t)
+        const auto& tasks = contracts_[static_cast<size_t>(tracked_)].Tasks;
+        FHaulDestination pickup;
+        for (size_t i = 0; i < tasks.size(); ++i)
         {
-            const FTaskDef& task = def.Tasks[t];
-            if (Delivered(tracked_, static_cast<int>(t)) < task.Count && CountInBay(truck, task.Cargo, task.From) > 0)
+            const auto& task = tasks[i];
+            if (Delivered(tracked_, static_cast<int>(i)) >= task.Count)
             {
-                return task.To;
+                continue;
+            }
+            // Finish loading this stop before sending a partially loaded truck away.
+            if (CountInBay(truck, task.Cargo, task.From) > 0)
+            {
+                if (!here.empty() && here != task.To && CanTopUp(truck, here))
+                {
+                    return {std::string(here), -1, true};
+                }
+                return {task.To};
+            }
+            if (!pickup.Site.empty() || pickup.Carrier >= 0)
+            {
+                continue;
+            }
+            if (shiftActive_ && DepotStock(task.From, task.Cargo) == 0)
+            {
+                for (const auto& item : instances_)
+                {
+                    if (item.Where == ECargoLocation::Truck && item.Truck != truck &&
+                        item.Home == task.From && item.Type == task.Cargo)
+                    {
+                        pickup.Carrier = item.Truck;
+                        pickup.Cargo = task.Cargo;
+                        break;
+                    }
+                }
+            }
+            if (pickup.Carrier < 0)
+            {
+                pickup.Site = task.From;
             }
         }
-        for (size_t t = 0; t < def.Tasks.size(); ++t)
-        {
-            const FTaskDef& task = def.Tasks[t];
-            if (Delivered(tracked_, static_cast<int>(t)) < task.Count)
-            {
-                return task.From;
-            }
-        }
-        return {};
+        return pickup;
     }
 
     const std::vector<FBayItem>& FHaulBook::Bay(int truck) const

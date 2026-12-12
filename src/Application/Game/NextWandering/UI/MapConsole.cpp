@@ -644,7 +644,7 @@ namespace NextWandering::Ui
                 {
                     dl->AddCircle(c, Px(17.0f) + Px(4.0f) * pulse, Alpha(col, a * 0.5f), 28, Px(1.5f));
                 }
-                if (tr.Player || hot || sel)
+                if (tr.Player || hot || sel || tr.Index == haul.TargetTruck)
                 {
                     const float capH = Measure(EFont::Caption, "A").y;
                     const ImVec2 lp(c.x + Px(22.0f), c.y - capH * 0.5f);
@@ -766,7 +766,9 @@ namespace NextWandering::Ui
                     : 0.0f;
                 const ImVec2 rc(max.x - Px(42.0f), midY);
                 const float rr = Px(19.0f);
-                const std::string pct = fmt::format("{:.0f}%", frac * 100.0f);
+                const std::string pct = s.Haul.RequiredCount > 0
+                    ? fmt::format("关键 {}/{}", s.Haul.RequiredDone, s.Haul.RequiredCount)
+                    : fmt::format("{:.0f}%", frac * 100.0f);
                 const ImVec2 ps = Measure(EFont::Bold, pct);
                 const ImVec2 ls = Measure(EFont::Bold, s.Haul.Area.Label);
                 const std::string done = fmt::format("{} / {} CONTRACTS", s.Haul.ContractsDone, s.Haul.ContractsTotal);
@@ -1340,6 +1342,10 @@ namespace NextWandering::Ui
                 y = ConsoleInfoRow(dl, x, w, y, "燃料", fmt::format("{:.0f}%", t->FuelFraction * 100.0f),
                                    t->FuelFraction < 0.2f ? Col::Danger : Col::Text, a);
                 y = ConsoleInfoRow(dl, x, w, y, "货舱", fmt::format("{}/{}", t->BayUsed, haul.BayCapacity), Col::Text, a);
+                if (t->Index == haul.TargetTruck)
+                {
+                    y = ConsoleInfoRow(dl, x, w, y, "任务货物", haul.TargetCargo, Col::Nav, a);
+                }
                 if (!t->Active)
                 {
                     y = ConsoleInfoRow(dl, x, w, y, "距离", ConsoleDistance(ConsoleFlatDistance(t->Position, haul.PlayerPosition)),

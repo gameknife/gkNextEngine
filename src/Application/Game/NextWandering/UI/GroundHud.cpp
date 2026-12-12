@@ -174,7 +174,7 @@ namespace NextWandering::Ui
             float y = y0 + pad;
             if (shift)
             {
-                const std::string progress = fmt::format("{}   {} / {}   {}", northSample ? "北风供热" : "西线复通", haul.RequiredDone, haul.RequiredCount,
+                const std::string progress = fmt::format("{}   {} / {}   {}", northSample ? "北风供热" : haul.Area.Code == "S-1" ? "两翼接力" : "西线复通", haul.RequiredDone, haul.RequiredCount,
                                                          complete ? "已交班 · Enter 查看" : "运输中");
                 Text(dl, EFont::Bold, ImVec2(x0 + pad, y), complete ? Col::Ok : Col::Text, progress, a);
                 y += shiftHeight;

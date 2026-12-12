@@ -144,6 +144,7 @@ namespace NextWandering
     {
         int Index = 0;
         std::string Code; // CN171-11
+        std::string RelayStation;
         glm::vec3 Position{0.0f};
         float Heading = 0.0f; // radians on the map: 0 = east, counter-clockwise towards north
         bool Player = false;  // the truck the player drives, or left parked on foot

@@ -16,7 +16,7 @@
 
 namespace NextWandering
 {
-    int FWanderingHud::DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, bool& startShift, bool resume, const std::string& label) const
+    int FWanderingHud::DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, bool& startShift, int resumeIndex, const std::string& label) const
     {
         using namespace Ui;
         const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -55,15 +55,19 @@ namespace NextWandering
         Text(draw, EFont::Bold, ImVec2(left, top + shiftHeight + Px(74.0f)), Col::TextDim, "长镜头与自由运输", 1.0f);
 
         int selected = -1;
+        const auto south = std::find_if(takes.begin(), takes.end(), [](const auto& take) { return take.Id == "antarctic"; });
         if (north != takes.end())
         {
+            const bool resume = resumeIndex >= 0 && resumeIndex < static_cast<int>(takes.size());
+            const bool lastSouth = resume && takes[resumeIndex].Id == "antarctic";
             const ImVec2 min(left, top + Px(78.0f));
-            const ImVec2 max(left + width, min.y + Px(100.0f));
+            const float quickWidth = south != takes.end() && columns == 2 ? Px(265) : 0.0f;
+            const ImVec2 max(left + width - quickWidth, min.y + Px(100.0f));
             ImGui::SetCursorScreenPos(min);
-            if (ImGui::InvisibleButton("##westShift", ImVec2(width, max.y - min.y)))
+            if (ImGui::InvisibleButton("##westShift", ImVec2(max.x - min.x, max.y - min.y)))
             {
                 startShift = true;
-                selected = static_cast<int>(north - takes.begin());
+                selected = resume ? resumeIndex : static_cast<int>(north - takes.begin());
             }
             const bool hovered = ImGui::IsItemHovered();
             if (hovered)
@@ -74,8 +78,23 @@ namespace NextWandering
                                        .Outline = Col::Amber, .AccentBar = Col::Amber});
             Text(draw, EFont::Heading, ImVec2(left + Px(24), min.y + Px(15)), Col::Amber, resume ? "继续运输" : "西线复通", 1.0f);
             TextWrapped(draw, EFont::Body, ImVec2(left + Px(24), min.y + Px(57)), Col::Text,
-                        label, width - Px(48), 1.0f);
+                        label, max.x - min.x - Px(48), 1.0f);
             Keycap(draw, ImVec2(max.x - Px(22) - KeycapWidth("Enter"), min.y + Px(20)), "Enter", 1.0f, hovered);
+            if (quickWidth > 0)
+            {
+                const ImVec2 a(max.x + gap, min.y), b(left + width, max.y);
+                ImGui::SetCursorScreenPos(a);
+                if (ImGui::InvisibleButton("##southShift", ImVec2(b.x - a.x, b.y - a.y)))
+                {
+                    selected = static_cast<int>((lastSouth ? north : south) - takes.begin());
+                    startShift = true;
+                }
+                const bool hot = ImGui::IsItemHovered();
+                if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                Plate(draw, a, b, 1.0f, {.Fill = Mix(Col::PlateRaised, Col::Nav, hot ? 0.22f : 0.09f), .AccentBar = Col::Nav});
+                Text(draw, EFont::Bold, {a.x + Px(20), a.y + Px(18)}, Col::Nav, lastSouth ? "北区 · 西线复通" : "南区 · 两翼接力", 1);
+                KeyHint(draw, {a.x + Px(20), a.y + Px(55)}, lastSouth ? "PgUp" : "PgDn", lastSouth ? "进入北区" : "进入南区", 1);
+            }
         }
         for (int i = 0; i < static_cast<int>(takes.size()); ++i)
         {
@@ -171,12 +190,14 @@ namespace NextWandering
         const float cy = origin.y + vp->Size.y * 0.5f;
         const float bottom = origin.y + vp->Size.y;
         const float right = origin.x + vp->Size.x;
+        const bool south = s.Haul.Area.Code == "S-1";
         if (s.Flying)
         {
             const float bar = vp->Size.y * 0.105f;
             dl->AddRectFilled(origin, ImVec2(right, origin.y + bar), IM_COL32(7, 12, 18, 255));
             dl->AddRectFilled(ImVec2(origin.x, bottom - bar), ImVec2(right, bottom), IM_COL32(7, 12, 18, 255));
-            const char* place = northSample ? (s.FlightProgress < 0.5f ? "北风线 · 运输完成" : "风标站 · 气象数据已接通") : s.FlightProgress < 0.32f ? "西线钢桥 · 已通车"
+            const char* place = south ? (s.FlightProgress < 0.28f ? "西翼吊装台 · 双环就位" :
+                s.FlightProgress < 0.75f ? "井沿照明 · 恢复供电" : "东翼变电站 · 供电正常") : northSample ? (s.FlightProgress < 0.5f ? "北风线 · 运输完成" : "风标站 · 气象数据已接通") : s.FlightProgress < 0.32f ? "西线钢桥 · 已通车"
                               : s.FlightProgress < 0.68f ? "西脊山路 · 冰河浅滩" : "西脊观测站 · 值守中";
             Text(dl, EFont::Bold, ImVec2(origin.x + Px(34), bottom - bar * 0.5f - Px(12)), Col::Text, place, 1.0f);
             const float w = KeyHintWidth("Space", "跳过");
@@ -194,21 +215,21 @@ namespace NextWandering
         dl->AddRectFilled(origin, ImVec2(right, bottom), IM_COL32(6, 13, 22, 45));
         Plate(dl, ImVec2(x, y), ImVec2(x + width, y + Px(360)), 1.0f,
               FPlateStyle{.Fill = IM_COL32(12, 19, 28, 243), .Outline = Alpha(Col::Amber, 0.7f), .Chamfer = 16.0f});
-        Caption(dl, ImVec2(left, y + Px(25)), Col::Amber, northSample ? "FR-08   /   SHIFT REPORT" : "N-017   /   SHIFT REPORT", 1.0f);
-        Text(dl, EFont::Heading, ImVec2(left, y + Px(52)), Col::Text, northSample ? "北风线 · 交班完成" : "西线复通 · 交班完成", 1.0f);
+        Caption(dl, ImVec2(left, y + Px(25)), Col::Amber, northSample ? "FR-08   /   SHIFT REPORT" : south ? "S-1   /   SHIFT REPORT" : "N-017   /   SHIFT REPORT", 1.0f);
+        Text(dl, EFont::Heading, ImVec2(left, y + Px(52)), Col::Text, northSample ? "北风线 · 交班完成" : south ? "两翼接力 · 交班完成" : "西线复通 · 交班完成", 1.0f);
         const auto& h = s.Haul;
         const int remaining = h.ContractsTotal - h.ContractsDone;
         const auto progress = northSample ? "北风堆场   /   风标气象站      280 m" : fmt::format("关键合同  {}/{}     全区合同  {}/{}", h.RequiredDone, h.RequiredCount,
                                           h.ContractsDone, h.ContractsTotal);
         Text(dl, EFont::Body, ImVec2(left, y + Px(98)), Col::TextDim, progress, 1.0f);
         SegmentMeter(dl, ImVec2(left, y + Px(133)), ImVec2(end, y + Px(141)), 1.0f, h.RequiredCount, Col::Ok, 1.0f);
-        Text(dl, EFont::Bold, ImVec2(left, y + Px(163)), Col::Text, northSample ? "蓄热炉已点燃，风标站恢复值守" : "中继台供油 · 钢桥通车 · 西脊恢复值守", 1.0f);
+        Text(dl, EFont::Bold, ImVec2(left, y + Px(163)), Col::Text, northSample ? "蓄热炉已点燃，风标站恢复值守" : south ? "双环就位 · 井沿复电 · 排土场开放补给" : "中继台供油 · 钢桥通车 · 西脊恢复值守", 1.0f);
         const auto next = northSample ? "已交付 1 车蓄热矿料 · 补给点已开放" : remaining > 0 ? fmt::format("还有 {} 份委托，按 M 打开合同板继续运输", remaining)
-                                        : std::string("北区合同全部完成");
+                                        : std::string(south ? "南区合同全部完成" : "北区合同全部完成");
         Text(dl, EFont::Body, ImVec2(left, y + Px(208)), Col::Nav, next, 1.0f);
         Text(dl, EFont::Body, ImVec2(left, y + Px(242)), Col::TextDim, northSample ? "独立试驾 · 关闭后重置" : s.SaveLabel, 1.0f);
         dl->AddLine(ImVec2(left, y + Px(282)), ImVec2(end, y + Px(282)), Col::Hairline);
-        const FKeyHintItem keys[] = {{"Enter", northSample ? "查看风标站" : "查看西线现场"}, {"Esc", s.Map.Progress > 0 ? "返回全图" : "继续运输"}};
+        const FKeyHintItem keys[] = {{"Enter", northSample ? "查看风标站" : south ? "查看井沿灯带" : "查看西线现场"}, {"Esc", s.Map.Progress > 0 ? "返回全图" : "继续运输"}};
         KeyStrip(dl, x + width * 0.5f, y + Px(305), keys, 1.0f, false);
     }
 

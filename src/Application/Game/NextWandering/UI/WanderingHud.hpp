@@ -111,7 +111,7 @@ namespace NextWandering
     class FWanderingHud
     {
     public:
-        int DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, bool& startShift, bool resume, const std::string& label) const;
+        int DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, bool& startShift, int resumeIndex, const std::string& label) const;
 
         // Draws this frame's HUD; returns what the player asked for through it (map console).
         FHudActions Draw(const FHudSnapshot& snapshot);

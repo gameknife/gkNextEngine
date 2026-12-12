@@ -586,6 +586,7 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
                 const auto dest = haul_.Destination(HaulTruck(), PlayerGround());
                 return dest.Carrier >= 0 ? fmt::format("truck:{}", dest.Carrier) : dest.Site;
             });
+    reg.Add("relayTruck", [this]() { return static_cast<int64_t>(RelayTruck()); });
     reg.Add("activeTruck", [this]() { return static_cast<int64_t>(ActiveTruck()); });
     reg.Add("bayUsed", [this]() { return static_cast<int64_t>(haul_.Book().BayUsedSlots(HaulTruck())); });
     reg.Add("bayCargo", [this]() -> std::string
@@ -1211,6 +1212,12 @@ void NextWanderingGameInstance::HaulInteract()
                             "风标站开始回传气象数据，按 Enter 查看交班记录", 8.0f);
                 return;
             }
+            if (IsAntarcticTake())
+            {
+                hud_.Notify(NextWandering::Ui::ENoticeKind::Milestone, "两翼接力 · 交班完成",
+                            "井沿复电，衬砌转入连续作业。停车按 Enter 查看交班记录", 8.0f);
+                return;
+            }
             hud_.Notify(NextWandering::Ui::ENoticeKind::Milestone, "西线复通 · 交班完成",
                         "西脊收到，已恢复值守。停车按 Enter 查看交班记录", 8.0f);
             return;
@@ -1227,6 +1234,13 @@ void NextWanderingGameInstance::HaulInteract()
             {
                 const auto& next = book.Contracts()[static_cast<size_t>(book.Tracked())];
                 const auto dest = haul_.Destination(truck, vehicle_.GroundPosition());
+                const int relay = RelayTruck();
+                if (relay >= 0)
+                {
+                    hud_.Notify(NextWandering::Ui::ENoticeKind::Handoff, "第二环 · 西翼空车可接力",
+                                "按 M 定位 " + TruckCode(relay) + "，或原车沿外环返回总库", 8.0f);
+                    continue;
+                }
                 const auto action = dest.Carrier >= 0 ? "按 M 定位 " + TruckCode(dest.Carrier) : "前往" + book.SiteName(dest.Site);
                 hud_.Notify(NextWandering::Ui::ENoticeKind::Handoff,
                             fmt::format("{} · {}", next.Title, action),
@@ -1371,7 +1385,8 @@ void NextWanderingGameInstance::ToggleOrbitalMap()
     orbitalMap_.Toggle();
     if (orbitalMap_.IsOpen())
     {
-        const int carrier = haul_.Destination(HaulTruck(), PlayerGround()).Carrier;
+        const int cargoTruck = haul_.Destination(HaulTruck(), PlayerGround()).Carrier;
+        const int carrier = cargoTruck >= 0 ? cargoTruck : RelayTruck();
         if (carrier >= 0 && IsFleetTruck(carrier))
         {
             mapConsole_.Tab = NextWandering::EMapTab::Fleet;
@@ -1379,6 +1394,40 @@ void NextWanderingGameInstance::ToggleOrbitalMap()
             orbitalMap_.FlyTo(convoy_.CurrentPose(carrier).Position);
         }
     }
+}
+
+int NextWanderingGameInstance::RelayTruck(std::string* station) const
+{
+    const auto& book = haul_.Book();
+    if (!sceneReady_ || !IsAntarcticTake() || !book.RequiredCount() || PlayerGround().x <= 0 ||
+        book.Tracked() < 0 || book.Contracts()[book.Tracked()].Id != "lining_second" ||
+        book.Destination(HaulTruck()).Site != "depot") return -1;
+
+    const auto* depot = haul_.FindSite("depot");
+    if (!depot) return -1;
+    int best = -1;
+    float bestDistance = 1.0e9f;
+    for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
+    {
+        if (!IsFleetTruck(i) || i == HaulTruck() || book.BayUsedSlots(i)) continue;
+        const float fuel = truckFuel_[i];
+        if (fuel >= 0 && fuel < vehicle_.FuelCapacity() * 0.2f) continue;
+        const auto pos = convoy_.CurrentPose(i).Position;
+        const float distance = glm::distance(pos, depot->Position);
+        if (distance >= bestDistance) continue;
+        for (const std::string_view id : {"garage", "depot", "rim_lift"})
+        {
+            const auto* site = haul_.FindSite(id);
+            // Dispatch parking extends beyond the service circle.
+            if (!site || glm::distance(pos, site->Position) > (id == "garage" ? 46.0f : site->Radius))
+                continue;
+            best = i;
+            bestDistance = distance;
+            if (station) *station = book.SiteName(id);
+            break;
+        }
+    }
+    return best;
 }
 
 int NextWanderingGameInstance::HaulTruck() const
@@ -1409,8 +1458,14 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
                                          : "持续打滑 · 松油门，靠近锚点按住 F 绞收";
     }
     out.ShowMap = orbitalMap_.IsVisible();
+    if (out.ShowMap && IsAntarcticTake())
+    {
+        for (auto& p : out.Route) p.y = levelIndex_.SampleGroundHeight(p.x, p.z, orbitalMap_.GroundY());
+    }
     out.PlayerOnFoot = (mode_ == EMode::Foot);
     out.Trucks.clear();
+    std::string relayStation;
+    const int relay = RelayTruck(&relayStation);
     const int active = ActiveTruck();
     for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
     {
@@ -1433,6 +1488,11 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
         const float stored = static_cast<size_t>(i) < truckFuel_.size() ? truckFuel_[static_cast<size_t>(i)] : -1.0f;
         truck.FuelFraction = live ? vehicle_.FuelLiters() / capacity : (stored < 0.0f ? 1.0f : stored / capacity);
         truck.BayUsed = haul_.Book().BayUsedSlots(i);
+        if (i == relay)
+        {
+            truck.RelayStation = relayStation;
+            out.RouteHint = "M 接管西翼空车 " + truck.Code + " · 也可原车返回";
+        }
         if (i == out.TargetTruck)
         {
             out.HasTarget = true;
@@ -2344,10 +2404,10 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
         {
             bool startShift = false;
             const int selected = hud_.DrawMapSelection(config_.Takes, !GetEngine().GetSceneLoadError().empty(), startShift,
-                !store_.Blocked() && store_.Find(store_.LastTake()), SaveLabel());
+                !store_.Blocked() && store_.Find(store_.LastTake()) ? config_.FindTake(store_.LastTake()) : -1, SaveLabel());
             if (selected >= 0)
             {
-                LoadTake(startShift ? config_.FindTake(store_.LastTake()) : selected, {}, startShift);
+                LoadTake(selected, {}, startShift);
             }
         }
         return {Runtime::EUiDeveloperLayer::Console};
@@ -2601,12 +2661,18 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     }
     if (!sceneReady_)
     {
+        if (!loadingTake_ && down && !repeat && (key == SDLK_PAGEDOWN || key == SDLK_PAGEUP))
+        {
+            const int area = config_.FindTake(key == SDLK_PAGEDOWN ? "antarctic" : "surface");
+            if (area >= 0) LoadTake(area, {}, true);
+            return true;
+        }
         if (!loadingTake_ && down && !repeat && (key == SDLK_RETURN || key == SDLK_KP_ENTER))
         {
-            const int north = config_.FindTake(store_.LastTake());
-            if (north >= 0)
+            const int resume = config_.FindTake(store_.LastTake());
+            if (resume >= 0)
             {
-                LoadTake(north, {}, true);
+                LoadTake(resume, {}, true);
                 return true;
             }
         }

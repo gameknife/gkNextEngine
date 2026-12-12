@@ -1,6 +1,7 @@
 {
   "bayCapacity": 4,
   "garage": "garage",
+  "shift": {"required": ["lining_ring", "rim_power", "muck_first", "lining_second"]},
   "beaconContracts": ["lining_ring", "lining_second"],
   "area": {
     "code": "S-1",
@@ -53,7 +54,7 @@
       "system": "lining",
       "title": "第一环井壁环片",
       "brief": "竖井又往下掘了一段，井壁要赶在冻胀前衬砌。把两块环片从物资总库运到西井口吊装台。",
-      "reward": "吊装台起吊首环，井口信标亮起",
+      "reward": "吊装台起吊首环，总库还留有两块环片",
       "tasks": [ { "cargo": "lining", "count": 2, "from": "depot", "to": "rim_lift" } ]
     },
     {
@@ -61,7 +62,7 @@
       "system": "power",
       "title": "井口复电",
       "brief": "东井口变电站的主变烧了，东侧井沿一片漆黑。从总库运一台箱式变压器和一盘高压电缆过去。",
-      "reward": "东井口照明塔全部点亮",
+      "reward": "井沿照明恢复，第二环可开工",
       "tasks": [
         { "cargo": "transformer", "count": 1, "from": "depot", "to": "substation" },
         { "cargo": "cable", "count": 1, "from": "depot", "to": "substation" }

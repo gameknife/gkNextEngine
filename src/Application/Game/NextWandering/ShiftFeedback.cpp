@@ -78,8 +78,9 @@ void NextWanderingGameInstance::UpdateDriveAudio(float dt, bool driving)
 
 void NextWanderingGameInstance::OpenReview()
 {
-    if (review_.Open() || !haul_.Book().ShiftComplete() || !haul_.FindSite(NextWandering::northSample ? "yard" : "bridge_w") ||
-        !haul_.FindSite(NextWandering::northSample ? "mast" : "ridge_obs"))
+    const char* start = NextWandering::northSample ? "yard" : IsAntarcticTake() ? "rim_lift" : "bridge_w";
+    const char* end = NextWandering::northSample ? "mast" : IsAntarcticTake() ? "substation" : "ridge_obs";
+    if (review_.Open() || !haul_.Book().ShiftComplete() || !haul_.FindSite(start) || !haul_.FindSite(end))
     {
         return;
     }
@@ -153,6 +154,27 @@ void NextWanderingGameInstance::TickReview(float dt)
         const glm::vec3 delta = target - activeCamera_.Position;
         activeCamera_.Rotation = glm::quatLookAtRH(glm::normalize(delta), glm::vec3(0, 1, 0));
         activeCamera_.FovDeg = 48.0f;
+        activeCamera_.FocalDistance = glm::length(delta);
+    }
+    else if (IsAntarcticTake())
+    {
+        // Follow the outside of the rim; a straight chord cuts across the open shaft.
+        const auto lift = haul_.FindSite("rim_lift")->Position;
+        const auto power = haul_.FindSite("substation")->Position;
+        const float t = review_.Playing() ? glm::smoothstep(0.06f, 0.96f, review_.Time / review_.duration) : 1.0f;
+        const float rise = std::sin(t * 3.14159265f);
+        const auto point = [&](float f)
+        {
+            const auto p = glm::mix(lift, power, f);
+            return p + glm::vec3(0, 0, 960 * f * (1 - f));
+        };
+        // Turn back towards the live circuit as the camera reaches the east wing.
+        const float turn = glm::smoothstep(0.70f, 1.0f, t);
+        activeCamera_.Position = point(t) + glm::vec3(-74 + 135 * turn, 52 + 106 * rise, 78 + 130 * rise);
+        const auto target = point(std::min(1.0f, t + 0.12f * rise)) + glm::vec3(-76 * turn, 16, -15);
+        const auto delta = target - activeCamera_.Position;
+        activeCamera_.Rotation = glm::quatLookAtRH(glm::normalize(delta), glm::vec3(0, 1, 0));
+        activeCamera_.FovDeg = 53.0f;
         activeCamera_.FocalDistance = glm::length(delta);
     }
     else

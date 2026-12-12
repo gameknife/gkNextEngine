@@ -33,7 +33,7 @@ namespace NextWandering
             const char* Label = nullptr;
         };
 
-        void GuideNorth(FHaulHud& hud, const glm::vec3& ground, std::string_view contract,
+        void GuideRoad(FHaulHud& hud, const glm::vec3& ground, std::string_view contract,
                         std::string_view stop, bool bridgeOpen)
         {
             const glm::vec2 pos(ground.x, -ground.z);
@@ -75,7 +75,72 @@ namespace NextWandering
             };
 
             std::span<const FTurn> road;
-            if (contract == "first_flint")
+            // S-1 follows the service roads and the 2,175 m haul ring outside the pit.
+            static constexpr FTurn yard[] = {{-1075,3850}, {-1128,3962,"调度站出口 · 西北上坡"}, {-1196,4086}};
+            static constexpr FTurn lift[] = {{-1196,4086}, {-1010,4072,"井沿岔路 · 沿外侧向东"}, {-799,4022}};
+            static constexpr FTurn back[] = {{-799,4022}, {-1010,4072,"向西返回总库"}, {-1196,4086}};
+            static constexpr FTurn power[] = {
+                {-1196,4086}, {-1088,4116,"驶入外环 · 向东"}, {-919,4029}, {-744,3956}, {-563,3899},
+                {-378,3858}, {-190,3833}, {0,3825,"避让车流 · 沿环道向东"}, {190,3833}, {378,3858},
+                {563,3899}, {744,3956}, {919,4029,"东翼路口 · 向东北"}, {1088,4116}, {1130,4191}
+            };
+            static constexpr FTurn loader[] = {{1130,4191}, {1010,4060,"向西南 · 注意深雪"}, {918,3938}};
+            static constexpr FTurn climb[] = {{918,3938}, {1120,3905,"坡下黑冰 · 提前减速"},
+                                              {1330,3880,"满载上坡 · 低挡全驱"}, {1500,3890}, {1631,3912}};
+            static constexpr FTurn crossToLoader[] = {
+                {-799,4022}, {-744,3956,"驶入外环 · 向东"}, {-563,3899}, {-378,3858}, {-190,3833},
+                {0,3825,"避让车流 · 沿环道向东"}, {190,3833}, {378,3858}, {563,3899},
+                {744,3956,"东翼出口 · 靠右进装车站"}, {918,3938}
+            };
+            static const auto returning = []()
+            {
+                std::vector<FTurn> path(std::rbegin(climb), std::rend(climb));
+                path.insert(path.end(), std::rbegin(power) + 2, std::rend(power));
+                for (auto& turn : path) turn.Label = nullptr;
+                return path;
+            }();
+            if (hud.Area.Code == "S-1")
+            {
+                hud.GullyWarning = false;
+                if (stop == "depot")
+                {
+                    if (pos.x > 0 || (pos.y < 3910 && pos.x > -800))
+                    {
+                        road = returning;
+                        hud.RouteHint = "沿外环向西返回物资总库";
+                    }
+                    else if (pos.x > -1020 || pos.y > 4000) road = back;
+                    else road = yard;
+                    if (hud.RouteHint.empty())
+                    {
+                        hud.RouteHint = contract == "rim_power" ? "回总库装变压器与电缆" :
+                            contract == "lining_ring" || contract == "lining_second" ? "前往西翼总库 · 环片两块装满一车" :
+                            "前往西翼总库取货";
+                    }
+                }
+                else if (stop == "rim_lift")
+                {
+                    road = lift;
+                    hud.RouteHint = "沿井沿向东 · 送达吊装台";
+                }
+                else if (stop == "substation" && contract == "rim_power")
+                {
+                    road = power;
+                    hud.RouteHint = "沿外环跨翼 · 给施工车让行";
+                }
+                else if (stop == "loader" && contract == "muck_first")
+                {
+                    if (pos.x < 860) road = crossToLoader;
+                    else road = loader;
+                    hud.RouteHint = "东翼装渣 · 需空出四格";
+                }
+                else if (stop == "dump")
+                {
+                    road = climb;
+                    hud.RouteHint = "黑冰前减速 · 满载爬升 79 米";
+                }
+            }
+            else if (contract == "first_flint")
             {
                 if (stop == "loader")
                 {
@@ -482,7 +547,12 @@ namespace NextWandering
             {
                 if (trucks_[t].OreLoad)
                 {
-                    const bool loaded = film || book_.BayHas(static_cast<int>(t), book_.ConvoyCargo());
+                    const auto& bay = book_.Bay(static_cast<int>(t));
+                    const bool loaded = film || std::any_of(bay.begin(), bay.end(), [this](const FBayItem& item)
+                    {
+                        const auto* type = book_.CargoType(item.Type);
+                        return type && type->Bulk;
+                    });
                     Assets::NodeUtils::SetVisibleRecursive(trucks_[t].OreLoad, groundVisible && loaded);
                 }
             }
@@ -660,7 +730,7 @@ namespace NextWandering
             }
             else
             {
-                GuideNorth(out, playerGround, book_.Contracts()[book_.Tracked()].Id, stop, book_.IsDone("west_bridge"));
+                GuideRoad(out, playerGround, book_.Contracts()[book_.Tracked()].Id, stop, book_.IsDone("west_bridge"));
                 if (out.GullyWarning)
                 {
                     out.RouteHint = "西桥已断 · 沟深坡陡，建议绕行东谷";

@@ -841,6 +841,77 @@ TEST_CASE("North shift review can skip, replay and finish above the station", "[
     CHECK(glm::distance(review.Camera(bridge, ridge).Position, ridge) < 55.0f);
 }
 
+TEST_CASE("South shift permits relay, reverse order and optional work", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FHaulBook book;
+    std::vector<uint8_t> bytes;
+    Utilities::Package::FPackageFileSystem files(Utilities::Package::EPM_OsFile);
+    REQUIRE(files.LoadFile("assets/configs/nextwandering/contracts_antarctic.json", bytes));
+    REQUIRE(book.LoadJson(std::string(bytes.begin(), bytes.end())));
+    REQUIRE(book.RequiredCount() == 0);
+    REQUIRE(book.BeginShift());
+    REQUIRE(book.RequiredCount() == 4);
+    REQUIRE(book.Tracked() == book.FindContract("lining_ring"));
+    REQUIRE(book.BayUsedSlots(0) == 0);
+    for (int i = 0; i < 4; ++i) book.AddCargoInstance("lining", "depot", i);
+    for (int i = 0; i < 2; ++i) book.AddCargoInstance("pipe", "depot", i);
+    book.AddCargoInstance("transformer", "depot", 0);
+    book.AddCargoInstance("cable", "depot", 0);
+    const auto supply = [&](int truck, const char* site)
+    {
+        REQUIRE(book.Interact(truck, "depot").Ok);
+        REQUIRE(book.CanTopUp(truck, "depot"));
+        REQUIRE(book.Interact(truck, "depot").Ok);
+        REQUIRE(book.Interact(truck, site).Ok);
+    };
+    const auto dump = [&]()
+    {
+        REQUIRE(book.Interact(0, "loader").Ok);
+        CHECK(book.BayUsedSlots(0) == 4);
+        CHECK(book.BayHas(0, "muck_bulk"));
+        REQUIRE(book.Interact(0, "dump").Ok);
+        CHECK(book.BayUsedSlots(0) == 0);
+    };
+    book.SetTracked(book.FindContract("thaw_heat"));
+    supply(0, "thaw");
+    CHECK(book.RequiredDone() == 0);
+    supply(0, "rim_lift");
+    CHECK(book.DepotStock("depot", "lining") == 2);
+    supply(0, "substation");
+    REQUIRE(book.Tracked() == book.FindContract("muck_first"));
+    SECTION("Leave the full truck east and work from another vehicle")
+    {
+        REQUIRE(book.Interact(0, "loader").Ok);
+        book.SetTracked(book.FindContract("lining_second"));
+        REQUIRE(book.Interact(1, "depot").Ok);
+        REQUIRE(book.Interact(1, "depot").Ok);
+        CHECK(book.BayUsedSlots(1) == 4);
+        CHECK(book.BayUsedSlots(0) == 4);
+        CHECK(book.Destination(0).Carrier == 1);
+        REQUIRE(book.Interact(1, "rim_lift").Ok);
+        CHECK_FALSE(book.ShiftComplete());
+        REQUIRE(book.Interact(0, "dump").Ok);
+    }
+    SECTION("Finish the second ring first with the same truck")
+    {
+        book.SetTracked(book.FindContract("lining_second"));
+        supply(0, "rim_lift");
+        CHECK_FALSE(book.ShiftComplete());
+        dump();
+    }
+    SECTION("Follow the dispatch order")
+    {
+        dump();
+        CHECK_FALSE(book.ShiftComplete());
+        CHECK(book.Tracked() == book.FindContract("lining_second"));
+        supply(1, "rim_lift");
+    }
+    CHECK(book.ShiftComplete());
+    CHECK(book.RequiredDone() == 4);
+    CHECK(book.DoneCount() == 5);
+}
+
 TEST_CASE("North shift dispatch follows cargo and counts required contracts only", "[Unit][NextWandering]")
 {
     using namespace NextWandering;

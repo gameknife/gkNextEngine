@@ -184,6 +184,12 @@ void NextWanderingGameInstance::UpdateAntarcticStageVisuals(float shotTime, bool
             1.0f - glm::smoothstep(0.0f, NextWandering::ShotStages::kWeatherHandoffSeconds, weatherHandoffSeconds_);
         handoffFog_.BlendInto(scene.GetEnvSettings(), weight);
     }
+    if (review_.Open())
+    {
+        auto& air = scene.GetEnvSettings().Atmosphere;
+        air.FogDensity *= 0.28f;
+        air.FogMaxOpacity *= 0.45f;
+    }
     shotPlasma_ = showEarth ? Antarctic::Plasma(shotTime, earthCenter, levelIndex_.EarthRadius, earthPoleAxis_,
                                                 antarcticIgniteDir_)
                             : NextWandering::FShotPlasma{};

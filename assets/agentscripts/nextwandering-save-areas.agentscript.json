@@ -35,7 +35,7 @@
     {"type":"wait-until","query":"game.mode","op":"eq","value":"drive","timeoutMs":120000,"fatal":true},
     {"type":"wait-frames","n":42,"readyQuery":"scene.ready","timeoutMs":120000},
     {"type":"assert","query":"game.areaCode","op":"eq","value":"S-1","fatal":true},
-    {"type":"assert","query":"game.tracked","op":"eq","value":"muck_first","fatal":true},
+    {"type":"assert","query":"game.tracked","op":"eq","value":"lining_ring","fatal":true},
     {"type":"assert","query":"game.contractsDone","op":"eq","value":0,"fatal":true},
     {"type":"screenshot","out":"screenshots/nw_save_south","ui":true},
     {"type":"cvar","name":"nw.debugWarp","set":"loader"},

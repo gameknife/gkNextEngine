@@ -148,7 +148,11 @@ function wa_arc_loop(R, a0, a1, lane_off = 10, n = 18) =
     );
 
 // ---- 4.1 四条同心超宽 3D 多车道平行车辙矿区大公路 + 西南进场坡道与南北联络道 ----
-for (road = [[2088, -142, -38, 44, 0], [2175, -142, -38, 38, 1], [2340, -138, -42, 44, 2], [2520, -130, -50, 46, 3]])
+// The east climb intersects two haul lanes. Keep the graded terrain at
+// those junctions, without the constant-height decorative decks across the slope.
+for (road = [[2088, -142, -38, 44, 0], [2175, -142, -38, 38, 1],
+             [2340, -138, -68, 44, 2], [2340, -62, -42, 44, 2],
+             [2520, -130, -60, 46, 3], [2520, -54, -50, 46, 3]])
     let (R = road[0], amin = road[1], amax = road[2], w = road[3], rseed = road[4], step = 12)
     for (a0 = [amin : step : amax - 1])
         let (a1 = min(amax, a0 + step), am = (a0 + a1) / 2,
@@ -221,8 +225,9 @@ for (cv = [[-360, 3660, 82, 220], [310, 3735, -76, 210], [-520, 3830, 48, 240], 
         we_bldg_conveyor(length = cv[3], slope = 4, pier = 18, winch = false, flow = 4.5);
 
 // ---- 4.4 川流不息运转中的巨型矿卡车队（46 辆沿 4 条闭合矿道环线动态行驶 + 22 辆装卸待命！） ----
-MINE_LOOP_R1 = wa_flat(wa_arc_loop(2520, -128, -52, lane_off = 11, n = 22));  // 外环矿道（32 s 画面底缘大公路）
-MINE_LOOP_R2 = wa_flat(wa_arc_loop(2340, -134, -46, lane_off = 10, n = 24));  // 中环矿道（1 号/2 号机之间主动脉）
+// Turn back before the spoil climb, spacing traffic evenly on the shorter loops.
+MINE_LOOP_R1 = wa_flat(wa_arc_loop(2520, -128, -61, lane_off = 11, n = 22));  // 外环矿道（32 s 画面底缘大公路）
+MINE_LOOP_R2 = wa_flat(wa_arc_loop(2340, -134, -69, lane_off = 10, n = 24));  // 中环矿道（1 号/2 号机之间主动脉）
 MINE_LOOP_R3 = wa_flat(wa_arc_loop(2175, -138, -42, lane_off =  9, n = 24));  // 内环井沿矿道
 MINE_LOOP_RIM = wa_flat(wa_arc_loop(2085, -136, -44, lane_off = 14, n = 22)); // 井口大环堤双向施工车流（35 s 前景！）
 MINE_LOOP_SW = wa_flat([
@@ -232,10 +237,10 @@ MINE_LOOP_SW = wa_flat([
 
 for (k = [0 : 15])
     wa_mine_hauler(seed = 100 + k, loaded = k % 2 == 0, scale_k = 1.18,
-                   anim_route = MINE_LOOP_R1, anim_speed = 13.5, anim_phase = k * 410, anim_ground = "terrain");
+                   anim_route = MINE_LOOP_R1, anim_speed = 13.5, anim_phase = k * (2 * 2520 * 67 * PI / 180 + 44) / 16, anim_ground = "terrain");
 for (k = [0 : 17])
     wa_mine_hauler(seed = 200 + k, loaded = k % 2 == 1, scale_k = 1.15,
-                   anim_route = MINE_LOOP_R2, anim_speed = 14.5, anim_phase = k * 385 + 90, anim_ground = "terrain");
+                   anim_route = MINE_LOOP_R2, anim_speed = 14.5, anim_phase = k * (2 * 2340 * 65 * PI / 180 + 40) / 18 + 90, anim_ground = "terrain");
 for (k = [0 : 15])
     wa_mine_hauler(seed = 300 + k, loaded = k % 2 == 0, scale_k = 1.12,
                    anim_route = MINE_LOOP_R3, anim_speed = 13.0, anim_phase = k * 420 + 180, anim_ground = "terrain");
@@ -368,6 +373,16 @@ translate([SITE_SUB[1], SITE_SUB[2], SITE_SUB[3]]) rotate([0, 0, SUB_ROT])
     wa_substation();
     nw_state(contract = "rim_power", when = "done") wa_substation_lit();
 }
+// S-1 service circuit. Place the amber markers on the inner shoulder, away from haul traffic.
+nw_state(contract = "rim_power", when = "done")
+    gk_flatten()
+        for (a = [-112 : 1 : -58])
+            let (p = [WA_SHAFT[0], WA_SHAFT[1]] + [cos(a), sin(a)] * 2048)
+                translate([p[0], p[1], wa_ground(p[0], p[1])]) rotate([0, 0, a])
+                {
+                    gk_material([0.18,0.21,0.24]) translate([0,0,4]) cube([0.45,0.45,10], center=true);
+                    gk_material([1,0.52,0.09], emission=7) translate([0,0,9]) cube([0.9,6,1.2], center=true);
+                }
 for (a = [-58, -55, -52, -49])
     let (p = [WA_SHAFT[0], WA_SHAFT[1]] + [cos(a), sin(a)] * 2060)
         translate([p[0], p[1], wa_ground(p[0], p[1])]) rotate([0, 0, a + 180])

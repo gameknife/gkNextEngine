@@ -1294,7 +1294,7 @@ namespace NextWandering::Ui
                 }
                 y += Px(4.0f);
                 const auto& finale = haul.RequiredCount > 0
-                    ? (haul.RequiredDone == haul.RequiredCount ? "西线已复通，可继续接单。" : "完成关键合同即可交班，其余委托可选做。")
+                    ? (haul.RequiredDone == haul.RequiredCount ? "已交班，可继续接单。" : "完成关键合同即可交班，其余委托可选做。")
                     : haul.Area.Finale;
                 y += TextWrapped(dl, EFont::Body, ImVec2(x, y), Col::TextDim, finale, w, a);
                 return y + Px(18.0f) - min.y;
@@ -1369,6 +1369,8 @@ namespace NextWandering::Ui
                 y = ConsoleInfoRow(dl, x, w, y, "燃料", fmt::format("{:.0f}%", t->FuelFraction * 100.0f),
                                    t->FuelFraction < 0.2f ? Col::Danger : Col::Text, a);
                 y = ConsoleInfoRow(dl, x, w, y, "货舱", fmt::format("{}/{}", t->BayUsed, haul.BayCapacity), Col::Text, a);
+                if (!t->RelayStation.empty())
+                    y = ConsoleInfoRow(dl, x, w, y, "接力推荐", t->RelayStation, Col::Nav, a);
                 if (t->Index == haul.TargetTruck)
                 {
                     y = ConsoleInfoRow(dl, x, w, y, "任务货物", haul.TargetCargo, Col::Nav, a);

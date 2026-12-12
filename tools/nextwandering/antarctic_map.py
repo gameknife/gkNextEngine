@@ -82,13 +82,14 @@ HAUL_SITES = [
 HAUL_PAD_UNPAVED = {"stranded"}
 PAD_APRON = 34.0
 # Service roads: polyline, half width. The concentric haul arteries already link the two wings.
+DUMP_ROAD = ([(918.0, 3938.0), (1120.0, 3905.0), (1330.0, 3880.0), (1500.0, 3890.0),
+              (1631.0, 3912.0)], 8.0)
 HAUL_ROADS = [
     ([(-1075.0, 3850.0), (-1128.0, 3962.0), (-1196.0, 4086.0)], 8.0),                       # garage -> depot
     ([(-1196.0, 4086.0), (-1010.0, 4072.0), (-799.0, 4022.0)], 8.0),                        # depot -> rim lift
     ([(-1075.0, 3850.0), (-1010.0, 3800.0), (-880.0, 3752.0), (-720.0, 3700.0),
       (-550.0, 3660.0)], 8.0),                                                              # garage -> thaw station
-    ([(918.0, 3938.0), (1120.0, 3905.0), (1330.0, 3880.0), (1500.0, 3890.0),
-      (1631.0, 3912.0)], 8.0),                                                              # loader -> east dump
+    DUMP_ROAD,
     ([(918.0, 3938.0), (1010.0, 4060.0), (1130.0, 4191.0)], 8.0),                           # loader -> substation
     ([(1130.0, 4191.0), (1310.0, 4345.0), (1499.0, 4501.0)], 7.0),                          # rim road -> survey post
 ]
@@ -142,6 +143,17 @@ def _pad_targets():
 
 def _apply_pads(X, Y, h):
     targets = _pad_targets()
+    # The east spoil climb crosses a mountain flank. Grade along the road, keeping
+    # a full side-tile cell of flat shoulder so both axles see the same crossfall.
+    if X.max() > 1000 and X.min() < 1631:
+        road, half_width = DUMP_ROAD
+        xs, ys = zip(*road)
+        lateral = np.abs(Y - np.interp(X, xs, ys))
+        bed = half_width + FCELL * SIDE_STRIDE
+        blend = smoothstep(1000, 1060, X) * (1 - smoothstep(1570, 1631, X))
+        blend *= 1 - smoothstep(bed, bed + 36, lateral)
+        grade = np.interp(X, [1040, 1590], [targets["loader"], targets["dump"]])
+        h = h + blend * (grade - h)
     for sid, x, y, pr, _, _ in HAUL_SITES:
         d = np.hypot(X - x, Y - y)
         if d.min() > pr + PAD_APRON:

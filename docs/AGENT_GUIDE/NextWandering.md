@@ -10,6 +10,7 @@
 **西线复通试驾**　在无场景参数的首页按 Enter 或点击「西线复通」，直接驾驶满载车从东线出发。
 `contracts.json` 的 `shift.required` 决定推荐顺序和交班条件。首班、架桥、西脊三单完成后仍可自由运输。
 `game.requiredDone`、`game.shiftComplete` 独立于全区进度。进度仅本次有效，切图、重建和重启会重置。
+北区关键路线在 `World/HaulWorld.cpp` 的 `GuideNorth` 里，按 `n017_map.py` 和 `n017_layout.scad` 的东、北坐标选取弯道和具名路口。改路后同步核对这些点。驾驶时只显示前方约 175 m 内的一个地标，偏离建议线超过 65 m 时保留自由驾驶和终点指引。`game.routeHint` 返回左上角实时提示，合同站点仍查 `game.nextStop`。
 数字 1、2 和显式场景参数仍进入原演示。验收见 `nextwandering-shift-north` 和 `nextwandering-cargo-origin`。
 详见[独立游戏设计](../projects/nextwandering/nextwandering-indie-design.md)。
 

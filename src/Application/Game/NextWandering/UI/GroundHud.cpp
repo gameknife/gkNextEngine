@@ -110,7 +110,7 @@ namespace NextWandering::Ui
         }
 
         // ---- Top-left: the tracked contract ------------------------------------------------
-        void DrawTracker(ImDrawList* dl, const ImGuiViewport* vp, const FHaulHud& haul, float a)
+        ImVec2 DrawTracker(ImDrawList* dl, const ImGuiViewport* vp, const FHaulHud& haul, float a)
         {
             const FHaulHudContract* c = Tracked(haul);
             const float pad = Px(16.0f);
@@ -196,11 +196,11 @@ namespace NextWandering::Ui
             if (!c)
             {
                 KeyHint(dl, ImVec2(x0 + pad, y), "J", "选择合同", a, Col::TextDim);
-                return;
+                return ImVec2(x0 + w, y0 + h);
             }
             if (!haul.RouteHint.empty())
             {
-                Text(dl, EFont::Body, ImVec2(x0 + pad, y), Col::Text, haul.RouteHint, a);
+                Text(dl, EFont::Body, ImVec2(x0 + pad, y), haul.GullyWarning ? Col::Danger : Col::Amber, haul.RouteHint, a);
                 y += hintHeight;
             }
             for (const FHaulHudTask& t : c->Tasks)
@@ -220,6 +220,7 @@ namespace NextWandering::Ui
                 Text(dl, EFont::Body, ImVec2(x0 + pad + Px(26.0f), y), t.Done ? Col::TextDim : Col::Text, t.Text, a);
                 y += lineBody + Px(5.0f);
             }
+            return ImVec2(x0 + w, y0 + h);
         }
 
         // ---- Top centre: compass strip -----------------------------------------------------
@@ -281,7 +282,9 @@ namespace NextWandering::Ui
             }
             if (haul.HasTarget)
             {
-                float rel = WrapPi(Bearing(cam.Position, haul.TargetPosition) - cam.Heading);
+                const bool turn = !haul.Landmark.empty();
+                const ImU32 colour = turn ? Col::Amber : Col::Nav;
+                float rel = WrapPi(Bearing(cam.Position, turn ? haul.LandmarkPosition : haul.TargetPosition) - cam.Heading);
                 const bool clamped = std::abs(rel) > range * 0.97f;
                 rel = std::clamp(rel, -range * 0.97f, range * 0.97f);
                 const float x = cx + rel * k;
@@ -290,15 +293,15 @@ namespace NextWandering::Ui
                 if (clamped)
                 {
                     const float s = rel > 0.0f ? 1.0f : -1.0f;
-                    dl->AddTriangleFilled(ImVec2(x + s * d, y), ImVec2(x - s * d * 0.4f, y - d), ImVec2(x - s * d * 0.4f, y + d), Alpha(Col::Nav, a));
+                    dl->AddTriangleFilled(ImVec2(x + s * d, y), ImVec2(x - s * d * 0.4f, y - d), ImVec2(x - s * d * 0.4f, y + d), Alpha(colour, a));
                 }
                 else
                 {
-                    dl->AddQuadFilled(ImVec2(x, y - d), ImVec2(x + d, y), ImVec2(x, y + d), ImVec2(x - d, y), Alpha(Col::Nav, a));
+                    dl->AddQuadFilled(ImVec2(x, y - d), ImVec2(x + d, y), ImVec2(x, y + d), ImVec2(x - d, y), Alpha(colour, a));
                 }
-                const std::string dist = fmt::format("{:.0f} M", haul.TargetDistance);
+                const std::string dist = fmt::format("{:.0f} M", turn ? haul.LandmarkDistance : haul.TargetDistance);
                 const float dw = CaptionWidth(dist);
-                Caption(dl, ImVec2(x - dw * 0.5f, top + h + Px(4.0f)), Col::Nav, dist, a);
+                Caption(dl, ImVec2(x - dw * 0.5f, top + h + Px(4.0f)), colour, dist, a);
             }
             // Heading caret.
             dl->AddTriangleFilled(ImVec2(cx - Px(5.0f), top - Px(1.0f)), ImVec2(cx + Px(5.0f), top - Px(1.0f)), ImVec2(cx, top + Px(6.0f)),
@@ -307,21 +310,43 @@ namespace NextWandering::Ui
 
         // ---- World markers -----------------------------------------------------------------
         void DrawObjectiveMarker(ImDrawList* dl, const ImGuiViewport* vp, const glm::mat4& viewProj, const glm::mat4& view,
-                                 const FHaulHud& haul, float a)
+                                 const FHaulHud& haul, ImVec2 trackerEnd, float a)
         {
-            const glm::vec3 world = haul.TargetPosition + glm::vec3(0.0f, 14.0f, 0.0f);
+            const bool turn = !haul.Landmark.empty();
+            const ImU32 colour = turn ? Col::Amber : Col::Nav;
+            const auto& name = turn ? haul.Landmark : haul.TargetName;
+            const glm::vec3 world = (turn ? haul.LandmarkPosition : haul.TargetPosition) + glm::vec3(0.0f, turn ? 6.0f : 14.0f, 0.0f);
             ImVec2 p{};
             if (Project(world, viewProj, vp, p, 0.92f))
             {
                 const float d = Px(10.0f);
+                if (turn && p.x < trackerEnd.x + d)
+                {
+                    p.y = std::max(p.y, trackerEnd.y + d + Px(6.0f));
+                }
                 dl->AddQuadFilled(ImVec2(p.x, p.y - d), ImVec2(p.x + d, p.y), ImVec2(p.x, p.y + d), ImVec2(p.x - d, p.y), Alpha(Col::Plate, a * 0.7f));
-                dl->AddQuad(ImVec2(p.x, p.y - d), ImVec2(p.x + d, p.y), ImVec2(p.x, p.y + d), ImVec2(p.x - d, p.y), Alpha(Col::Nav, a), Px(2.2f));
-                dl->AddCircleFilled(p, Px(2.5f), Alpha(Col::Nav, a), 8);
-                const std::string dist = fmt::format("{:.0f} m", haul.TargetDistance);
-                const ImVec2 ns = Measure(EFont::Bold, haul.TargetName);
-                Text(dl, EFont::Bold, ImVec2(p.x - ns.x * 0.5f, p.y - d - ns.y - Px(4.0f)), Col::Text, haul.TargetName, a, true);
+                dl->AddQuad(ImVec2(p.x, p.y - d), ImVec2(p.x + d, p.y), ImVec2(p.x, p.y + d), ImVec2(p.x - d, p.y), Alpha(colour, a), Px(2.2f));
+                dl->AddCircleFilled(p, Px(2.5f), Alpha(colour, a), 8);
+                const std::string dist = fmt::format("{:.0f} m", turn ? haul.LandmarkDistance : haul.TargetDistance);
+                if (turn)
+                {
+                    const std::string sign = fmt::format("{}  {}", name, dist);
+                    const ImVec2 size = Measure(EFont::Bold, sign);
+                    const float left = std::clamp(p.x - size.x * 0.5f, vp->Pos.x + Px(10.0f),
+                                                  vp->Pos.x + std::max(Px(10.0f), vp->Size.x - size.x - Px(10.0f)));
+                    const float above = p.y - d - size.y - Px(10.0f);
+                    const bool covered = (left < trackerEnd.x + Px(10.0f) && above < trackerEnd.y + Px(6.0f)) ||
+                                         above < vp->Pos.y + Px(78.0f);
+                    const float top = covered ? p.y + d + Px(10.0f) : above;
+                    dl->AddRectFilled(ImVec2(left - Px(8.0f), top - Px(4.0f)),
+                                      ImVec2(left + size.x + Px(8.0f), top + size.y + Px(4.0f)), Alpha(Col::Plate, a), Px(3.0f));
+                    Text(dl, EFont::Bold, ImVec2(left, top), colour, sign, a);
+                    return;
+                }
+                const ImVec2 ns = Measure(EFont::Bold, name);
+                Text(dl, EFont::Bold, ImVec2(p.x - ns.x * 0.5f, p.y - d - ns.y - Px(4.0f)), Col::Text, name, a, true);
                 const ImVec2 ds = Measure(EFont::Body, dist);
-                Text(dl, EFont::Body, ImVec2(p.x - ds.x * 0.5f, p.y + d + Px(3.0f)), Col::Nav, dist, a, true);
+                Text(dl, EFont::Body, ImVec2(p.x - ds.x * 0.5f, p.y + d + Px(3.0f)), colour, dist, a, true);
                 return;
             }
             // Off screen: an arrow on an inset ellipse pointing the way.
@@ -338,7 +363,7 @@ namespace NextWandering::Ui
             const glm::vec2 n(-s.y, s.x);
             const float L = Px(16.0f);
             dl->AddTriangleFilled(tip, ImVec2(tip.x - s.x * L + n.x * L * 0.55f, tip.y - s.y * L + n.y * L * 0.55f),
-                                  ImVec2(tip.x - s.x * L - n.x * L * 0.55f, tip.y - s.y * L - n.y * L * 0.55f), Alpha(Col::Nav, a));
+                                  ImVec2(tip.x - s.x * L - n.x * L * 0.55f, tip.y - s.y * L - n.y * L * 0.55f), Alpha(colour, a));
         }
 
         void DrawWinchAnchors(ImDrawList* dl, const ImGuiViewport* vp, const glm::mat4& viewProj, const FHudSnapshot& s, float a)
@@ -685,12 +710,12 @@ namespace NextWandering::Ui
         const FCameraPose cam = PoseFromView(s.CameraView);
 
         const float aTracker = anim.Fade("ground.tracker", haul.Roaming, 0.25f);
-        DrawTracker(dl, vp, haul, aTracker);
+        const ImVec2 trackerEnd = DrawTracker(dl, vp, haul, aTracker);
         DrawCompass(dl, vp, haul, cam, anim.Fade("ground.compass", s.HasCamera, 0.25f));
 
         if (haul.HasTarget && !haul.TargetInRange && s.HasCamera)
         {
-            DrawObjectiveMarker(dl, vp, viewProj, s.CameraView, haul, anim.Fade("ground.marker", true));
+            DrawObjectiveMarker(dl, vp, viewProj, s.CameraView, haul, trackerEnd, anim.Fade("ground.marker", true));
         }
         if (driving && s.HasCamera)
         {
@@ -736,7 +761,7 @@ namespace NextWandering::Ui
             {
                 DrawCargoPrompt(dl, vp, haul, aSite);
             }
-            else if (leaving && !haul.PromptActionable && (haul.BayUsed == 0 || haul.BayUsed == haul.BayCapacity))
+            else if (leaving && !haul.PromptActionable)
             {
                 DrawPrompt(dl, vp, haul.SiteName, "", fmt::format("下一站 · {}", haul.TargetName), false, "", aSite);
             }

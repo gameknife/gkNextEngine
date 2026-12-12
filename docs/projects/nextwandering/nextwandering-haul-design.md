@@ -203,11 +203,12 @@ CN171 的料斗 `x -4.85..0.72`（车长方向）分 4 个货位，每个约 1.4
   追踪合同的下一站（`Destination`）、地表分类。北区另用真实合同表验证提前架桥、支线完成后回到关键合同、完成三份支线不会交班。
 - `nextwandering-shift-north` 从首页启动，验证同站补装、关键合同进度与全图。装第一段钢梁后留在仓库，装第二段后目标变为断桥。只装一段驶离作业圈也可先交货。
 - `nextwandering-dispatch` 验证双车分运。首车交完火石后在仓库装一段钢梁，开出作业圈。按 `M → 2` 选第二台车，按 `Enter` 接管，按 `B` 回库退掉初装货。用第二台车装走最后一段钢梁并交到北桥头。此时按 `M` 应选中首车，按 `Enter` 后导航回北桥头，送完才通桥。
-- `assets/agentscripts/nextwandering-haul.agentscript.json`（155 步）：上车 → `nw.debugWarp` 传送到中继台卸火石
+- `assets/agentscripts/nextwandering-haul.agentscript.json`（163 步）：上车 → `nw.debugWarp` 传送到中继台卸火石
   （`first_flint` 完成、中继台开放加油）→ 仓库装电缆盘和绝缘子 → E2 电塔交付（`east_power` 完成）→ 全图（2/11）→
   仓库装钢梁后 `B` 救援（货退回仓库、车回车库）→ 断桥状态下从南岸滑下冰蚀沟、`L` + 差速锁蹚深雪、等
   `winchTargetZ` 指向北桥头绞盘桩后挂钩出沟、脱钩后停在北岸 → 两段钢梁送到断桥工地（`west_bridge` 完成）→
-  从北岸开过新钢桥，断言桥面是 `packed_road` 且不掉进沟 → 回长镜头，俯拍立起的电塔和新桥。
+  从北岸开过新钢桥，断言桥面是 `packed_road` 且不掉进沟 → 空车从同一南岸起点以自动挡复跑 70 m → 回长镜头，俯拍立起的电塔和新桥。
+- `nextwandering-west-gully` 验证断桥警告、满载车受阻与持续打滑提示。按 `B` 救援后检查装车站指引，再到站按 `T`，确认恢复 4/4 并重新指向中继台。
 - `nextwandering-console`：轨道全图的选取、拖动、合同 / 车队 / 设施三页（地图变大后焦点和站牌坐标随之变化）。
 - `nextwandering-smoke`、`nextwandering-snow` 继续通过：`gnb validate --all --target NextWandering`。
 

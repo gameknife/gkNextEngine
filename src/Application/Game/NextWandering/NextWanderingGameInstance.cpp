@@ -462,6 +462,12 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("relayDelivered", [this]() { return haul_.Book().IsDone("first_flint"); });
     reg.Add("contractsDone", [this]() { return static_cast<int64_t>(haul_.Book().DoneCount()); });
     reg.Add("requiredDone", [this]() { return static_cast<int64_t>(haul_.Book().RequiredDone()); });
+    reg.Add("routeHint", [this]() -> std::string
+            {
+                NextWandering::FHaulHud hud;
+                FillHaulHud(hud);
+                return hud.RouteHint;
+            });
     reg.Add("shiftComplete", [this]() { return haul_.Book().ShiftComplete(); });
     reg.Add("contractsTotal", [this]() { return static_cast<int64_t>(haul_.Book().Contracts().size()); });
     reg.Add("completed", [this]() -> std::string
@@ -788,7 +794,8 @@ void NextWanderingGameInstance::OnSceneLoaded()
             if (BoardTruck(0))
             {
                 cameraHandoff_.Cancel();
-                PushToast("西桥已断，沿东线绕过矿坑。按 M 查看全图", 7.0f);
+                hud_.Notify(NextWandering::Ui::ENoticeKind::Info, "西桥已断 · 沿东谷绕行",
+                            "W 前进  A / D 转向  S 制动  M 全图", 8.0f);
             }
         }
     }
@@ -956,6 +963,7 @@ void NextWanderingGameInstance::SyncCargoLoad()
 
 bool NextWanderingGameInstance::BoardTruck(int idx)
 {
+    slippingSeconds_ = 0.0f;
     const NextWandering::FTransporterNodeSet* rig = convoy_.GetTransporter(idx);
     if (!rig)
     {
@@ -1116,11 +1124,23 @@ void NextWanderingGameInstance::RecoverToGarage()
         return;
     }
     winch_.Detach();
+    slippingSeconds_ = 0.0f;
     const int returned = haul_.Book().ReturnTruckCargo(truck);
     pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
     vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos, rot);
     haul_.ResetShockTracking();
     SyncCargoLoad();
+    if (returned > 0 && haul_.Book().RequiredCount() > 0)
+    {
+        const auto dest = haul_.Destination(truck, vehicle_.GroundPosition());
+        if (!dest.Site.empty())
+        {
+            hud_.Notify(NextWandering::Ui::ENoticeKind::Warning,
+                        fmt::format("救援完成 · {} 件货物已退回", returned),
+                        fmt::format("到{}停稳，按 T 重新装货", haul_.Book().SiteName(dest.Site)), 8.0f);
+            return;
+        }
+    }
     PushToast(returned > 0 ? fmt::format("救援车已把 CN171 拖回车库，车上 {} 件货物退回原仓库", returned)
                            : std::string("救援车已把 CN171 拖回车库"),
               3.6f);
@@ -1245,6 +1265,18 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
     const bool driving = (mode_ == EMode::Drive && vehicle_.IsActive());
     haul_.BuildHud(out, HaulTruck(), PlayerGround(), driving, driving ? vehicle_.ForwardSpeedMs() : 0.0f,
                    kHaulMaxSpeedMs);
+    if (!out.Landmark.empty())
+    {
+        auto& p = out.LandmarkPosition;
+        p.y = levelIndex_.SampleGroundHeight(p.x, p.z);
+    }
+    if (driving && out.RequiredCount > 0 && slippingSeconds_ >= 2.0f)
+    {
+        const auto& drive = vehicle_.Drivetrain();
+        out.RouteHint = !drive.Awd ? "持续打滑 · 按 Q 开启全轮驱动"
+                        : !drive.DiffLock ? "持续打滑 · 按 1 切低挡，再按 X 锁差速"
+                                         : "持续打滑 · 松油门，靠近锚点按住 F 绞收";
+    }
     out.ShowMap = orbitalMap_.IsVisible();
     out.PlayerOnFoot = (mode_ == EMode::Foot);
     out.Trucks.clear();
@@ -1890,6 +1922,17 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         vehicle_.Tick(dt, physics, levelIndex_.Terrains, driveIn, infiniteFuel_,
                       winchReel && winch_.IsAttached());
         winch_.Tick(dt, physics, vehicle_, winchReel);
+        int spinning = 0;
+        for (size_t i = 0; i < vehicle_.WheelSlips().size(); ++i)
+        {
+            if (vehicle_.WheelContacts()[i] && vehicle_.WheelSlips()[i] > 0.35f)
+            {
+                ++spinning;
+            }
+        }
+        const bool stalled = driveIn.Throttle > 0.0f && !driveIn.Handbrake && !winchReel &&
+                             vehicle_.SpeedKmh() < 5.0f && spinning >= 2;
+        slippingSeconds_ = stalled ? std::min(3.0f, slippingSeconds_ + dt) : std::max(0.0f, slippingSeconds_ - dt * 3.0f);
         UpdateTruckBounds();
 
         glm::vec3 bodyVel(0.0f);

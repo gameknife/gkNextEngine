@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <fmt/format.h>
 
 namespace NextWandering
@@ -22,6 +23,151 @@ namespace NextWandering
         constexpr float kBedFloorZ = 1.79f;
         // Structures that are not there yet are parked this far below the map (colliders included).
         constexpr float kHiddenDepth = 400.0f;
+
+        // Sparse road centres in N-017 authoring coordinates (east, north). Only named
+        // junctions are shown in the chase view. Unnamed bends shape the map line.
+        struct FTurn
+        {
+            float East;
+            float North;
+            const char* Label = nullptr;
+        };
+
+        void GuideNorth(FHaulHud& hud, const glm::vec3& ground, std::string_view contract,
+                        std::string_view stop, bool bridgeOpen)
+        {
+            const glm::vec2 pos(ground.x, -ground.z);
+            hud.GullyWarning = !bridgeOpen && std::abs(pos.x + 301.0f) < 65.0f &&
+                               pos.y > -110.0f && pos.y < 132.0f && stop != "bridge_w";
+            if (!hud.HasTarget || hud.TargetInRange)
+            {
+                return;
+            }
+
+            static constexpr FTurn east[] = {
+                {168,-300}, {222,-284}, {268,-266,"东谷入口 · 向东北"}, {296,-240}, {312,-206},
+                {336,-182}, {372,-178}, {398,-166,"谷口 · 沿弯道向北"}, {410,-138}, {392,-72},
+                {398,-34}, {430,46,"东线电塔 · 继续向北"}, {444,128}, {430,168,"油罐车岔口 · 向西北"},
+                {402,196}, {372,214}, {336,222}, {300,240}, {246,300}, {226,326}, {200,336}
+            };
+            static constexpr FTurn industry[] = {
+                {200,336}, {110,350,"高架传送带 · 向西"}, {-20,352}, {-140,340},
+                {-178,322}, {-201,301,"仓库岔口 · 向北"}, {-212,349}
+            };
+            static constexpr FTurn worksite[] = {
+                {-212,349}, {-201,301,"厂区出口 · 向西南"}, {-240,262}, {-258,226}, {-268,184},
+                {-276,140}, {-292,99,"西脊岔口 · 直行向南"}, {-300,52}
+            };
+            static constexpr FTurn south[] = {
+                {-300,52}, {-301,-2,"新钢桥 · 向南过桥"}, {-290,-80}, {-300,-118}, {-296,-160},
+                {-270,-232}, {-252,-262,"湖区岔口 · 向东"}, {-222,-282}, {-186,-292},
+                {-170,-293,"地表站入口 · 向南"}, {-182,-334}
+            };
+            static constexpr FTurn ridge[] = {
+                {-182,-334}, {-170,-293,"西线入口 · 向西"}, {-222,-282}, {-252,-262}, {-270,-232},
+                {-296,-160}, {-300,-118}, {-290,-80}, {-300,-6,"新钢桥 · 向北过桥"},
+                {-300,52}, {-291,99,"西脊岔口 · 向西上山"}, {-375,137}, {-423,147},
+                {-464,161,"冰河浅滩 · 低挡通过"}, {-500,161}, {-530,199}, {-565,232},
+                {-623,254,"山顶回头弯 · 向南"}, {-640,249}, {-635,230}, {-598,196}
+            };
+            static constexpr FTurn reload[] = {
+                {-182,-334}, {-140,-315}, {-30,-315,"堆场南道 · 向东重装火石矿"}, {96,-315}, {168,-300}
+            };
+
+            std::span<const FTurn> road;
+            if (contract == "first_flint")
+            {
+                if (stop == "loader")
+                {
+                    road = reload;
+                    hud.RouteHint = "到装车站停稳，按 T 重装火石矿";
+                }
+                else
+                {
+                    road = east;
+                    hud.RouteHint = "沿东谷绕行，油罐车处转向西北";
+                }
+            }
+            else if (contract == "west_bridge")
+            {
+                if (stop == "warehouse")
+                {
+                    road = industry;
+                    hud.RouteHint = "沿矿坑北侧向西，进仓库装钢梁";
+                }
+                else
+                {
+                    road = worksite;
+                    hud.RouteHint = "断桥北岸停车交付，切勿下沟";
+                }
+            }
+            else if (contract == "ridge_station")
+            {
+                if (stop == "garage")
+                {
+                    road = south;
+                    hud.RouteHint = "南下取电池和给养各一件";
+                }
+                else
+                {
+                    road = ridge;
+                    hud.RouteHint = "沿西脊山路到观测站";
+                }
+            }
+            if (road.empty())
+            {
+                return;
+            }
+
+            // Project onto the road afresh after a detour, rescue or truck change.
+            float nearest = 1.0e9f;
+            size_t ahead = 0;
+            for (size_t i = 0; i < road.size(); ++i)
+            {
+                const auto& turn = road[i];
+                hud.Route.emplace_back(turn.East, 0.0f, -turn.North);
+                if (i == 0)
+                {
+                    continue;
+                }
+                const glm::vec2 start(road[i - 1].East, road[i - 1].North);
+                const glm::vec2 delta = glm::vec2(turn.East, turn.North) - start;
+                const float t = std::clamp(glm::dot(pos - start, delta) / glm::dot(delta, delta), 0.0f, 1.0f);
+                const float distance = glm::length(pos - start - t * delta);
+                if (distance < nearest)
+                {
+                    nearest = distance;
+                    ahead = i;
+                }
+            }
+            if (nearest > 65.0f)
+            {
+                hud.RouteHint = "按 M 查看建议路线，可自由绕行";
+                return;
+            }
+            for (size_t i = ahead; i < road.size(); ++i)
+            {
+                const auto& turn = road[i];
+                if (!turn.Label)
+                {
+                    continue;
+                }
+                const float dist = glm::length(pos - glm::vec2(turn.East, turn.North));
+                if (dist < 10.0f)
+                {
+                    hud.RouteHint = turn.Label;
+                    break;
+                }
+                if (dist <= 175.0f)
+                {
+                    hud.Landmark = turn.Label;
+                    hud.LandmarkPosition = hud.Route[i];
+                    hud.LandmarkDistance = dist;
+                    hud.RouteHint = fmt::format("{}  {:.0f} m", turn.Label, dist);
+                }
+                break;
+            }
+        }
 
         void CollectBodies(const Assets::Scene& scene, const std::shared_ptr<Assets::Node>& node, NextPhysics* physics,
                            std::vector<std::pair<NextBodyID, FNextPhysicsBody>>& out)
@@ -493,34 +639,6 @@ namespace NextWandering
         const auto& stop = destination.Site;
         out.TargetTruck = destination.Carrier;
         out.TargetCargo = destination.Carrier >= 0 ? book_.CargoName(destination.Cargo) : std::string{};
-        out.RouteHint.clear();
-        if (out.RequiredCount > 0 && !book_.ShiftComplete())
-        {
-            if (destination.TopUp)
-            {
-                out.RouteHint = "按 T 再装一件，可一趟送齐";
-            }
-            else if (stop == "relay3" && !book_.IsDone("west_bridge"))
-            {
-                out.RouteHint = "沿东谷绕行，经过油罐车后转向西北";
-            }
-            else if (stop == "warehouse")
-            {
-                out.RouteHint = "沿矿坑北侧向西，进仓库装两段钢梁";
-            }
-            else if (stop == "bridge_w")
-            {
-                out.RouteHint = "沿西线南下，在断桥北岸交付";
-            }
-            else if (stop == "garage" && book_.IsDone("west_bridge"))
-            {
-                out.RouteHint = "过钢桥向南，取电池和给养各一件";
-            }
-            else if (stop == "ridge_obs")
-            {
-                out.RouteHint = "过钢桥向北，在岔口向西上山";
-            }
-        }
         if (const FSiteMarker* target = stop.empty() ? nullptr : FindSite(stop))
         {
             out.HasTarget = true;
@@ -528,6 +646,27 @@ namespace NextWandering
             out.TargetPosition = target->Position;
             out.TargetDistance = glm::length(glm::vec2(target->Position.x - playerGround.x, target->Position.z - playerGround.z));
             out.TargetInRange = out.TargetDistance <= target->Radius;
+        }
+
+        out.RouteHint.clear();
+        out.Route.clear();
+        out.Landmark.clear();
+        out.GullyWarning = false;
+        if (out.RequiredCount > 0 && !book_.ShiftComplete() && book_.Tracked() >= 0)
+        {
+            if (destination.TopUp)
+            {
+                out.RouteHint = "按 T 再装一件，可一趟送齐";
+            }
+            else
+            {
+                GuideNorth(out, playerGround, book_.Contracts()[book_.Tracked()].Id, stop, book_.IsDone("west_bridge"));
+                if (out.GullyWarning)
+                {
+                    out.RouteHint = "西桥已断 · 沟深坡陡，建议绕行东谷";
+                    out.Landmark.clear();
+                }
+            }
         }
 
         out.Sites.clear();

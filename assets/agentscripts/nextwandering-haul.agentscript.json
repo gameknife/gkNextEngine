@@ -165,6 +165,15 @@
     { "type": "key", "code": "w", "action": "up" },
     { "type": "assert", "query": "game.groundY", "op": "gt", "value": -3.5 },
 
+    { "type": "log", "message": "10b. Repeat the 70 m south-to-north gully run empty, this time in Auto over the deck" },
+    { "type": "cvar", "name": "nw.debugWarp", "set": "@-300.5,-24,90" },
+    { "type": "wait-frames", "n": 30 },
+    { "type": "wait-until", "query": "game.speedKmh", "op": "lt", "value": 2.0 },
+    { "type": "assert", "query": "game.bayUsed", "op": "eq", "value": 0 },
+    { "type": "key", "code": "w", "action": "down" },
+    { "type": "wait-until", "query": "game.playerZ", "op": "le", "value": -46.0, "timeoutMs": 30000 },
+    { "type": "key", "code": "w", "action": "up" },
+
     { "type": "log", "message": "11. Back to the film; frame the restored pylon and the new bridge from above" },
     { "type": "key", "code": "TAB" },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },

@@ -160,6 +160,11 @@ namespace NextWandering
         int RequiredCount = 0;
         int RequiredDone = 0;
         std::string RouteHint;
+        std::vector<glm::vec3> Route;
+        std::string Landmark;
+        glm::vec3 LandmarkPosition{0.0f};
+        float LandmarkDistance = 0.0f;
+        bool GullyWarning = false;
         FAreaDef Area{};
         std::vector<FHaulHudContract> Contracts;
         std::vector<FHaulHudSystem> Systems;

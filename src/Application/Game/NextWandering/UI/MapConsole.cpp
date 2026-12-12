@@ -488,7 +488,22 @@ namespace NextWandering::Ui
                 Text(dl, EFont::Body, ImVec2(c.x + Px(8.0f), c.y + Px(4.0f)), Col::Nav, "安全作业边界", a, true);
             }
 
-            // Route from the player to the tracked site (straight, dashed, flowing).
+            // Amber follows the road. The animated cyan chord is a bearing only.
+            if (haul.Route.size() > 1)
+            {
+                for (size_t i = 1; i < haul.Route.size(); ++i)
+                {
+                    const auto& from = haul.Route[i - 1];
+                    const auto& to = haul.Route[i];
+                    ConsoleWorldLine(dl, vp, viewProj, from, to, 4, Alpha(Col::Plate, a), Px(7.0f));
+                    ConsoleWorldLine(dl, vp, viewProj, from, to, 4, Alpha(Col::Amber, a), Px(3.5f));
+                }
+                const char* legend = "实线 · 建议路线";
+                const auto size = Measure(EFont::Bold, legend);
+                ConsoleLabel(dl, ImVec2(vp->Pos.x + (vp->Size.x - size.x) * 0.5f, vp->Pos.y + Px(102.0f)),
+                             EFont::Bold, Col::Amber, legend, a);
+            }
+
             glm::vec3 playerPos = haul.PlayerPosition;
             for (const FHaulHudTruck& t : haul.Trucks)
             {
@@ -517,7 +532,7 @@ namespace NextWandering::Ui
                     // Distance on the route's midpoint, nudged off the line (perpendicular).
                     const float nl = std::max(1.0f, len);
                     const ImVec2 mid((p.x + q.x) * 0.5f + (q.y - p.y) / nl * Px(16.0f), (p.y + q.y) * 0.5f - (q.x - p.x) / nl * Px(16.0f));
-                    const std::string dist = ConsoleDistance(haul.TargetDistance);
+                    const std::string dist = (haul.Route.empty() ? "" : "直线 ") + ConsoleDistance(haul.TargetDistance);
                     const ImVec2 ds = Measure(EFont::Bold, dist);
                     if (len > ds.x * 3.0f)
                     {

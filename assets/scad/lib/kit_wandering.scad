@@ -1580,6 +1580,21 @@ module we_bldg_portal()
             for (sx = [-13.2, 13.2])
                 translate([sx, 14.5, 9.6]) rotate([0, 0, sx < 0 ? 18 : -18]) we_boxc([2.4, 11.4, 0.35]);
         }
+        // Reverse approach: exhaust screens, vertical pipe galleries and lane-side access.
+        for (s=[-1,1])
+        {
+            translate([s*9.5,-14.12,9.2]) we_air_intake(3.84,3.88,13);
+            translate([s*9.5,-14.44,0]) we_heat_pair(6.8,[0.59,0.19,0.08]);
+            translate([s*9.5,14.11,7.76]) rotate([0,0,180]) we_air_intake(3.5,4,14);
+            translate([s*9.5,14.12,12.26]) rotate([0,0,180]) we_service_id("03",3.88,2.77,[0.58,0.19,0.08]);
+            translate([s*6.5,-0.65,15.53]) we_air_intake(3.52,1.35);
+            for (i=[-1,0,1]) translate([s*11.94,i*8+2,0]) rotate([0,0,s*90])
+            {
+                translate([0,-0.12,7.6]) we_air_intake(4.54,3.18,10);
+                translate([0,-0.42,0]) we_heat_pair(5.24,[0.59,0.19,0.08]);
+            }
+        }
+        translate([0,-14.09,13.02]) we_service_id("GATE 03",12.6,2.23,we_STEELD());
         // 隧道顶部带罩暖橙防寒灯与洞口双警示航标
         for (ty = [-10, -3, 4, 11], sx = [-1, 1])
             translate([sx * 6.72, ty, 9.8]) rotate([0, 0, sx > 0 ? 180 : 0])
@@ -1655,6 +1670,8 @@ module we_bldg_relay_pad()
                 for (sy = [-0.95, 0.95])
                     translate([3.28, sy, 1.9]) gk_round_box([0.52, 1.35, 2.1], r = 0.04, segs = 1);
             }
+            translate([0,-2.31,1.28]) we_service_id("R-03",3.6,1.03,[0.12,0.34,0.36]);
+            translate([-1.6,-0.32,4.77]) we_air_intake(1.74,0.56,3);
             // 朝向坪台中心的斜置观察窗（带框 + 中挺 + 暖光控制室）
             we_m_metal([0.11, 0.12, 0.13], r = 0.48)
             {
@@ -1800,25 +1817,75 @@ module we_bldg_frozen_tower(h = 120, tilt = 10, seed = 1)
 {
     w = 24 + we_rnd(seed + 1, 10);
     d = 20 + we_rnd(seed + 2, 10);
-    gk_flatten()
+    levels = max(3,floor(h / 3.95));
+    dz = h/levels;
+    gk_flatten() rotate([0,tilt,0])
     {
-        rotate([0, tilt, 0])
+        // The old concrete core outlasted the curtain wall. Leave the last two
+        // floors open on the leeward corner so the broken silhouette reads from below.
+        we_m_conc(we_CONCD(),s=7)
         {
-            // 主楼体（向下扎入 -10 m 防止倾斜穿帮露底）
-            we_m_frost(we_CONC(), s = 6.5)
-                translate([0, 0, (h - 10) * 0.5]) we_boxc([w, d, h + 10]);
-            // 冰封立面幕墙带
-            we_m_glass()
+            translate([0,0,-10]) we_slab([w-1.4,d-1.4,h+10-2*dz]);
+            translate([-w*0.11,d*0.09,h-2*dz]) we_slab([w*0.73,d*0.76,2*dz+2]);
+            for (i = [0:levels-1]) translate([0,0,i*dz]) we_slab([w+0.24,d+0.24,0.36]);
+            for (x = [-0.46,0,0.46],y = [-0.47,0.47])
+                translate([x*w,y*d,h-2*dz]) we_slab([0.83,0.83,dz*(1.36+we_rndf(seed+x*100)*0.64)]);
+        }
+        for (a = [0:90:270]) rotate([0,0,a])
+        {
+            span = a%180 == 0 ? w : d;
+            depth = a%180 == 0 ? d : w;
+            n = ceil(span/3.3);
+            pitch = span/n;
+            translate([0,-depth/2,0])
             {
-                for (z = [14 : 18 : h - 14])
-                    translate([0, 0, z]) we_boxc([w + 0.35, d - 3.0, 5.2]);
+                we_m_frost([0.33,0.37,0.39], s=8)
+                    for (k = [0:n])
+                        translate([k*pitch-span/2,0,-3]) we_slab([k%3 == 0 ? 0.58 : 0.22,0.81,h+3-2*dz]);
+                for (i = [0:levels-3])
+                {
+                    z = i*dz;
+                    we_m_cladding([0.20,0.24,0.27],7)
+                        translate([0,0,z+0.35]) we_slab([span,0.62,dz*0.22]);
+                    for (k = [0:n-1])
+                        translate([(k+0.5)*pitch-span/2,0,z+dz*0.62])
+                        {
+                            hit = we_rnd(seed*47+a+13*i+k,11);
+                            if (hit < 2)
+                            {
+                                we_m_hose() translate([0,0.61,0]) we_boxc([pitch-0.12,0.21,dz*0.73]);
+                                we_m_grime() rotate([0,hit == 0 ? 26 : -17,0]) we_boxc([0.13,0.24,dz*0.81]);
+                            }
+                            else if (hit < 5 || (a == 270 && k < 3))
+                                we_m_ice(we_ICE(), s=6) we_boxc([pitch-0.15,0.46,dz*0.72]);
+                            else
+                                we_m_curtain([0.085,0.14,0.18]) we_boxc([pitch-0.16,0.25,dz*0.72]);
+                        }
+                    // Drifts catch on broken slab edges. Most of the ice is on the windward face.
+                    m = we_rndf(seed+i*7+a);
+                    translate([(m-0.5)*span*0.48,-0.36,z+0.39])
+                    {
+                        we_m_snow() we_boxc([span*(0.28+0.22*m),0.87,0.15+0.30*m]);
+                        if (m > 0.45 || a == 270)
+                            we_m_ice() for (j = [-3:3])
+                            {
+                                drop = 0.6+we_rndf(seed+i*19+j)*dz*(a == 270 ? 2.2 : 1.0);
+                                translate([j*0.54,-0.28,-drop]) cylinder(r1=0.02,r2=0.18+0.12*m,h=drop,$fn=5);
+                            }
+                    }
+                }
             }
-            // 屋顶设备间与折断天线
-            we_m_steel(we_STEELD(), s = 4.0)
-            {
-                translate([0, 0, h]) we_slab([w * 0.55, d * 0.55, 7.5]);
-                translate([w * 0.12, 0, h + 7.5]) cylinder(r1 = 0.65, r2 = 0.15, h = 18.0, $fn = 6);
-            }
+        }
+        we_m_snow() translate([-w*0.11,d*0.09,h+2]) we_slab([w*0.74,d*0.77,0.44]);
+        we_m_cladding(we_STEELD()) translate([-w*0.18,0,h+2]) we_slab([w*0.41,d*0.39,4.4]);
+        translate([-w*0.18,-d*0.195,h+4.2]) we_air_intake(w*0.32,2.8,10);
+        we_m_grime()
+        {
+            translate([0,0,h+6.4]) cylinder(r1=0.46,r2=0.27,h=3.7,$fn=8);
+            we_link([0,0,h+10],[10,-2,h+8],0.20,8);
+            for (x = [3:2:9]) we_link([x,-3,h+10-x*0.2],[x,1,h+10-x*0.2],0.085,5);
+            for (k = [0:6])
+                translate([w*0.46,-d*0.46+k*0.35,h-dz]) rotate([0,18+7*k,0]) cylinder(r=0.065,h=4.7,$fn=5);
         }
     }
 }
@@ -4840,64 +4907,79 @@ module we_prop_drift(seed = 1, collision = "none")
 
 // 北侧工业带街区件（W6-4）：占地都在 24 × 20 m 以内、高度 ≤ 26 m（镜头 19-22 s 从 44 m 以上掠过），
 //   局部原点在占地中心、底面 z = 0
-// 锯齿屋顶车间：瓦楞钢墙体 + 钢结构壁柱 + 锯齿采光天窗 + 卷帘大门与警示防撞柱 + 屋顶排风机
+// 冻土维修库。顶部采光槽分段封雪，保温卷帘外另设人员气闸。
 module we_bldg_shed(seed = 1)
 {
     w = we_rndr(seed + 1, 18, 24);
     d = we_rndr(seed + 2, 11, 15);
     h = we_rndr(seed + 3, 7, 10);
-    n = 4;
-    wall_c = we_rnd(seed, 3) == 0 ? [0.36, 0.33, 0.28] : [0.29, 0.33, 0.37];
+    n = 3 + we_rnd(seed+5,3);
+    bay = w/n;
+    c = we_service_color(seed);
+    side = we_rnd(seed+3,2) == 0 ? 1 : -1;
     gk_flatten()
     {
-        // 底部现浇混凝土踢脚勒脚墙
-        we_m_conc(we_CONCD(), s = 3.0)
-            we_slab([w + 0.3, d + 0.3, 1.1]);
-        // 主体瓦楞钢厂房壁 + 外部钢结构工字壁柱与挑檐
-        we_m_corrugated(wall_c, s = 2.0, ribs = 16, rust = 0.14)
-            translate([0, 0, h * 0.5]) we_boxc([w, d, h]);
-        we_m_plate(we_STEELD(), s = 2.4, rows = 2, cols = 2, chip = 0.08, frost = 0.12, seed = seed % 4)
+        we_m_conc(we_CONCD(), s=4) translate([0,0,-0.1]) we_slab([w+0.32,d+0.32,1.32]);
+        we_m_cladding(side > 0 ? we_ARMOR() : [0.33,0.38,0.41],6.2)
+            translate([0,0,1.2]) we_slab([w,d,h-1.2]);
+        for (k = [0:n-1]) translate([-w/2+(k+0.5)*bay,0,h])
         {
-            for (k = [0 : n])
-                for (sy = [-1, 1])
-                    translate([-w * 0.5 + k * w / n, sy * (d * 0.5 + 0.12), h * 0.5]) we_boxc([0.42, 0.32, h]);
-            // 锯齿屋顶骨架
-            for (k = [0 : n - 1])
-                translate([-w * 0.5 + (k + 0.5) * w / n, 0, h])
-                    hull()
-                    {
-                        translate([-w / n * 0.5, 0, 0.1]) we_boxc([0.12, d + 0.2, 0.2]);
-                        translate([w / n * 0.5 - 0.1, 0, 1.7]) we_boxc([0.12, d + 0.2, 0.2]);
-                        translate([w / n * 0.5 - 0.1, 0, 0.1]) we_boxc([0.12, d + 0.2, 0.2]);
-                    }
-            // 山墙卷帘大门框 + 横向门板肋条 + 门顶防雪雨篷
-            translate([w * 0.5 + 0.06, 0, h * 0.36]) we_boxc([0.14, d * 0.42, h * 0.68]);
-            translate([w * 0.5 + 0.55, 0, h * 0.72]) rotate([0, 14, 0]) we_boxc([1.15, d * 0.48, 0.12]);
-            // 侧壁排风管与空调外机
-            translate([-w * 0.5 - 0.55, -d * 0.22, 1.8]) gk_round_box([1.1, 1.8, 1.6], r = 0.05, segs = 1);
+            we_m_cladding(we_STEELD()) hull()
+            {
+                translate([-bay/2,0,0.08]) we_boxc([0.10,d+0.44,0.19]);
+                translate([bay/2-0.1,0,0.87]) we_boxc([0.12,d+0.44,1.76]);
+            }
+            translate([bay/2-0.03,0,1.04]) rotate([0,0,90]) we_shift_windows(d*0.87,5,seed+k,0.92);
+            rotate([0,-atan(1.57/bay),0])
+                translate([-0.33,0,1.05]) we_m_snow() we_boxc([bay*0.89,d+0.18,0.19]);
         }
-        // 大门两侧黄黑防撞柱 + 侧窗钢框
-        we_m_hazard(0.5)
-            for (sy = [-1, 1])
-                translate([w * 0.5 + 0.24, sy * (d * 0.22 + 0.15), 1.1]) we_boxc([0.28, 0.28, 2.2]);
-        we_m_metal([0.14, 0.15, 0.17], r = 0.45)
-            for (sy = [-1, 1])
-                translate([0, sy * (d * 0.5 + 0.06), h * 0.62]) we_win_frame(w = w * 0.86, h = 1.0, depth = 0.14, bar = 0.12);
-        we_m_snow(we_SNOW(), s = 2.2)
-            for (k = [0 : n - 1])
-                translate([-w * 0.5 + (k + 0.5) * w / n - 0.5, 0, h + 0.80])
-                    rotate([0, -atan(1.6 / (w / n)), 0]) we_boxc([w / n * 0.85, d * 0.98, 0.20]);
-        we_m_emit(we_rnd(seed * 3, 3) == 0 ? we_LAMP_COLD() : we_LAMP_WARM(), e = 7.5)
+        for (a = [0,180]) rotate([0,0,a]) translate([0,-d/2,0])
         {
-            for (sy = [-1, 1])
-                translate([0, sy * (d * 0.5 + 0.04), h * 0.62]) we_boxc([w * 0.82, 0.06, 0.72]);
-            for (k = [0 : n - 1])
-                translate([-w * 0.5 + (k + 1) * w / n - 0.18, 0, h + 1.05]) we_boxc([0.08, d * 0.86, 0.65]);
+            for (i = [0:n]) translate([-w/2+bay*i,-0.16,0])
+            {
+                we_m_cladding(we_STEELD()) we_slab([0.30,0.41,h+0.1]);
+                we_m_cladding(c) we_slab([0.45,0.48,1.65]);
+            }
+            for (i = [0:n-1]) translate([-w/2+bay*(i+0.5),-0.06,0])
+            {
+                translate([0,0,h*0.70]) we_shift_windows(bay-0.78,2,seed+i+a,1.24);
+                if (i == 0) we_airlock(c);
+                else if (i == n-1)
+                {
+                    translate([0,-0.08,2.1]) we_air_intake(bay*0.67,1.62);
+                    translate([0,-0.08,h-0.63]) we_service_id(str("M-",10+we_rnd(seed,86)),3,0.91,c);
+                }
+                else if (i == 1 || side > 0)
+                    we_m_metal(we_STEELD(),r=0.58)
+                        for (s = [-1,1]) we_link([-bay*0.46,-0.19,2.7+s*1.44],[bay*0.46,-0.19,2.7-s*1.44],0.11,4);
+            }
+            we_m_cladding(c) translate([0,-0.15,h-0.11]) we_boxc([w+0.5,0.42,0.29]);
+        }
+        translate([w/2,0,0]) rotate([0,0,90])
+        {
+            we_m_grime() translate([0,-0.18,h*0.36]) we_boxc([d*0.57,0.40,h*0.72]);
+            for (j = [0:9])
+                translate([0,-0.40,(j+0.5)*h*0.069])
+                    if (j == 6) we_shift_windows(d*0.49,4,seed,0.36);
+                    else we_m_cladding(j == 1 ? c : [0.26,0.29,0.31]) we_boxc([d*0.52,0.14,h*0.065]);
+            we_m_cladding(c) translate([0,-0.58,h*0.76]) we_boxc([d*0.63,1.34,0.48]);
+            we_m_snow() translate([0,-0.58,h*0.76+0.32]) we_boxc([d*0.60,1.29,0.20]);
+            for (s = [-1,1])
+            {
+                we_m_hazard() translate([s*d*0.29,-0.52,1.08]) we_boxc([0.32,0.37,2.16]);
+                we_m_emit(we_LAMP_COLD(),e=3) translate([s*d*0.18,-0.86,h*0.76-0.32]) we_boxc([1.45,0.32,0.12]);
+            }
+            translate([-side*d*0.38,-0.47,0]) we_heat_pair(h-0.6,c);
+        }
+        translate([-w/2,0,0]) rotate([0,0,-90])
+        {
+            translate([d*0.25,-0.47,0]) we_heat_pair(h-0.55,c);
+            translate([-d*0.1,-0.11,h*0.46]) we_air_intake(d*0.42,h*0.49,12);
         }
     }
 }
 
-// 储罐组：现浇防火堤 + 2-4 座错缝板立式储罐（加强环梁、顶护栏、盘梯扶手、法兰管汇与阀门、带笼航空灯）
+// 储罐组：现浇防火堤 + 2-4 座错缝板立式储罐（加强环梁、顶护栏、护笼直梯、法兰管汇与阀门、带笼航空灯）
 module we_bldg_tank_cluster(seed = 1)
 {
     n = 2 + we_rnd(seed, 3);
@@ -4921,13 +5003,12 @@ module we_bldg_tank_cluster(seed = 1)
                 translate([x, y, 0.2]) cylinder(r = r, h = h, $fn = 16);
                 translate([x, y, h + 0.2]) cylinder(r1 = r + 0.08, r2 = 0.55, h = 1.05, $fn = 16);
             }
-            // 抗风加强环梁 + 顶部防坠护栏环 + 螺旋盘梯与竖立柱
+            translate([x,y,0.2]) we_tank_service(r,h,we_service_color(seed),str("T",10+we_rnd(seed,70)+k));
+            // 抗风加强环梁 + 顶部防坠护栏环 + 护笼与竖立柱
             we_m_grime([0.17, 0.18, 0.20], s = 1.4)
             {
                 for (z = [h * 0.34, h * 0.68, h])
                     translate([x, y, z + 0.2]) cylinder(r = r + 0.14, h = 0.24, $fn = 16);
-                for (i = [0 : 9])
-                    translate([x, y, 0.4 + h * i / 10]) rotate([0, 0, i * 30]) translate([r + 0.38, 0, 0]) we_boxc([0.75, 0.55, 0.10]);
                 // 底部罐间分支管与法兰
                 we_link([x, y - r, 1.4], [x, -5.6, 3.2], 0.24, 6);
             }
@@ -4989,13 +5070,26 @@ module we_bldg_cooling_tower(h = 24, r = 9.5)
                 we_link([r * cos(a0), r * sin(a0), 1.1], [r * cos(a1), r * sin(a1), 2.65], 0.24, 5);
                 we_link([r * cos(a2), r * sin(a2), 1.1], [r * cos(a1), r * sin(a1), 2.65], 0.24, 5);
             }
-        // 外壁金属检修爬梯
-        we_m_metal([0.36, 0.38, 0.40], r = 0.45)
+        // Two inclined ladders meet at the throat service deck.
+        for (seg = [[r,1.2,r*0.62,z1],[r*0.62,z1,r*0.70,h]])
+            translate([0,-seg[0]-0.50,seg[1]])
+                rotate([atan((seg[2]-seg[0])/(seg[3]-seg[1])),0,0])
+                    we_access_ladder(norm([seg[2]-seg[0],seg[3]-seg[1]]));
+        we_m_grime()
+            translate([0,0,z1]) rotate_extrude($fn=24)
+                translate([r*0.62+0.64,0,0]) square([1.45,0.22],center=true);
+        we_m_paint(we_HAZARD())
         {
-            we_link([r + 0.35, -0.22, 1.2], [r * 0.62 + 0.35, -0.22, z1], 0.05, 4);
-            we_link([r + 0.35,  0.22, 1.2], [r * 0.62 + 0.35,  0.22, z1], 0.05, 4);
-            we_link([r * 0.62 + 0.35, -0.22, z1], [r * 0.70 + 0.35, -0.22, h], 0.05, 4);
-            we_link([r * 0.62 + 0.35,  0.22, z1], [r * 0.70 + 0.35,  0.22, h], 0.05, 4);
+            for (a=[15:15:345]) rotate([0,0,a]) translate([0,-r*0.62-1.26,z1]) we_slab([0.07,0.08,1.21]);
+            for (z=[z1+0.58,z1+1.15])
+                translate([0,0,z]) rotate_extrude($fn=24)
+                    translate([r*0.62+1.26,0,0]) square([0.076,0.08],center=true);
+        }
+        for (i=[0:1])
+        {
+            t = 0.11+i*0.06;
+            we_m_cladding([0.48,0.17,0.09])
+                translate([0,0,2.5+t*(z1-2.5)]) cylinder(r1=r*(1-0.38*t)+0.04,r2=r*(1-0.38*(t+0.04))+0.04,h=0.04*(z1-2.5),$fn=24);
         }
         we_m_snow(we_SNOW(), s = 2.2)
             translate([0, 0, h + 0.08]) rotate_extrude($fn = 24) translate([r * 0.70 - 0.15, 0, 0]) square([0.75, 0.24], center = true);
@@ -5050,17 +5144,21 @@ module we_bldg_substation(seed = 1)
                 for (sy = [-2.48, 2.48], dx = [-1.1, -0.55, 0, 0.55, 1.1])
                     translate([x + dx, sy, 1.75]) we_boxc([0.18, 0.58, 2.55]);
             }
-            // 变压器顶三相高压陶瓷套管（斜插）
-            gk_material([0.52, 0.66, 0.70], roughness = 0.18, metalness = 0.05)
-                for (dx = [-0.9, 0, 0.9])
-                    translate([x + dx, 0.95, 3.35]) rotate([-14, 0, 0]) cylinder(r1 = 0.18, r2 = 0.10, h = 1.65, $fn = 8);
+            for (i = [-1,0,1])
+            {
+                translate([x+i*0.9,0.95,3.35]) we_porcelain(1.65);
+                we_m_hose()
+                {
+                    we_link([x+i*0.9,0.95,5],[x+i,3*i,7.4],0.058,6);
+                    we_link([x+i,3*i,7.4],[x+i,3*i,9.55],0.058,6);
+                }
+            }
+            translate([x,-2.86,1.91]) we_service_id(x<0 ? "A" : "B",1.2,1.1,we_service_color(seed));
             we_m_snow(we_SNOW(), s = 1.2)
                 translate([x, 0, 3.35]) we_boxc([2.9, 4.0, 0.16]);
         }
-        // 门架悬垂瓷绝缘子串
-        gk_material([0.52, 0.66, 0.70], roughness = 0.18, metalness = 0.05)
-            for (x = [-8, 0, 8], sy = [-3, 0, 3])
-                translate([x, sy, 9.6]) cylinder(r = 0.20, h = 1.25, $fn = 8);
+        for (x = [-8,0,8], y = [-3,0,3])
+            translate([x,y,9.55]) we_porcelain(1.26);
         // 入口警示条与两盏带罩冷白照明灯
         we_m_hazard(0.5)
             translate([0, 7.42, 0.35]) we_boxc([4.2, 0.12, 0.28]);
@@ -5069,43 +5167,117 @@ module we_bldg_substation(seed = 1)
     }
 }
 
-// 多层工房：现浇混凝土 + 立面窗格印花 + 楼梯塔 + 屋顶女儿墙与设备机组 + 入口雨篷
+// 多层工房：独立供热楼梯间、夜班值守层、冬封窗与设备平台。
 module we_bldg_workshop(seed = 1)
 {
     w = we_rndr(seed + 1, 12, 18);
     d = we_rndr(seed + 2, 9, 13);
     fl = 3 + we_rnd(seed, 4);
     h = fl * 3.6;
-    wc = we_rnd(seed * 3, 2) == 0 ? [0.27, 0.29, 0.32] : [0.34, 0.36, 0.39];
+    c = we_service_color(seed);
+    wing = we_rnd(seed + 8, 2) == 0 ? -1 : 1;
+    role = seed % 3; // radio watch, exchanger plant, crew quarters
     gk_flatten()
     {
-        we_m_facade(wc, s = 7.2, floors = 2, bays = 4, seed = we_rnd(seed * 5, 4))
-            translate([0, 0, h * 0.5]) we_boxc([w, d, h]);
-        we_m_conc(we_CONCD(), s = 3.2)
+        we_m_conc(we_CONCD(), s = 5.6) translate([0,0,-0.3]) we_slab([w+0.25,d+0.25,3.8]);
+        we_m_cladding(wing > 0 ? [0.43,0.44,0.42] : [0.30,0.35,0.39], 7.2)
+            translate([0,0,3.5]) we_slab([w,d,h-3.5]);
+        // Concrete slab noses, projecting thermal spine and ribbed end walls.
+        we_m_conc(we_CONC(), s = 4.8)
         {
-            // 四角抗震混凝土柱 + 屋顶女儿墙 + 侧面突出楼梯塔
-            for (sx = [-1, 1], sy = [-1, 1])
-                translate([sx * (w * 0.5 - 0.2), sy * (d * 0.5 - 0.2), h * 0.5]) we_boxc([0.75, 0.75, h + 0.6]);
-            translate([0, 0, h + 0.45]) we_frame_rect(w = w + 0.3, d = d + 0.3, bar = 0.45, h = 0.9);
-            translate([w * 0.5 + 1.6, d * 0.2, (h + 3.0) * 0.5]) we_boxc([3.2, 3.6, h + 3.0]);
+            for (z = [3.6:3.6:h+0.1]) translate([0,0,z]) we_boxc([w+0.47,d+0.47,0.31]);
+            for (x = [-1,1], y = [-1,1])
+                translate([x * (w/2-0.19), y * (d/2-0.14), 0]) we_slab([0.83,0.84,h+0.5]);
+            translate([0,0,h+0.37]) we_frame_rect(w=w+0.3,d=d+0.3,bar=0.35,h=0.74);
         }
-        we_m_plate(we_STEELD(), s = 2.0, rows = 2, cols = 2, chip = 0.08, frost = 0.14, seed = seed % 4)
+        for (side = [0,180]) rotate([0,0,side]) translate([0,-d/2,0])
         {
-            translate([-w * 0.2, 0, h + 1.0]) gk_round_box([w * 0.35, d * 0.5, 2.0], r = 0.08, segs = 1);
-            for (k = [0 : 1]) translate([w * 0.2 + k * 2.4, -d * 0.2, h]) cylinder(r = 0.85, h = 2.4, $fn = 10);
-            // 入口防雪雨篷
-            translate([w * 0.5 + 1.6, -d * 0.5 - 0.55, 3.4]) rotate([12, 0, 0]) we_boxc([3.4, 1.3, 0.18]);
+            for (f = [1:fl-1])
+                translate([-wing*w*0.095,-0.07,2.02+f*3.6])
+                    if (role == 1 && f%2 == 1)
+                    {
+                        we_m_cladding(we_STEELD()) we_boxc([w*0.63,1.26,3.24]);
+                        for (k=[-1:1]) translate([w*0.20*k,-0.68,0]) we_air_intake(w*0.175,2.53,9);
+                    }
+                    else if (role == 0 && f == fl-1)
+                    {
+                        // Cantilevered control room with a broad observation visor.
+                        we_m_cladding(c) we_boxc([w*0.71,2.5,3.45]);
+                        translate([0,-1.30,0]) we_shift_windows(w*0.67,6,seed+f,1.92);
+                        we_m_snow() translate([0,-0.68,1.83]) we_boxc([w*0.73,2.25,0.26]);
+                        we_m_grime() for (i=[-1,0,1])
+                            we_link([i*w*0.28,0,-3.21],[i*w*0.28,-1.16,-1.68],0.146,4);
+                    }
+                    else we_shift_windows(w*0.63, floor(w/2.6), seed+f+side, occupied = f == 1 || (f+seed)%3 != 0);
+            if (role == 1)
+            {
+                for (i=[-1,1]) translate([wing*w*0.34+i*0.50,-0.69,0]) we_heat_pair(h+0.28,c);
+                for (f=[1:2:fl-1])
+                    translate([-wing*w*0.095,-0.84,3.6*f])
+                    {
+                        we_m_grime() we_boxc([w*0.65,1.64,0.22]);
+                        we_m_paint(we_HAZARD())
+                        {
+                            for (z=[0.61,1.16]) translate([0,-0.78,z]) we_boxc([w*0.65,0.08,0.07]);
+                            for (j=[-3:3]) translate([j*w*0.106,-0.78,0]) we_slab([0.07,0.07,1.21]);
+                        }
+                    }
+            }
+            else
+            {
+                we_m_cladding(c) translate([wing*w*0.34,-0.20,3.6]) we_slab([w*0.16,0.55,h-3.1]);
+                translate([wing*w*0.34,-0.78,0]) we_heat_pair(h-1.4,c);
+            }
+            translate([-wing*w*0.295,0,0]) we_airlock(c);
+            translate([0.09*wing*w,-0.20,1.9]) we_air_intake(w*0.30,1.48);
+            if (side == 0)
+                translate([role==1 ? wing*w*0.09 : -wing*w*0.29,-0.31,role==1 ? 3.08 : 4.13]) we_service_id(str(role==0 ? "R-" : role==1 ? "X-" : "H-", 10+we_rnd(seed,86)),3.8,1.0,c);
         }
-        we_m_snow(we_SNOW(), s = 2.4)
+        if (role == 0) translate([-w*0.19,0,h+2.4])
         {
-            translate([0, 0, h + 0.10]) we_boxc([w * 0.94, d * 0.94, 0.18]);
-            translate([w * 0.5 + 1.6, d * 0.2, h + 3.08]) we_boxc([3.0, 3.4, 0.18]);
+            we_m_metal(r=0.48)
+            {
+                cylinder(r1=0.34,r2=0.12,h=6.2,$fn=8);
+                for (i=[-1,1])
+                {
+                    we_link([0,0,3.42],[i*1.43,0,3.42],0.08,5);
+                    translate([i*1.43,0,2.42]) cylinder(r=0.11,h=2.05,$fn=6);
+                    we_link([0,0,4.2],[i*1.93,1.32,0],0.036,4);
+                }
+            }
+            translate([0,0,6.2]) we_beacon_lamp(r=0.19,c=we_LAMP_RED(),e=8);
         }
-        we_m_emit(we_rnd(seed * 5, 2) == 0 ? we_LAMP_WARM() : we_LAMP_COLD(), e = 6.5)
-            for (f = [0 : fl - 1])
-                if (we_rnd(seed * 31 + f, 4) != 0)
-                    for (sy = [-1, 1])
-                        translate([0, sy * (d * 0.5 + 0.03), 1.8 + f * 3.6]) we_boxc([w * 0.74, 0.06, 0.85]);
+        translate([w/2+1.42,d*(role==0 ? -0.23 : 0.18),0])
+        {
+            we_m_cladding(we_STEELD()) we_slab([3.15,4.2,h+2.5]);
+            for (f = [0:fl-1])
+            {
+                translate([0,-2.16,f*3.6+2.4]) we_shift_windows(2.32,2,seed+f,0.81);
+                translate([1.58,0,f*3.6+1.8]) rotate([0,0,90]) we_shift_windows(3,2,seed+f+31,1.75);
+            }
+            we_m_cladding(c) translate([0,0,h+1.35]) we_boxc([3.31,4.36,2.30]);
+            translate([0,-2.22,h+1.36]) we_air_intake(2.55,1.38);
+            we_m_snow() translate([0,0,h+2.5]) we_slab([3.35,4.4,0.24]);
+        }
+        translate([-w/2,0,0]) rotate([0,0,-90])
+        {
+            translate([-d*0.25,-0.48,0]) we_heat_pair(h-0.62,c);
+            for (f = [0:fl-1])
+                translate([d*0.18,-0.10,1.9+f*3.6]) we_air_intake(d*0.36,1.55);
+        }
+        we_m_snow() translate([0,0,h+0.15]) we_slab([w-0.44,d-0.44,0.22]);
+        translate([-w*0.19,0,h+0.25])
+        {
+            we_m_cladding(we_ARMOR()) we_slab([4.8,3.4,2.1]);
+            translate([0,-1.71,1.1]) we_air_intake(4.3,1.45);
+            we_m_snow() translate([0,0,2.1]) we_slab([4.9,3.5,0.18]);
+        }
+        for (i = [0:we_rnd(seed,2)+1])
+            translate([w*0.22,i*2-2,h])
+            {
+                we_m_metal(r=0.45) cylinder(r=0.67,h=2.1,$fn=12);
+                we_m_grime() translate([0,0,2.08]) cylinder(r1=0.9,r2=0.53,h=0.36,$fn=12);
+            }
     }
 }
 
@@ -5227,7 +5399,7 @@ module we_bldg_dome_habitat(r = 14)
                 rotate([0, 0, k * 30 + 15]) translate([r + 0.18, 0, 2.0]) rotate([0, -8, 0]) we_boxc([0.75, 0.68, 4.4]);
         }
         // 环墙顶部装甲压环与底部抗冻裙边
-        we_m_plate([0.24, 0.27, 0.31], s = 2.4, rows = 1, cols = 4, chip = 0.06, frost = 0.14, seed = 151)
+        we_m_cladding([0.24,0.27,0.31],4.2)
         {
             translate([0, 0, 4.45]) difference()
             {
@@ -5244,24 +5416,18 @@ module we_bldg_dome_habitat(r = 14)
             for (sy = [-0.6, 0.6])
                 we_link([r - 0.3, sy, 2.3], [r + 1.1, sy, 2.3], 0.16, 6);
         }
-        // 气密防爆门 + 警示条 + 门顶带罩暖灯
-        we_m_grime([0.14, 0.15, 0.17], s = 1.2)
-            translate([0, -r - 2.96, 1.55]) we_boxc([1.85, 0.16, 2.75]);
-        we_m_hazard(0.5)
-            for (sx = [-1.15, 1.15])
-                translate([sx, -r - 2.96, 1.55]) we_boxc([0.24, 0.18, 2.75]);
-        translate([0, -r - 2.98, 3.25]) rotate([0, 0, -90])
-            we_flood_lamp(w = 1.15, h = 0.22, depth = 0.18, c = we_LAMP_WARM(), e = 18.0);
+        translate([0,-r-2.93,0]) we_airlock([0.20,0.39,0.38]);
+        translate([0,-r-3.39,3.42]) we_service_id("HAB",2.61,0.62,[0.20,0.39,0.38]);
+        for (a=[-29,29]) rotate([0,0,a])
+        {
+            translate([0,-r-0.39,0]) we_heat_pair(2.05,[0.57,0.20,0.08]);
+            we_m_cladding([0.20,0.39,0.38]) translate([0,-r,1.08]) we_boxc([2.3,0.28,1.73]);
+        }
         // 环墙带钢框观景窗（避开门斗与储罐扇区，内暖外框不糊成一块光带）
         for (k = [0 : 11])
             if (k != 0 && k != 9)
-                rotate([0, 0, k * 30])
-                {
-                    we_m_metal([0.13, 0.14, 0.16], r = 0.45)
-                        translate([r + 0.04, 0, 2.65]) rotate([0, 0, 90]) we_win_frame(w = r * 0.34, h = 1.05, depth = 0.18, bar = 0.12);
-                    we_m_emit(we_LAMP_WARM(), e = 8.5)
-                        translate([r - 0.01, 0, 2.65]) we_boxc([0.08, r * 0.30, 0.80]);
-                }
+                rotate([0,0,k*30]) translate([r+0.02,0,2.68]) rotate([0,0,90])
+                    we_shift_windows(r*0.32,3,43+k,0.93);
         // 内部温暖多层生活舱（透过半透明保温穹顶看到温暖灯光与生活模块）
         we_m_plate([0.46, 0.42, 0.36], s = 2.0, rows = 2, cols = 2, chip = 0.03, frost = 0.02, seed = 153)
         {
@@ -5330,13 +5496,13 @@ module we_bldg_plant(seed = 1)
             for (x = [-w * 0.45 : w * 0.225 : w * 0.46], sy = [-1, 1])
                 translate([x, sy * (d * 0.5 + 0.22), 0]) we_slab([0.9, 0.5, h]);
         }
-        we_m_corrugated([0.27, 0.30, 0.34], s = 3.0, ribs = 16, rust = 0.14)
+        we_m_cladding([0.27,0.30,0.34],8.6)
         {
             translate([0, 0, h * 0.35]) we_slab([w - 0.1, d - 0.1, h * 0.65]);
             for (k = [0 : 3])
                 translate([-w * 0.375 + k * w * 0.25, 0, h]) we_slab([w * 0.23, d, 2.6]);
         }
-        we_m_plate(we_STEEL(), s = 3.2, rows = 3, cols = 3, chip = 0.07, frost = 0.14, seed = seed % 4)
+        we_m_cladding([0.41,0.44,0.47],6.7)
         {
             // 双立式加强环储罐 + 罐顶联络走桥
             for (k = [0 : 1])
@@ -5368,10 +5534,41 @@ module we_bldg_plant(seed = 1)
             for (k = [0 : 1])
                 translate([w * 0.5 + 9 + k * 13, d * 0.1, h * 0.9]) cylinder(r = 5.55, h = 0.48, $fn = 14);
         }
-        we_m_emit(we_rnd(seed, 3) == 0 ? we_LAMP_COLD() : we_LAMP_WARM(), e = 8.0)
-            for (z = [3.5 : 5.5 : h - 2])
-                for (sy = [-1, 1])
-                    translate([0, sy * (d * 0.5 + 0.05), z]) we_boxc([w * 0.78, 0.08, 0.85]);
+        c = we_service_color(seed);
+        for (a=[0,180]) rotate([0,0,a]) translate([0,-d/2,0])
+        {
+            for (i=[0:3])
+            {
+                x = (i-1.5)*w*0.225;
+                translate([x,-0.08,h+1.21]) we_air_intake(w*0.18,1.95,7);
+                for (z=[h-2.35:-5.2:5.6])
+                    translate([x,-0.09,z]) we_shift_windows(w*0.225-1.47,3,seed+i*7+round(z)+a,2.05);
+                if (i==1) translate([x,0,0]) we_airlock(c);
+                else translate([x,-0.13,2.34]) we_air_intake(w*0.16,2.7,9);
+            }
+            translate([0,-0.73,0]) we_heat_pair(h+1.52,c);
+            we_m_cladding(c) translate([0,-0.31,h]) we_boxc([w+0.3,0.65,0.55]);
+        }
+        for (i=[-1,1]) translate([i*w/2,0,0]) rotate([0,0,i*90])
+        {
+            translate([d*0.23,-0.41,0]) we_access_ladder(h+2.52);
+            translate([-d*0.12,-0.21,h-2.8]) we_service_id(str("P-",10+we_rnd(seed,85)),6.42,3.32,c);
+            for (k=[-1,0,1]) translate([k*d*0.16-d*0.12,-0.12,h*0.41]) we_air_intake(d*0.14,h*0.41,13);
+        }
+        for (k=[0,1])
+            translate([w/2+9+k*13,d*0.1,0]) we_tank_service(5.5,h*0.9,c,str("S",k+1));
+        we_m_paint(we_HAZARD())
+            for (i=[-1,1]) translate([w/2+15.5,d*0.1+i*0.68,h*0.92])
+            {
+                for (x=[-6:2:6]) translate([x,0,0]) we_slab([0.08,0.08,1.26]);
+                for (z=[0.64,1.22]) translate([0,0,z]) we_boxc([13,0.07,0.07]);
+            }
+        we_m_grime()
+            for (x=[-w/2:8:w/2+12], i=[-1,1])
+            {
+                translate([x,-d/2-4+i*0.55,h*0.55+0.6]) rotate([0,90,0]) cylinder(r=0.55,h=0.22,$fn=10);
+                we_link([x,-d/2-4+i,h*0.55-2.6],[x+(x>w/2+9 ? -2.6 : 2.6),-d/2-4+i*0.55,h*0.55+0.6],0.13,4);
+            }
         translate([-w * 0.32, d * 0.25, h * 2.10]) we_beacon_lamp(r = 0.45, c = we_LAMP_RED(), e = 24.0);
     }
 }
@@ -5472,4 +5669,188 @@ module we_far_mountain(h = 420, r = 700, seed = 1, collision = "none")
             }
         }
     }
+}
+
+// Polar service buildings. Local +Z is up, -Y faces the street.
+// Share finishes across the district. Vary assemblies, not the texture seed per instance.
+function we_service_color(seed) = [[0.63,0.22,0.075], [0.13,0.34,0.38], [0.72,0.44,0.10], [0.38,0.17,0.12]][we_rnd(seed + 61, 4)];
+
+// Baked enamel: exposed zinc on the cut edges, dark runoff under seams.
+// Keep drift snow on ledges as geometry rather than stamping it onto vertical walls.
+module we_m_cladding(c = we_ARMOR(), scale_m = 5.4)
+{
+    edge = tx_course(3, 2, 0, 41, "edge");
+    seam = tx_step(tx_invert(edge), 0.984);
+    grain = tx_fbm(28, 22, 3, 13);
+    drip = tx_smoothstep(tx_fbm(32, 3, 3, 17), 0.48, 0.79);
+    wear = tx_mul(tx_step(tx_invert(edge), 0.94), tx_step(grain, 0.57));
+    paint = tx_mul(tx_palette(0, we_ARMOR()), tx_add(0.80, tx_mul(tx_course(3, 2, 0, 41, "rand"), 0.16),
+                   tx_mul(grain, 0.15)), tx_invert(tx_mul(drip, 0.23)));
+    coat = tx_surface(tx_select(seam, tx_mul(paint, 0.34), tx_select(wear, tx_palette(1, [0.47,0.47,0.45]), paint)),
+                      height = tx_select(seam, 0.10, tx_add(0.62, tx_mul(grain, 0.07))),
+                      rough = tx_select(wear, 0.39, tx_add(0.62, tx_mul(drip, 0.28))),
+                      metal = tx_select(wear, 0.91, 0.08), tilt = 9, blur = 1);
+    gk_material([1,1,1], roughness = 1, metalness = 1)
+        gk_texture(coat, palette = [c, [0.47,0.47,0.45]], scale = scale_m) children();
+}
+
+// Stencilled service number on a replaceable enamel fascia.
+module we_service_id(code = "H-03", w = 3.8, h = 1.1, c = we_ARMOR())
+{
+    we_m_cladding(c) we_boxc([w, 0.14, h]);
+    we_m_paint([0.86,0.84,0.73])
+        translate([0,-0.081,0]) rotate([90,0,0]) linear_extrude(height = 0.018)
+            text(code, size = min(h * 0.55, w / (len(code) * 1.15)), halign = "center", valign = "center");
+    we_m_metal(r = 0.42)
+        for (x = [-1,1], z = [-1,1])
+            translate([x * (w / 2 - 0.10), -0.085, z * (h / 2 - 0.09)])
+                rotate([90,0,0]) cylinder(r = 0.036, h = 0.035, $fn = 6);
+}
+
+module we_air_intake(w = 2.6, h = 1.6, n = 6)
+{
+    we_m_hose() we_boxc([w,0.18,h]);
+    we_m_metal([0.32,0.35,0.36], r = 0.51)
+        for (i = [0:n-1])
+            translate([0,-0.15,((i + 0.5) / n - 0.5) * h])
+                rotate([28,0,0]) we_boxc([w - 0.12,0.20,h * 0.52 / n]);
+}
+
+// Deep framed windows. Some panes are insulated for the winter, others are on the night shift.
+module we_shift_windows(w = 6, n = 3, seed = 1, h = 1.5, occupied = true)
+{
+    pitch = w / n;
+    we_m_grime(we_STEELD(), s = 2.8) we_boxc([w + 0.14,0.28,h + 0.20]);
+    for (i = [0:n-1])
+        translate([(i + 0.5) * pitch - w / 2, -0.155, 0])
+        {
+            state = we_rnd(seed * 137 + i * 17, 10);
+            if (state < 2)
+                we_m_cladding(state == 0 ? we_ARMOR() : we_STEELD())
+                    we_boxc([pitch - 0.12,0.14,h]);
+            else
+            {
+                we_m_curtain([0.056,0.095,0.122]) we_boxc([pitch - 0.12,0.05,h]);
+                if (occupied && state >= 6)
+                    we_m_emit(state == 9 ? [0.53,0.74,0.85] : [1,0.57,0.26], e = state == 7 ? 1.6 : 0.72)
+                        translate([0,-0.04,0.08]) we_boxc([pitch - 0.20,0.05,h * 0.73]);
+                we_m_metal(we_STEELD(), r = 0.46)
+                    translate([0,-0.09,0]) we_boxc([0.066,0.13,h]);
+            }
+        }
+    we_m_metal(we_STEELD(), r = 0.50)
+    {
+        translate([0,-0.25,h * 0.22]) we_boxc([w,0.12,0.065]);
+        translate([0,-0.16,h / 2 + 0.14]) we_boxc([w + 0.38,0.59,0.11]);
+    }
+    we_m_snow() translate([-w * 0.08,-0.18,h / 2 + 0.22]) we_boxc([w * 0.82,0.46,0.10]);
+}
+
+// Insulated hot-water supply & return. Steel bands and wall penetrations.
+module we_heat_pair(h = 6, c = we_HAZARD())
+{
+    for (i = [-1,1])
+    {
+        x = i * 0.245;
+        we_m_metal([0.46,0.49,0.51], r = 0.35)
+        {
+            we_link([x,0,0.24], [x,0,h], 0.155, 10);
+            we_link([x,0,h-0.10], [x,0.72,h-0.10], 0.16, 10);
+        }
+        we_m_grime()
+            for (z = [0.52:2.4:h-0.3])
+            {
+                translate([x,0,z]) cylinder(r = 0.19, h = 0.11, $fn = 10);
+                translate([x,0.25,z]) we_boxc([0.13,0.54,0.10]);
+            }
+        we_m_paint(i < 0 ? c : [0.17,0.38,0.47])
+            for (z = [1.5, h - 0.52]) translate([x,0,z]) cylinder(r = 0.163, h = 0.27, $fn = 10);
+    }
+}
+
+module we_airlock(c = we_ARMOR())
+{
+    we_m_cladding(c) translate([0,-0.42,1.54]) gk_round_box([2.85,1.05,3.08], r = 0.14, segs = 1);
+    we_m_hose() translate([0,-0.965,1.39]) we_boxc([1.92,0.12,2.50]);
+    we_m_cladding(we_STEELD())
+    {
+        for (s = [-1,1]) translate([s * 0.436,-1.05,1.39]) we_boxc([0.835,0.11,2.34]);
+        translate([0,-0.77,3.05]) we_boxc([3.20,1.78,0.17]);
+        translate([0,-1.27,0.09]) we_boxc([2.75,0.74,0.18]);
+    }
+    we_m_snow() translate([-0.17,-0.82,3.19]) we_boxc([2.78,1.50,0.16]);
+    we_m_metal(r = 0.32)
+        for (s = [-1,1])
+        {
+            translate([s * 0.15,-1.15,1.22]) we_boxc([0.06,0.10,0.45]);
+            for (z = [0.48,2.25]) translate([s * 0.88,-1.11,z]) we_boxc([0.26,0.13,0.12]);
+        }
+    we_m_hazard(0.58) translate([0,-1.115,0.51]) we_boxc([1.62,0.04,0.18]);
+    we_m_emit(we_LAMP_WARM(), e = 3.2)
+    {
+        for (s = [-1,1]) translate([s * 0.43,-1.12,1.91]) we_boxc([0.49,0.04,0.31]);
+        translate([0,-1.10,2.81]) we_boxc([1.26,0.14,0.11]);
+    }
+}
+
+// Access ladder with bolted stand-offs and a partial safety cage. Local Y is wall normal.
+module we_access_ladder(h = 9)
+{
+    n = ceil(h / 0.35);
+    we_m_metal([0.36,0.38,0.39], r=0.43)
+    {
+        for (x=[-0.32,0.32]) translate([x,0,0]) we_slab([0.08,0.10,h+0.94]);
+        for (i=[1:n]) translate([0,0,i*h/n]) we_boxc([0.65,0.074,0.065]);
+        for (z=[0.65:2.2:h], x=[-0.32,0.32]) translate([x,0.20,z]) we_boxc([0.09,0.48,0.11]);
+    }
+    we_m_paint(we_HAZARD())
+    {
+        for (z=[2.45:1.65:h+0.82])
+            for (i=[0:5])
+                we_link([0.48*cos(i*30),-0.72*sin(i*30),z],[0.48*cos(i*30+30),-0.72*sin(i*30+30),z],0.043,4);
+        for (a=[60,120]) translate([0.48*cos(a),-0.72*sin(a),2.45]) we_slab([0.05,0.05,h-1.6]);
+    }
+}
+
+module we_tank_service(r = 3, h = 10, color = we_HAZARD(), code = "T01")
+{
+    we_m_cladding(color, 4.4) translate([0,0,h*0.69]) cylinder(r=r+0.04,h=0.64,$fn=16);
+    translate([0,-r-0.09,h*0.53]) we_service_id(code, min(3.6,r),1.26,color);
+    rotate([0,0,-34]) translate([0,-r-0.37,0]) we_access_ladder(h+0.36);
+    // External sight glass, float and two isolating flanges.
+    rotate([0,0,34]) translate([0,-r-0.26,0])
+    {
+        we_m_grime() translate([0,0,1]) we_slab([0.42,0.30,h-1.8]);
+        we_m_paint([0.77,0.75,0.63]) translate([0,-0.17,1.15]) we_slab([0.23,0.06,h-2.12]);
+        we_m_paint(color) translate([0,-0.22,h*0.47]) we_boxc([0.34,0.08,0.43]);
+        we_m_metal(r=0.33)
+            for (z=[1,h-0.80]) translate([0,-0.28,z]) rotate([-90,0,0]) cylinder(r=0.29,h=0.61,$fn=10);
+    }
+}
+
+// Ribbed ceramic bushing and crimped metal top.
+module we_porcelain(h = 1.4)
+{
+    gk_material([0.41,0.57,0.57],roughness=0.17,metalness=0)
+    {
+        cylinder(r=0.12,h=h,$fn=8);
+        for (i=[1:5]) translate([0,0,i*h/6]) cylinder(r1=0.245,r2=0.14,h=0.10,$fn=8);
+    }
+    we_m_metal([0.52,0.39,0.23],r=0.34)
+        translate([0,0,h-0.11]) cylinder(r=0.15,h=0.22,$fn=8);
+}
+
+// Static wind shear. Shared puff normals soften intersections on opaque render paths.
+module we_boiler_vent(seed = 1)
+{
+    gk_crease(70) gk_puff_normals(strength=0.92,upBias=0.45)
+        gk_material([0.62,0.67,0.73],roughness=1,emission=1.08,shadow=false)
+            for (k=[0:18], j=[-1,1])
+            {
+                t = k/18;
+                a = we_rnd(seed+k*13+j,360);
+                radius = (0.52+1.38*t)*(1-0.88*pow(t,4))*(0.64+0.48*we_rndf(seed+k+j));
+                translate([t*t*8+cos(a)*radius*0.62,t*4+sin(a)*radius*0.79,0.39+5*t+sin(470*t)*0.28])
+                    rotate([0,10+58*t,0]) scale([radius,radius*0.80,radius+0.52]) sphere(r=1,$fn=10);
+            }
 }

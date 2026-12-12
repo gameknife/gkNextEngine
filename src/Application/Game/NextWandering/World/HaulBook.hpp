@@ -200,7 +200,7 @@ namespace NextWandering
         std::vector<FBayItem>& MutableBay(int truck);
         void RefreshStates(std::vector<std::string>* newlyDone);
         bool IsComplete(int contract) const;
-        int CountInBay(int truck, std::string_view type) const;
+        int CountInBay(int truck, std::string_view type, std::string_view from = {}) const;
         std::vector<int> ContractOrder() const;
         FHaulResult TryUnload(int truck, const std::string& siteId, bool dryRun);
         FHaulResult TryReturn(int truck, const std::string& siteId, bool dryRun);

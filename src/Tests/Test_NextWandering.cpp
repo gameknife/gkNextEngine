@@ -776,6 +776,36 @@ TEST_CASE("FHaulBook loads what active contracts need, within bay capacity and d
     CHECK(book.IsDone("power"));
 }
 
+TEST_CASE("FHaulBook keeps ridge and old town supplies separate", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FHaulBook book;
+    REQUIRE(book.LoadJson(R"({
+        "cargo": [{"id":"supply"}],
+        "sites": [{"id":"garage"},{"id":"oldtown"},{"id":"ridge"}],
+        "contracts": [
+            {"id":"ridge_station","tasks":[{"cargo":"supply","from":"garage","to":"ridge"}]},
+            {"id":"oldtown_supply","tasks":[{"cargo":"supply","from":"oldtown","to":"garage","count":2}]}
+        ]
+    })"));
+    book.AddCargoInstance("supply", "garage", 0);
+    book.AddCargoInstance("supply", "oldtown", 0);
+    book.AddCargoInstance("supply", "oldtown", 1);
+    REQUIRE(book.Interact(0, "garage").Ok);
+    CHECK(book.Interact(0, "garage", true).Action == EHaulAction::Return);
+    CHECK(book.BayUsedSlots(0) == 1);
+    CHECK(book.Interact(0, "garage").Action == EHaulAction::Return);
+    CHECK(book.Delivered(1, 0) == 0);
+    REQUIRE(book.Interact(0, "oldtown").Ok);
+    CHECK(book.NextStop(0) == "garage");
+    CHECK_FALSE(book.Interact(0, "ridge").Ok);
+    REQUIRE(book.Interact(1, "garage").Ok);
+    REQUIRE(book.Interact(1, "ridge").Ok);
+    REQUIRE(book.Interact(0, "oldtown").Ok);
+    REQUIRE(book.Interact(0, "garage").Ok);
+    CHECK(book.DoneCount() == 2);
+}
+
 TEST_CASE("FHaulBook points the tracked contract at its next pickup or drop", "[Unit][NextWandering]")
 {
     using namespace NextWandering;

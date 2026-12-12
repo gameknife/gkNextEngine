@@ -354,7 +354,7 @@ namespace NextWandering
         for (size_t t = 0; t < def.Tasks.size(); ++t)
         {
             const FTaskDef& task = def.Tasks[t];
-            if (Delivered(tracked_, static_cast<int>(t)) < task.Count && CountInBay(truck, task.Cargo) > 0)
+            if (Delivered(tracked_, static_cast<int>(t)) < task.Count && CountInBay(truck, task.Cargo, task.From) > 0)
             {
                 return task.To;
             }
@@ -406,10 +406,13 @@ namespace NextWandering
         return CountInBay(truck, type) > 0;
     }
 
-    int FHaulBook::CountInBay(int truck, std::string_view type) const
+    int FHaulBook::CountInBay(int truck, std::string_view type, std::string_view from) const
     {
         const std::vector<FBayItem>& bay = Bay(truck);
-        return static_cast<int>(std::count_if(bay.begin(), bay.end(), [&](const FBayItem& it) { return it.Type == type; }));
+        return static_cast<int>(std::count_if(bay.begin(), bay.end(), [&](const FBayItem& item)
+        {
+            return item.Type == type && (from.empty() || item.From == from);
+        }));
     }
 
     float FHaulBook::FragileIntegrity(int truck) const
@@ -551,7 +554,7 @@ namespace NextWandering
                 {
                     const FTaskDef& task = def.Tasks[t];
                     int& done = progress[static_cast<size_t>(c)].Delivered[t];
-                    if (task.Cargo == item.Type && task.To == siteId && done < task.Count)
+                    if (task.Cargo == item.Type && task.From == item.From && task.To == siteId && done < task.Count)
                     {
                         ++done;
                         delivered = true;
@@ -661,7 +664,7 @@ namespace NextWandering
                 {
                     continue;
                 }
-                const int need = task.Count - Delivered(c, static_cast<int>(t)) - CountInBay(truck, task.Cargo);
+                const int need = task.Count - Delivered(c, static_cast<int>(t)) - CountInBay(truck, task.Cargo, task.From);
                 if (need <= 0)
                 {
                     continue;

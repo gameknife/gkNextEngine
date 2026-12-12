@@ -578,6 +578,36 @@ namespace NextWandering::Ui
         }
 
         // ---- Centre bottom: interaction prompt ---------------------------------------------
+        void DrawCargoPrompt(ImDrawList* dl, const ImGuiViewport* vp, const FHaulHud& haul, float a)
+        {
+            const float cx = vp->Pos.x + vp->Size.x * 0.5f;
+            const float cy = vp->Pos.y + vp->Size.y * 0.55f;
+            const bool ready = haul.PromptReady;
+            const ImU32 accent = ready ? Col::Nav : Col::Amber;
+            const std::string header = fmt::format("{}  /  货舱 {}/{}", haul.SiteName, haul.BayUsed, haul.BayCapacity);
+            const std::string action = ready ? haul.Prompt : "先停稳 · " + haul.Prompt;
+            const float actionW = ready ? KeyHintWidth("T", action) : Measure(EFont::Body, action).x;
+            const ImVec2 label = Measure(EFont::Bold, header);
+            const float half = std::max({Px(145.0f), label.x * 0.5f, actionW * 0.5f}) + Px(18.0f);
+            const float h = label.y + Px(70.0f);
+            const float y = cy - h * 0.5f;
+            Plate(dl, ImVec2(cx - half, y), ImVec2(cx + half, y + h), a,
+                  FPlateStyle{.Fill = IM_COL32(13, 17, 22, 232), .Outline = Alpha(accent, 0.8f)});
+            Text(dl, EFont::Bold, ImVec2(cx - label.x * 0.5f, y + Px(10.0f)), accent, header, a);
+            const float bar = y + label.y + Px(17.0f);
+            SegmentMeter(dl, ImVec2(cx - half + Px(18.0f), bar), ImVec2(cx + half - Px(18.0f), bar + Px(6.0f)),
+                         static_cast<float>(haul.BayUsed) / std::max(1, haul.BayCapacity), haul.BayCapacity, accent, a);
+            const ImVec2 pos(cx - actionW * 0.5f, bar + Px(16.0f));
+            if (ready)
+            {
+                KeyHint(dl, pos, "T", action, a, Col::Text);
+            }
+            else
+            {
+                Text(dl, EFont::Body, pos, Col::Text, action, a);
+            }
+        }
+
         void DrawPrompt(ImDrawList* dl, const ImGuiViewport* vp, std::string_view where, std::string_view key,
                         std::string_view action, bool ready, std::string_view note, float a)
         {
@@ -683,13 +713,33 @@ namespace NextWandering::Ui
         }
 
         // Interaction prompt: the site under the truck, or the truck next to the suit.
-        const bool sitePrompt = driving && !haul.SiteName.empty();
+        const bool finished = haul.RequiredCount > 0 && haul.RequiredDone == haul.RequiredCount;
+        const bool sitePrompt = driving && !haul.SiteName.empty() && (!finished || haul.PromptActionable || haul.BayUsed > 0);
         const float aSite = anim.Fade("ground.sitePrompt", sitePrompt);
         if (aSite > 0.0f && sitePrompt)
         {
             const bool needsStop = haul.PromptActionable && !haul.PromptReady;
-            DrawPrompt(dl, vp, haul.SiteName, haul.PromptActionable ? "T" : "", haul.Prompt.empty() ? "站点作业圈" : haul.Prompt,
-                       haul.PromptReady, needsStop ? "先停稳" : "", aSite);
+            // Once the tracked load is complete the depot may offer cargo for another contract.
+            const bool leaving = haul.RequiredCount > 0 && !finished && haul.HasTarget && !haul.TargetInRange;
+            const bool extraLoad = leaving && haul.PromptAction == EHaulAction::Load && haul.PromptActionable;
+            if (extraLoad)
+            {
+                DrawPrompt(dl, vp, fmt::format("下一站 · {}", haul.TargetName), "T", "可选 · " + haul.Prompt,
+                           haul.PromptReady, needsStop ? "先停稳" : "", aSite);
+            }
+            else if (haul.PromptActionable && (haul.PromptAction == EHaulAction::Load || haul.PromptAction == EHaulAction::Unload))
+            {
+                DrawCargoPrompt(dl, vp, haul, aSite);
+            }
+            else if (leaving && !haul.PromptActionable && (haul.BayUsed == 0 || haul.BayUsed == haul.BayCapacity))
+            {
+                DrawPrompt(dl, vp, haul.SiteName, "", fmt::format("下一站 · {}", haul.TargetName), false, "", aSite);
+            }
+            else
+            {
+                DrawPrompt(dl, vp, haul.SiteName, haul.PromptActionable ? "T" : "", haul.Prompt.empty() ? "站点作业圈" : haul.Prompt,
+                           haul.PromptReady, needsStop ? "先停稳" : "", aSite);
+            }
         }
         const float aBoard = anim.Fade("ground.boardPrompt", s.NearTransporter);
         if (aBoard > 0.0f && s.NearTransporter)

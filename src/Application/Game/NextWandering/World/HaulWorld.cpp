@@ -459,6 +459,7 @@ namespace NextWandering
 
         out.SiteName.clear();
         out.Prompt.clear();
+        out.PromptAction = EHaulAction::None;
         out.PromptReady = false;
         out.PromptActionable = false;
         if (const FSiteMarker* site = SiteAt(playerGround))
@@ -474,6 +475,7 @@ namespace NextWandering
                 {
                     message.erase(0, out.SiteName.size() + 1); // the banner already names the site
                 }
+                out.PromptAction = preview.Action;
                 out.Prompt = message;
                 out.PromptActionable = preview.Ok;
             }

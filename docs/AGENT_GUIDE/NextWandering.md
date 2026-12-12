@@ -66,7 +66,7 @@
 - **货运地图节点契约**（模块在 `kit_wandering_haul.scad`，两段的场景都 `use` 它；`FLevelIndex` / `FHaulWorld` 按名字和 metadata 绑定）：
   - `nw_site(id, kind, r)`：站点判定圈，地上画发光圈桩和站牌，玩家看到的圈就是判定圈；`id` 对应 `contracts.json` 的 `sites`。
   - `nw_cargo(type, home, idx)`：一件非散装货物的道具。开局在 `home` 仓库，装车后跟车，交付后摆在交付点。散装火石没有道具，显示为料斗里的 `we_part_ore_load`。
-  - `nw_state(contract, when = "pending" | "done")`：随合同状态切换的结构（断桥 / 新桥、倒塔 / 立塔、供暖塔、观测站灯、加油岛）。不该存在的一侧整棵子树隐藏，静态碰撞体移到地下 400 m。
+  - `nw_state(contract, when = "pending" | "done")`：随合同状态切换的结构（断桥 / 新桥、倒塔 / 立塔、供暖塔、观测站灯、加油岛）。不该存在的一侧整棵子树隐藏，静态碰撞体移到地下 400 m。西脊观测站的油岛常驻，交付只切换无碰撞的灯光与加油资格，避免在停车位置生成实体。
   - `deck = true` 元数据：结构表面按压实路面算（新钢桥）。
   - `nw_winch_post` 与 `winch = true`：绞盘锚点，取节点包围盒中心，所以大件残骸不要标 `winch`。荒野散布的漂砾（`we_prop_boulder`）也是锚点。
   - `we_veh_transport(..., fleet = false)`：只演电影、不进漫游车队的运载车（第二段广场的 3 台、S-1 抛锚车）：不能上车，不在车队列表、不占舷号。
@@ -228,7 +228,8 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
 - **沟里不要有路**：`road` 跨过干沟（`river ... "dry"`）时，填方超过 0.9 m 的一段不压平，但路面标记照样铺进沟底，
   车会按压实路开下去再开上来。要一道真正的沟，就把道路在两岸断开。断开后两岸各自压平、不再等高，
   跨沟结构按两端路面高度带坡（`BRIDGE_ZS` / `BRIDGE_ZN`），否则桥头留台阶，车在黑冰上爬不上去。
-- **过沟要能走通**：改西沟时跑 `nextwandering-haul` 第 8 段（南岸下沟 → 深雪 → 绞盘出沟 → 脱钩不滑回）。
+- **未架桥时重车需借力出沟**。西沟在路基整平后再下切，中心额外下切 9 m。跑 `nextwandering-west-gully`，满载车从两岸直冲都应滞留沟内。
+  再跑 `nextwandering-haul` 第 8 段（南岸下沟 → 深雪 → 绞盘出沟 → 脱钩不滑回）。
   沟底中线不能横着放障碍，北桥头绞盘桩要在沟底车头 32 m 射程内，又要远到收完缆时整车停在便道上。
   南桥头路边有一块漂砾也是锚点，脚本挂钩前要等 `game.winchTargetZ` 指向北桥头的桩。
 - **改地图走生成器**：`python3 tools/nextwandering/n017_map.py` 重写高度场和 `n017_layout.scad`，再构建 NextWandering

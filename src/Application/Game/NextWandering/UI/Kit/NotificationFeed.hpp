@@ -14,6 +14,7 @@ namespace NextWandering::Ui
         Info,
         Success,
         Warning,
+        Handoff, // completed contract followed by a new tracked objective
         Milestone, // contract completed: the banner at the top centre
     };
 

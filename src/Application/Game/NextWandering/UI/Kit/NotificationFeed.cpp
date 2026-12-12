@@ -58,8 +58,10 @@ namespace NextWandering::Ui
         n.Title = std::move(title);
         n.Detail = std::move(detail);
         n.Duration = seconds > 0.0f ? seconds : (kind == ENoticeKind::Milestone ? 5.0f : 3.2f);
-        if (kind == ENoticeKind::Milestone)
+        if (kind == ENoticeKind::Handoff || kind == ENoticeKind::Milestone)
         {
+            // A new delivery supersedes directions for a contract just completed.
+            std::erase_if(milestones_, [](const FNotice& notice) { return notice.Kind == ENoticeKind::Handoff; });
             milestones_.push_back(std::move(n));
             return;
         }
@@ -149,7 +151,7 @@ namespace NextWandering::Ui
     {
         const float a = alpha * Envelope(n, 0.35f);
         const float open = FUiAnim::EaseOut(std::clamp(n.Age / 0.45f, 0.0f, 1.0f));
-        const char* kicker = "合同完成";
+        const char* kicker = n.Kind == ENoticeKind::Handoff ? "新任务已追踪" : "合同完成";
         const ImVec2 ks = Measure(EFont::Bold, kicker);
         const ImVec2 ts = Measure(EFont::Heading, n.Title);
         const ImVec2 ds = Measure(EFont::Body, n.Detail);

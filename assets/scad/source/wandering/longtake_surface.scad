@@ -291,13 +291,15 @@ module nw_pipe_rack(length = 140)
 }
 
 // 南北走向的地面管线走廊（镜头 t≈20-23 s 倒飞时，成束的管道沿视线方向汇向远处）
-module nw_pipe_run(length = 300, n = 6, big = false, seed = 1)
+module nw_pipe_run(length = 300, n = 6, big = false, seed = 1, origin = [])
 {
     gk_flatten()
     {
         we_m_grime([0.16, 0.17, 0.19], s = 3.0)
         {
+            // 南北向管廊跨越工业路，成对移除侵入路面或路肩的排架。
             for (y = [0 : 14 : length])
+            if (len(origin) == 0 || nw_droad([origin[0], origin[1] + y], n2(N017_ROAD_IND_LINE)) > 13)
             {
                 for (sx = [-n * 0.75 - 0.6, n * 0.75 + 0.6])
                 {
@@ -724,7 +726,7 @@ ter_place(TERR, 26, 230) nw_headhouse(w = 96);
 
 // 架空平段传送带北上直通选矿主厂房（离地 22 m，西线运输路从下方穿过）
 for (x = [-6, 32, 58])
-    translate([x, 238, 22]) we_bldg_conveyor(length = 170, slope = 0, pier = 36);
+    translate([x, 238, 22]) we_bldg_conveyor(length = 170, slope = 0, pier = 36, pier_pitch = 40);
 ter_place(TERR, 32, 430) nw_process_hall();
 
 for (p = [[-120, 262, 1], [-70, 292, 2], [-150, 395, 3], [-160, 440, 4], [120, 265, 6], [140, 410, 7], [96, 300, 8]])
@@ -739,7 +741,7 @@ ter_place(TERR, -40, 276) nw_pipe_rack(length = 190);
 // 南北向管线走廊：从工业区一直铺到发动机基座城
 for (p = [[-40, 292, 340, 7, false, 1], [-58, 314, 316, 5, true, 2], [-80, 320, 308, 8, false, 3],
           [-104, 340, 290, 6, false, 4], [112, 330, 250, 6, false, 5]])
-    ter_place(TERR, p[0], p[1]) nw_pipe_run(length = p[2], n = p[3], big = p[4], seed = p[5]);
+    ter_place(TERR, p[0], p[1]) nw_pipe_run(length = p[2], n = p[3], big = p[4], seed = p[5], origin = [p[0], p[1]]);
 for (p = [[-142, 486, 9], [-12, 520, 10], [-144, 590, 11], [8, 600, 12], [70, 520, 13]])
     ter_place(TERR, p[0], p[1]) we_bldg_plant(seed = p[2]);
 
@@ -910,7 +912,7 @@ module nw_ridge_station()
     }
 }
 
-module nw_ridge_lit()
+module nw_ridge_lit(collision = "none")
 {
     gk_flatten()
     {
@@ -2038,11 +2040,9 @@ for (s = [n017_site("ridge_obs")])
     translate([s[1], s[2], s[3]]) rotate([0, 0, s[4]])
     {
         nw_ridge_station();
-        nw_state(contract = "ridge_station", when = "done")
-        {
-            nw_ridge_lit();
-            translate([-8, -6, 0]) rotate([0, 0, 90]) nw_fuel_station();
-        }
+        // 油岛实体始终在场，通电时只启用服务和无碰撞灯光。
+        translate([-5, -10.5, 0]) nw_fuel_station();
+        nw_state(contract = "ridge_station", when = "done") nw_ridge_lit();
     }
 // 中继台加油岛（首班火石送到后开放）
 ter_place(TERR, 214, 318) nw_state(contract = "first_flint", when = "done") nw_fuel_station();

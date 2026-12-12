@@ -1065,6 +1065,7 @@ void NextWanderingGameInstance::HaulInteract()
         return;
     }
     NextWandering::FHaulBook& book = haul_.Book();
+    const int previous = book.Tracked();
     const bool wasComplete = book.ShiftComplete();
     const NextWandering::FHaulResult res = book.Interact(truck, site->Id);
     SyncCargoLoad();
@@ -1084,6 +1085,14 @@ void NextWanderingGameInstance::HaulInteract()
                 continue;
             }
             const NextWandering::FContractDef& def = book.Contracts()[static_cast<size_t>(c)];
+            if (c == previous && book.Tracked() >= 0 && book.Tracked() != previous)
+            {
+                const auto& next = book.Contracts()[static_cast<size_t>(book.Tracked())];
+                hud_.Notify(NextWandering::Ui::ENoticeKind::Handoff,
+                            fmt::format("{} · 前往{}", next.Title, book.SiteName(book.NextStop(truck))),
+                            fmt::format("{}已完成 · {}", def.Title, def.Reward), 7.0f);
+                continue;
+            }
             hud_.Notify(NextWandering::Ui::ENoticeKind::Milestone, def.Title, def.Reward);
         }
         return;

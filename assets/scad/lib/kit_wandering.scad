@@ -2562,7 +2562,7 @@ module we_part_bwe_wheel(anim_spin = -10, anim_axis = "y", collision = "none")
 
 // Beat 4 (t=18-23s): 巨型矿石斜坡传送带通道（带醒目双排红/蓝导引灯带，沿 +Y 上坡直通行星发动机）
 //   严格维持外形宽度 |x| <= 9.2 以保证长镜头 16-18.6 s 在双带间爬升的净空！
-module we_bldg_conveyor(length = 240, slope = 12, pier = 14, winch = true, flow = 3.0)
+module we_bldg_conveyor(length = 240, slope = 12, pier = 14, winch = true, flow = 3.0, pier_pitch = 32)
 {
     gk_flatten()
     {
@@ -2621,7 +2621,7 @@ module we_bldg_conveyor(length = 240, slope = 12, pier = 14, winch = true, flow 
         // 下方重型门式混凝土桥墩 + 横系梁 + 底部承台（深入地下防悬空）
         we_m_conc(we_CONCD(), s = 5.5)
         {
-            for (ly = [16 : 32 : length - 10])
+            for (ly = [16 : pier_pitch : length - 10])
             {
                 pz = ly * tan(slope) + 5.2;
                 for (sx = [-6.2, 6.2])

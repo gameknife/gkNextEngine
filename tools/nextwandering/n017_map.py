@@ -999,9 +999,15 @@ def build(outer, verbose=True):
     for (pc, size, rot) in pads:
         h = apply_pad(h, X, Y, pc, size, rot)
 
+    # Cut the west channel after grading so the bridgeheads stay level. The broken
+    # spans follow the deeper bed. Keep the steep banks well past both shoulders.
+    channel, _ = poly_dist(X, Y, polys["ravine"])
+    west_cut = 9.0 * smoothstep(16.0, 6.0, channel) * smoothstep(-225.0, -260.0, X) * smoothstep(-470.0, -420.0, X)
+
+    h -= west_cut
     if verbose:
         print(f"play terrain range {h.min():.1f} .. {h.max():.1f} m")
-    return X, Y, h, list(roads_out.values()), dict(polys, core=cm, lake_q=q, glacier_u=u,
+    return X, Y, h, list(roads_out.values()), dict(polys, west_cut=west_cut, core=cm, lake_q=q, glacier_u=u,
                                                    lake_outline=lake_outline(0.92))
 
 
@@ -1250,7 +1256,8 @@ def pad_distance(X, Y):
 
 def scatter(X, Y, h, roads, feat):
     out = {}
-    slope = _slope_deg(h)
+    # Keep seeded scatter on the natural slopes. The excavated ice faces stay clear.
+    slope = _slope_deg(h + feat["west_cut"])
     mm = np.clip(regional(X, Y)[1], 0, 1)
     d_road = road_distance(X, Y, roads)
     d_pad = pad_distance(X, Y)

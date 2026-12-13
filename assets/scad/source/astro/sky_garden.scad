@@ -19,12 +19,26 @@ use <../../lib/gk_camera.scad>
 
 $fn = 12;
 
+// 远处的轨道地标：从起降台、主路和飞越机位都能看到。
+translate([-96, -1, 4]) scale([3.5, 3.5, 3.5]) ab_sky_satellite(ab_TEAL(), -42);
+translate([104, 31, 14]) scale([13, 13, 13]) ab_sky_satellite(ab_TEAL(), -12);
+translate([32, 78, 1]) scale([8, 8, 8]) ab_sky_satellite(ab_TEAL(), -45);
+
 // ================= 岛 A：出生岛（z=0，30×24，x -67..-37，y -12..12） =================
 translate([-52, 0, 0]) ab_ground_island(L = 30, D = 24, seed = 1);
 translate([-60, -1, 0]) ab_bldg_startpad(r = 3.2);
 translate([-60, 7.5, 0]) ab_bldg_ship();
 translate([-53, -4, 0]) ab_prop_sign_arrow(seed = 0, dir = 0);
 translate([-49.5, 0, 0]) ab_item_coin_row(n = 5, dx = 1.2);
+// 贴地小花按簇分布，中央留出奔跑和拾取路线。
+for (p = [[-63.8, -2], [-63.8, 1.5], [-56, 2], [-54, -3], [-51, 3.8], [-48, -4.5],
+          [-45, 5.8], [-42, -2.5], [-12, -8], [0, 10], [12, -9], [46, 8], [59, -7]])
+    translate([p[0], p[1], p[0] < -30 ? 0 : 3])
+        for (i = [0 : 6])
+            rotate([0, 0, i*137]) translate([0.18*i, 0, 0])
+                if (i % 2 == 0) ab_nature_flower(0.18 + 0.035*i, i + 1);
+                else scale([0.7, 0.7, 0.55]) ab_nature_grass_tuft(i);
+
 // 积木台阶 → 蓝色高台（拼图）
 translate([-44, 3, 0]) ab_plat_stairs(n = 4, w = 3);
 translate([-39.5, 3, 0]) ab_plat_block(L = 4, D = 4, H = 2, c = ab_BLUE());
@@ -202,6 +216,7 @@ translate([-25, 12, 6]) ab_prop_bubble(r = 0.8);
 translate([28, -8, 9]) ab_prop_bubble(r = 1.0);
 
 // ================= 相机机位（第一个为默认入场机位） =================
+gk_camera_lookat(eye = [-55.8, -2.45, 1.75], target = [-60, -2.4, 1.24], name = "launch", fov = 39);
 gk_camera_lookat(eye = [10, -78, 46], target = [0, 0, 2], name = "overview", fov = 50);
 gk_camera_lookat(eye = [-70, -16, 5], target = [-48, 1, 1.5], name = "start-island", fov = 55);
 gk_camera_lookat(eye = [-22, -24, 13], target = [2, 0, 4], name = "mechanism-garden", fov = 50);

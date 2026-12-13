@@ -5,7 +5,7 @@
       "id": "sky_garden",
       "displayName": "星尘花园",
       "scene": "assets/scad/source/astro/sky_garden.scad",
-      "titleCamera": "overview",
+      "titleCamera": "launch",
       "introCameraPath": "level-flythrough",
       "killPlaneOffset": -20.0
     },
@@ -13,7 +13,7 @@
       "id": "dune_relay",
       "displayName": "落日沙洲",
       "scene": "assets/scad/source/astro/dune_relay.scad",
-      "titleCamera": "overview",
+      "titleCamera": "launch",
       "introCameraPath": "level-flythrough",
       "killPlaneOffset": -20.0
     },
@@ -21,7 +21,7 @@
       "id": "frost_peak",
       "displayName": "极光冰峰",
       "scene": "assets/scad/source/astro/frost_peak.scad",
-      "titleCamera": "overview",
+      "titleCamera": "launch",
       "introCameraPath": "level-flythrough",
       "killPlaneOffset": -20.0
     }

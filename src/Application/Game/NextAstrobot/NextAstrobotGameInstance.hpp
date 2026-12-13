@@ -96,6 +96,7 @@ private:
     /// the level it just left.
     std::string loadedLevelId_;
     bool sceneReady_ = false;
+    bool clouds_ = true;
     float levelTime_ = 0.0f;
     // Last frame's foot position: the mechanisms run before the character does, so the
     // seesaw and the surface tests have to read where the player actually stood.
@@ -109,6 +110,7 @@ private:
     bool punchPressed_ = false;
     bool anyKeyPressed_ = false;
     glm::vec2 stickMove_{0.0f};
+    float stickCameraPitch_ = 0.0f;
     float stickCameraYaw_ = 0.0f;
     bool mouseLookActive_ = false;
     glm::dvec2 mousePosition_{0.0, 0.0};

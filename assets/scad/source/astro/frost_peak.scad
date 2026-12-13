@@ -21,6 +21,11 @@ use <../../lib/gk_camera.scad>
 
 $fn = 12;
 
+// 远处的轨道地标：从起降台、主路和飞越机位都能看到。
+translate([-90, -1, 4]) scale([3.5, 3.5, 3.5]) ab_sky_satellite(ab_PURPLE(), -42);
+translate([104, 31, 14]) scale([13, 13, 13]) ab_sky_satellite(ab_PURPLE(), -12);
+translate([32, 78, 1]) scale([8, 8, 8]) ab_sky_satellite(ab_PURPLE(), -45);
+
 // ================= 峰 A：冰川基地（z=0，28×22，x -60..-32，y -11..11，雪地 top=2） =================
 translate([-46, 0, 0]) ab_ground_island(L = 28, D = 22, seed = 12, top = 2);
 translate([-54, 0, 0]) ab_bldg_startpad(r = 3.0);
@@ -162,6 +167,7 @@ for (p = [[-40, -26, -8, 2.2], [-10, 24, -11, 2.4], [24, -28, -9, 2.0], [52, 26,
     translate([p[0], p[1], p[2]]) ab_nature_cloud(s = p[3], seed = p[0] + p[1]);
 
 // ================= 相机机位（第一个为默认入场机位） =================
+gk_camera_lookat(eye = [-50.4, -1.55, 1.75], target = [-54, -1.2, 1.24], name = "launch", fov = 39);
 gk_camera_lookat(eye = [6, -72, 42], target = [0, 0, 3], name = "overview", fov = 50);
 gk_camera_lookat(eye = [-64, -14, 5], target = [-46, 0, 1.5], name = "start-island", fov = 55);
 gk_camera_lookat(eye = [-14, -22, 13], target = [4, 0, 5], name = "crystal-summit", fov = 50);

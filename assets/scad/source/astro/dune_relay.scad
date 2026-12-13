@@ -19,6 +19,11 @@ use <../../lib/gk_camera.scad>
 
 $fn = 12;
 
+// 远处的轨道地标：从起降台、主路和飞越机位都能看到。
+translate([-90, -1, 4]) scale([3.5, 3.5, 3.5]) ab_sky_satellite(ab_ORANGE(), -42);
+translate([104, 31, 14]) scale([13, 13, 13]) ab_sky_satellite(ab_ORANGE(), -12);
+translate([32, 78, 1]) scale([8, 8, 8]) ab_sky_satellite(ab_ORANGE(), -45);
+
 // ================= 洲 A：出生沙洲（z=0，28×22，x -60..-32，y -11..11） =================
 translate([-46, 0, 0]) ab_ground_island(L = 28, D = 22, seed = 4, top = 1);
 translate([-54, 0, 0]) ab_bldg_startpad(r = 3.0);
@@ -52,7 +57,7 @@ translate([-34, 8.5, 0]) ab_nature_palm(s = 0.9, seed = 8);
 translate([-52, 9.5, 0]) ab_nature_rock(s = 1.0, seed = 4);
 translate([-40, -9.5, 0]) ab_nature_rock(s = 0.8, seed = 9);
 translate([-56, -4, 0]) ab_prop_lamp();
-lay_scatter(n = 8, x0 = -59, x1 = -33, y0 = -10, y1 = 10, seed = 41)
+lay_scatter(n = 8, x0 = -59, x1 = -33, y0 = -10, y1 = -7, seed = 41)
     lay_pick($seed) { ab_nature_grass_tuft(seed = $seed); ab_nature_cactus(s = 0.5, seed = $seed); ab_nature_rock(s = 0.5, seed = $seed); }
 
 // ================= 峡谷 1：风扇塔顺风 + 三块递升悬浮圆盘（顶面 0.9 / 1.8 / 2.7） =================
@@ -142,6 +147,7 @@ for (p = [[-40, -26, -8, 2.2], [-10, 24, -11, 2.4], [24, -28, -9, 2.0], [52, 26,
     translate([p[0], p[1], p[2]]) ab_nature_cloud(s = p[3], seed = p[0] + p[1]);
 
 // ================= 相机机位（第一个为默认入场机位） =================
+gk_camera_lookat(eye = [-50.4, -1.55, 1.75], target = [-54, -1.2, 1.24], name = "launch", fov = 39);
 gk_camera_lookat(eye = [6, -72, 42], target = [0, 0, 2], name = "overview", fov = 50);
 gk_camera_lookat(eye = [-64, -14, 5], target = [-46, 0, 1.5], name = "start-island", fov = 55);
 gk_camera_lookat(eye = [-14, -22, 12], target = [4, 0, 4], name = "mechanism-island", fov = 50);

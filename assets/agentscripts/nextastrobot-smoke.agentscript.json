@@ -32,6 +32,8 @@
     { "type": "assert", "query": "game.onGround", "op": "eq", "value": true },
     { "type": "assert", "query": "game.deaths", "op": "eq", "value": 0 },
     { "type": "screenshot", "out": "screenshots/nextastrobot_smoke", "ui": true },
+    { "type": "drag", "button": "right", "from": { "norm": [0.5, 0.4] }, "to": { "norm": [0.5, 0.65] } },
+    { "type": "wait-until", "query": "game.camY", "op": "gt", "value": 6.5, "timeoutMs": 3000 },
     { "type": "quit" }
   ]
 }

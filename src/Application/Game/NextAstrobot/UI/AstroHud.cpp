@@ -38,19 +38,19 @@ namespace NextAstrobot::AstroHud
         void DrawPlayingHud(ImDrawList& drawList, const ImVec2& screen, const FHudContext& context)
         {
             const FRunStats& stats = *context.stats;
-            float y = 24.0f;
-            ShadowText(drawList, ImVec2(28.0f, y), kInk, fmt::format("COINS  {}", stats.coins).c_str(), 1.6f);
-            y += 34.0f;
-            ShadowText(drawList, ImVec2(28.0f, y), kInk,
-                       fmt::format("PUZZLE {} / {}", stats.puzzles, stats.puzzlesTotal).c_str(), 1.2f);
-            y += 26.0f;
-            ShadowText(drawList, ImVec2(28.0f, y), kInk,
-                       fmt::format("RESCUE {} / {}", stats.rescued, stats.rescuedTotal).c_str(), 1.2f);
-
-            const std::string clock = FormatClock(stats.elapsedSeconds);
-            const float clockSize = ImGui::GetFontSize() * 1.4f;
-            const ImVec2 clockExtent = ImGui::GetFont()->CalcTextSizeA(clockSize, FLT_MAX, 0.0f, clock.c_str());
-            ShadowText(drawList, ImVec2(screen.x - clockExtent.x - 28.0f, 24.0f), kInk, clock.c_str(), 1.4f);
+            const float unit = std::min(screen.x / 1600.0f, screen.y / 900.0f);
+            const float scale = unit / ImGui::GetFontSize();
+            constexpr ImU32 navy = IM_COL32(8, 23, 60, 195);
+            auto pill = [&](float x, float width, ImU32 accent, const std::string& label)
+            {
+                drawList.AddRectFilled({x, 30 * unit}, {x + width * unit, 86 * unit}, navy, 28 * unit);
+                drawList.AddCircleFilled({x + 27 * unit, 58 * unit}, 10 * unit, accent);
+                ShadowText(drawList, {x + 48 * unit, 44 * unit}, kInk, label.c_str(), 26 * scale);
+            };
+            pill(36 * unit, 135, IM_COL32(255, 207, 44, 255), fmt::format("{:03}", stats.coins));
+            pill(181 * unit, 188, IM_COL32(89, 230, 255, 255), fmt::format("拼图  {}/{}", stats.puzzles, stats.puzzlesTotal));
+            pill(379 * unit, 188, IM_COL32(255, 120, 178, 255), fmt::format("救援  {}/{}", stats.rescued, stats.rescuedTotal));
+            pill(screen.x - 190 * unit, 154, kInk, FormatClock(stats.elapsedSeconds));
 
             if (!context.toast.empty() && context.toastAlpha > 0.01f)
             {
@@ -128,24 +128,26 @@ namespace NextAstrobot::AstroHud
         switch (context.state)
         {
         case ELevelState::Title:
-            // A band that fades out at both edges keeps the title readable without
-            // flattening whatever the level's overview camera is framing.
-            {
-                constexpr ImU32 kBandCore = IM_COL32(6, 8, 16, 140);
-                constexpr ImU32 kBandEdge = IM_COL32(6, 8, 16, 0);
-                const float top = screen.y * 0.30f;
-                const float middle = screen.y * 0.44f;
-                const float bottom = screen.y * 0.62f;
-                drawList->AddRectFilledMultiColor(ImVec2(0.0f, top), ImVec2(screen.x, middle), kBandEdge, kBandEdge,
-                                                  kBandCore, kBandCore);
-                drawList->AddRectFilledMultiColor(ImVec2(0.0f, middle), ImVec2(screen.x, bottom), kBandCore, kBandCore,
-                                                  kBandEdge, kBandEdge);
-            }
-            DrawCentered(*drawList, screen, screen.y * 0.36f, kAccent, context.levelName, 3.4f);
-            DrawCentered(*drawList, screen, screen.y * 0.50f, kInk, "Press Space / (X) to start", 1.6f);
-            DrawCentered(*drawList, screen, screen.y * 0.56f, kInk,
-                         "WASD / Stick: Run   Space / (X): Jump (Air: Hover boost)   X / [Square]: Punch (Air: Kick)", 1.1f);
+        {
+            const float unit = std::min(screen.x / 1600.0f, screen.y / 900.0f);
+            const float x = screen.x * 0.08f;
+            const float y = screen.y * 0.33f;
+            const float scale = unit / ImGui::GetFontSize();
+            constexpr ImU32 navy = IM_COL32(8, 23, 60, 242);
+            constexpr ImU32 cyan = IM_COL32(70, 232, 255, 255);
+            drawList->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(screen.x * 0.64f, screen.y),
+                                              navy, 0, 0, navy);
+            ShadowText(*drawList, {x, y}, cyan, fmt::format("WORLD   {:02}   /   {:02}", context.levelIndex + 1,
+                       context.levelCount).c_str(), 26 * scale);
+            ShadowText(*drawList, {x, y + 45 * unit}, kInk, context.levelName.c_str(), 78 * scale);
+            const float buttonY = y + 182 * unit;
+            drawList->AddRectFilled({x, buttonY}, {x + 338 * unit, buttonY + 64 * unit}, cyan, 32 * unit);
+            drawList->AddText(ImGui::GetFont(), 26 * unit, {x + 30 * unit, buttonY + 18 * unit}, navy,
+                              "开始冒险    SPACE / (X)");
+            ShadowText(*drawList, {x, y + 283 * unit}, kInk, "WASD / 摇杆  移动      空格  跳跃 · 空中再按悬浮", 21 * scale);
+            ShadowText(*drawList, {x, y + 318 * unit}, kInk, "X / 方块键  连击 · 空中踢", 21 * scale);
             break;
+        }
         case ELevelState::Intro:
             DrawCentered(*drawList, screen, screen.y * 0.88f, kInk, "Press any key / (X) to skip", 1.2f);
             break;

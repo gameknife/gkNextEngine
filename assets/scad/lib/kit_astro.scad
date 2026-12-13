@@ -39,8 +39,8 @@ function ab_BLUEL()   = [0.22, 0.56, 0.86];   // 亮蓝（目镜/灯）
 function ab_VISOR()   = [0.05, 0.06, 0.09];   // 目镜黑
 function ab_DARK()    = [0.10, 0.10, 0.11];   // 深色（橡胶/洞口）
 function ab_CHECKD()  = [0.24, 0.27, 0.32];   // 棋格暗块（蓝灰）
-function ab_GRASS()   = [0.31, 0.51, 0.19];   // 草皮
-function ab_GRASSD()  = [0.24, 0.42, 0.16];   // 深草斑
+function ab_GRASS()   = [0.20, 0.62, 0.12];   // 草皮
+function ab_GRASSD()  = [0.14, 0.48, 0.09];   // 深草斑
 function ab_SOIL()    = [0.46, 0.31, 0.19];   // 岛土层
 function ab_SOILD()   = [0.35, 0.23, 0.15];   // 深土层
 function ab_ROCK()    = [0.47, 0.45, 0.43];   // 岩石
@@ -176,7 +176,40 @@ module ab_part_hazard(L = 3, h = 0.2)
             translate([-L / 2 + (i + 0.5) * L / n, 0, 0]) ab_boxc([L / n, 0.03, h]);
 }
 
+// 远景发条行星，金属轨道上交错分布小卫星与发光信标。
+module ab_sky_satellite(c, tilt = 18)
+{
+    rotate([tilt, 0, -25])
+    {
+        ab_gloss(c) sphere(r = 1, $fn = 40);
+        ab_gloss(ab_CREAM()) cylinder(h = 0.18, r = 1.012, center = true, $fn = 48);
+        for (side = [-1, 1])
+            ab_metal(ab_METALD()) translate([0, 0, side*0.13])
+                cylinder(h = 0.04, r = 1, center = true, $fn = 48);
+        rotate([26, 0, 0])
+        {
+            ab_led([0.27, 0.85, 1]) rotate_extrude($fn = 72) translate([1.5, 0]) square([0.04, 0.02]);
+            ab_gloss(ab_WHITE()) rotate_extrude($fn = 72) translate([1.25, 0]) square([0.19, 0.04]);
+            for (a = [0 : 45 : 315])
+                rotate([0, 0, a]) translate([1.66, 0, 0])
+                    ab_gloss(a % 90 == 0 ? ab_YELLOW() : ab_WHITE()) sphere(r = a % 90 == 0 ? 0.10 : 0.045);
+        }
+    }
+}
+
 // ================= 地面 / 悬浮岛 =================
+
+// 以米为单位平铺纹理，避免主岛、踏脚岛与薄板之间的颗粒尺度跳变。
+module ab_surface(top, c)
+{
+    gk_material(c, roughness = top == 2 ? 0.62 : 0.85)
+        gk_texture(top == 1 ? "dirt" : (top == 2 ? "snow" : "meadow"), scale = 3.2) children();
+}
+
+module ab_led(c)
+{
+    gk_material(c, roughness = 0.22, emission = 5.5) children();
+}
 
 // 悬浮岛（顶面 z=0；top 0=草 1=沙 2=雪）：圆角草皮 + 土层 + 岩层 + 倒锥底 + 悬垂碎岩。L,D ≥ 8。
 module ab_ground_island(L = 20, D = 16, seed = 0, top = 0)
@@ -185,15 +218,15 @@ module ab_ground_island(L = 20, D = 16, seed = 0, top = 0)
     td = top == 1 ? [0.55, 0.47, 0.30] : (top == 2 ? [0.66, 0.70, 0.74] : ab_GRASSD());
     r0 = min(L, D) * 0.28;
     gt = 0.55;
-    ab_matte(tc) translate([0, 0, -gt]) ab_rbox(L, D, gt, r0);
+    ab_surface(top, tc) translate([0, 0, -gt]) ab_rbox(L, D, gt, r0);
     for (i = [0 : 5])
-        ab_matte(td)
+        ab_surface(top, td)
             translate([ab_rndr(seed * 7 + i * 13, -(L / 2 - 2.2), L / 2 - 2.2),
                        ab_rndr(seed * 11 + i * 17 + 3, -(D / 2 - 2.2), D / 2 - 2.2), 0])
                 cylinder(h = 0.012, r = ab_rndr(seed + i * 5, 0.8, 1.9), $fn = 7);
-    ab_matte(ab_SOIL())  translate([0, 0, -gt - 1.5]) ab_rbox(L - 1.4, D - 1.4, 1.52, r0 * 0.8);
+    ab_matte(ab_SOIL()) gk_texture("dirt", scale = 2) translate([0, 0, -gt - 1.5]) ab_rbox(L - 1.4, D - 1.4, 1.52, r0 * 0.8);
     ab_matte(ab_SOILD()) translate([0, 0, -gt - 2.6]) ab_rbox(L - 3.2, D - 3.2, 1.12, r0 * 0.6);
-    ab_matte(ab_ROCK())  translate([0, 0, -gt - 4.0]) ab_rbox(L - 5.5, D - 5.5, 1.42, r0 * 0.45);
+    ab_matte(ab_ROCK()) gk_texture("rock", scale = 4) translate([0, 0, -gt - 4.0]) ab_rbox(L - 5.5, D - 5.5, 1.42, r0 * 0.45);
     ab_matte(ab_ROCKD()) translate([0, 0, -gt - 7.0])
         scale([(L - 6) / 2, (D - 6) / 2, 1]) cylinder(h = 3.02, r1 = 0.12, r2 = 1, $fn = 8);
     ro = max(0.2, L / 2 - 6);
@@ -210,14 +243,14 @@ module ab_ground_island_round(r = 8, seed = 0, top = 0)
 {
     tc = top == 1 ? ab_SAND() : (top == 2 ? ab_SNOW() : ab_GRASS());
     gt = 0.55;
-    ab_matte(tc) translate([0, 0, -gt]) cylinder(h = gt, r = r, $fn = 16);
+    ab_surface(top, tc) translate([0, 0, -gt]) cylinder(h = gt, r = r, $fn = 16);
     for (i = [0 : 3])
-        ab_matte(ab_GRASSD())
+        ab_surface(top, top == 0 ? ab_GRASSD() : tc)
             translate([ab_rndr(seed * 7 + i * 13, -r * 0.6, r * 0.6), ab_rndr(seed * 11 + i * 17 + 3, -r * 0.6, r * 0.6), 0])
                 cylinder(h = 0.012, r = min(1.6, r * 0.2), $fn = 7);
-    ab_matte(ab_SOIL())  translate([0, 0, -gt - 1.3]) cylinder(h = 1.32, r = r - 0.6, $fn = 12);
+    ab_matte(ab_SOIL()) gk_texture("dirt", scale = 2) translate([0, 0, -gt - 1.3]) cylinder(h = 1.32, r = r - 0.6, $fn = 12);
     ab_matte(ab_SOILD()) translate([0, 0, -gt - 2.2]) cylinder(h = 0.92, r = r - 1.4, $fn = 10);
-    ab_matte(ab_ROCK())  translate([0, 0, -gt - 3.3]) cylinder(h = 1.12, r = r - 2.2, $fn = 9);
+    ab_matte(ab_ROCK()) gk_texture("rock", scale = 4) translate([0, 0, -gt - 3.3]) cylinder(h = 1.12, r = r - 2.2, $fn = 9);
     ab_matte(ab_ROCKD()) translate([0, 0, -gt - 3.3 - r * 0.45])
         cylinder(h = r * 0.45 + 0.02, r1 = 0.1, r2 = r - 2.3, $fn = 7);
 }
@@ -238,7 +271,7 @@ module ab_ground_tile(L = 8, D = 8, cell = 1.0)
 // 草皮薄板（底面 z=0，厚 0.08）：铺在棋格地板/平台上打散
 module ab_ground_grass(L = 6, D = 6, seed = 0)
 {
-    ab_matte(ab_GRASS()) ab_rbox(L, D, 0.08, min(L, D) * 0.2);
+    ab_surface(0, ab_GRASS()) ab_rbox(L, D, 0.08, min(L, D) * 0.2);
     for (i = [0 : 3])
         ab_matte(ab_GRASSD())
             translate([ab_rndr(seed * 7 + i * 13, -(L / 2 - 1), L / 2 - 1), ab_rndr(seed * 11 + i * 17 + 3, -(D / 2 - 1), D / 2 - 1), 0.08])
@@ -248,7 +281,7 @@ module ab_ground_grass(L = 6, D = 6, seed = 0)
 // 沙地薄板（底面 z=0）：带波纹
 module ab_ground_sand(L = 6, D = 6, seed = 0)
 {
-    ab_matte(ab_SAND()) ab_rbox(L, D, 0.08, min(L, D) * 0.2);
+    ab_surface(1, ab_SAND()) ab_rbox(L, D, 0.08, min(L, D) * 0.2);
     for (i = [0 : 4])
         ab_matte([0.56, 0.48, 0.31])
             translate([ab_rndr(seed * 7 + i * 13, -(L / 2 - 1), L / 2 - 1), ab_rndr(seed * 11 + i * 17 + 3, -(D / 2 - 1), D / 2 - 1), 0.08])
@@ -621,16 +654,27 @@ module ab_bldg_goal(r = 2.6)
 // 出生/降落平台（底面 z=0，顶面 z=0.25）：同心圆环 + 中心蓝盘 + 四盏地灯
 module ab_bldg_startpad(r = 3.5)
 {
-    ab_plastic(ab_CHECKD()) cylinder(h = 0.25, r = r, $fn = 20);
-    ab_gloss(ab_CREAM()) translate([0, 0, 0.25]) cylinder(h = 0.03, r = r - 0.3, $fn = 20);
-    for (rr = [r - 0.9, r - 1.8])
-        ab_gloss(ab_BLUE()) translate([0, 0, 0.28]) rotate_extrude() translate([rr - 0.12, 0]) square([0.24, 0.02]);
-    ab_gloss(ab_BLUE()) translate([0, 0, 0.28]) cylinder(h = 0.02, r = 0.7, $fn = 16);
+    $fn = 64;
+    ab_metal(ab_METALD()) cylinder(h = 0.24, r1 = r, r2 = r - 0.06);
+    ab_gloss(ab_BLUE()) translate([0, 0, 0.24]) cylinder(h = 0.025, r = r - 0.08);
+    ab_gloss(ab_WHITE()) translate([0, 0, 0.265]) cylinder(h = 0.025, r = r - 0.30);
+    ab_gloss(ab_BLUE()) translate([0, 0, 0.29]) cylinder(h = 0.01, r = 0.82);
+    for (rr = [1.0, r - 0.56])
+        ab_metal(ab_METALD()) translate([0, 0, 0.29]) rotate_extrude() translate([rr, 0]) square([0.04, 0.01]);
+    for (i = [0 : 47])
+        rotate([0, 0, i * 7.5])
+        {
+            ab_led(i % 4 == 0 ? ab_WHITE() : ab_BLUEL()) translate([r - 0.19, 0, 0.268]) ab_boxc([0.12, 0.23, 0.009]);
+            ab_gloss(ab_BLUE()) translate([r - 0.75, 0, 0.295]) ab_boxc([i % 4 == 0 ? 0.24 : 0.09, 0.055, 0.01]);
+        }
+    for (a = [0 : 90 : 270], j = [0, 1], side = [-1, 1])
+        ab_gloss(ab_BLUE()) rotate([0, 0, a]) translate([1.36 + 0.24*j, side*0.12, 0.295])
+            rotate([0, 0, -side*34]) ab_boxc([0.11, 0.34, 0.01]);
     for (a = [45, 135, 225, 315])
         rotate([0, 0, a]) translate([r + 0.5, 0, 0])
         {
             ab_metal(ab_METALD()) cylinder(h = 0.5, r = 0.07, $fn = 6);
-            ab_gloss(ab_BLUEL()) translate([0, 0, 0.55]) sphere(r = 0.12, $fn = 8);
+            ab_led(ab_BLUEL()) translate([0, 0, 0.55]) sphere(r = 0.12, $fn = 16);
         }
 }
 
@@ -1478,9 +1522,13 @@ module ab_item_coin(hover = 0.8, r = 0.35)
 {
     translate([0, 0, hover + r])
     {
-        ab_gold() rotate([90, 0, 0]) cylinder(h = 0.08, r = r, center = true, $fn = 14);
+        gk_material([1, 0.65, 0.07], roughness = 0.21, metalness = 0.45, emission = 3.8)
+            rotate([90, 0, 0]) cylinder(h = 0.08, r = r, center = true, $fn = 28);
+        for (side = [-1, 1])
+            ab_led([1, 0.79, 0.21]) translate([0, side*0.057, 0]) rotate([0, 45, 0])
+                ab_boxc([r*0.68, 0.015, r*0.68]);
         for (sy = [-1, 1])
-            gk_material(ab_GOLDD(), roughness = 0.28, metalness = 0.5)
+            gk_material([0.92, 0.39, 0.025], roughness = 0.32, metalness = 0.35, emission = 2.2)
                 translate([0, sy * 0.045, 0]) rotate([90, 0, 0]) cylinder(h = 0.01, r = r * 0.72, center = true, $fn = 14);
     }
 }
@@ -1632,18 +1680,39 @@ module ab_char_bot_lost(seed = 0, kind = 0)
     }
 }
 
+// 活动件以脚底、手心和桨毂为局部原点，运行时保留原始站距。
+module ab_part_enemy_foot(r)
+{
+    gk_flatten() ab_rubber(ab_DARK()) translate([0, 0, r[2]]) ab_ellipsoid(r[0], r[1], r[2]);
+}
+
+module ab_part_enemy_hand(c)
+{
+    gk_flatten() ab_gloss(c) sphere(r = 0.11, $fn = 12);
+}
+
+module ab_part_enemy_rotor()
+{
+    gk_flatten() for (i = [0 : 2])
+        rotate([0, 0, i * 120])
+        {
+            ab_gloss(ab_METALD()) translate([0.3, 0, 0]) ab_boxc([0.6, 0.08, 0.02]);
+            ab_gloss(ab_YELLOW()) translate([0.56, 0, 0]) ab_boxc([0.08, 0.085, 0.025]);
+        }
+}
+
 // 巡逻敌人（front = -y，底面 z=0，高约 1.4 m）：圆球身 + 怒眉大眼 + 头顶尖刺
 module ab_char_enemy_walker(seed = 0)
 {
     c = ab_enemy_c(seed);
-    for (sx = [-1, 1]) ab_rubber(ab_DARK()) translate([sx * 0.22, 0, 0.12]) ab_ellipsoid(0.14, 0.2, 0.12);
+    for (sx = [-1, 1]) translate([sx * 0.22, 0, 0]) ab_part_enemy_foot([0.14, 0.2, 0.12]);
     ab_gloss(c) translate([0, 0, 0.62]) sphere(r = 0.45, $fn = 14);
     for (sx = [-1, 1])
     {
         ab_gloss(ab_CREAM()) translate([sx * 0.16, -0.36, 0.72]) sphere(r = 0.11, $fn = 8);
         ab_gloss(ab_DARK()) translate([sx * 0.16, -0.45, 0.72]) sphere(r = 0.05, $fn = 6);
         ab_gloss(ab_DARK()) translate([sx * 0.16, -0.42, 0.86]) rotate([0, -sx * 25, 0]) ab_boxc([0.24, 0.05, 0.05]);
-        ab_gloss(c) translate([sx * 0.5, -0.05, 0.55]) sphere(r = 0.1, $fn = 8);
+        translate([sx * 0.5, -0.05, 0.55]) ab_part_enemy_hand(c);
     }
     ab_metal(ab_METALD()) translate([0, 0, 0.98]) ab_torus(0.22, 0.05);
     ab_chrome(ab_METAL()) translate([0, 0, 1.0]) cylinder(h = 0.42, r1 = 0.12, r2 = 0.01, $fn = 8);
@@ -1652,17 +1721,18 @@ module ab_char_enemy_walker(seed = 0)
 // 飞行敌人（底面 z=hover）：螺旋桨无人机 + 独眼镜头
 module ab_char_enemy_flyer(seed = 0, hover = 2.0)
 {
-    c = ab_enemy_c(seed + 3);
-    translate([0, 0, hover])
-    {
-        ab_metal(ab_METALD()) ab_torus(0.28, 0.04);
-        ab_gloss(c) translate([0, 0, 0.45]) sphere(r = 0.36, $fn = 14);
-        ab_gloss(ab_CREAM()) translate([0, -0.3, 0.5]) sphere(r = 0.14, $fn = 8);
-        ab_gloss(ab_RED()) translate([0, -0.41, 0.5]) sphere(r = 0.06, $fn = 6);
-        ab_metal(ab_METAL()) translate([0, 0, 0.78]) cylinder(h = 0.2, r = 0.025, $fn = 6);
-        for (i = [0 : 2]) ab_gloss(ab_METALD()) translate([0, 0, 0.98]) rotate([0, 0, i * 120]) translate([0.3, 0, 0]) ab_boxc([0.6, 0.08, 0.02]);
-        for (sx = [-1, 1]) ab_metal(ab_METALD()) translate([sx * 0.38, 0, 0.3]) rotate([0, sx * 20, 0]) cylinder(h = 0.3, r = 0.03, $fn = 6);
-    }
+    translate([0, 0, hover]) ab_part_enemy_airframe(ab_enemy_c(seed + 3));
+}
+
+module ab_part_enemy_airframe(c)
+{
+    ab_metal(ab_METALD()) ab_torus(0.28, 0.04);
+    ab_gloss(c) translate([0, 0, 0.45]) sphere(r = 0.36, $fn = 14);
+    ab_gloss(ab_CREAM()) translate([0, -0.3, 0.5]) sphere(r = 0.14, $fn = 8);
+    ab_gloss(ab_RED()) translate([0, -0.41, 0.5]) sphere(r = 0.06, $fn = 6);
+    ab_metal(ab_METAL()) translate([0, 0, 0.78]) cylinder(h = 0.2, r = 0.025, $fn = 6);
+    translate([0, 0, 0.98]) ab_part_enemy_rotor();
+    for (sx = [-1, 1]) ab_metal(ab_METALD()) translate([sx * 0.38, 0, 0.3]) rotate([0, sx * 20, 0]) cylinder(h = 0.3, r = 0.03, $fn = 6);
 }
 
 // 刺背敌人（front = -y，底面 z=0）：紫色胶囊身沿 y + 背脊锥刺（不能踩）
@@ -1682,5 +1752,5 @@ module ab_char_enemy_spiky(seed = 0)
         ab_gloss(ab_DARK()) translate([sx * 0.15, -0.88, 0.5]) sphere(r = 0.045, $fn = 6);
     }
     for (sx = [-1, 1], sy = [-1, 1])
-        ab_rubber(ab_DARK()) translate([sx * 0.3, sy * 0.35, 0.08]) ab_ellipsoid(0.1, 0.12, 0.08);
+        translate([sx * 0.3, sy * 0.35, 0]) ab_part_enemy_foot([0.1, 0.12, 0.08]);
 }

@@ -42,8 +42,8 @@ namespace NextAstrobot
         /// Places the rig at the character's foot position and picks the clip for the state.
         /// `punchStage` is the controller's combo stage (0 none, 1 jab, 2 cross, 3 kick);
         /// it is what separates the three attack clips from each other.
-        void Update(const glm::vec3& footPosition, float yaw, ELocomotion state, float horizontalSpeed,
-                    float runReferenceSpeed, int punchStage, float deltaSeconds);
+        void Update(const glm::vec3& footPosition, float yaw, ELocomotion state, const glm::vec3& velocity,
+                    float runReferenceSpeed, int punchStage, float deltaSeconds, bool greeting);
 
         bool HasRig() const { return hasRig_; }
         const std::string& CurrentClip() const { return currentClip_; }
@@ -79,6 +79,22 @@ namespace NextAstrobot
         bool bound_ = false;
         bool visible_ = true;
         bool wasAirborne_ = false;
+        float previousYaw_ = 0.0f;
+        float bank_ = 0.0f;
+        struct FPose
+        {
+            glm::vec3 translation;
+            glm::quat rotation;
+            glm::vec3 scale;
+        };
+        std::vector<FPose> interruptedPose_;
+        float fadeTime_ = 0.0f;
+        float fadeDuration_ = 0.0f;
+        bool standingLanding_ = false;
+        float impact_ = 0.0f;
+        float previousVerticalSpeed_ = 0.0f;
+        float previousSpeed_ = 0.0f;
+        float lean_ = 0.0f;
         float landTimer_ = 0.0f;
         std::string currentClip_;
     };

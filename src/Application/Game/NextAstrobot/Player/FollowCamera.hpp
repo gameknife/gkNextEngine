@@ -65,6 +65,7 @@ namespace NextAstrobot
 
         /// Right stick / RMB drag, in normalized units per second.
         void AddManualYaw(float amount);
+        void AddManualPitch(float amount);
 
         /// Cuts a close-up on `subject` for `holdSeconds`, then hands the shot back. The
         /// chase boom keeps simulating underneath and Fill() blends between the two, so
@@ -93,6 +94,8 @@ namespace NextAstrobot
         FCameraConfig config_{};
         float yaw_ = 0.0f;
         float manualIdleSeconds_ = 10.0f;
+        float pitch_ = 0.0f;
+        float speedBlend_ = 0.0f;
         float boomScale_ = 1.0f;
         glm::vec3 position_{0.0f, 5.0f, 10.0f};
         glm::vec3 target_{0.0f};

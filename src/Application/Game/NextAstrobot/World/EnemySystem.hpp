@@ -46,6 +46,13 @@ namespace NextAstrobot
         size_t Count() const { return enemies_.size(); }
 
     private:
+        struct FLimb
+        {
+            Assets::Node* node;
+            glm::vec3 rest;
+            bool hand;
+        };
+
         struct FEnemy
         {
             Assets::Node* node = nullptr;
@@ -57,8 +64,19 @@ namespace NextAstrobot
             float height = 1.4f;
             float phaseOffset = 0.0f;
             bool alive = true;
-            float knockback = 0.0f;
+            glm::vec3 bindScale{1.0f};
+            glm::mat3 parentInverse{1.0f};
+            glm::vec3 facing{0, 0, 1};
+            glm::vec3 shove{0.0f};
+            std::vector<FLimb> limbs;
+            Assets::Node* rotor = nullptr;
+            float defeatTime = 0.0f;
+            bool flattened = false;
+            float recoilTime = 0.0f;
         };
+
+        void AnimatePatrol(FEnemy& enemy, float time, float deltaSeconds);
+        static void AnimateDefeat(FEnemy& enemy, float deltaSeconds);
 
         FWorldConfig config_{};
         std::vector<FEnemy> enemies_;

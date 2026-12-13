@@ -62,6 +62,7 @@ namespace
         std::string_view{"ab_part_lever_arm"},       std::string_view{"ab_part_checkpoint_flag"},
     };
     constexpr std::array kNoCollisionDecor = {
+        std::string_view{"ab_sky_satellite"},
         std::string_view{"ab_nature_grass_tuft"}, std::string_view{"ab_nature_flower"},
         std::string_view{"ab_prop_balloon"},      std::string_view{"ab_prop_bubble"},
     };
@@ -145,8 +146,16 @@ void NextAstrobotGameInstance::OnInit()
 void NextAstrobotGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
 {
     std::string error;
-    // A toy-plastic level with a lot of small props: the rasteriser plus software GI is
-    // the cheapest path that still shows the kit's gloss.
+    cvars.SetDefaultFromString("ui.showOverlay", "false", &error);
+    cvars.SetDefaultFromString("r.bloom", "true", &error);
+    cvars.SetDefaultFromString("r.bloom.intensity", "0.14", &error);
+    cvars.SetDefaultFromString("r.bloom.threshold", "1.15", &error);
+    cvars.SetDefaultFromString("r.bloom.anamorphicIntensity", "0.07", &error);
+    cvars.SetDefaultFromString("r.post.vignette", "0.18", &error);
+    cvars.SetDefaultFromString("r.post.halation", "0.04", &error);
+    cvars.SetDefaultFromString("r.tonemap.operator", "1", &error);
+    cvars.RegisterBool("astro.clouds", true, &clouds_, NextCVar::ECVarFlags::None,
+                       "Render the drifting cloud sea below the islands");
     cvars.SetDefaultFromString("r.rendererType", "0", &error);
     cvars.SetDefaultFromString("r.upscaler.type", "2", &error);
 
@@ -290,6 +299,45 @@ glm::vec3 NextAstrobotGameInstance::SpawnFootPosition() const
 void NextAstrobotGameInstance::OnSceneLoaded()
 {
     Assets::Scene& scene = GetEngine().GetScene();
+    auto& env = scene.GetEnvSettings();
+    const bool sunset = CurrentLevel().Id == "dune_relay";
+    const bool ice = CurrentLevel().Id == "frost_peak";
+    env.HasSky = true;
+    env.AtmosphereEnabled = true;
+    env.Atmosphere.SkyLuminanceScale = sunset ? 9.0f : 7.0f;
+    env.HasSun = true;
+    env.SkyIdx = 2;
+    env.SkyIntensity = ice ? 118.0f : 145.0f;
+    env.SkyColor = sunset ? glm::vec3(1.0f, 0.69f, 0.64f) : glm::vec3(0.68f, 0.86f, 1.0f);
+    env.SunRotation = sunset ? 0.32f : 0.06f;
+    env.SunElevation = glm::radians(sunset ? 30.0f : 52.0f);
+    env.SunIntensity = sunset ? 425.0f : 355.0f;
+    env.SunColor = sunset ? glm::vec3(1.0f, 0.76f, 0.51f) : glm::vec3(1.0f, 0.94f, 0.82f);
+    env.HeightFogEnabled = true;
+    auto& fog = env.Atmosphere;
+    fog.FogInscatteringColor = sunset ? glm::vec3(48, 22, 16) : glm::vec3(14, 34, 58);
+    fog.FogDensity = ice ? 0.006f : 0.004f;
+    fog.FogHeightFalloff = 0.016f;
+    fog.FogStartDistance = 15.0f;
+    fog.FogMaxOpacity = 0.82f;
+    fog.VolumetricMaxDistance = 360.0f;
+    auto& sea = fog.LocalClouds[0];
+    sea = {};
+    sea.Center = glm::vec3(0, -36, 0);
+    sea.OuterRadius = 320.0f;
+    sea.HalfHeight = 24.0f;
+    sea.EdgeWidth = 10.0f;
+    sea.NoiseScale = 0.045f;
+    sea.Coverage = 0.55f;
+    sea.InnerLightRadiance = fog.FogInscatteringColor;
+    sea.InnerLightRadius = 600.0f;
+    auto& grade = env.ColorGrading;
+    grade.Enabled = true;
+    grade.Saturation = ice ? 1.08f : 1.17f;
+    grade.ShadowTint = ice ? glm::vec3(0.71f, 0.91f, 1.2f) : glm::vec3(0.85f, 0.94f, 1.13f);
+    grade.HighlightTint = sunset ? glm::vec3(1.15f, 1.0f, 0.84f) : glm::vec3(1.04f, 1.02f, 0.98f);
+    grade.SplitToneStrength = 0.35f;
+
     indexWarnings_.clear();
     index_ = FLevelIndex::Build(scene, &indexWarnings_);
     for (const std::string& warning : indexWarnings_)
@@ -612,6 +660,12 @@ void NextAstrobotGameInstance::OnTick(double deltaSeconds)
     }
     anyKeyPressed_ = false;
 
+    auto& sea = GetEngine().GetScene().GetEnvSettings().Atmosphere.LocalClouds[0];
+    sea.Extinction = clouds_ ? 0.24f : 0.0f;
+    if (flow_.State() != ELevelState::Paused)
+    {
+        sea.NoiseOffset += dt * glm::vec3(0.025f, 0.0f, -0.012f);
+    }
     flow_.Update(dt);
     toastTimer_ = std::max(0.0f, toastTimer_ - dt);
 
@@ -645,8 +699,8 @@ void NextAstrobotGameInstance::OnTick(double deltaSeconds)
         campaign_.elapsedSeconds += stats.elapsedSeconds;
     }
 
-    rig_.Update(player_.Position(), player_.Yaw(), player_.State(), player_.HorizontalSpeed(),
-                config_.Move.RunSpeed, player_.PunchStage(), dt);
+    rig_.Update(player_.Position(), player_.Yaw(), player_.State(), player_.Velocity(),
+                config_.Move.RunSpeed, player_.PunchStage(), dt, flow_.State() == ELevelState::Title);
     // With the spring arm fully collapsed the lens is inside the character; drawing the
     // rig then is just a wall of white plastic.
     rig_.SetVisible(camera_.BoomDistance() > config_.Camera.SpringArmHideRigDistance);
@@ -662,7 +716,9 @@ void NextAstrobotGameInstance::OnTick(double deltaSeconds)
     }
     else
     {
-        camera_.AddManualYaw(stickCameraYaw_ * config_.Camera.ManualYawRate * dt);
+        const float orbitStep = config_.Camera.ManualYawRate * dt;
+        camera_.AddManualYaw(stickCameraYaw_ * orbitStep);
+        camera_.AddManualPitch(stickCameraPitch_ * orbitStep);
         // The scene is what lets the spring arm shorten against a pillar or a wall.
         camera_.Update(player_.Position(), player_.HorizontalVelocity(), dt, &GetEngine().GetScene());
     }
@@ -907,7 +963,8 @@ bool NextAstrobotGameInstance::OnMouseButton(SDL_Event& event)
     if (event.button.button == SDL_BUTTON_RIGHT)
     {
         mouseLookActive_ = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
-        mousePositionValid_ = false;
+        mousePosition_ = {event.button.x, event.button.y};
+        mousePositionValid_ = mouseLookActive_;
         return true;
     }
     return false;
@@ -918,6 +975,7 @@ bool NextAstrobotGameInstance::OnCursorPosition(double xpos, double ypos)
     const glm::dvec2 position(xpos, ypos);
     if (mouseLookActive_ && mousePositionValid_)
     {
+        camera_.AddManualPitch(static_cast<float>((position.y - mousePosition_.y) * 0.0025));
         // Dragging with the right button orbits the camera; 400 px is a full radian.
         camera_.AddManualYaw(static_cast<float>((position.x - mousePosition_.x) * -0.0025));
     }
@@ -927,12 +985,13 @@ bool NextAstrobotGameInstance::OnCursorPosition(double xpos, double ypos)
 }
 
 bool NextAstrobotGameInstance::OnGamepadInput(int16_t leftStickX, int16_t leftStickY, int16_t rightStickX,
-                                              int16_t /*rightStickY*/, int16_t /*leftTrigger*/,
+                                              int16_t rightStickY, int16_t /*leftTrigger*/,
                                               int16_t /*rightTrigger*/)
 {
     stickMove_.x = StickAxis(leftStickX);
     stickMove_.y = -StickAxis(leftStickY); // SDL reports "up" as negative
     stickCameraYaw_ = StickAxis(rightStickX);
+    stickCameraPitch_ = StickAxis(rightStickY);
     return true;
 }
 

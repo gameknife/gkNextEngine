@@ -24,10 +24,12 @@ namespace NextAstrobot
             return radians;
         }
 
-        glm::vec3 BoomOffset(const FCameraConfig& config, float yaw)
+        glm::vec3 BoomOffset(const FCameraConfig& config, float yaw, float pitch)
         {
             // Engine space: the camera sits behind the yaw direction and above the target.
-            return glm::vec3(-std::sin(yaw) * config.Distance, config.Height, -std::cos(yaw) * config.Distance);
+            const float radius = std::hypot(config.Distance, config.Height);
+            const float reach = radius * std::cos(pitch);
+            return glm::vec3(-std::sin(yaw) * reach, radius * std::sin(pitch), -std::cos(yaw) * reach);
         }
 
         /// Longest boom, as a fraction of the full one, that keeps the lens clear of the
@@ -155,17 +157,29 @@ namespace NextAstrobot
         // should leave a half-blended close-up on top of the new shot.
         CancelFocus();
         yaw_ = yaw;
+        pitch_ = std::atan2(config_.Height, config_.Distance);
+        speedBlend_ = 0.0f;
         boomScale_ = 1.0f;
         target_ = footPosition + glm::vec3(0.0f, config_.TargetHeight, 0.0f);
-        position_ = target_ + BoomOffset(config_, yaw_);
+        position_ = target_ + BoomOffset(config_, yaw_, pitch_);
         manualIdleSeconds_ = config_.AutoYawIdleSeconds;
     }
 
     void FFollowCamera::AddManualYaw(float amount)
     {
+        // Stick polling also sends zero every frame. Preserve the auto-follow timer at rest.
+        if (amount == 0.0f)
+        {
+            return;
+        }
         yaw_ += amount;
         yaw_ = WrapAngle(yaw_);
         manualIdleSeconds_ = 0.0f;
+    }
+
+    void FFollowCamera::AddManualPitch(float amount)
+    {
+        pitch_ = std::clamp(pitch_ + amount, glm::radians(4.0f), glm::radians(67.0f));
     }
 
     void FFollowCamera::BeginFocus(const glm::vec3& subject, const glm::vec3& viewer, float holdSeconds)
@@ -232,8 +246,10 @@ namespace NextAstrobot
             yaw_ = WrapAngle(yaw_ + std::clamp(delta, -step, step));
         }
 
+        // Frame the next landing without rotating the controls or moving the spring arm pivot.
+        speedBlend_ = Damp(speedBlend_, glm::smoothstep(1.0f, 6.0f, std::sqrt(speedSq)), 5.0f, deltaSeconds);
         const glm::vec3 desiredTarget = footPosition + glm::vec3(0.0f, config_.TargetHeight, 0.0f);
-        const glm::vec3 boom = BoomOffset(config_, yaw_);
+        const glm::vec3 boom = BoomOffset(config_, yaw_, pitch_);
 
         // Spring arm. Pulling in is instant - a frame of seeing through a pillar is worse
         // than a hard cut - while extending back out eases, so brushing past a lamp post
@@ -277,7 +293,8 @@ namespace NextAstrobot
     {
         glm::vec3 eye = position_;
         glm::vec3 look = target_;
-        float fov = config_.Fov;
+        look += Forward() * (speedBlend_ * boomScale_ * 0.85f);
+        float fov = config_.Fov + speedBlend_ * 5.0f;
         if (focusWeight_ > 0.0f)
         {
             // Smoothstep rather than the raw ramp: the ends of the move are what sell it
@@ -285,7 +302,7 @@ namespace NextAstrobot
             const float weight = Smoothstep01(focusWeight_);
             eye = glm::mix(position_, focusPosition_, weight);
             look = glm::mix(target_, focusTarget_, weight);
-            fov = glm::mix(config_.Fov, config_.FocusFov, weight);
+            fov = glm::mix(fov, config_.FocusFov, weight);
         }
         outCamera.ModelView = glm::lookAt(eye, look, glm::vec3(0.0f, 1.0f, 0.0f));
         outCamera.FieldOfView = fov;

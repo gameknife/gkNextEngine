@@ -141,6 +141,18 @@ nodes" 钉住了这个形状，加新 kit 件时它会告诉你几何落在哪�
 **无碰撞名单**在 `NextAstrobotGameInstance.cpp` 顶部（`kNoCollisionModules` /
 `kNoCollisionParts` / `kNoCollisionDecor`）。加了新的收集物或装饰件就往那里加一行。
 
+## 画面与镜头
+
+三关使用物理天空、方向光、分色、距离雾和岛下的局部体积云。太阳方向、色温与天空补光由
+`OnSceneLoaded` 按关卡 id 选择。云层上缘位于世界高度 −12 m，暂停时停止漂移。
+`astro.clouds false` 可单独关闭体积云，SCAD 云朵与可交互物仍保留。
+岛面由 `ab_surface` 按草地、沙地、雪地选用 meadow、dirt、snow 过程纹理。
+远景 `ab_sky_satellite` 只作定位参照，不参与碰撞。
+
+标题使用 `launch` 近景与 wave 动作，`overview` 仍可预览完整路线。
+右键拖动或右摇杆控制水平和俯仰，俯角限制在 4° 到 67°。跑动时视野最多增加 5°，
+视点前移量随弹簧臂收缩而减小。复活和跳过开场时重置俯角与动感视野。
+
 ## 相机弹簧臂
 
 `FFollowCamera::Update` 收一个可选的 `Assets::Scene*`；给了它，就从注视点沿吊臂方向做一次
@@ -226,8 +238,10 @@ nodes" 钉住了这个形状，加新 kit 件时它会告诉你几何落在哪�
 
 必需 clip（`Test_NextAstrobot.cpp` 硬性检查）：`idle` `run` `skid` `jump` `fall` `hover` `land`
 `punch` `punch2` `kick` `hurt` `win` `zip` `wave` `cheer`；其中
-`jump/land/skid/punch/punch2/kick/hurt/cheer` 非循环。`run` 周期 0.5 s 对应 6 m/s，
-`PlayerRigVisual` 按实际水平速度缩放播放速度。
+`jump/land/skid/punch/punch2/kick/hurt/cheer` 非循环。`run` 周期 0.34 s 对应 6 m/s，
+`PlayerRigVisual` 按实际水平速度缩放播放速度。快速切换打断上一次淡入时，缓存当前各骨骼的局部姿态，
+从这一帧接入新动作。落地以接触前的竖直速度决定压缩与回弹幅度，移动中直接接 `run`，
+只有站定且冲击足够时才播 `land`。视觉倾斜和缩放只作用在 rig 上。
 
 **喷焰是两道，挂在脚下。** `bone_jet_l` / `bone_jet_r` 是 `bone_leg_*` 的子骨骼，各是一根
 2.2 m（约 1.4 个身高）的细长光束，`hover` 用 `scale` 的 z 分量在 1.8~3.5 m 之间脉动，两只脚
@@ -272,6 +286,17 @@ nodes" 钉住了这个形状，加新 kit 件时它会告诉你几何落在哪�
 
 生命周期铁律（同 ScadRig 指南）：`OnInit` LoadRig → `BeforeSceneRebuild` InjectAssets →
 `OnSceneLoaded` Instantiate；`OnSceneUnloaded` **只清运行时指针**，不能清注入产物。
+
+## 敌人动作
+
+`FEnemySystem::Bind` 从 SCAD 读取活动件的局部原点。地面敌人的 `ab_part_enemy_foot`
+以脚底为原点，`ab_part_enemy_hand` 以手心为原点。步相跟随巡逻距离，折返时减小步幅并转身。
+刺背敌人对角迈步。无人机把 `ab_part_enemy_airframe` 放在 `hover` 高度，飞行、接触与踩踏共用
+该原点，`ab_part_enemy_rotor` 绕桨毂旋转。移动偏移通过父节点逆变换转换到局部空间。
+
+击败时立即从存活数和接触测试中移除，画面上踩扁收缩 0.19 s 或沿出拳方向翻飞 0.34 s。
+刺背敌人保留存活状态，受击后用 0.4 s 完成后退和回位。验收脚本
+`nextastrobot-animation` 检查出生岛第一只巡逻敌人受击，以及移动短跳落地接跑。
 
 ## 三段连招
 
@@ -319,7 +344,7 @@ nodes" 钉住了这个形状，加新 kit 件时它会告诉你几何落在哪�
 
 手柄控制映射：
 - 左摇杆：玩家移动（D-Pad 方向键亦可移动）
-- 右摇杆：相机水平旋转
+- 右摇杆：相机水平旋转与俯仰
 - 右侧功能键下（PS ✕ / Xbox A）：开始菜单确定、片头跳过、结算进入下一关、局内跳跃；起跳后空中再次按住进入悬浮（初期 1 秒内上浮 1.6 米的高升空冲刺，随后平稳滑翔）
 - 右侧功能键左（PS ◻ / Xbox X）：地面直拳/摆拳/旋风腿三段攻击；空中直接触发 360° 回旋踢
 - Start 键：暂停 / 恢复游戏（暂停时 PS ○ / Xbox B 亦可返回）
@@ -335,7 +360,7 @@ Campaign 合计在 flow 第一次进入 `Result` 时累加一次（`levelTallied
 ## 加一关
 
 1. 写 `assets/scad/source/astro/<name>.scad`，用 kit_astro 摆件，末尾放
-   `gk_camera_lookat(name = "overview", ...)` 和一条 `gk_camera_lookat_key(path = "level-flythrough", ...)`。
+   `gk_camera_lookat(name = "launch", ...)`、`overview` 全景和一条 `gk_camera_lookat_key(path = "level-flythrough", ...)`。
 2. 关卡里必须有 `ab_bldg_startpad`（出生点 = 顶面中心，朝向 +x）与 `ab_bldg_goal`（终点）；
    检查点用 `ab_prop_checkpoint(idx = N)`，按钮 / 拉杆与栅栏用同一个 `idx` 配对。
 3. 在 `assets/configs/nextastrobot/levels.json` 追加一条。
@@ -350,6 +375,7 @@ Campaign 合计在 flow 第一次进入 `Result` 时累加一次（`levelTallied
 
 | CVar | 作用 |
 | --- | --- |
+| `astro.clouds` | 岛下体积云，默认开启 |
 | `astro.god` | 免疫危险、敌人与击杀平面 |
 | `astro.timescale` | 玩法 delta 倍率（0.05~4） |
 | `astro.teleport "x,y,z"` | 传送到世界坐标 |
@@ -366,7 +392,7 @@ F5 切换调试面板。Agent queries 前缀 `game.`：`state` `locomotion` `cli
 名字见上面的机关表：`spikeball` `laser` `fan` `fountain` `windmill` `chest` `lever_2`
 `flag_1` `flag_2` …）。
 
-验收脚本：`smoke` / `locomotion` / `collect` / `mechanisms` / `goal` / `props` / `levels` /
+验收脚本：`animation` / `smoke` / `locomotion` / `collect` / `mechanisms` / `goal` / `props` / `levels` /
 `combat`。`props` 覆盖非 ★ 活动件、弹簧臂与被救机器人（靠 `astro.ride` 的自动转向完成拳击类
 断言）；`levels` 覆盖两关流转：结算→下一关→campaign 累加→最后一关→重开清零，顺带验第二关
 自己的拉杆门、风区与喷泉；`combat` 覆盖三段连招（逐段断言 `punchStage` 与 `clip`）、急停变向、

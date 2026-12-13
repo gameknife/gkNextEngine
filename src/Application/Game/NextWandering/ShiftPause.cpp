@@ -49,6 +49,23 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
 {
     using Page = EBreak;
     const bool enter = key == SDLK_RETURN || key == SDLK_KP_ENTER;
+    if (break_ == Page::Workshop)
+    {
+        if (key == SDLK_ESCAPE) SetBreak(Page::None);
+        else if (key == SDLK_1 || key == SDLK_LEFT) previewFlat_ = false;
+        else if (key == SDLK_2 || key == SDLK_RIGHT) previewFlat_ = true;
+        else if (enter && haul_.Book().FitBed(ActiveTruck(), previewFlat_))
+        {
+            SyncCargoLoad();
+            saveDirty_ = true;
+            if (Checkpoint())
+            {
+                SetBreak(Page::None);
+                PushToast(previewFlat_ ? "已安装平板斗" : "已安装带框斗");
+            }
+        }
+        return;
+    }
     if (break_ == Page::LoadError)
     {
         if (enter)
@@ -189,6 +206,37 @@ void NextWanderingGameInstance::DrawBreak()
     };
     switch (break_)
     {
+    case Page::Workshop:
+    {
+        const auto& book = haul_.Book();
+        const int truck = ActiveTruck();
+        heading("后斗改装");
+        line(fmt::format("{}    当前 · {}斗    /    空位 2 格    /    免费换装", TruckCode(truck), book.BedName(truck)));
+        row(SDLK_1, "1", previewFlat_ ? "带框斗    2 格" : "带框斗    2 格     ·  已选");
+        row(SDLK_2, "2", previewFlat_ ? "平板斗    2 格     ·  已选" : "平板斗    2 格");
+        line(previewFlat_ ? "自重较轻 · 仅限固定货物 · 易损货保护较弱" : "围板保护易损货 · 可装散料或固定货物");
+        if (book.Tracked() >= 0)
+        {
+            const auto& tasks = book.Contracts()[book.Tracked()].Tasks;
+            int slots = 0;
+            bool blocked = false;
+            std::string summary;
+            for (int i = 0; i < static_cast<int>(tasks.size()); ++i)
+            {
+                const auto& task = tasks[i];
+                const int left = task.Count - book.Delivered(book.Tracked(), i);
+                if (!left) continue;
+                const auto* cargo = book.CargoType(task.Cargo);
+                const int size = book.CargoSlots(truck, *cargo);
+                slots += size * left;
+                blocked |= previewFlat_ && cargo->Bulk;
+                summary += fmt::format("{} × {} ({}格)  ", cargo->Name, left, size);
+            }
+            line(summary + (blocked ? "需要带框斗" : fmt::format("至少 {} 趟", (slots + 1) / 2)));
+        }
+        row(SDLK_RETURN, "Enter", "确认安装");
+        break;
+    }
     case Page::LoadError:
         heading("工区加载失败");
         line("检查场景资源后重试，原有班次仍保留。");
@@ -208,7 +256,8 @@ void NextWanderingGameInstance::DrawBreak()
         heading("操作说明");
         line("W 前进     S 制动     A / D 转向     Space 手刹");
         line("1 低速挡     2 自动挡     3 高速挡     4 倒车挡");
-        line("Q 全驱     X 差速锁     T 停稳装卸或退货");
+        line(haul_.Book().BedSwapEnabled() ? "Q 全驱    X 差速锁    T 装卸    U 原站退货    K 回库改装"
+                                          : "Q 全驱     X 差速锁     T 停稳装卸或退货");
         line("R 原地扶正并保留货物     B 救援回库");
         if (!NextWandering::northSample)
         {

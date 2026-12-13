@@ -67,7 +67,10 @@ void NextWanderingGameInstance::OpenStore()
         store_.Open(std::filesystem::temp_directory_path() / "NextWandering-validation" / slot);
         return;
     }
-    store_.Open(NextPlatform::UserPaths::GetUserDataDir("NextWandering") / "work");
+    // A manually launched trial can replay construction without resetting the player's work.
+    const char* trial = SDL_getenv("NW_TRIAL");
+    const bool separate = trial && std::string_view(trial) == "1";
+    store_.Open(NextPlatform::UserPaths::GetUserDataDir("NextWandering") / (separate ? "trial" : "work"));
 }
 
 std::string NextWanderingGameInstance::SaveLabel() const
@@ -188,6 +191,7 @@ bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
 void NextWanderingGameInstance::StartWork()
 {
     auto& book = haul_.Book();
+    book.EnableBedSwap();
     book.BeginShift();
     fleetIds_.assign(convoy_.Count(), {});
     stations_.assign(convoy_.Count(), "@spawn");
@@ -278,7 +282,7 @@ void NextWanderingGameInstance::StartWork()
         PushToast("已恢复班次 · " + (stations_[playerTruckIdx_] == "@spawn" ?
             TruckCode(playerTruckIdx_) : book.SiteName(stations_[playerTruckIdx_])), 4.0f);
     else if (IsAntarcticTake())
-        PushToast("两翼接力 · 西翼总库装两块环片，按 M 查看路线", 5.0f);
+        PushToast("两翼接力 · 去西翼总库分两趟运环片，按 M 查看路线", 5.0f);
     else
         hud_.Notify(NextWandering::Ui::ENoticeKind::Info, "西桥已断 · 沿东谷绕行",
                     "W 前进  A / D 转向  S 制动  M 全图", 8.0f);

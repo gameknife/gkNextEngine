@@ -220,7 +220,7 @@ namespace
     bool IsNoCollisionModule(const std::string& name)
     {
         return name == "we_veh_transport" || name == "we_part_chassis" || name == "we_part_flint_core" ||
-               name == "we_part_wheel" || name == "we_part_plume" || name == "we_mega_engine" ||
+               name == "we_part_bed_frame" || name == "we_part_wheel" || name == "we_part_plume" || name == "we_mega_engine" ||
                name == "we_mega_engine_far" || name == "we_mega_bwe" || name == "we_mega_nozzle" ||
                name == "we_sky_jupiter" || name == "we_sky_station" || name == "we_sky_cloud_ring" ||
                name == "we_sky_nozzle_clouds" ||
@@ -591,6 +591,14 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
             });
     reg.Add("relayTruck", [this]() { return static_cast<int64_t>(RelayTruck()); });
     reg.Add("activeTruck", [this]() { return static_cast<int64_t>(ActiveTruck()); });
+    reg.Add("bayCapacity", [this]() { return static_cast<int64_t>(haul_.Book().BayCapacity(HaulTruck())); });
+    reg.Add("flatbed", [this]() { return haul_.Book().Flatbed(HaulTruck()); });
+    reg.Add("workshop", [this]() { return break_ == EBreak::Workshop; });
+    reg.Add("frameVisible", [this]()
+    {
+        const auto* rig = convoy_.GetTransporter(HaulTruck());
+        return rig && rig->BedFrame && HasVisibleMesh(*rig->BedFrame);
+    });
     reg.Add("bayUsed", [this]() { return static_cast<int64_t>(haul_.Book().BayUsedSlots(HaulTruck())); });
     reg.Add("bayCargo", [this]() -> std::string
             {
@@ -1169,7 +1177,7 @@ void NextWanderingGameInstance::ReturnToShotLossless()
     mode_ = EMode::Shot;
 }
 
-void NextWanderingGameInstance::HaulInteract()
+void NextWanderingGameInstance::HaulInteract(bool returnCargo)
 {
     const int truck = ActiveTruck();
     if (truck < 0)
@@ -1190,7 +1198,7 @@ void NextWanderingGameInstance::HaulInteract()
     NextWandering::FHaulBook& book = haul_.Book();
     const int previous = book.Tracked();
     const bool wasComplete = book.ShiftComplete();
-    const NextWandering::FHaulResult res = book.Interact(truck, site->Id);
+    const NextWandering::FHaulResult res = returnCargo ? book.ReturnAt(truck, site->Id) : book.Interact(truck, site->Id);
     if (workLive_ && res.Ok)
     {
         stations_[truck] = site->Id;
@@ -1491,6 +1499,8 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
         const float stored = static_cast<size_t>(i) < truckFuel_.size() ? truckFuel_[static_cast<size_t>(i)] : -1.0f;
         truck.FuelFraction = live ? vehicle_.FuelLiters() / capacity : (stored < 0.0f ? 1.0f : stored / capacity);
         truck.BayUsed = haul_.Book().BayUsedSlots(i);
+        truck.BayCapacity = haul_.Book().BayCapacity(i);
+        truck.BedName = haul_.Book().BedName(i);
         if (i == relay)
         {
             truck.RelayStation = relayStation;
@@ -2890,9 +2900,23 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             ExitVehicleToFoot();
             return true;
         }
-        if (key == SDLK_T)
+        if (key == SDLK_K && haul_.Book().BedSwapEnabled())
         {
-            HaulInteract();
+            const auto* site = haul_.SiteAt(vehicle_.GroundPosition());
+            if (!site || site->Id != haul_.Book().GarageSite())
+                PushToast("请前往" + haul_.Book().SiteName(haul_.Book().GarageSite()) + "改装");
+            else if (std::abs(vehicle_.ForwardSpeedMs()) > 0.5f) PushToast("请停稳再改装");
+            else if (!haul_.Book().Bay(ActiveTruck()).empty()) PushToast("先交货或回原站按 U 退货");
+            else
+            {
+                previewFlat_ = haul_.Book().Flatbed(ActiveTruck());
+                SetBreak(EBreak::Workshop);
+            }
+            return true;
+        }
+        if (key == SDLK_T || (key == SDLK_U && haul_.Book().BedSwapEnabled()))
+        {
+            HaulInteract(key == SDLK_U);
             return true;
         }
         if (key == SDLK_B)

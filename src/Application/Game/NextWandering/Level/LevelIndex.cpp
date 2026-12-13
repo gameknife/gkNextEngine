@@ -35,6 +35,10 @@ namespace NextWandering
             {
                 out.FlintCore = node;
             }
+            else if (name == "we_part_bed_frame")
+            {
+                out.BedFrame = node;
+            }
             else if ((name == "we_part_ore_load" || name == "fr_payload") && !out.OreLoad)
             {
                 out.OreLoad = node;

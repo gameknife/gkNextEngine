@@ -702,7 +702,7 @@ namespace NextWandering
                         }
                     }
                     const float speedFactor = std::clamp(speed / 4.5f, 0.0f, 2.2f);
-                    const float loadFactor = 1.0f + 0.3f * std::clamp(cargoLoad_, 0.0f, 1.0f);
+                    const float loadFactor = 1.0f + 0.3f * std::clamp(cargoLoad_, -0.10f, 1.0f);
                     const glm::vec3 drag =
                         -glm::normalize(horizVel) * (totalDragForce * gearRelief * speedFactor * loadFactor);
                     physics->AddForceToBody(bid, drag);
@@ -715,7 +715,7 @@ namespace NextWandering
         const float awdMult = drivetrain_.Awd ? 1.45f : 1.0f;
         const float diffMult = drivetrain_.DiffLock ? 1.15f : 1.0f;
         const float slipMult = 1.0f + std::clamp(avgSlip, 0.0f, 2.0f) * 0.45f * maxFuelPenalty;
-        const float loadMult = 1.0f + 0.35f * std::clamp(cargoLoad_, 0.0f, 1.0f);
+        const float loadMult = 1.0f + 0.35f * std::clamp(cargoLoad_, -0.10f, 1.0f);
         const float burnPerSec =
             (0.035f + 0.18f * throttleMag) * awdMult * diffMult * slipMult * loadMult; // ~2..32 L/min
         fuelBurnLPerMin_ = hasFuel ? burnPerSec * 60.0f : 0.0f;

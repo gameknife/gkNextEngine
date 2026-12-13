@@ -150,6 +150,8 @@ namespace NextWandering
         bool Player = false;  // the truck the player drives, or left parked on foot
         bool Active = false;  // being driven right now
         float FuelFraction = 1.0f;
+        int BayCapacity = 4;
+        std::string BedName;
         int BayUsed = 0;
     };
 
@@ -172,6 +174,8 @@ namespace NextWandering
 
         int BayUsed = 0;
         int BayCapacity = 4;
+        bool Workshop = false;
+        std::string BedName;
         std::vector<std::string> BayItems;
         bool HasFragile = false;
         float FragileIntegrity = 100.0f;

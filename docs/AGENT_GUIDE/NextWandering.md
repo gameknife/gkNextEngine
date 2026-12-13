@@ -37,20 +37,31 @@ python tools/nextwandering/ui_glyphs.py
 数字 1、2 和显式场景参数仍进入原演示。验收见 `nextwandering-shift-north` 和 `nextwandering-cargo-origin`。
 详见[独立游戏设计](../projects/nextwandering/nextwandering-indie-design.md)。
 
+## 后斗换装与分批交付
+
+正式班次默认每车 2 格带框斗。北区在 3 号升降井地表站，南区在 S-1 调度站，空车停稳按 K。1 选带框斗，2 选平板斗，Enter 免费安装并保存，Esc 取消。T 交货或装一件，U 在原装货站退回本站货物。B 救援保留后斗与已交数量。数字键演示和北区样板沿用各自原规则。
+
+- 带框斗可装整斗散料。平板只装实物，当前用载荷系数减少 0.10 模拟减重，影响阻力和油耗。相同冲击下易损货损伤乘 1.25。单段梁的货重仍为原整车参考载荷的一半。
+- 西桥每段钢梁占两格。首交后合同显示 1/2，断桥保持，按北向路线回仓。若第二段已在别车上，用 M 接管。第二段交完再通车。旧档整斗散料直接换算，超过两格的实物保留在旧斗里，交完或退空后回到两格。
+- 本地验收可在启动进程时设置环境变量 `NW_TRIAL=1`，使用独立的 `trial` 存档目录。正常启动继续读取 `work`。测试脚本仍走隔离路径。北区可用 `nw.debugWarp` 依次前往 `relay3`、`warehouse`、`bridge_w`、`warehouse`、`bridge_w`、`garage`，每站停稳操作。
+- [改装脚本](../../assets/agentscripts/nextwandering-bed-swap.agentscript.json)检查带货拒绝、取消、围板显隐和散料限制。[两趟修桥](../../assets/agentscripts/nextwandering-bridge-two-trips.agentscript.json)检查首交返仓和最终通桥。可查询 `game.flatbed`、`game.frameVisible`、`game.workshop`、`game.bayCapacity`。
+
 ## 南区两翼接力
+
+NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10A 正式班次按下表分批作业。
 
 `NextWandering` 首页 PageDown 直接进入 S-1，PageUp 进入北区，Enter 继续上次班次。旧档按站恢复，保留原来的追踪合同，可用 J 或 M 切换。数字 2 仍进南区演示，演示不启用四单交班。
 
 | 关键合同 | 装货与交付 | 现场变化 |
 | --- | --- | --- |
-| 第一环井壁环片 | 总库两次 T 取两块环片，共四格，送往西井口吊装台 | 门机和信标点亮，总库余两块 |
-| 井口复电 | 总库装变压器和电缆盘，共三格，沿外环送往东井口变电站 | 井沿灯带通电，第一环也完成后可做第二环 |
-| 首车出渣 | 东翼装车站装满四格，爬升约 79 米到排土场 | 渣土卸空，排土场补给开放 |
+| 第一环井壁环片 | 总库每趟取一块环片，送西井口吊装台两趟 | 门机和信标点亮，总库余两块 |
+| 井口复电 | 总库先取两格变压器，再取一格电缆盘，分两趟沿外环送到东井口变电站 | 井沿灯带通电，第一环也完成后可做第二环 |
+| 首车出渣 | 东翼装车站装满一斗，爬升约 79 米到排土场 | 渣土卸空，排土场补给开放 |
 | 第二环井壁环片 | 西翼总库再送两块环片到吊装台 | 门机连续作业，信标加强 |
 
 四单完成即可交班，支线独立计数。复电后可先做第二环。东翼追踪第二环且下一站是总库时，优先在调度站停车区、总库和吊装台找空车。油量至少 20%，按距总库最近选择。按 M 可查看推荐站点、车号、燃油、装载，Enter 接管。没有合适车辆就自行返程。若所需实货都在别车上，先定位载货车。车辆停在作业圈外不会被当成站内车辆，调度站另含 46 米停车区。
 
-[合同配置](../../assets/configs/nextwandering/contracts_antarctic.json)记录八单和四份关键合同的推荐顺序。[双车脚本](../../assets/agentscripts/nextwandering-shift-south.agentscript.json)检查直达、装卸、接管与回放。[单车脚本](../../assets/agentscripts/nextwandering-south-solo.agentscript.json)先交热融站支线，再做第二环后出渣。脚本以调试传送衔接站点。双车脚本在出渣坡道上用低挡和差速锁满载行驶 160 米，检查能否越过矿道交叉口并保持四格载货。两条矿车线在坡道前折返，跨翼环道仍有车流。全程驾驶手感和实际往返耗时需人工验收。
+[合同配置](../../assets/configs/nextwandering/contracts_antarctic.json)记录八单和四份关键合同的推荐顺序。[双车脚本](../../assets/agentscripts/nextwandering-shift-south.agentscript.json)检查直达、装卸、接管与回放。[单车脚本](../../assets/agentscripts/nextwandering-south-solo.agentscript.json)先交热融站支线，再做第二环后出渣。脚本以调试传送衔接站点。双车脚本在出渣坡道上用低挡和差速锁满载行驶 160 米，检查能否越过矿道交叉口并保持整斗载货。两条矿车线在坡道前折返，跨翼环道仍有车流。全程驾驶手感和实际往返耗时需人工验收。
 
 ## 暂停与救援
 
@@ -150,7 +161,7 @@ python tools/nextwandering/ui_glyphs.py
 | `Drive` | `WASD` / `Space` / `C` / `E` / `R` | 8×8 驾驶 / 手刹 / 切换看胎轨道与球形方向盘驾驶室视角 / 下车（车拉着手刹留在原地） / 原地扶正 |
 | `Drive` | `1`–`5` 或 `Up`/`Down` / `Q` / `X` | 分动箱 `L/A/H/R/N` / `AWD` 全轮驱动 / `DiffLock` 差速锁（严格限 `L/R` 挡） |
 | `Drive` | `F` / `V` / `G` | 挂钩并按住绞收（松开即绷紧防溜） / 轮换车身前/后/左/右 4 挂点 / 脱钩 |
-| `Drive` | `T` | 停稳（≤ 2 m/s）在站点圈内：装货 / 卸货交付 / 在来源仓库退回货物 |
+| `Drive` | `T` / `U` / `K` | 正式班次停稳后按 T 装卸，原站按 U 退回，空车回库按 K 改装。演示仍用 T 退回 |
 | `Drive` | `B` | 呼叫救援：车上的货退回各自仓库，车送回车库停车位 |
 | `Foot` / `Drive` | `J` / `M` | 切换追踪的合同 / 镜头拉升到轨道全图或落回地面 |
 | `Foot` / `Drive` | `Esc` | 显隐操作说明面板 |

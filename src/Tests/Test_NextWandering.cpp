@@ -1403,6 +1403,78 @@ TEST_CASE("Truck mix follows wheel contact, slip and engine state", "[Unit][Next
     CHECK(coast.Gain[Mix::Idle] + coast.Gain[Mix::Pull] + coast.Gain[Mix::High] == 0);
 }
 
+TEST_CASE("Work beds retain cargo identity across fitting, partial deliveries and migration", "[Unit][NextWandering]")
+{
+    const std::vector<std::string> ids{"lead", "spare"};
+    auto book = MakeHaulBook();
+    book.EnableBedSwap();
+    auto restored = book;
+    const int bridge = book.FindContract("bridge");
+
+    SECTION("Two trips, including a restart with one girder delivered")
+    {
+        book.SetTracked(bridge);
+        REQUIRE(book.Interact(0, "warehouse").Ok);
+        CHECK(book.BayUsedSlots(0) == 2);
+        CHECK(book.BayLoadFactor(0) == 0.5f);
+        CHECK_FALSE(book.FitBed(0, true));
+        CHECK_FALSE(book.Interact(0, "warehouse").Ok);
+        CHECK(book.DepotStock("warehouse", "girder") == 1);
+        REQUIRE(book.Interact(0, "bridge").Ok);
+        REQUIRE(restored.Restore(book.Snapshot(ids), ids));
+        CHECK(restored.Delivered(bridge, 0) == 1);
+        CHECK_FALSE(restored.IsDone("bridge"));
+        CHECK(restored.Destination(0).Site == "warehouse");
+        REQUIRE(restored.FitBed(0, true));
+        REQUIRE(restored.Interact(0, "warehouse").Ok);
+        REQUIRE(restored.Interact(0, "bridge").Ok);
+        CHECK(restored.IsDone("bridge"));
+    }
+    SECTION("Flatbed refuses bulk and travels with the vehicle")
+    {
+        REQUIRE(book.FitBed(0, true));
+        CHECK_FALSE(book.Interact(0, "loader").Ok);
+        CHECK(book.Destination(0).NeedsFrame);
+        REQUIRE(book.Interact(1, "loader").Ok);
+        CHECK(book.BayUsedSlots(1) == 2);
+        CHECK(book.BayLoadFactor(1) == 1);
+        auto save = book.Snapshot(ids);
+        REQUIRE(restored.Restore(save, {"spare", "lead"}));
+        CHECK(restored.Flatbed(1));
+        CHECK_FALSE(restored.Flatbed(0));
+        save["beds"]["spare"] = "flat";
+        CHECK_FALSE(restored.Restore(save, ids));
+        save["beds"]["spare"] = "unknown";
+        CHECK_FALSE(restored.Restore(save, ids));
+        REQUIRE(book.Interact(1, "relay3").Ok);
+        REQUIRE(book.Interact(0, "stranded").Ok);
+        REQUIRE(book.ApplyShock(0, 20).Ok);
+        CHECK(book.FragileIntegrity(0) == 75);
+    }
+    SECTION("Legacy full bed survives another save until empty")
+    {
+        auto old = MakeHaulBook();
+        old.SetTracked(bridge);
+        REQUIRE(old.Interact(0, "warehouse").Ok);
+        REQUIRE(old.Interact(0, "warehouse").Ok);
+        old.LoadBulk(1, "flint_bulk", "loader");
+        REQUIRE(book.Restore(old.Snapshot(ids), ids));
+        REQUIRE(restored.Restore(book.Snapshot(ids), ids));
+        CHECK(restored.BayUsedSlots(1) == 2);
+        CHECK(restored.BayUsedSlots(0) == 4);
+        CHECK(restored.LegacyLoad(0));
+        CHECK_FALSE(restored.FitBed(0, true));
+        CHECK_FALSE(restored.Interact(0, "warehouse").Ok);
+        REQUIRE(restored.ReturnAt(0, "warehouse").Ok);
+        CHECK(restored.DepotStock("warehouse", "girder") == 2);
+        REQUIRE(restored.Interact(0, "warehouse").Ok);
+        CHECK(restored.BayCapacity(0) == 2);
+        REQUIRE(book.Interact(0, "bridge").Ok);
+        CHECK(book.IsDone("bridge"));
+        CHECK(book.BayCapacity(0) == 2);
+    }
+}
+
 TEST_CASE("Haul snapshot replaces initial stock and resolves physical cargo by identity", "[Unit][NextWandering]")
 {
     using namespace NextWandering;

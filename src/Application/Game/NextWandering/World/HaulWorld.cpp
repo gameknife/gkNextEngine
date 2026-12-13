@@ -58,6 +58,10 @@ namespace NextWandering
                 {-212,349}, {-201,301,"厂区出口 · 向西南"}, {-240,262}, {-258,226}, {-268,184},
                 {-276,140}, {-292,99,"西脊岔口 · 直行向南"}, {-300,52}
             };
+            static constexpr FTurn returnForBeam[] = {
+                {-300,52}, {-292,99,"向北返回仓库"}, {-276,140}, {-268,184}, {-258,226},
+                {-240,262}, {-201,301,"仓库岔口 · 向北"}, {-212,349}
+            };
             static constexpr FTurn south[] = {
                 {-300,52}, {-301,-2,"新钢桥 · 向南过桥"}, {-290,-80}, {-300,-118}, {-296,-160},
                 {-270,-232}, {-252,-262,"湖区岔口 · 向东"}, {-222,-282}, {-186,-292},
@@ -92,6 +96,12 @@ namespace NextWandering
                 {0,3825,"避让车流 · 沿环道向东"}, {190,3833}, {378,3858}, {563,3899},
                 {744,3956,"东翼出口 · 靠右进装车站"}, {918,3938}
             };
+            static const auto backFromPower = []()
+            {
+                std::vector<FTurn> path(std::rbegin(power), std::rend(power));
+                for (auto& turn : path) turn.Label = nullptr;
+                return path;
+            }();
             static const auto returning = []()
             {
                 std::vector<FTurn> path(std::rbegin(climb), std::rend(climb));
@@ -106,15 +116,15 @@ namespace NextWandering
                 {
                     if (pos.x > 0 || (pos.y < 3910 && pos.x > -800))
                     {
-                        road = returning;
+                        road = contract == "rim_power" ? backFromPower : returning;
                         hud.RouteHint = "沿外环向西返回物资总库";
                     }
                     else if (pos.x > -1020 || pos.y > 4000) road = back;
                     else road = yard;
                     if (hud.RouteHint.empty())
                     {
-                        hud.RouteHint = contract == "rim_power" ? "回总库装变压器与电缆" :
-                            contract == "lining_ring" || contract == "lining_second" ? "前往西翼总库 · 环片两块装满一车" :
+                        hud.RouteHint = contract == "rim_power" ? "回总库取复电物资" :
+                            contract == "lining_ring" || contract == "lining_second" ? "前往西翼总库取环片" :
                             "前往西翼总库取货";
                     }
                 }
@@ -132,7 +142,7 @@ namespace NextWandering
                 {
                     if (pos.x < 860) road = crossToLoader;
                     else road = loader;
-                    hud.RouteHint = "东翼装渣 · 需空出四格";
+                    hud.RouteHint = "东翼装渣 · 需空带框斗";
                 }
                 else if (stop == "dump")
                 {
@@ -157,8 +167,17 @@ namespace NextWandering
             {
                 if (stop == "warehouse")
                 {
-                    road = industry;
-                    hud.RouteHint = "沿矿坑北侧向西，进仓库装钢梁";
+                    if (pos.x < -190 && pos.y > 18 && pos.y < 300)
+                    {
+                        road = returnForBeam;
+                        hud.GullyWarning = false;
+                        hud.RouteHint = "向北返回仓库取钢梁";
+                    }
+                    else
+                    {
+                        road = industry;
+                        hud.RouteHint = "沿矿坑北侧向西，进仓库装钢梁";
+                    }
                 }
                 else
                 {
@@ -511,7 +530,8 @@ namespace NextWandering
                 }
                 slot += n;
             }
-            const float centreX = kBedFrontX - kSlotLength * (static_cast<float>(slot) + 0.5f * static_cast<float>(slots));
+            const float pitch = kSlotLength * 4.0f / book_.BayCapacity(inst.Truck);
+            const float centreX = kBedFrontX - pitch * (static_cast<float>(slot) + 0.5f * static_cast<float>(slots));
             const glm::quat hullRot = hull->WorldRotation();
             SetWorldPose(node, hull->WorldTranslation() + hullRot * ScadOffset(centreX, 0.0f, kBedFloorZ), hullRot);
             break;
@@ -545,6 +565,8 @@ namespace NextWandering
             }
             for (size_t t = 0; t < trucks_.size(); ++t)
             {
+                if (trucks_[t].BedFrame)
+                    Assets::NodeUtils::SetVisibleRecursive(trucks_[t].BedFrame, groundVisible && !book_.Flatbed(static_cast<int>(t)));
                 if (trucks_[t].OreLoad)
                 {
                     const auto& bay = book_.Bay(static_cast<int>(t));
@@ -669,7 +691,9 @@ namespace NextWandering
             out.Systems.push_back(std::move(hs));
         }
 
-        out.BayCapacity = book_.BayCapacity();
+        out.BayCapacity = book_.BayCapacity(truck);
+        out.BedName = book_.BedName(truck);
+        out.Workshop = false;
         out.BayUsed = book_.BayUsedSlots(truck);
         out.BayItems.clear();
         for (const FBayItem& item : book_.Bay(truck))
@@ -687,6 +711,7 @@ namespace NextWandering
         if (const FSiteMarker* site = SiteAt(playerGround))
         {
             out.SiteName = book_.SiteName(site->Id);
+            out.Workshop = book_.BedSwapEnabled() && site->Id == book_.GarageSite();
             if (driving && truck >= 0)
             {
                 const FHaulResult preview = book_.Interact(truck, site->Id, true);
@@ -724,7 +749,11 @@ namespace NextWandering
         out.GullyWarning = false;
         if (out.RequiredCount > 0 && !book_.ShiftComplete() && book_.Tracked() >= 0)
         {
-            if (destination.TopUp)
+            if (destination.NeedsFrame)
+            {
+                out.RouteHint = "散料需带框斗 · 回站按 K 改装";
+            }
+            else if (destination.TopUp)
             {
                 out.RouteHint = "按 T 再装一件，可一趟送齐";
             }

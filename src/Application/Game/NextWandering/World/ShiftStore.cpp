@@ -160,6 +160,7 @@ namespace NextWandering
 
     SaveJson FHaulBook::Snapshot(const std::vector<std::string>& fleet) const
     {
+        SaveJson beds = SaveJson::object();
         SaveJson tasks = SaveJson::array(), props = SaveJson::array(), bays = SaveJson::object();
         for (size_t c = 0; c < contracts_.size(); ++c)
         {
@@ -176,14 +177,18 @@ namespace NextWandering
         for (size_t i = 0; i < fleet.size(); ++i)
         {
             if (fleet[i].empty()) continue;
+            const int truck = static_cast<int>(i);
+            if (bedSwap_) beds[fleet[i]] = LegacyLoad(truck) ? "legacy" : Flatbed(truck) ? "flat" : "framed";
             auto& bay = bays[fleet[i]] = SaveJson::array();
             for (const auto& item : Bay(static_cast<int>(i)))
             {
                 bay.push_back({item.From, item.Type, item.Instance < 0 ? -1 : instances_.at(item.Instance).Index});
             }
         }
-        return {{"tasks", tasks}, {"props", props}, {"bays", bays},
+        SaveJson snapshot = {{"tasks", tasks}, {"props", props}, {"bays", bays},
                 {"tracked", tracked_ < 0 ? "" : contracts_[tracked_].Id}};
+        if (bedSwap_) snapshot["beds"] = std::move(beds);
+        return snapshot;
     }
 
     bool FHaulBook::Restore(const SaveJson& data, const std::vector<std::string>& fleet)
@@ -230,6 +235,10 @@ namespace NextWandering
 
             const auto& bays = data.at("bays");
             if (!bays.is_object()) return false;
+            const bool oldSave = !data.contains("beds");
+            if (!oldSave && (!bedSwap_ || !data.at("beds").is_object() || data.at("beds").size() != bays.size()))
+                return false;
+            if (bedSwap_) next.beds_.resize(fleet.size());
             std::map<SaveJson, int> props;
             for (size_t i = 0; i < instances_.size(); ++i)
                 if (!props.emplace(CargoKey(instances_[i]), static_cast<int>(i)).second) return false;
@@ -265,7 +274,18 @@ namespace NextWandering
                     }
                     next.MutableBay(truck).push_back({type, index, from});
                 }
-                if (next.BayUsedSlots(truck) > bayCapacity_) return false;
+                if (bedSwap_)
+                {
+                    const int used = next.BayUsedSlots(truck);
+                    const auto bed = oldSave ? std::string(used > 2 ? "legacy" : "framed")
+                                             : data.at("beds").at(id).get<std::string>();
+                    if (bed == "legacy" && !bay.empty()) next.beds_[truck] = EBed::Legacy;
+                    else if (bed == "flat") next.beds_[truck] = EBed::Flat;
+                    else if (bed != "framed") return false;
+                    for (const auto& item : next.Bay(truck))
+                        if (item.Instance < 0 && (bed != "framed" || bay.size() != 1)) return false;
+                }
+                if (next.BayUsedSlots(truck) > next.BayCapacity(truck)) return false;
             }
             if (ids.size() != bays.size() || ids.empty()) return false;
             std::map<std::string, std::set<int>> drops;

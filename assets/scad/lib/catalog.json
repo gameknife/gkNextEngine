@@ -42770,7 +42770,7 @@
               "default": "9"
             }
           ],
-          "line": 5797,
+          "line": 5813,
           "footprint": [
             1.04,
             1.2
@@ -42804,7 +42804,7 @@
               "default": "6"
             }
           ],
-          "line": 5710,
+          "line": 5726,
           "footprint": [
             2.6,
             0.36
@@ -42880,7 +42880,7 @@
               "default": "2.5"
             }
           ],
-          "line": 4132,
+          "line": 4148,
           "footprint": [
             5.17,
             114.27
@@ -42926,7 +42926,7 @@
               "default": "32"
             }
           ],
-          "line": 2632,
+          "line": 2648,
           "footprint": [
             18.55,
             236.3
@@ -42956,7 +42956,7 @@
               "default": "9.5"
             }
           ],
-          "line": 5038,
+          "line": 5054,
           "footprint": [
             20.6,
             20.6
@@ -42982,7 +42982,7 @@
               "default": "14"
             }
           ],
-          "line": 5386,
+          "line": 5402,
           "footprint": [
             30.3,
             35.78
@@ -43016,7 +43016,7 @@
               "default": "1"
             }
           ],
-          "line": 1816,
+          "line": 1832,
           "footprint": [
             53.2,
             24.85
@@ -43042,7 +43042,7 @@
               "default": "1"
             }
           ],
-          "line": 5486,
+          "line": 5502,
           "footprint": [
             71.7,
             36.38
@@ -43063,7 +43063,7 @@
           "category": "bldg",
           "params": "",
           "paramList": [],
-          "line": 1520,
+          "line": 1536,
           "footprint": [
             32.58,
             35.23
@@ -43084,7 +43084,7 @@
           "category": "bldg",
           "params": "",
           "paramList": [],
-          "line": 1631,
+          "line": 1647,
           "footprint": [
             35.6,
             35.6
@@ -43110,7 +43110,7 @@
               "default": "1"
             }
           ],
-          "line": 4911,
+          "line": 4927,
           "footprint": [
             21.91,
             18.26
@@ -43136,7 +43136,7 @@
               "default": "1"
             }
           ],
-          "line": 5102,
+          "line": 5118,
           "footprint": [
             22.0,
             15.0
@@ -43162,7 +43162,7 @@
               "default": "1"
             }
           ],
-          "line": 4983,
+          "line": 4999,
           "footprint": [
             15.8,
             14.0
@@ -43188,7 +43188,7 @@
               "default": "1"
             }
           ],
-          "line": 5171,
+          "line": 5187,
           "footprint": [
             18.12,
             16.14
@@ -43214,7 +43214,7 @@
               "default": "1"
             }
           ],
-          "line": 5844,
+          "line": 5860,
           "footprint": [
             9.73,
             5.15
@@ -43235,7 +43235,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 791,
+          "line": 807,
           "footprint": [
             10.04,
             4.42
@@ -43256,7 +43256,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 1031,
+          "line": 1047,
           "footprint": [
             11.97,
             3.4
@@ -43277,7 +43277,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 956,
+          "line": 972,
           "footprint": [
             10.9,
             3.84
@@ -43298,7 +43298,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 1095,
+          "line": 1111,
           "footprint": [
             2.44,
             2.75
@@ -43319,7 +43319,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 1126,
+          "line": 1142,
           "footprint": [
             11.75,
             3.48
@@ -43340,7 +43340,7 @@
           "category": "dr",
           "params": "",
           "paramList": [],
-          "line": 4507,
+          "line": 4523,
           "footprint": [
             5.27,
             4.66
@@ -43366,7 +43366,7 @@
               "default": "8"
             }
           ],
-          "line": 4638,
+          "line": 4654,
           "footprint": [
             3.31,
             1.56
@@ -43392,7 +43392,7 @@
               "default": "8"
             }
           ],
-          "line": 4584,
+          "line": 4600,
           "footprint": [
             2.48,
             1.05
@@ -43413,7 +43413,7 @@
           "category": "dr",
           "params": "",
           "paramList": [],
-          "line": 4462,
+          "line": 4478,
           "footprint": [
             6.03,
             3.55
@@ -43451,7 +43451,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 5646,
+          "line": 5662,
           "footprint": [
             1221.01,
             871.06
@@ -43561,7 +43561,7 @@
               "default": "we_HAZARD()"
             }
           ],
-          "line": 5750,
+          "line": 5766,
           "footprint": [
             0.87,
             0.9
@@ -43582,7 +43582,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 3732,
+          "line": 3748,
           "footprint": [
             13.8,
             4.2
@@ -43607,7 +43607,7 @@
               "name": "c"
             }
           ],
-          "line": 3763,
+          "line": 3779,
           "footprint": [
             3.07,
             4.34
@@ -43628,7 +43628,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 3678,
+          "line": 3694,
           "footprint": [
             15.11,
             3.82
@@ -43649,7 +43649,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 3824,
+          "line": 3840,
           "footprint": [
             15.18,
             4.1
@@ -43675,7 +43675,7 @@
               "default": "1"
             }
           ],
-          "line": 3858,
+          "line": 3874,
           "footprint": [
             11.3,
             3.53
@@ -43696,7 +43696,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 3910,
+          "line": 3926,
           "footprint": [
             1.98,
             3.72
@@ -43805,7 +43805,7 @@
               "default": "5.4"
             }
           ],
-          "line": 5680,
+          "line": 5696,
           "ok": false
         },
         {
@@ -44298,7 +44298,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2331,
+          "line": 2347,
           "footprint": [
             122.57,
             31.4
@@ -44378,7 +44378,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 5578,
+          "line": 5594,
           "footprint": [
             1318.86,
             526.84
@@ -44472,7 +44472,7 @@
               "default": "true"
             }
           ],
-          "line": 2759,
+          "line": 2775,
           "footprint": [
             1416.31,
             1479.21
@@ -44522,7 +44522,7 @@
               "default": "56"
             }
           ],
-          "line": 4192,
+          "line": 4208,
           "footprint": [
             351.02,
             351.02
@@ -44548,7 +44548,7 @@
               "default": "we_ARMOR()"
             }
           ],
-          "line": 5771,
+          "line": 5787,
           "footprint": [
             3.2,
             1.78
@@ -44622,7 +44622,7 @@
               "default": "1.4"
             }
           ],
-          "line": 5832,
+          "line": 5848,
           "footprint": [
             0.49,
             0.49
@@ -44664,6 +44664,32 @@
           "ok": true
         },
         {
+          "name": "we_part_bed_frame",
+          "category": "part",
+          "params": "collision = \"none\"",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 720,
+          "footprint": [
+            6.27,
+            3.85
+          ],
+          "height": 3.7,
+          "zMin": 1.42,
+          "center": [
+            -2.03,
+            0.0
+          ],
+          "triangles": 676,
+          "colors": 30,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_part_bwe_upper",
           "category": "part",
           "params": "boom_pitch = 26, wheel_spin = -10, anim_swing = 0, anim_period = 48, anim_axis = \"z\", collision = \"none\"",
@@ -44693,7 +44719,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2439,
+          "line": 2455,
           "footprint": [
             122.57,
             17.73
@@ -44727,7 +44753,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2570,
+          "line": 2586,
           "footprint": [
             31.3,
             6.08
@@ -44753,7 +44779,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1186,
+          "line": 1202,
           "footprint": [
             11.98,
             4.42
@@ -44803,7 +44829,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2222,
+          "line": 2238,
           "footprint": [
             51.79,
             4.45
@@ -44840,8 +44866,8 @@
             -2.03,
             0.0
           ],
-          "triangles": 1776,
-          "colors": 37,
+          "triangles": 1920,
+          "colors": 49,
           "warnings": 0,
           "ok": true
         },
@@ -44859,7 +44885,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3919,
+          "line": 3935,
           "footprint": [
             1.98,
             3.72
@@ -44885,7 +44911,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 750,
+          "line": 766,
           "footprint": [
             5.34,
             2.75
@@ -44935,7 +44961,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2712,
+          "line": 2728,
           "footprint": [
             1.64,
             84.22
@@ -44991,7 +45017,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1489,
+          "line": 1505,
           "footprint": [
             14.3,
             1.68
@@ -45017,7 +45043,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1612,
+          "line": 1628,
           "footprint": [
             3.34,
             3.29
@@ -45101,7 +45127,7 @@
               "default": "2.6"
             }
           ],
-          "line": 4307,
+          "line": 4323,
           "footprint": [
             140.54,
             136.87
@@ -45137,7 +45163,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 4665,
+          "line": 4681,
           "footprint": [
             10.18,
             0.18
@@ -45167,7 +45193,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 4830,
+          "line": 4846,
           "footprint": [
             4.24,
             3.33
@@ -45197,7 +45223,7 @@
               "default": "true"
             }
           ],
-          "line": 2083,
+          "line": 2099,
           "footprint": [
             4.11,
             3.68
@@ -45231,7 +45257,7 @@
               "default": "true"
             }
           ],
-          "line": 4684,
+          "line": 4700,
           "footprint": [
             6.47,
             3.79
@@ -45281,7 +45307,7 @@
               "default": "0"
             }
           ],
-          "line": 2161,
+          "line": 2177,
           "footprint": [
             51.79,
             5.45
@@ -45311,7 +45337,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 4895,
+          "line": 4911,
           "footprint": [
             11.34,
             9.12
@@ -45341,7 +45367,7 @@
               "default": "true"
             }
           ],
-          "line": 4739,
+          "line": 4755,
           "footprint": [
             7.72,
             5.91
@@ -45367,7 +45393,7 @@
               "default": "true"
             }
           ],
-          "line": 2039,
+          "line": 2055,
           "footprint": [
             2.8,
             1.55
@@ -45397,7 +45423,7 @@
               "default": "true"
             }
           ],
-          "line": 4372,
+          "line": 4388,
           "footprint": [
             5.34,
             2.86
@@ -45431,7 +45457,7 @@
               "default": "1"
             }
           ],
-          "line": 4100,
+          "line": 4116,
           "footprint": [
             23.67,
             21.46
@@ -45461,7 +45487,7 @@
               "default": "true"
             }
           ],
-          "line": 1920,
+          "line": 1936,
           "footprint": [
             10.61,
             8.26
@@ -45491,7 +45517,7 @@
               "default": "true"
             }
           ],
-          "line": 3925,
+          "line": 3941,
           "footprint": [
             1.15,
             1.19
@@ -45525,7 +45551,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 4871,
+          "line": 4887,
           "footprint": [
             19.8,
             5.39
@@ -45563,7 +45589,7 @@
               "default": "true"
             }
           ],
-          "line": 3971,
+          "line": 3987,
           "footprint": [
             65.12,
             10.2
@@ -45589,7 +45615,7 @@
               "default": "40"
             }
           ],
-          "line": 5285,
+          "line": 5301,
           "footprint": [
             40.43,
             0.86
@@ -45619,7 +45645,7 @@
               "default": "4"
             }
           ],
-          "line": 5313,
+          "line": 5329,
           "footprint": [
             120.28,
             8.89
@@ -45653,7 +45679,7 @@
               "default": "true"
             }
           ],
-          "line": 1893,
+          "line": 1909,
           "footprint": [
             48.0,
             12.25
@@ -45700,7 +45726,7 @@
               "default": "0"
             }
           ],
-          "line": 4287,
+          "line": 4303,
           "footprint": [
             0.0,
             0.05
@@ -45738,7 +45764,7 @@
               "default": "we_ARMOR()"
             }
           ],
-          "line": 5698,
+          "line": 5714,
           "footprint": [
             3.8,
             0.19
@@ -45780,7 +45806,7 @@
               "default": "true"
             }
           ],
-          "line": 5720,
+          "line": 5736,
           "footprint": [
             6.38,
             0.6
@@ -45806,7 +45832,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2739,
+          "line": 2755,
           "footprint": [
             1381.56,
             1436.64
@@ -45860,7 +45886,7 @@
               "default": "true"
             }
           ],
-          "line": 2971,
+          "line": 2987,
           "footprint": [
             9200.0,
             9200.0
@@ -45902,7 +45928,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3053,
+          "line": 3069,
           "ok": false
         },
         {
@@ -45931,7 +45957,7 @@
               "default": "40"
             }
           ],
-          "line": 3043,
+          "line": 3059,
           "footprint": [
             8366.98,
             8367.62
@@ -45965,7 +45991,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3085,
+          "line": 3101,
           "footprint": [
             9402.4,
             7858.68
@@ -45995,7 +46021,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3001,
+          "line": 3017,
           "footprint": [
             9200.0,
             9200.0
@@ -46045,7 +46071,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3009,
+          "line": 3025,
           "ok": false
         },
         {
@@ -46058,7 +46084,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2108,
+          "line": 2124,
           "footprint": [
             2960.0,
             2960.0
@@ -46084,7 +46110,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2901,
+          "line": 2917,
           "footprint": [
             1416.31,
             1479.21
@@ -46118,7 +46144,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3125,
+          "line": 3141,
           "footprint": [
             100586.86,
             99878.82
@@ -46144,7 +46170,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2124,
+          "line": 2140,
           "footprint": [
             274.0,
             196.0
@@ -46178,7 +46204,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3346,
+          "line": 3362,
           "footprint": [
             602.4,
             512.1
@@ -46216,7 +46242,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3467,
+          "line": 3483,
           "footprint": [
             602.4,
             602.4
@@ -46246,7 +46272,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3110,
+          "line": 3126,
           "footprint": [
             4590.0,
             4590.0
@@ -46271,7 +46297,7 @@
               "name": "seed"
             }
           ],
-          "line": 3278,
+          "line": 3294,
           "footprint": [
             52.0,
             52.0
@@ -46311,7 +46337,7 @@
               "name": "finishes"
             }
           ],
-          "line": 3328,
+          "line": 3344,
           "footprint": [
             74.8,
             74.8
@@ -46336,7 +46362,7 @@
               "name": "positions"
             }
           ],
-          "line": 3320,
+          "line": 3336,
           "footprint": [
             76.0,
             76.0
@@ -46357,7 +46383,7 @@
           "category": "sta",
           "params": "",
           "paramList": [],
-          "line": 3307,
+          "line": 3323,
           "footprint": [
             24.0,
             24.0
@@ -46383,7 +46409,7 @@
               "default": "1"
             }
           ],
-          "line": 3252,
+          "line": 3268,
           "footprint": [
             15.8,
             23.4
@@ -46429,7 +46455,7 @@
               "name": "surface"
             }
           ],
-          "line": 3206,
+          "line": 3222,
           "ok": false
         },
         {
@@ -46442,7 +46468,7 @@
               "default": "96"
             }
           ],
-          "line": 3236,
+          "line": 3252,
           "footprint": [
             97.8,
             2.4
@@ -46500,7 +46526,7 @@
               "default": "2.0"
             }
           ],
-          "line": 3176,
+          "line": 3192,
           "footprint": [
             1.1,
             1.05
@@ -46536,7 +46562,7 @@
               "default": "4"
             }
           ],
-          "line": 3223,
+          "line": 3239,
           "footprint": [
             16.0,
             1.4
@@ -46574,7 +46600,7 @@
               "default": "\"T01\""
             }
           ],
-          "line": 5815,
+          "line": 5831,
           "footprint": [
             6.08,
             6.53
@@ -46595,7 +46621,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1301,
+          "line": 1317,
           "footprint": [
             2.48,
             3.36
@@ -46616,7 +46642,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1243,
+          "line": 1259,
           "footprint": [
             8.83,
             3.22
@@ -46637,7 +46663,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1435,
+          "line": 1451,
           "footprint": [
             8.32,
             2.42
@@ -46658,7 +46684,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1368,
+          "line": 1384,
           "footprint": [
             6.17,
             2.23
@@ -46679,7 +46705,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1467,
+          "line": 1483,
           "footprint": [
             0.52,
             1.02
@@ -46751,7 +46777,7 @@
               "default": "true"
             }
           ],
-          "line": 4450,
+          "line": 4466,
           "footprint": [
             6.48,
             4.66
@@ -46777,7 +46803,7 @@
               "default": "true"
             }
           ],
-          "line": 1226,
+          "line": 1242,
           "footprint": [
             9.12,
             3.36
@@ -46827,7 +46853,7 @@
               "default": "\"\""
             }
           ],
-          "line": 3656,
+          "line": 3672,
           "footprint": [
             15.22,
             4.34
@@ -46869,7 +46895,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1210,
+          "line": 1226,
           "footprint": [
             11.98,
             4.42
@@ -46880,8 +46906,8 @@
             0.17,
             0.0
           ],
-          "triangles": 34200,
-          "colors": 605,
+          "triangles": 34344,
+          "colors": 617,
           "warnings": 0,
           "ok": true
         },

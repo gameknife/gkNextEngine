@@ -39,6 +39,7 @@ namespace NextWandering
             return fail(fmt::format("contracts json parse error: {}", e.what()));
         }
 
+        bedSwap_ = false;
         bayCapacity_ = std::max(1, root.value("bayCapacity", 4));
         garageSite_ = JsonString(root, "garage", "garage");
         convoyCargo_.clear();
@@ -70,7 +71,7 @@ namespace NextWandering
             FCargoTypeDef def{};
             def.Id = JsonString(c, "id");
             def.Name = JsonString(c, "name", def.Id);
-            def.Slots = std::clamp(c.value("slots", 1), 1, bayCapacity_);
+            def.Slots = std::max(1, c.value("slots", 1));
             def.Fragile = c.value("fragile", false);
             def.Bulk = c.value("bulk", false);
             cargoTypes_.push_back(std::move(def));
@@ -217,6 +218,7 @@ namespace NextWandering
             SendHome(inst);
         }
         bays_.clear();
+        beds_.clear();
         siteDrops_.assign(sites_.size(), 0);
         RefreshStates(nullptr);
         tracked_ = -1;
@@ -227,7 +229,7 @@ namespace NextWandering
     void FHaulBook::LoadBulk(int truck, const std::string& type, const std::string& from)
     {
         const FCargoTypeDef* def = CargoType(type);
-        if (!def || !def->Bulk || BayUsedSlots(truck) + def->Slots > bayCapacity_)
+        if (!def || !def->Bulk || !Fits(truck, *def))
         {
             return;
         }
@@ -390,7 +392,7 @@ namespace NextWandering
         {
             const auto& task = tasks[i];
             if (task.From == site && Delivered(tracked_, static_cast<int>(i)) + CountInBay(truck, task.Cargo, site) < task.Count &&
-                DepotStock(site, task.Cargo) != 0 && BayUsedSlots(truck) + CargoType(task.Cargo)->Slots <= bayCapacity_)
+                DepotStock(site, task.Cargo) != 0 && Fits(truck, *CargoType(task.Cargo)))
             {
                 return true;
             }
@@ -464,7 +466,8 @@ namespace NextWandering
             }
             if (pickup.Carrier < 0)
             {
-                pickup.Site = task.From;
+                pickup.NeedsFrame = Flatbed(truck) && CargoType(task.Cargo)->Bulk;
+                pickup.Site = pickup.NeedsFrame ? garageSite_ : task.From;
             }
         }
         return pickup;
@@ -482,7 +485,40 @@ namespace NextWandering
         {
             bays_.resize(idx + 1);
         }
+        if (bays_[idx].empty() && idx < beds_.size() && beds_[idx] == EBed::Legacy)
+            beds_[idx] = EBed::Framed;
         return bays_[idx];
+    }
+
+    bool FHaulBook::Flatbed(int truck) const
+    {
+        return truck >= 0 && static_cast<size_t>(truck) < beds_.size() && beds_[truck] == EBed::Flat;
+    }
+
+    bool FHaulBook::LegacyLoad(int truck) const
+    {
+        return truck >= 0 && static_cast<size_t>(truck) < beds_.size() &&
+               beds_[truck] == EBed::Legacy && !Bay(truck).empty();
+    }
+
+    bool FHaulBook::FitBed(int truck, bool flat)
+    {
+        if (!bedSwap_ || truck < 0 || !Bay(truck).empty()) return false;
+        if (static_cast<size_t>(truck) >= beds_.size()) beds_.resize(truck + 1);
+        beds_[truck] = flat ? EBed::Flat : EBed::Framed;
+        ++revision_;
+        return true;
+    }
+
+    int FHaulBook::CargoSlots(int truck, const FCargoTypeDef& cargo) const
+    {
+        return cargo.Bulk ? BayCapacity(truck) : cargo.Slots;
+    }
+
+    bool FHaulBook::Fits(int truck, const FCargoTypeDef& cargo) const
+    {
+        return !LegacyLoad(truck) && !(cargo.Bulk && Flatbed(truck)) &&
+               BayUsedSlots(truck) + CargoSlots(truck, cargo) <= BayCapacity(truck);
     }
 
     int FHaulBook::BayUsedSlots(int truck) const
@@ -491,14 +527,21 @@ namespace NextWandering
         for (const FBayItem& item : Bay(truck))
         {
             const FCargoTypeDef* def = CargoType(item.Type);
-            used += def ? def->Slots : 1;
+            used += def ? CargoSlots(truck, *def) : 1;
         }
         return used;
     }
 
     float FHaulBook::BayLoadFactor(int truck) const
     {
-        return std::clamp(static_cast<float>(BayUsedSlots(truck)) / static_cast<float>(bayCapacity_), 0.0f, 1.0f);
+        // Original four-slot truck is the payload reference, independent of fitted deck.
+        float load = Flatbed(truck) ? -0.10f : 0.0f;
+        for (const auto& item : Bay(truck))
+        {
+            if (const auto* cargo = CargoType(item.Type))
+                load += cargo->Bulk ? 1.0f : static_cast<float>(cargo->Slots) / bayCapacity_;
+        }
+        return std::clamp(load, -0.10f, 1.0f);
     }
 
     bool FHaulBook::BayHas(int truck, std::string_view type) const
@@ -628,6 +671,7 @@ namespace NextWandering
         {
             return load;
         }
+        if (bedSwap_) return load;
         if (FHaulResult r = TryReturn(truck, siteId, dryRun); r.Ok)
         {
             return r;
@@ -644,6 +688,7 @@ namespace NextWandering
         std::vector<FContractProgress> progress = progress_; // deliver against a copy so dry runs stay pure
         const std::vector<int> order = ContractOrder();
 
+        std::string partial;
         for (const FBayItem& item : Bay(truck))
         {
             bool delivered = false;
@@ -657,6 +702,8 @@ namespace NextWandering
                     if (task.Cargo == item.Type && task.From == item.From && task.To == siteId && done < task.Count)
                     {
                         ++done;
+                        if (bedSwap_ && task.Count > 1)
+                            partial = fmt::format(" · {}/{}", done, task.Count);
                         delivered = true;
                     }
                 }
@@ -698,7 +745,7 @@ namespace NextWandering
         {
             list += (list.empty() ? "" : "、") + n;
         }
-        res.Message = fmt::format("卸货：{}，交付{}", list, SiteName(siteId));
+        res.Message = fmt::format("卸货：{}，交付{}{}", list, SiteName(siteId), partial);
         if (!dryRun)
         {
             progress_ = std::move(progress);
@@ -711,6 +758,13 @@ namespace NextWandering
             ++revision_;
         }
         return res;
+    }
+
+    FHaulResult FHaulBook::ReturnAt(int truck, const std::string& siteId)
+    {
+        auto result = TryReturn(truck, siteId, false);
+        if (!result.Ok) result.Message = "请回原装货站退货";
+        return result;
     }
 
     FHaulResult FHaulBook::TryReturn(int truck, const std::string& siteId, bool dryRun)
@@ -753,6 +807,7 @@ namespace NextWandering
         FHaulResult res{};
         res.Action = EHaulAction::Load;
         bool full = false;
+        bool wrongBed = false;
         bool outOfStock = false;
         for (int c : ContractOrder())
         {
@@ -770,7 +825,12 @@ namespace NextWandering
                     continue;
                 }
                 const FCargoTypeDef* type = CargoType(task.Cargo);
-                if (BayUsedSlots(truck) + type->Slots > bayCapacity_)
+                if (type->Bulk && Flatbed(truck))
+                {
+                    wrongBed = true;
+                    continue;
+                }
+                if (!Fits(truck, *type))
                 {
                     full = true;
                     continue;
@@ -813,7 +873,9 @@ namespace NextWandering
         {
             *outFull = full;
         }
-        res.Message = full         ? fmt::format("货舱已满（{}/{}）", BayUsedSlots(truck), bayCapacity_)
+        res.Message = LegacyLoad(truck) ? "旧货斗仅可交付或按 U 退货"
+                      : wrongBed ? "散料需带框斗 · 前往" + SiteName(garageSite_) + "按 K 改装"
+                      : full ? fmt::format("余位不足（{}/{}）", BayUsedSlots(truck), BayCapacity(truck))
                       : outOfStock ? std::string("仓库里暂时没有这批货")
                                    : fmt::format("{} 没有进行中合同要取的货", SiteName(siteId));
         return res;
@@ -866,7 +928,7 @@ namespace NextWandering
                 continue;
             }
             FCargoInstance& inst = instances_[static_cast<size_t>(item.Instance)];
-            inst.Integrity = std::max(0.0f, inst.Integrity - damage);
+            inst.Integrity = std::max(0.0f, inst.Integrity - damage * (Flatbed(truck) ? 1.25f : 1.0f));
             res.Ok = true;
             if (inst.Integrity <= 0.0f)
             {

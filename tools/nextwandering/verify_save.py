@@ -57,11 +57,13 @@ def verify(slot):
     area = partial["data"]["areas"]["surface"]
     assert [n for key, n in area["book"]["tasks"] if key[0] == "west_bridge"] == [1]
     assert area["book"]["bays"][area["active"]][0][1] == "girder"
+    assert area["book"]["beds"][area["active"]] == "flat"
 
     run(slot, SCRIPTS / "nextwandering-save-read.agentscript.json")
     probe(slot, "nw-checkpoint-complete", [
         check("shiftComplete", True), check("pendingResult", True), check("bayUsed", 0),
         check("hopperVisible", False), check("resumeSite", "ridge_obs"),
+        check("flatbed", True), check("frameVisible", False), check("bayCapacity", 2),
         {"type": "key", "code": "RETURN"}, check("review", "report"),
         {"type": "key", "code": "ESCAPE"}, check("pendingResult", False),
         {"type": "key", "code": "w", "action": "down"},
@@ -89,6 +91,7 @@ def verify(slot):
     assert fixed["active"] == other
     assert fixed["vehicles"][lead] == {"station": "garage", "fuel": 211.0}
     assert fixed["book"]["bays"] == area["book"]["bays"]
+    assert fixed["book"]["beds"] == area["book"]["beds"]
     print("Verified partial delivery, bridge crossing, completed shift, backup, vehicle IDs, fuel and parking.")
 
 

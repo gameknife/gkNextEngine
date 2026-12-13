@@ -929,7 +929,7 @@ namespace NextWandering::Ui
                 const float mx = x0 + Px(50.0f) + fw + Px(8.0f);
                 SegmentMeter(dl, ImVec2(mx, ly + Px(2.0f) + capH * 0.5f - Px(4.0f)), ImVec2(mx + Px(80.0f), ly + Px(2.0f) + capH * 0.5f + Px(4.0f)),
                              t.FuelFraction, 10, t.FuelFraction < 0.2f ? Col::Danger : Col::Text, a);
-                const std::string bay = fmt::format("货舱 {}/{}", t.BayUsed, haul.BayCapacity);
+                const std::string bay = fmt::format("{} {}/{}", t.BedName, t.BayUsed, t.BayCapacity);
                 const float bodyH = Measure(EFont::Body, bay).y;
                 Text(dl, EFont::Body, ImVec2(mx + Px(96.0f), ly + Px(2.0f) + capH * 0.5f - bodyH * 0.5f), Col::TextDim, bay, a);
                 if (!t.Active)
@@ -1368,7 +1368,7 @@ namespace NextWandering::Ui
                 y = ConsoleInfoRow(dl, x, w, y, "状态", status, t->Active ? Col::Amber : Col::Text, a);
                 y = ConsoleInfoRow(dl, x, w, y, "燃料", fmt::format("{:.0f}%", t->FuelFraction * 100.0f),
                                    t->FuelFraction < 0.2f ? Col::Danger : Col::Text, a);
-                y = ConsoleInfoRow(dl, x, w, y, "货舱", fmt::format("{}/{}", t->BayUsed, haul.BayCapacity), Col::Text, a);
+                y = ConsoleInfoRow(dl, x, w, y, t->BedName, fmt::format("{}/{}", t->BayUsed, t->BayCapacity), Col::Text, a);
                 if (!t->RelayStation.empty())
                     y = ConsoleInfoRow(dl, x, w, y, "接力推荐", t->RelayStation, Col::Nav, a);
                 if (t->Index == haul.TargetTruck)

@@ -699,13 +699,31 @@ module we_truck_wheel(r = 0.98, w = 0.72, side = 1, n = 14, fn = 16)
 
 module we_part_flint_core(collision = "none")
 {
-    // 梯形外扩重型矿斗（装满深黑高能矿石）+ 中央嵌入冰蓝火石核心（兼顾视频运矿巨卡剪影与火石任务）
+    // 共用承载板和两侧系固轨，围板与散料独立显隐。
+    gk_flatten()
+    {
+        we_m_plate([0.21, 0.22, 0.23], s = 2.2, rows = 3, cols = 2, chip = 0.07, frost = 0.12, seed = 31)
+            translate([-2.05, 0, 1.62]) we_boxc([5.60, 2.75, 0.34]);
+        for (sy = [-1, 1])
+        {
+            we_m_paint([0.16, 0.18, 0.19])
+                translate([-2.05, sy * 1.43, 1.62]) we_boxc([5.62, 0.14, 0.26]);
+            for (dx = [-4.45, -3.25, -2.05, -0.85, 0.35])
+                we_m_paint(we_HAZARD())
+                    translate([dx, sy * 1.52, 1.65]) we_boxc([0.28, 0.06, 0.125]);
+        }
+    }
+    we_part_bed_frame(collision = "none");
+    we_part_ore_load(collision = "none");
+}
+
+module we_part_bed_frame(collision = "none")
+{
     gk_flatten()
     {
         // 梯形外扩装甲料斗与斜肋加强筋：深钢漆面，斗沿与肋上磕碰露钢更多
         we_m_plate([0.21, 0.22, 0.23], s = 2.2, rows = 3, cols = 2, chip = 0.07, frost = 0.12, seed = 31)
         {
-            translate([-2.05, 0, 1.62]) we_boxc([5.60, 2.75, 0.34]);
             for (sy = [-1, 1])
             {
                 translate([-2.05, sy * 1.48, 2.52]) rotate([sy * -16, 0, 0]) we_boxc([5.75, 0.18, 1.78]);
@@ -743,8 +761,6 @@ module we_part_flint_core(collision = "none")
             translate([0.65, 0, 3.54]) cylinder(r = 0.12, h = 0.16, $fn = 8);
         }
     }
-    // 矿石装载单独成节点：游戏按货舱状态显隐（空车 / 装了别的货时料斗是空的）
-    we_part_ore_load(collision = "none");
 }
 
 module we_part_ore_load(collision = "none")

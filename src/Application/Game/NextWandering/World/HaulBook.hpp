@@ -117,6 +117,7 @@ namespace NextWandering
         int Carrier = -1; // instead of a site when another truck holds the remaining stock
         bool TopUp = false;
         std::string Cargo; // cargo id aboard Carrier
+        bool NeedsFrame = false;
     };
 
     struct FHaulResult
@@ -144,7 +145,20 @@ namespace NextWandering
         bool Restore(const nlohmann::json& data, const std::vector<std::string>& fleet);
 
         // ---- definitions ----
-        int BayCapacity() const { return bayCapacity_; }
+        void EnableBedSwap() { bedSwap_ = true; }
+        bool BedSwapEnabled() const { return bedSwap_; }
+        bool Flatbed(int truck) const;
+        const char* BedName(int truck) const
+        {
+            if (!bedSwap_) return "货舱";
+            return LegacyLoad(truck) ? "旧斗" : Flatbed(truck) ? "平板" : "带框";
+        }
+        bool LegacyLoad(int truck) const;
+        bool FitBed(int truck, bool flat);
+        int BayCapacity(int truck) const { return bedSwap_ && !LegacyLoad(truck) ? 2 : bayCapacity_; }
+        int CargoSlots(int truck, const FCargoTypeDef& cargo) const;
+        bool Fits(int truck, const FCargoTypeDef& cargo) const;
+        FHaulResult ReturnAt(int truck, const std::string& siteId);
         const std::string& GarageSite() const { return garageSite_; }
         const std::string& ConvoyCargo() const { return convoyCargo_; }
         const std::string& ConvoyCargoFrom() const { return convoyCargoFrom_; }
@@ -192,8 +206,7 @@ namespace NextWandering
         float FragileIntegrity(int truck) const;
         bool HasFragile(int truck) const;
 
-        // The T key: deliver what this site takes, else load one item this site hands out, else give the
-        // truck's cargo from this depot back.
+        // T delivers first, then loads. Only demo mode allows implicit return at the depot.
         // dryRun only describes what would happen (HUD prompt).
         FHaulResult Interact(int truck, const std::string& siteId, bool dryRun = false);
         // Recovery to the garage: props go back to their depots, bulk is dumped.
@@ -241,6 +254,9 @@ namespace NextWandering
         std::vector<int> siteDrops_; // delivered-prop count per site (parallel to sites_)
         int tracked_ = -1;
         std::vector<int> required_;
+        bool bedSwap_ = false;
+        enum class EBed { Framed, Flat, Legacy };
+        std::vector<EBed> beds_;
         bool shiftActive_ = false;
         uint64_t revision_ = 1;
     };

@@ -430,7 +430,7 @@ namespace NextWandering::Ui
 
             // Bay: one box per slot.
             Icon(dl, ImVec2(min.x + pad + Px(9.0f), y + lineBody * 0.5f), ICON_FA_BOXES_STACKED, Col::Text, a, 0.72f);
-            Text(dl, EFont::Body, ImVec2(labelX, y), Col::TextDim, "货舱", a);
+            Text(dl, EFont::Body, ImVec2(labelX, y), Col::TextDim, haul.BedName, a);
             const int cap = std::max(1, haul.BayCapacity);
             const float gap = Px(5.0f);
             const float bw = (meterW - gap * static_cast<float>(cap - 1)) / static_cast<float>(cap);
@@ -611,7 +611,8 @@ namespace NextWandering::Ui
             const float cy = vp->Pos.y + vp->Size.y * 0.55f;
             const bool ready = haul.PromptReady;
             const ImU32 accent = ready ? Col::Nav : Col::Amber;
-            const std::string header = fmt::format("{}  /  货舱 {}/{}", haul.SiteName, haul.BayUsed, haul.BayCapacity);
+            const std::string header = fmt::format("{}  /  {} {}/{}{}", haul.SiteName, haul.BedName, haul.BayUsed,
+                                                  haul.BayCapacity, haul.Workshop && !haul.BayUsed ? "    K 改装" : "");
             const std::string action = ready ? haul.Prompt : "先停稳 · " + haul.Prompt;
             const float actionW = ready ? KeyHintWidth("T", action) : Measure(EFont::Body, action).x;
             const ImVec2 label = Measure(EFont::Bold, header);
@@ -741,7 +742,7 @@ namespace NextWandering::Ui
 
         // Interaction prompt: the site under the truck, or the truck next to the suit.
         const bool finished = haul.RequiredCount > 0 && haul.RequiredDone == haul.RequiredCount;
-        const bool sitePrompt = driving && !haul.SiteName.empty() && (!finished || haul.PromptActionable || haul.BayUsed > 0);
+        const bool sitePrompt = driving && !haul.SiteName.empty() && (!finished || haul.Workshop || haul.PromptActionable || haul.BayUsed > 0);
         const float aSite = anim.Fade("ground.sitePrompt", sitePrompt);
         if (aSite > 0.0f && sitePrompt)
         {
@@ -749,7 +750,11 @@ namespace NextWandering::Ui
             // Once the tracked load is complete the depot may offer cargo for another contract.
             const bool leaving = haul.RequiredCount > 0 && !finished && haul.HasTarget && !haul.TargetInRange;
             const bool extraLoad = leaving && haul.PromptAction == EHaulAction::Load && haul.PromptActionable;
-            if (northSample && leaving && haul.BayUsed > 0)
+            if (haul.Workshop && !haul.PromptActionable)
+            {
+                DrawPrompt(dl, vp, haul.SiteName, "K", "改装后斗", !haul.BayUsed, haul.BayUsed ? "需空车" : "", aSite);
+            }
+            else if (northSample && leaving && haul.BayUsed > 0)
             {
                 DrawPrompt(dl, vp, "满载 · 风标气象站", "W", "沿雪道向东出发", true, "", aSite);
             }

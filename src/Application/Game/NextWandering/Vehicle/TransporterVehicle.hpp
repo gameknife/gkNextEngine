@@ -122,6 +122,7 @@ namespace NextWandering
         float FuelLiters() const { return fuelLiters_; }
         float FuelCapacity() const { return fuelCapacity_; }
         float FuelBurnLPerMin() const { return fuelBurnLPerMin_; }
+        float Brake() const { return brake_; }
         bool HandbrakeActive() const { return handbrakeActive_; }
         const FDrivetrainState& Drivetrain() const { return drivetrain_; }
 
@@ -162,6 +163,7 @@ namespace NextWandering
         glm::quat renderBodyRot_{1.0f, 0.0f, 0.0f, 0.0f};
         float forwardSpeed_ = 0.0f;
         float currentSteer_ = 0.0f;
+        float brake_ = 0.0f;
         float currentThrottle_ = 0.0f;
         bool brakeHoldUntilRelease_ = false;
         bool handbrakeActive_ = false;

@@ -628,6 +628,14 @@ namespace NextWandering::Ui
                 }
             }
 
+            for (int i = 0; i < 2; ++i)
+            {
+                ImVec2 c{};
+                if (haul.SemiLabel[i].empty() || !Project(haul.SemiPos[i], viewProj, vp, c)) continue;
+                dl->AddCircleFilled(c, Px(5), Alpha(Col::Amber, a));
+                ConsoleLabel(dl, {c.x + Px(8), c.y + Px(16 + i * 29)}, EFont::Body, Col::Amber, haul.SemiLabel[i], a);
+            }
+
             // Trucks: chevrons along their heading, hull code beside.
             for (const FHaulHudTruck& tr : haul.Trucks)
             {

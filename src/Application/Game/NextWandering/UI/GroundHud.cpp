@@ -434,7 +434,7 @@ namespace NextWandering::Ui
             const int cap = std::max(1, haul.BayCapacity);
             const float gap = Px(5.0f);
             const float bw = (meterW - gap * static_cast<float>(cap - 1)) / static_cast<float>(cap);
-            for (int i = 0; i < cap; ++i)
+            for (int i = 0; i < haul.BayCapacity; ++i)
             {
                 const float bx = meterX + static_cast<float>(i) * (bw + gap);
                 const bool used = i < haul.BayUsed;
@@ -442,7 +442,7 @@ namespace NextWandering::Ui
                 const ImVec2 b1(bx + bw, y + lineBody - Px(2.0f));
                 Plate(dl, b0, b1, a, FPlateStyle{.Fill = used ? Alpha(Col::Amber, 0.85f) : IM_COL32(255, 255, 255, 26), .Chamfer = 5.0f});
             }
-            const std::string bay = fmt::format("{}/{}", haul.BayUsed, haul.BayCapacity);
+            const std::string bay = haul.BayCapacity ? fmt::format("{}/{}", haul.BayUsed, haul.BayCapacity) : "未挂接";
             Text(dl, EFont::Bold, ImVec2(max.x - pad - Measure(EFont::Bold, bay).x, y - Px(2.0f)), Col::Text, bay, a);
             y += row - Px(4.0f);
             if (!haul.BayItems.empty())
@@ -742,6 +742,14 @@ namespace NextWandering::Ui
 
         // Interaction prompt: the site under the truck, or the truck next to the suit.
         const bool finished = haul.RequiredCount > 0 && haul.RequiredDone == haul.RequiredCount;
+        if (driving && !haul.HitchHint.empty())
+        {
+            const auto size = Measure(EFont::Body, haul.HitchHint);
+            const float x = vp->Pos.x + (vp->Size.x - size.x) * 0.5f;
+            const float y = vp->Pos.y + vp->Size.y * 0.615f;
+            Plate(dl, {x - Px(12), y - Px(6)}, {x + size.x + Px(12), y + size.y + Px(6)}, 1, FPlateStyle{});
+            Text(dl, EFont::Body, {x, y}, Col::Amber, haul.HitchHint, 1);
+        }
         const bool sitePrompt = driving && !haul.SiteName.empty() && (!finished || haul.Workshop || haul.PromptActionable || haul.BayUsed > 0);
         const float aSite = anim.Fade("ground.sitePrompt", sitePrompt);
         if (aSite > 0.0f && sitePrompt)

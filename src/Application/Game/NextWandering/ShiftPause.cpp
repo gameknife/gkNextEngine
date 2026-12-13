@@ -15,6 +15,7 @@ bool NextWanderingGameInstance::CanPause() const
 void NextWanderingGameInstance::SetBreak(EBreak page)
 {
     if (break_ == page) return;
+    rescueSemi_ = -1;
     ClearInputState();
     auto* physics = GetEngine().GetPhysicsEngine();
     if (page == EBreak::None)
@@ -52,8 +53,9 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
     if (break_ == Page::Workshop)
     {
         if (key == SDLK_ESCAPE) SetBreak(Page::None);
-        else if (key == SDLK_1 || key == SDLK_LEFT) previewFlat_ = false;
-        else if (key == SDLK_2 || key == SDLK_RIGHT) previewFlat_ = true;
+        else if (key == SDLK_1 || key == SDLK_LEFT) { previewFlat_ = false; previewSaddle_ = false; }
+        else if (key == SDLK_2 || key == SDLK_RIGHT) { previewFlat_ = true; previewSaddle_ = false; }
+        else if (key == SDLK_5 && haul_.Book().Semi() >= 0) { previewFlat_ = false; previewSaddle_ = true; }
         else if (key == SDLK_3) previewSetup_.Heavy = !previewSetup_.Heavy;
         else if (key == SDLK_4)
         {
@@ -72,14 +74,15 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
                 PushToast("改装失败 · 保留原配置");
                 return;
             }
-            book.FitSetup(truck, previewFlat_, previewSetup_);
+            book.FitSetup(truck, previewFlat_, previewSetup_, previewSaddle_);
+            semiCamera_ = false;
             haul_.ResetShockTracking();
             SyncCargoLoad();
             saveDirty_ = true;
             if (Checkpoint())
             {
                 SetBreak(Page::None);
-                PushToast(fmt::format("已安装 · {}斗 · {} · {}", book.BedName(truck), previewSetup_.EngineName(), previewSetup_.TireName()));
+                PushToast(fmt::format("已安装 · {} · {} · {}", book.BedName(truck), previewSetup_.EngineName(), previewSetup_.TireName()));
             }
         }
         return;
@@ -135,7 +138,26 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
         }
         break;
     case Page::Rescue:
-        if (enter)
+        if ((key == SDLK_6 || key == SDLK_7) && haul_.Book().Semi() >= 0)
+        {
+            const int i = key == SDLK_7;
+            if (haul_.Book().Tow(i) < 0) rescueSemi_ = i;
+        }
+        else if (enter && rescueSemi_ >= 0)
+        {
+            const int i = rescueSemi_;
+            SetBreak(Page::None);
+            if (!ResetSemi(i))
+            {
+                PushToast("仓库车位被占 · 挂车和货物保留原位");
+                return;
+            }
+            haul_.Book().ReturnTruckCargo(haul_.Book().Semi(i));
+            saveDirty_ = true;
+            Checkpoint();
+            PushToast(fmt::format("S0{} 已送回仓库 · 实物已退库", i + 4));
+        }
+        else if (enter)
         {
             SetBreak(Page::None);
             RecoverToGarage();
@@ -204,13 +226,13 @@ void NextWanderingGameInstance::DrawBreak()
     };
     auto row = [&](SDL_Keycode code, const char* key, std::string_view label)
     {
-        ImVec2 a(left - Px(8), y), b(x + w - Px(30), y + Px(52));
+        ImVec2 a(left - Px(8), y), b(x + w - Px(30), y + Px(break_ == Page::Workshop ? 43 : 52));
         const bool hover = ImGui::IsMouseHoveringRect(a, b, false);
         if (hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) clicked = code;
         dl->AddRectFilled(a, b, hover ? Col::PlateRaised : IM_COL32(120, 150, 180, 19), Px(4));
-        Keycap(dl, {left + Px(6), y + Px(13)}, key, 1, hover);
-        Text(dl, EFont::Body, {left + Px(104), y + Px(13)}, hover ? accent : Col::Text, label, 1);
-        y += Px(60);
+        Keycap(dl, {left + Px(6), y + Px(break_ == Page::Workshop ? 9 : 13)}, key, 1, hover);
+        Text(dl, EFont::Body, {left + Px(104), y + Px(break_ == Page::Workshop ? 9 : 13)}, hover ? accent : Col::Text, label, 1);
+        y += Px(break_ == Page::Workshop ? 49 : 60);
     };
     const auto status = [&]() -> std::string
     {
@@ -232,16 +254,17 @@ void NextWanderingGameInstance::DrawBreak()
         const auto current = book.Setup(truck);
         heading("车辆改装");
         y = top + Px(123);
-        line(fmt::format("{}    当前  {}斗  /  {}  /  {}", TruckCode(truck), book.BedName(truck),
+        line(fmt::format("{}    当前  {}  /  {}  /  {}", TruckCode(truck), book.BedName(truck),
                          current.EngineName(), current.TireName()));
-        row(SDLK_1, "1", previewFlat_ ? "带框斗    2 格    散料兼容 · 围板保护" : "带框斗    2 格    散料兼容 · 围板保护    已选");
+        row(SDLK_1, "1", previewFlat_ || previewSaddle_ ? "带框斗    2 格    散料兼容 · 围板保护" : "带框斗    2 格    散料兼容 · 围板保护    已选");
         row(SDLK_2, "2", previewFlat_ ? "平板斗    2 格    轻量 · 仅固定货物    已选" : "平板斗    2 格    轻量 · 仅固定货物");
         row(SDLK_3, "3", fmt::format("引擎   {}    低转扭矩 {:.0f}%   全油门油耗 {:.0f}%", previewSetup_.EngineName(),
                                     previewSetup_.TorqueScale() * 100, previewSetup_.FuelScale(1) * 100));
         row(SDLK_4, "4", fmt::format("轮胎   {}    硬路 {:.0f}%   深雪 {:.0f}%   黑冰 {:.0f}%", previewSetup_.TireName(),
                                     previewSetup_.Grip(Surface::PackedRoad) * 100, previewSetup_.Grip(Surface::DeepSnow) * 100,
                                     previewSetup_.Grip(Surface::BlackIce) * 100));
-        line("按 3 或 4 循环切换 · 数值以原厂引擎和公路胎为基准");
+        if (book.Semi() >= 0)
+            row(SDLK_5, "5", previewSaddle_ ? "牵引座    仓库可接 4 / 5 格半挂    已选" : "牵引座    仓库可接 4 / 5 格半挂");
         if (book.Tracked() >= 0)
         {
             const auto& tasks = book.Contracts()[book.Tracked()].Tasks;
@@ -254,12 +277,12 @@ void NextWanderingGameInstance::DrawBreak()
                 const int left = task.Count - book.Delivered(book.Tracked(), i);
                 if (!left) continue;
                 const auto* cargo = book.CargoType(task.Cargo);
-                const int size = book.CargoSlots(truck, *cargo);
+                const int size = cargo->Bulk ? 2 : cargo->Slots;
                 slots += size * left;
-                blocked |= previewFlat_ && cargo->Bulk;
+                blocked |= (previewFlat_ || previewSaddle_) && cargo->Bulk;
                 summary += fmt::format("{} × {} ({}格)  ", cargo->Name, left, size);
             }
-            line(summary + (blocked ? "需要带框斗" : fmt::format("至少 {} 趟", (slots + 1) / 2)));
+            line(summary + (blocked ? "需要带框斗" : previewSaddle_ ? fmt::format("短挂至少 {} 趟 · 长挂至少 {} 趟", (slots + 3) / 4, (slots + 4) / 5) : fmt::format("至少 {} 趟", (slots + 1) / 2)));
         }
         row(SDLK_RETURN, "Enter", "免费安装");
         break;
@@ -283,7 +306,7 @@ void NextWanderingGameInstance::DrawBreak()
         heading("操作说明");
         line("W 前进     S 制动     A / D 转向     Space 手刹");
         line("1 低速挡     2 自动挡     3 高速挡     4 倒车挡");
-        line(haul_.Book().BedSwapEnabled() ? "Q 全驱    X 差速锁    T 装卸    U 原站退货    K 回库改装"
+        line(haul_.Book().BedSwapEnabled() ? "Q 全驱  X 差速锁  T 装卸  U 退货  K 改装  I 对位  Y 挂接/摘挂"
                                           : "Q 全驱     X 差速锁     T 停稳装卸或退货");
         line("R 原地扶正并保留货物     B 救援回库");
         if (!NextWandering::northSample)
@@ -308,12 +331,25 @@ void NextWanderingGameInstance::DrawBreak()
         row(SDLK_2, "2", IsAntarcticTake() ? "南工区    当前" : "南工区");
         break;
     case Page::Rescue:
+        if (rescueSemi_ >= 0)
+        {
+            heading("确认单独救援挂车？");
+            line(fmt::format("S0{} 将送回仓库，所载 {} 格实物全部退回原点。其他车辆和交付进度保留。",
+                             4 + rescueSemi_, haul_.Book().BayUsedSlots(haul_.Book().Semi(rescueSemi_))));
+            row(SDLK_RETURN, "Enter", "确认单挂救援");
+            break;
+        }
         heading("确认救援回库？");
-        line("救援将断开绞盘，把车辆拖回补给站。");
+        line(haul_.Book().Towing(ActiveTruck()) ? "整组救援 · 半挂送回仓库。只救车头请先按 Y 摘挂。" : "救援将断开绞盘，把车辆拖回补给站。");
         if (haul_.Book().BayUsedSlots(ActiveTruck()) > 0)
             line("车上实物退回原仓库，散装货清空。已交付的货物保留。");
         line("只需扶正车辆时，返回驾驶按 R，货物不会丢失。");
         row(SDLK_RETURN, "Enter", "确认救援");
+        if (haul_.Book().Semi() >= 0)
+        {
+            if (haul_.Book().Tow(0) < 0) row(SDLK_6, "6", "仅救援 S04 短挂…");
+            if (haul_.Book().Tow(1) < 0) row(SDLK_7, "7", "仅救援 S05 长挂…");
+        }
         break;
     case Page::Quit:
         heading(workLive_ ? "保存并退出？" : "退出本次作业？");

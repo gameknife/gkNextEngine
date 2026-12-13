@@ -321,6 +321,7 @@ namespace NextWandering
         sites_.clear();
         cargo_.clear();
         states_.clear();
+        semiRoot_ = {};
         trucks_.clear();
         terrains_.clear();
         relayBeacon_.reset();
@@ -337,6 +338,7 @@ namespace NextWandering
         }
         sites_ = index.Sites;
         trucks_ = index.Transporters;
+        for (int i = 0; i < 2; ++i) semiRoot_[i] = index.Semi[i].Root;
         terrains_ = index.Terrains;
         relayBeacon_ = index.RelayBeaconNode;
         beaconBaseScale_ = relayBeacon_ ? relayBeacon_->Scale() : glm::vec3(1.0f);
@@ -507,11 +509,12 @@ namespace NextWandering
         }
         case ECargoLocation::Truck:
         {
-            if (inst.Truck < 0 || static_cast<size_t>(inst.Truck) >= trucks_.size())
+            const bool trailer = book_.IsSemi(inst.Truck);
+            if (!trailer && (inst.Truck < 0 || static_cast<size_t>(inst.Truck) >= trucks_.size()))
             {
                 break;
             }
-            const std::shared_ptr<Assets::Node>& hull = trucks_[static_cast<size_t>(inst.Truck)].FlintCore;
+            const std::shared_ptr<Assets::Node>& hull = trailer ? semiRoot_[inst.Truck - book_.Semi()] : trucks_[static_cast<size_t>(inst.Truck)].FlintCore;
             if (!hull)
             {
                 break;
@@ -530,10 +533,10 @@ namespace NextWandering
                 }
                 slot += n;
             }
-            const float pitch = kSlotLength * 4.0f / book_.BayCapacity(inst.Truck);
-            const float centreX = kBedFrontX - pitch * (static_cast<float>(slot) + 0.5f * static_cast<float>(slots));
+            const float pitch = trailer ? 2.7f : kSlotLength * 4.0f / book_.BayCapacity(inst.Truck);
+            const float centreX = (trailer ? 7.45f + 2.7f * (inst.Truck - book_.Semi()) : kBedFrontX) - pitch * (static_cast<float>(slot) + 0.5f * static_cast<float>(slots));
             const glm::quat hullRot = hull->WorldRotation();
-            SetWorldPose(node, hull->WorldTranslation() + hullRot * ScadOffset(centreX, 0.0f, kBedFloorZ), hullRot);
+            SetWorldPose(node, hull->WorldTranslation() + hullRot * ScadOffset(centreX, 0.0f, trailer ? 0.27f : kBedFloorZ), hullRot);
             break;
         }
         }
@@ -563,8 +566,16 @@ namespace NextWandering
                 const bool visible = groundVisible && !(film && inst.Where == ECargoLocation::Truck);
                 Assets::NodeUtils::SetVisibleRecursive(binding.Node.Node, visible);
             }
+            for (auto& root : semiRoot_)
+                if (root) Assets::NodeUtils::SetVisibleRecursive(root, book_.Semi() >= 0 && groundVisible && !film);
             for (size_t t = 0; t < trucks_.size(); ++t)
             {
+                const bool saddle = book_.Saddle(static_cast<int>(t));
+                if (trucks_[t].Saddle)
+                {
+                    Assets::NodeUtils::SetVisibleRecursive(trucks_[t].Saddle, groundVisible && saddle);
+                    Assets::NodeUtils::SetVisibleRecursive(trucks_[t].FlintCore, groundVisible && !saddle);
+                }
                 const auto setup = book_.Setup(static_cast<int>(t));
                 for (const auto& node : trucks_[t].IceStuds)
                     Assets::NodeUtils::SetVisibleRecursive(node, groundVisible && setup.Tire == ETire::Studded);
@@ -579,7 +590,7 @@ namespace NextWandering
                     }
                 }
                 if (trucks_[t].BedFrame)
-                    Assets::NodeUtils::SetVisibleRecursive(trucks_[t].BedFrame, groundVisible && !book_.Flatbed(static_cast<int>(t)));
+                    Assets::NodeUtils::SetVisibleRecursive(trucks_[t].BedFrame, groundVisible && !saddle && !book_.Flatbed(static_cast<int>(t)));
                 if (trucks_[t].OreLoad)
                 {
                     const auto& bay = book_.Bay(static_cast<int>(t));
@@ -629,9 +640,22 @@ namespace NextWandering
         }
     }
 
+    const FSiteMarker* FHaulWorld::FreightSite(int truck, const glm::vec3& ground) const
+    {
+        if (const auto* here = SiteAt(ground)) return here;
+        const auto* trailer = book_.Towing(truck) ? semiRoot_[book_.TrailerOf(truck)].get() : nullptr;
+        if (trailer)
+        {
+            for (float x : {2.05f, 6.4f, -2.3f})
+                if (const auto* site = SiteAt(trailer->WorldTranslation() + trailer->WorldRotation() * glm::vec3(x, 0, 0)))
+                    return site;
+        }
+        return nullptr;
+    }
+
     FHaulDestination FHaulWorld::Destination(int truck, const glm::vec3& groundPos) const
     {
-        const auto* here = SiteAt(groundPos);
+        const auto* here = FreightSite(truck, groundPos);
         return book_.Destination(truck, here ? here->Id : std::string_view{});
     }
 
@@ -723,7 +747,7 @@ namespace NextWandering
         out.PromptAction = EHaulAction::None;
         out.PromptReady = false;
         out.PromptActionable = false;
-        if (const FSiteMarker* site = SiteAt(playerGround))
+        if (const FSiteMarker* site = FreightSite(truck, playerGround))
         {
             out.SiteName = book_.SiteName(site->Id);
             out.Workshop = book_.BedSwapEnabled() && site->Id == book_.GarageSite();
@@ -747,6 +771,7 @@ namespace NextWandering
         out.TargetInRange = false;
         const auto destination = Destination(truck, playerGround);
         const auto& stop = destination.Site;
+        out.NeedsFrame = destination.NeedsFrame;
         out.TargetTruck = destination.Carrier;
         out.TargetCargo = destination.Carrier >= 0 ? book_.CargoName(destination.Cargo) : std::string{};
         if (const FSiteMarker* target = stop.empty() ? nullptr : FindSite(stop))

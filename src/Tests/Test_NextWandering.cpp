@@ -1451,6 +1451,60 @@ TEST_CASE("Work beds retain cargo identity across fitting, partial deliveries an
     auto restored = book;
     const int bridge = book.FindContract("bridge");
 
+    SECTION("All five individual prop IDs survive the four-slot legacy format")
+    {
+        auto data = nlohmann::json::parse(kHaulJson);
+        data["contracts"][1]["tasks"][0]["count"] = 5;
+        std::string error;
+        REQUIRE(book.LoadJson(data.dump(), &error));
+        book.EnableBedSwap();
+        book.EnableSemi(2);
+        for (int i = 0; i < 5; ++i) book.AddCargoInstance("cable", "warehouse", i);
+        restored = book;
+        book.SetTracked(book.FindContract("power"));
+        REQUIRE(book.FitSetup(0, false, {}, true));
+        REQUIRE(book.Couple(0, 1));
+        for (int i = 0; i < 5; ++i) REQUIRE(book.Interact(0, "warehouse").Ok);
+        REQUIRE(restored.Restore(book.Snapshot(ids), ids));
+        CHECK(restored.BayUsedSlots(0) == 5);
+        CHECK(restored.ReturnTruckCargo(0) == 5);
+        CHECK(restored.DepotStock("warehouse", "cable") == 5);
+    }
+    SECTION("Trailers own cargo across tractor swaps, parking, recovery and restart")
+    {
+        book.EnableSemi(2);
+        restored.EnableSemi(2);
+        REQUIRE(book.FitSetup(0, false, {}, true));
+        REQUIRE(book.FitSetup(1, false, {}, true));
+        book.SetTracked(bridge);
+        CHECK_FALSE(book.Interact(0, "warehouse").Ok);
+        REQUIRE(book.Couple(0, 1));
+        CHECK_FALSE(book.Couple(0, 0));
+        CHECK_FALSE(book.Couple(1, 1));
+        CHECK_FALSE(book.FitBed(0, false));
+        CHECK_FALSE(book.Interact(0, "loader").Ok);
+        for (int i = 0; i < 3; ++i) REQUIRE(book.Interact(0, "warehouse").Ok);
+        CHECK(book.BayUsedSlots(0) == 5);
+        REQUIRE(book.Uncouple(0));
+        CHECK(book.Bay(0).empty());
+        CHECK(book.Destination(1).Carrier == 3);
+        REQUIRE(restored.Restore(book.Snapshot(ids), ids));
+        REQUIRE(restored.Couple(1, 1));
+        REQUIRE(restored.Couple(0, 0));
+        CHECK(restored.BayCapacity(0) == 4);
+        CHECK(restored.BayUsedSlots(1) == 5);
+        auto snapshot = restored.Snapshot(ids);
+        REQUIRE(book.Restore(snapshot, {"spare", "lead"}));
+        CHECK(book.BayUsedSlots(0) == 5);
+        REQUIRE(book.Interact(0, "bridge").Ok);
+        CHECK(book.BayUsedSlots(0) == 1);
+        CHECK(book.ReturnTruckCargo(0) == 1);
+        CHECK(book.DepotStock("warehouse", "cable") == 1);
+        CHECK(book.IsDone("bridge"));
+        snapshot["semiTow"] = {"lead", "lead"};
+        CHECK_FALSE(book.Restore(snapshot, ids));
+        CHECK(book.IsDone("bridge"));
+    }
     SECTION("Two trips, including a restart with one girder delivered")
     {
         book.SetTracked(bridge);

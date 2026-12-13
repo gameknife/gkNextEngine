@@ -139,6 +139,7 @@ namespace NextWandering
             entry.Nodes.Chassis->SetTranslation(glm::vec3(0.0f));
             entry.Nodes.Chassis->SetRotation(glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
         }
+        if (entry.Nodes.Saddle) entry.Nodes.Saddle->SetTranslation(glm::vec3(0));
         if (entry.Nodes.FlintCore)
         {
             entry.Nodes.FlintCore->SetTranslation(glm::vec3(0.0f));

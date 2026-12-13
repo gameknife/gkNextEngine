@@ -135,6 +135,37 @@ private:
     void ParkActiveTruck();
     NextWandering::FTruckSetup previewSetup_;
     bool previewFlat_ = false;
+    bool previewSaddle_ = false;
+    struct FSemi
+    {
+        glm::vec3 Pos{};
+        glm::quat Rot{1, 0, 0, 0};
+        glm::quat Tractor{1, 0, 0, 0};
+        NextVehicleID Body = invalidNextVehicleId;
+        NextBodyID Parked{};
+        int Slots = -1;
+        glm::vec3 Home{};
+        glm::quat Facing{1, 0, 0, 0};
+        std::array<int, 4> Wheels{};
+    };
+    std::array<FSemi, 2> semis_{};
+    int focus_ = 0;
+    int rescueSemi_ = -1;
+    bool semiCamera_ = false;
+    void SelectSemi();
+    void StopSemi(int index);
+    void ParkSemi(int index);
+    bool ResetSemi(int index);
+    bool StartSemi();
+    void MoveSemi();
+    void TickSemi(int index);
+    void ToggleSemi();
+    float PinDistance() const;
+    float PinAngle() const;
+    std::string HitchProblem();
+    void SemiHud(NextWandering::FHaulHud& hud);
+    void SemiCamera(NextWandering::FCameraSample& camera) const;
+    void RestoreSemiPose(int index);
     void HaulInteract(bool returnCargo = false);
     void RecoverToGarage();
     void CycleTrackedContract();

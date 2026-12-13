@@ -158,8 +158,10 @@ namespace NextWandering
         return true;
     }
 
-    SaveJson FHaulBook::Snapshot(const std::vector<std::string>& fleet) const
+    SaveJson FHaulBook::Snapshot(const std::vector<std::string>& trucks) const
     {
+        auto fleet = trucks;
+        if (semi_ >= 0) fleet.insert(fleet.end(), {"S04", "S05"});
         SaveJson setups = SaveJson::object();
         SaveJson beds = SaveJson::object();
         SaveJson tasks = SaveJson::array(), props = SaveJson::array(), bays = SaveJson::object();
@@ -179,14 +181,15 @@ namespace NextWandering
         {
             if (fleet[i].empty()) continue;
             const int truck = static_cast<int>(i);
-            if (bedSwap_) beds[fleet[i]] = LegacyLoad(truck) ? "legacy" : Flatbed(truck) ? "flat" : "framed";
+            if (bedSwap_) beds[fleet[i]] = Saddle(truck) ? "saddle" : LegacyLoad(truck) ? "legacy" : Flatbed(truck) ? "flat" : "framed";
             if (bedSwap_)
             {
                 const auto setup = Setup(truck);
                 setups[fleet[i]] = {{"engine", setup.Heavy ? "heavy" : "stock"}, {"tires", setup.TireId()}};
             }
             auto& bay = bays[fleet[i]] = SaveJson::array();
-            for (const auto& item : Bay(static_cast<int>(i)))
+            if (Towing(truck)) continue; // the trailer owns these props
+            for (const auto& item : Bay(truck))
             {
                 bay.push_back({item.From, item.Type, item.Instance < 0 ? -1 : instances_.at(item.Instance).Index});
             }
@@ -198,15 +201,23 @@ namespace NextWandering
             snapshot["beds"] = std::move(beds);
             snapshot["setups"] = std::move(setups);
         }
+        if (semi_ >= 0)
+            for (int tow : tow_) snapshot["semiTow"].push_back(tow < 0 ? "" : fleet.at(tow));
         return snapshot;
     }
 
-    bool FHaulBook::Restore(const SaveJson& data, const std::vector<std::string>& fleet)
+    bool FHaulBook::Restore(const SaveJson& data, const std::vector<std::string>& trucks)
     {
         try
         {
             FHaulBook next = *this;
             next.ResetProgress();
+            auto fleet = trucks;
+            if (data.contains("semiTow"))
+            {
+                if (semi_ < 0 || semi_ != static_cast<int>(fleet.size()) || !data.contains("beds")) return false;
+                fleet.insert(fleet.end(), {"S04", "S05"});
+            }
             std::map<SaveJson, int> counts, expected, actual;
             std::set<SaveJson> sources;
             const auto& tasks = data.at("tasks");
@@ -276,7 +287,7 @@ namespace NextWandering
                 if (id.empty()) continue;
                 if (!ids.insert(id).second) return false;
                 const auto& bay = bays.at(id);
-                if (!bay.is_array() || bay.size() > static_cast<size_t>(bayCapacity_)) return false;
+                if (!bay.is_array() || bay.size() > static_cast<size_t>(IsSemi(truck) ? BayCapacity(truck) : bayCapacity_)) return false;
                 for (const auto& key : bay)
                 {
                     if (!key.is_array() || key.size() != 3 || !key.at(2).is_number_integer()) return false;
@@ -306,11 +317,14 @@ namespace NextWandering
                     const int used = next.BayUsedSlots(truck);
                     const auto bed = oldSave ? std::string(used > 2 ? "legacy" : "framed")
                                              : data.at("beds").at(id).get<std::string>();
-                    if (bed == "legacy" && !bay.empty()) next.beds_[truck] = EBed::Legacy;
+                    if (IsSemi(truck) && bed != "framed") return false;
+                    if (bed == "saddle" && !IsSemi(truck) && data.contains("semiTow") && bay.empty())
+                        next.beds_[truck] = EBed::Saddle;
+                    else if (bed == "legacy" && !bay.empty()) next.beds_[truck] = EBed::Legacy;
                     else if (bed == "flat") next.beds_[truck] = EBed::Flat;
                     else if (bed != "framed") return false;
                     for (const auto& item : next.Bay(truck))
-                        if (item.Instance < 0 && (bed != "framed" || bay.size() != 1)) return false;
+                        if (item.Instance < 0 && (IsSemi(truck) || bed != "framed" || bay.size() != 1)) return false;
                 }
                 if (next.BayUsedSlots(truck) > next.BayCapacity(truck)) return false;
             }
@@ -348,6 +362,18 @@ namespace NextWandering
                 const auto& stack = drops[sites_[s].Id];
                 next.siteDrops_[s] = static_cast<int>(stack.size());
                 if (!stack.empty() && *stack.rbegin() != next.siteDrops_[s] - 1) return false;
+            }
+            if (data.contains("semiTow"))
+            {
+                const auto& tow = data.at("semiTow");
+                if (!tow.is_array() || tow.size() != 2) return false;
+                for (int i = 0; i < 2; ++i)
+                {
+                    const auto id = tow.at(i).get<std::string>();
+                    if (id.empty()) continue;
+                    const auto it = std::find(trucks.begin(), trucks.end(), id);
+                    if (it == trucks.end() || !next.Couple(static_cast<int>(it - trucks.begin()), i)) return false;
+                }
             }
             *this = std::move(next);
             return true;

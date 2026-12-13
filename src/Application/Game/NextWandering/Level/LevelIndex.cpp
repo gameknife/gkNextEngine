@@ -35,6 +35,7 @@ namespace NextWandering
             {
                 out.FlintCore = node;
             }
+            else if (name == "we_part_saddle") out.Saddle = node;
             else if (name == "we_part_bed_frame")
             {
                 out.BedFrame = node;
@@ -139,6 +140,16 @@ namespace NextWandering
                 key.Position = node->WorldTranslation();
                 key.Rotation = glm::normalize(node->WorldRotation());
                 idx.CameraKeys.push_back(key);
+            }
+            else if (name == "nw_semi")
+            {
+                const int i = Assets::Scad::MetadataNumber(meta, "slots", 4) == 5 ? 1 : 0;
+                idx.Semi[i].Root = node;
+                for (const auto& part : node->Children())
+                {
+                    if (part->GetName() == "nw_legs") idx.Legs[i] = part;
+                    if (part->GetName() == "nw_semi_wheel") idx.Semi[i].Wheels.push_back(part);
+                }
             }
             else if (name == "we_veh_transport" || name == "fr_carrier")
             {

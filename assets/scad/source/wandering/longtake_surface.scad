@@ -2036,6 +2036,8 @@ ter_place(TERR, -182, -334) nw_garage();
 ter_place(TERR, -182, -334) nw_state(contract = "shaft_heat", when = "done") nw_garage_heat();
 ter_place(TERR, 168, -300) nw_flint_loader();
 ter_place(TERR, -212, 356) nw_warehouse();
+translate([-215,340.35,1.55]) rotate([0,0,-90]) nw_semi(slots=4);
+translate([-204,343.05,1.55]) rotate([0,0,-90]) nw_semi(slots=5);
 for (s = [n017_site("ridge_obs")])
     translate([s[1], s[2], s[3]]) rotate([0, 0, s[4]])
     {

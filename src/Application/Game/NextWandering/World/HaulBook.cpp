@@ -39,6 +39,7 @@ namespace NextWandering
             return fail(fmt::format("contracts json parse error: {}", e.what()));
         }
 
+        semi_ = -1;
         bedSwap_ = false;
         bayCapacity_ = std::max(1, root.value("bayCapacity", 4));
         garageSite_ = JsonString(root, "garage", "garage");
@@ -218,6 +219,7 @@ namespace NextWandering
             SendHome(inst);
         }
         bays_.clear();
+        tow_.fill(-1);
         beds_.clear();
         setups_.clear();
         siteDrops_.assign(sites_.size(), 0);
@@ -452,14 +454,14 @@ namespace NextWandering
             {
                 continue;
             }
-            if (shiftActive_ && DepotStock(task.From, task.Cargo) == 0)
+            if ((shiftActive_ || semi_ >= 0) && DepotStock(task.From, task.Cargo) == 0)
             {
                 for (const auto& item : instances_)
                 {
-                    if (item.Where == ECargoLocation::Truck && item.Truck != truck &&
+                    if (item.Where == ECargoLocation::Truck && item.Truck != Carrier(truck) &&
                         item.Home == task.From && item.Type == task.Cargo)
                     {
-                        pickup.Carrier = item.Truck;
+                        pickup.Carrier = IsSemi(item.Truck) && Tow(item.Truck - semi_) >= 0 ? Tow(item.Truck - semi_) : item.Truck;
                         pickup.Cargo = task.Cargo;
                         break;
                     }
@@ -467,7 +469,7 @@ namespace NextWandering
             }
             if (pickup.Carrier < 0)
             {
-                pickup.NeedsFrame = Flatbed(truck) && CargoType(task.Cargo)->Bulk;
+                pickup.NeedsFrame = (Flatbed(truck) || Saddle(truck)) && CargoType(task.Cargo)->Bulk;
                 pickup.Site = pickup.NeedsFrame ? garageSite_ : task.From;
             }
         }
@@ -476,12 +478,13 @@ namespace NextWandering
 
     const std::vector<FBayItem>& FHaulBook::Bay(int truck) const
     {
+        truck = Carrier(truck);
         return (truck >= 0 && static_cast<size_t>(truck) < bays_.size()) ? bays_[static_cast<size_t>(truck)] : kEmptyBay;
     }
 
     std::vector<FBayItem>& FHaulBook::MutableBay(int truck)
     {
-        const size_t idx = static_cast<size_t>(std::max(0, truck));
+        const size_t idx = static_cast<size_t>(std::max(0, Carrier(truck)));
         if (bays_.size() <= idx)
         {
             bays_.resize(idx + 1);
@@ -489,6 +492,27 @@ namespace NextWandering
         if (bays_[idx].empty() && idx < beds_.size() && beds_[idx] == EBed::Legacy)
             beds_[idx] = EBed::Framed;
         return bays_[idx];
+    }
+
+    bool FHaulBook::Saddle(int truck) const
+    {
+        return truck >= 0 && static_cast<size_t>(truck) < beds_.size() && beds_[truck] == EBed::Saddle;
+    }
+
+    bool FHaulBook::Couple(int truck, int i)
+    {
+        if (semi_ < 0 || i < 0 || i > 1 || Tow(i) >= 0 || Towing(truck) || !Saddle(truck) || !Bay(truck).empty()) return false;
+        tow_[i] = truck;
+        ++revision_;
+        return true;
+    }
+
+    bool FHaulBook::Uncouple(int truck)
+    {
+        if (!Towing(truck)) return false;
+        tow_[TrailerOf(truck)] = -1;
+        ++revision_;
+        return true;
     }
 
     bool FHaulBook::Flatbed(int truck) const
@@ -507,13 +531,14 @@ namespace NextWandering
         return truck >= 0 && static_cast<size_t>(truck) < setups_.size() ? setups_[truck] : FTruckSetup{};
     }
 
-    bool FHaulBook::FitSetup(int truck, bool flat, FTruckSetup setup)
+    bool FHaulBook::FitSetup(int truck, bool flat, FTruckSetup setup, bool saddle)
     {
+        if (IsSemi(truck) || Towing(truck) || (saddle && (semi_ < 0 || flat))) return false;
         if (!bedSwap_ || truck < 0 || !Bay(truck).empty()) return false;
         if (static_cast<size_t>(truck) >= beds_.size()) beds_.resize(truck + 1);
         if (static_cast<size_t>(truck) >= setups_.size()) setups_.resize(truck + 1);
         setups_[truck] = setup;
-        beds_[truck] = flat ? EBed::Flat : EBed::Framed;
+        beds_[truck] = saddle ? EBed::Saddle : flat ? EBed::Flat : EBed::Framed;
         ++revision_;
         return true;
     }
@@ -525,7 +550,7 @@ namespace NextWandering
 
     bool FHaulBook::Fits(int truck, const FCargoTypeDef& cargo) const
     {
-        return !LegacyLoad(truck) && !(cargo.Bulk && Flatbed(truck)) &&
+        return !LegacyLoad(truck) && !(cargo.Bulk && (Flatbed(truck) || Saddle(truck) || IsSemi(truck))) &&
                BayUsedSlots(truck) + CargoSlots(truck, cargo) <= BayCapacity(truck);
     }
 
@@ -667,6 +692,12 @@ namespace NextWandering
 
     FHaulResult FHaulBook::Interact(int truck, const std::string& siteId, bool dryRun)
     {
+        if (semi_ >= 0 && (IsSemi(truck) || (Saddle(truck) && !Towing(truck))))
+        {
+            FHaulResult result{};
+            result.Message = "牵引座没有货位 · 请先挂接半挂车";
+            return result;
+        }
         // Deliver first, then load one more item; only when this depot has nothing left to hand out does
         // T give the truck's cargo back (a full bay just says so, so a double press never undoes a load).
         if (FHaulResult r = TryUnload(truck, siteId, dryRun); r.Ok)
@@ -833,7 +864,7 @@ namespace NextWandering
                     continue;
                 }
                 const FCargoTypeDef* type = CargoType(task.Cargo);
-                if (type->Bulk && Flatbed(truck))
+                if (type->Bulk && (Flatbed(truck) || Saddle(truck)))
                 {
                     wrongBed = true;
                     continue;
@@ -870,7 +901,7 @@ namespace NextWandering
                     {
                         FCargoInstance& inst = instances_[static_cast<size_t>(instance)];
                         inst.Where = ECargoLocation::Truck;
-                        inst.Truck = truck;
+                        inst.Truck = Carrier(truck);
                     }
                     ++revision_;
                 }
@@ -936,7 +967,7 @@ namespace NextWandering
                 continue;
             }
             FCargoInstance& inst = instances_[static_cast<size_t>(item.Instance)];
-            inst.Integrity = std::max(0.0f, inst.Integrity - damage * (Flatbed(truck) ? 1.25f : 1.0f));
+            inst.Integrity = std::max(0.0f, inst.Integrity - damage * ((Flatbed(truck) || Towing(truck)) ? 1.25f : 1.0f));
             res.Ok = true;
             if (inst.Integrity <= 0.0f)
             {

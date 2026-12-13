@@ -36,6 +36,7 @@ namespace NextWandering
         std::shared_ptr<Assets::Node> Chassis;
         std::shared_ptr<Assets::Node> FlintCore;
         std::shared_ptr<Assets::Node> BedFrame;
+        std::shared_ptr<Assets::Node> Saddle;
         // Hopper ore + flint glow (child of FlintCore): shown while the bay carries bulk flint.
         std::shared_ptr<Assets::Node> OreLoad;
         std::vector<std::shared_ptr<Assets::Node>> Wheels;
@@ -104,6 +105,8 @@ namespace NextWandering
     {
         std::vector<FCameraKey> CameraKeys;
         std::vector<FTransporterNodeSet> Transporters;
+        std::array<FTransporterNodeSet, 2> Semi;
+        std::array<std::shared_ptr<Assets::Node>, 2> Legs;
         std::vector<FWinchAnchor> WinchAnchors;
         std::vector<FPlumeNode> Plumes;
         std::vector<Runtime::TerrainComponent*> Terrains;

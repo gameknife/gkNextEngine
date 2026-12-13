@@ -1125,3 +1125,59 @@ module nw_warehouse()
     for (p = [[-28, -15], [24, -15]])
         translate([p[0], p[1], 0]) we_prop_light_mast();
 }
+
+// N-017 四格运输半挂。原点是后部刚体中心，主销位于 +6.35 米。
+module nw_semi(slots = 4, collision = "none")
+{
+    ext = slots == 5 ? 2.7 : 0;
+    gk_flatten()
+    {
+        we_m_plate([0.22,0.26,0.27], s = 2.0, rows = 3, cols = 2, chip = 0.18, frost = 0.1, seed = 43)
+            translate([2.05+ext/2,0,0.14]) we_boxc([10.8+ext,3.10,0.24]);
+        we_m_paint([0.12,0.15,0.17])
+        {
+            for (s = [-1,1])
+            {
+                translate([0.42+ext/2,s*0.84,-0.21]) we_boxc([7.31+ext,0.20,0.49]);
+                translate([2.05+ext/2,s*1.54,0.10]) we_boxc([10.82+ext,0.13,0.26]);
+                translate([1.8,s*1.15,-0.48]) we_boxc([2.0,0.65,0.69]);
+            }
+            for (x = [-3:0.74:3.1+ext]) translate([x,0,-0.17]) we_boxc([0.12,2.96,0.33]);
+            translate([-3.31,0,-0.58]) we_boxc([0.20,3.14,0.29]);
+            translate([6.35+ext,0,-0.08]) cylinder(r=0.11,h=0.2,center=true);
+        }
+        we_m_paint(we_HAZARD())
+        {
+            for (s = [-1,1], x = [-3:0.90:7.1+ext])
+                translate([x,s*1.62,0.09]) we_boxc([0.39,0.05,0.14]);
+            for (x = [-2.65:2.7:5.46+ext])
+                translate([x,0,0.26]) we_boxc([0.052,3.06,0.012]);
+            for (y = [-1:0.4:1])
+                translate([-3.42,y,-0.58]) rotate([30,0,0]) we_boxc([0.035,0.16,0.24]);
+        }
+        we_m_emit([1,0.07,0.02],e=5)
+            for (s = [-1,1]) translate([-3.42,s*1.31,-0.56]) we_boxc([0.08,0.38,0.115]);
+        we_m_emit(we_LAMP_WARM(),e=4)
+            for (s = [-1,1], x = [-3.26,0,3,6,7.32+ext])
+                translate([x,s*1.64,0.12]) we_boxc([0.11,0.04,0.07]);
+    }
+    translate([ext,0,0]) nw_legs();
+    for (x = [-2.25,-0.45], s = [-1,1])
+        translate([x,s*1.31,-1.07]) nw_semi_wheel(side=s);
+}
+
+module nw_legs(collision = "none")
+{
+    gk_flatten()
+        for (s = [-1,1])
+        {
+            we_m_paint(we_HAZARD()) translate([3.1,s*1.10,-0.65]) we_boxc([0.34,0.34,1.08]);
+            we_m_chrome() translate([3.1,s*1.10,-1.42]) we_boxc([0.21,0.21,0.76]);
+            we_m_paint([0.15,0.17,0.17]) translate([3.1,s*1.10,-1.79]) we_boxc([0.55,0.49,0.10]);
+        }
+}
+
+module nw_semi_wheel(side=1, collision="none")
+{
+    gk_flatten() we_truck_wheel(r=0.78,w=0.54,side=side,n=16,fn=24);
+}

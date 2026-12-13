@@ -148,10 +148,13 @@ function wa_arc_loop(R, a0, a1, lane_off = 10, n = 18) =
     );
 
 // ---- 4.1 四条同心超宽 3D 多车道平行车辙矿区大公路 + 西南进场坡道与南北联络道 ----
-// The east climb intersects two haul lanes. Keep the graded terrain at
-// those junctions, without the constant-height decorative decks across the slope.
-for (road = [[2088, -142, -38, 44, 0], [2175, -142, -38, 38, 1],
-             [2340, -138, -68, 44, 2], [2340, -62, -42, 44, 2],
+// Leave the graded service roads exposed at the depot, garage and east climb.
+// Constant-height decorative mine decks and berms otherwise bury turning rigs.
+for (road = [[2088, -142, -38, 44, 0],
+             [2175, -142, -121, 38, 1], [2175, -114, -106, 38, 1],
+             [2175, -106, -64, 38, 1], [2175, -57, -46, 38, 1], [2175, -46, -38, 38, 1],
+             [2340, -138, -121, 44, 2], [2340, -117, -114, 44, 2],
+             [2340, -114, -68, 44, 2], [2340, -62, -42, 44, 2],
              [2520, -130, -60, 46, 3], [2520, -54, -50, 46, 3]])
     let (R = road[0], amin = road[1], amax = road[2], w = road[3], rseed = road[4], step = 12)
     for (a0 = [amin : step : amax - 1])
@@ -327,6 +330,8 @@ for (k = [0 : 2])
 // 物资总库：库房在站点西北（站点朝向与库房正面平行），敞口朝两条来路之间；货场前排就是这张图的全部可运货物
 DEPOT_ROT = SITE_DEPOT[5];
 translate(wa_at(SITE_DEPOT, DEPOT_ROT, [0, 7])) rotate([0, 0, DEPOT_ROT]) nw_warehouse();
+translate(wa_at(SITE_DEPOT, DEPOT_ROT, [-8, -14], 1.84)) rotate([0,0,DEPOT_ROT-90]) nw_semi(slots=4);
+translate(wa_at(SITE_DEPOT, DEPOT_ROT, [8, -14], 1.84)) rotate([0,0,DEPOT_ROT-90]) nw_semi(slots=5);
 DEPOT_CARGO = [["lining", 0], ["lining", 1], ["lining", 2], ["lining", 3], ["transformer", 0],
                ["cable", 0], ["pipe", 0], ["pipe", 1], ["survey_kit", 0], ["relay_module", 0]];
 for (k = [0 : len(DEPOT_CARGO) - 1])

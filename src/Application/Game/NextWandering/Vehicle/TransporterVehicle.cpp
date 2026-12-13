@@ -604,6 +604,7 @@ namespace NextWandering
             physInput.brake = 0.35f;
         }
 
+        brake_ = physInput.brake;
         physics->SetVehicleInput(vehicleId_, physInput);
 
         // Per-wheel 4-state arctic surface sampling, friction scaling, snow drag & visual wheel sink.
@@ -773,6 +774,7 @@ namespace NextWandering
             nodes_.Chassis->SetTranslation(hullOffset);
             nodes_.Chassis->SetRotation(identity);
         }
+        if (nodes_.Saddle) nodes_.Saddle->SetTranslation(hullOffset);
         if (nodes_.FlintCore)
         {
             nodes_.FlintCore->SetTranslation(hullOffset);

@@ -176,6 +176,9 @@ namespace NextWandering
         int BayUsed = 0;
         int BayCapacity = 4;
         std::string Equipment;
+        std::array<std::string, 2> SemiLabel;
+        std::string HitchHint;
+        std::array<glm::vec3, 2> SemiPos{};
         bool Workshop = false;
         std::string BedName;
         std::vector<std::string> BayItems;
@@ -189,6 +192,7 @@ namespace NextWandering
         bool PromptActionable = false; // T would act here once the truck is stopped
         bool PromptReady = false;      // ... and it is stopped
 
+        bool NeedsFrame = false;
         int TargetTruck = -1;
         std::string TargetCargo;
         bool HasTarget = false;
@@ -222,6 +226,7 @@ namespace NextWandering
         const FSiteMarker* FindSite(std::string_view id) const;
         // Site whose ring contains the ground position (nearest centre wins), or null.
         FHaulDestination Destination(int truck, const glm::vec3& groundPos) const;
+        const FSiteMarker* FreightSite(int truck, const glm::vec3& ground) const;
         const FSiteMarker* SiteAt(const glm::vec3& groundPos) const;
         const FHaulMinimap& Minimap() const { return minimap_; }
 
@@ -275,6 +280,7 @@ namespace NextWandering
         std::vector<FSiteMarker> sites_;
         std::vector<FCargoBinding> cargo_;
         std::vector<FStateBinding> states_;
+        std::array<std::shared_ptr<Assets::Node>, 2> semiRoot_;
         std::vector<FTransporterNodeSet> trucks_;
         std::vector<Runtime::TerrainComponent*> terrains_;
         std::shared_ptr<Assets::Node> relayBeacon_;

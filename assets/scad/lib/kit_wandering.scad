@@ -1254,6 +1254,7 @@ module we_veh_transport(id = "cn171_373", slot = 0, speed = 6.2, fleet = true, c
 {
     we_part_chassis(collision = "none");
     we_part_flint_core(collision = "none");
+    if (equipment) we_part_saddle(collision = "none");
     // 4 轴 8 轮，轮心 z = 0.85 -> 底面 z = 0.0
     for (ax = [3.80, 1.55, -1.55, -3.80])
     {
@@ -5896,4 +5897,23 @@ module we_boiler_vent(seed = 1)
                 translate([t*t*8+cos(a)*radius*0.62,t*4+sin(a)*radius*0.79,0.39+5*t+sin(470*t)*0.28])
                     rotate([0,10+58*t,0]) scale([radius,radius*0.80,radius+0.52]) sphere(r=1,$fn=10);
             }
+}
+
+// 第五轮鞍座，局部中心 x = -3.45，承载面 z = 1.84。
+module we_part_saddle(collision = "none")
+{
+    gk_flatten()
+    {
+        we_m_paint([0.13,0.16,0.19])
+        {
+            for (s = [-1,1]) translate([-2.23,s*0.73,1.53]) we_boxc([4.60,0.20,0.26]);
+            translate([-3.45,0,1.68]) we_boxc([1.52,1.78,0.12]);
+        }
+        we_m_chrome()
+            translate([-3.45,0,1.75]) linear_extrude(height=0.09)
+                polygon([[-0.98,-0.86],[0.30,-0.86],[0.84,-0.42],[0.84,0.42],[0.30,0.86],[-0.98,0.86],[-0.10,0.13],[0.10,0],[ -0.10,-0.13]]);
+        we_m_paint(we_HAZARD())
+            for (s = [-1,1], x = [-3.94,-3.51,-3.08])
+                translate([x,s*0.90,1.68]) we_boxc([0.22,0.05,0.13]);
+    }
 }

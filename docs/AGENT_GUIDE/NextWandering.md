@@ -68,6 +68,14 @@ python tools/nextwandering/ui_glyphs.py
 | 北区冰湖，低挡锁差速，19.89 km/h 制动到低于 1 km/h | 5.21 m | 冰钉胎 2.60 m |
 | 南区出渣坡，低挡锁差速，松手刹起步约 40 m | 9.21 s，3.07 L | 重载低转 8.67 s，3.49 L |
 
+## 半挂运输
+
+1. 正式班次空车停稳在车库，按 **K → 5 → Enter** 换牵引座。牵引座自身没有货位。引擎与轮胎仍可单独选配。散装矿和渣土必须用带框斗。
+2. 北区综合仓库、南区物资总库各有 **S04** 和 **S05**。按 **M** 看挂车位置、载货和牵引车。靠近目标挂车，按 **I** 切俯视，**4 → W** 倒车，空格停稳。主销水平距离 ≤1.5 米、偏角 ≤18°、高度差 ≤0.65 米时按 **Y** 接挂。再按 **2** 回自动挡，**I** 退出俯视。按 **T** 每次装一件，到站一次卸下本站所需货物。
+3. 在平地拉直停稳，**Y** 摘挂。货物留在原挂车，开走车头后，用 **M → 2** 接管另一台装好牵引座的车来接。**R** 扶正车组保货。**B** 整组救援会退回实物并将挂车送回仓库。只救车头请先摘挂。**Esc → 5 → 6 / 7 → Enter** 单独召回已摘下的短挂或长挂，实物退库。已交进度保留。
+4. 独立试玩可先在 PowerShell 设置 `$env:NW_TRIAL='semi'` 再启动游戏，使用 `semi-trial` 目录。新北区班次在控制台输入 `nw.debugWarp relay3`，停稳按 T 交完首班，再用 `nw.debugWarp garage` 改装。`nw.debugWarp S04` 或 `nw.debugWarp S05` 只把未挂接车头放到主销前，需要自行倒车接挂。要快速验货可用 `nw.debugWarp @-300,54,-90` 到西桥。先装两段梁，再给长挂装电缆，西桥交完应剩一格。
+5. [四格接挂](../../assets/agentscripts/nextwandering-semi-couple.agentscript.json)、[混装接力](../../assets/agentscripts/nextwandering-semi-relay.agentscript.json)、[南区分站](../../assets/agentscripts/nextwandering-semi-south.agentscript.json)均用 `gnb validate --script`。跨进程复测用 `python tools/nextwandering/verify_save.py --trailers`，原有直车回归仍用无参数版本。
+
 ## 南区两翼接力
 
 NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10A 正式班次按下表分批作业。

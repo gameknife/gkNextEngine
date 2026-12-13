@@ -149,17 +149,38 @@ namespace NextWandering
         // ---- definitions ----
         void EnableBedSwap() { bedSwap_ = true; }
         bool BedSwapEnabled() const { return bedSwap_; }
+        void EnableSemi(int index) { semi_ = index; }
+        int Semi(int i = 0) const { return semi_ < 0 ? -1 : semi_ + i; }
+        bool IsSemi(int id) const { return semi_ >= 0 && id >= semi_ && id < semi_ + 2; }
+        int Tow(int i) const { return tow_[i]; }
+        int TrailerOf(int truck) const
+        {
+            if (truck < 0) return -1;
+            return truck == tow_[0] ? 0 : truck == tow_[1] ? 1 : -1;
+        }
+        bool Towing(int truck) const { return TrailerOf(truck) >= 0; }
+        int Carrier(int truck) const { return Towing(truck) ? Semi(TrailerOf(truck)) : truck; }
+        bool Saddle(int truck) const;
+        bool Couple(int truck, int i = 0);
+        bool Uncouple(int truck);
         bool Flatbed(int truck) const;
         const char* BedName(int truck) const
         {
             if (!bedSwap_) return "货舱";
+            if (Towing(truck) || IsSemi(truck)) return "半挂";
+            if (Saddle(truck)) return "牵引";
             return LegacyLoad(truck) ? "旧斗" : Flatbed(truck) ? "平板" : "带框";
         }
         bool LegacyLoad(int truck) const;
         FTruckSetup Setup(int truck) const;
-        bool FitSetup(int truck, bool flat, FTruckSetup setup);
+        bool FitSetup(int truck, bool flat, FTruckSetup setup, bool saddle = false);
         bool FitBed(int truck, bool flat) { return FitSetup(truck, flat, Setup(truck)); }
-        int BayCapacity(int truck) const { return bedSwap_ && !LegacyLoad(truck) ? 2 : bayCapacity_; }
+        int BayCapacity(int truck) const
+        {
+            if (IsSemi(Carrier(truck))) return 4 + Carrier(truck) - semi_;
+            if (Saddle(truck)) return 0;
+            return bedSwap_ && !LegacyLoad(truck) ? 2 : bayCapacity_;
+        }
         int CargoSlots(int truck, const FCargoTypeDef& cargo) const;
         bool Fits(int truck, const FCargoTypeDef& cargo) const;
         FHaulResult ReturnAt(int truck, const std::string& siteId);
@@ -259,7 +280,9 @@ namespace NextWandering
         int tracked_ = -1;
         std::vector<int> required_;
         bool bedSwap_ = false;
-        enum class EBed { Framed, Flat, Legacy };
+        int semi_ = -1;
+        std::array<int, 2> tow_{-1, -1};
+        enum class EBed { Framed, Flat, Legacy, Saddle };
         std::vector<EBed> beds_;
         std::vector<FTruckSetup> setups_;
         bool shiftActive_ = false;

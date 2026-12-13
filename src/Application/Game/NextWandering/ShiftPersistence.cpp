@@ -2,6 +2,7 @@
 #include "Application/Game/NextWandering/NextWanderingGameInstance.hpp"
 
 #include "Engine/Runtime/Engine.hpp"
+#include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Runtime/Platform/UserPaths.hpp"
 #include <SDL3/SDL.h>
 #include <map>
@@ -24,7 +25,7 @@ namespace
         else if (site.Id == "warehouse" || site.Id == "depot")
         {
             // Face the yard exit, clear of the gantry legs and the outdoor stock row.
-            offset = {0, 0, 11};
+            offset = {north ? 2.0f : 0.0f, 0, 11};
             yaw = -90;
         }
         else if (north && site.Id == "bridge_w")
@@ -70,7 +71,7 @@ void NextWanderingGameInstance::OpenStore()
     // A manually launched trial can replay construction without resetting the player's work.
     const char* trial = SDL_getenv("NW_TRIAL");
     const bool separate = trial && std::string_view(trial) == "1";
-    store_.Open(NextPlatform::UserPaths::GetUserDataDir("NextWandering") / (separate ? "trial" : "work"));
+    store_.Open(NextPlatform::UserPaths::GetUserDataDir("NextWandering") / (trial && std::string_view(trial) == "semi" ? "semi-trial" : separate ? "trial" : "work"));
 }
 
 std::string NextWanderingGameInstance::SaveLabel() const
@@ -136,6 +137,19 @@ bool NextWanderingGameInstance::SaveWork(bool force)
     }
     nlohmann::json state = {{"book", book.Snapshot(fleetIds_)}, {"vehicles", vehicles},
                             {"active", fleetIds_.at(playerTruckIdx_)}, {"reportSeen", reportSeen_}};
+    for (int i = 0; book.Semi() >= 0 && i < 2; ++i)
+    {
+        const auto& p = semis_[i].Pos;
+        const auto& q = semis_[i].Rot;
+        auto& parked = state[i ? "S05" : "S04"];
+        parked["pose"] = {p.x, p.y, p.z, q.w, q.x, q.y, q.z};
+        parked["legs"] = book.Tow(i) < 0;
+        if (book.Tow(i) >= 0)
+        {
+            const auto r = book.Tow(i) == ActiveTruck() ? vehicle_.BodyRotation() : convoy_.CurrentPose(book.Tow(i)).Rotation;
+            parked["tractor"] = {r.w, r.x, r.y, r.z};
+        }
+    }
     if (testSaveError_) store_.Status = ESaveStatus::Failed;
     if (testSaveError_ || !store_.Commit(config_.TakeId(), state))
     {
@@ -175,7 +189,37 @@ bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
             if (!haul_.FindSite(station) && station != "@spawn") station = haul_.Book().GarageSite();
         }
         const bool seen = data.at("reportSeen").get<bool>();
-        if (active < 0 || count != cars.size() || !haul_.Book().Restore(data.at("book"), fleetIds_)) return false;
+        auto restored = haul_.Book();
+        auto trailers = semis_;
+        if (active < 0 || count != cars.size() || !restored.Restore(data.at("book"), fleetIds_)) return false;
+        for (int i = 0; i < 2; ++i)
+        {
+            const char* id = i ? "S05" : "S04";
+            if (data.at("book").contains("semiTow") != data.contains(id)) return false;
+            if (!data.contains(id)) continue;
+            const auto& parked = data.at(id);
+            const auto& pose = parked.at("pose");
+            if (restored.Semi() < 0 || parked.at("legs") != (restored.Tow(i) < 0) || !pose.is_array() || pose.size() != 7)
+                return false;
+            const glm::vec3 pos(pose.at(0).get<float>(), pose.at(1).get<float>(), pose.at(2).get<float>());
+            auto rotation = [](const auto& a, int i)
+            {
+                return glm::quat(a.at(i).template get<float>(), a.at(i+1).template get<float>(),
+                                 a.at(i+2).template get<float>(), a.at(i+3).template get<float>());
+            };
+            const auto rot = rotation(pose, 3);
+            if (!(glm::length(pos) < 12000 && std::abs(glm::length(rot) - 1) < 0.01f)) return false;
+            if (restored.Tow(i) >= 0)
+            {
+                const auto tractor = rotation(parked.at("tractor"), 0);
+                if (!(std::abs(glm::length(tractor) - 1) < 0.01f)) return false;
+                trailers[i].Tractor = glm::normalize(tractor);
+            }
+            trailers[i].Pos = pos;
+            trailers[i].Rot = glm::normalize(rot);
+        }
+        semis_ = trailers;
+        haul_.Book() = std::move(restored);
         reportSeen_ = seen;
         truckFuel_ = std::move(fuel);
         stations_ = std::move(stations);
@@ -192,6 +236,31 @@ void NextWanderingGameInstance::StartWork()
 {
     auto& book = haul_.Book();
     book.EnableBedSwap();
+    semis_ = {};
+    focus_ = 0;
+    semiCamera_ = false;
+    bool ready = true;
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto& rig = levelIndex_.Semi[i];
+        if (!rig.Root || !levelIndex_.Legs[i] || rig.Wheels.size() != 4)
+        {
+            ready = false;
+            SPDLOG_ERROR("[NextWandering] S0{} root {} legs {} wheels {}", 4+i, !!rig.Root, !!levelIndex_.Legs[i], rig.Wheels.size());
+            continue;
+        }
+        auto& semi = semis_[i];
+        for (int w = 0; w < 4; ++w)
+        {
+            const auto p = rig.Wheels[w]->Translation();
+            semi.Wheels[w] = (p.x < -1.3f ? 0 : 2) + (p.z > 0 ? 1 : 0);
+        }
+        semi.Pos = rig.Root->WorldTranslation();
+        semi.Pos.y = levelIndex_.SampleGroundHeight(semi.Pos.x, semi.Pos.z) + 1.84f;
+        semi.Home = semi.Pos;
+        semi.Facing = semi.Rot = rig.Root->WorldRotation();
+    }
+    if (ready) book.EnableSemi(static_cast<int>(convoy_.Count()));
     book.BeginShift();
     fleetIds_.assign(convoy_.Count(), {});
     stations_.assign(convoy_.Count(), "@spawn");
@@ -222,6 +291,7 @@ void NextWanderingGameInstance::StartWork()
         !IsAntarcticTake() && store_.Status == ESaveStatus::Empty)
     {
         auto fixture = book;
+        fixture.EnableSemi(-1); // Exercise migration from a pre-trailer snapshot.
         for (const char* site : {"relay3", "warehouse", "bridge_w", "warehouse"})
         {
             if (!fixture.Interact(first, site).Ok) return;
@@ -265,6 +335,8 @@ void NextWanderingGameInstance::StartWork()
         pose.Position.y = levelIndex_.SampleGroundHeight(pose.Position.x, pose.Position.z, pose.Position.y);
         convoy_.Park(i, pose);
     }
+    if (book.Semi() >= 0)
+        for (int i = 0; i < 2; ++i) RestoreSemiPose(i);
     if (!BoardTruck(playerTruckIdx_)) return;
     showControls_ = false;
     cameraHandoff_.Cancel();

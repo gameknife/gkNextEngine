@@ -219,7 +219,8 @@ namespace
 
     bool IsNoCollisionModule(const std::string& name)
     {
-        return name == "we_veh_transport" || name == "we_part_chassis" || name == "we_part_flint_core" ||
+        return name == "nw_semi" || name == "nw_semi_wheel" || name == "nw_legs" || name == "we_part_saddle" ||
+               name == "we_veh_transport" || name == "we_part_chassis" || name == "we_part_flint_core" ||
                name == "we_part_ice_studs" || name == "we_part_snow_lugs" ||
                name == "we_part_bed_frame" || name == "we_part_wheel" || name == "we_part_plume" || name == "we_mega_engine" ||
                name == "we_mega_engine_far" || name == "we_mega_bwe" || name == "we_mega_nozzle" ||
@@ -588,10 +589,20 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("nextStop", [this]() -> std::string
             {
                 const auto dest = haul_.Destination(HaulTruck(), PlayerGround());
+                if (haul_.Book().IsSemi(dest.Carrier)) return fmt::format("S0{}", 4 + dest.Carrier - haul_.Book().Semi());
                 return dest.Carrier >= 0 ? fmt::format("truck:{}", dest.Carrier) : dest.Site;
             });
     reg.Add("relayTruck", [this]() { return static_cast<int64_t>(RelayTruck()); });
     reg.Add("activeTruck", [this]() { return static_cast<int64_t>(ActiveTruck()); });
+    reg.Add("saddle", [this]() { return haul_.Book().Saddle(ActiveTruck()); });
+    reg.Add("coupled", [this]() { return semis_[focus_].Body != invalidNextVehicleId; });
+    reg.Add("semiUsed", [this]() { return static_cast<int64_t>(haul_.Book().BayUsedSlots(haul_.Book().Semi(focus_))); });
+    reg.Add("pinDistance", [this]() { return static_cast<double>(PinDistance()); });
+    reg.Add("pinAngle", [this]() { return static_cast<double>(PinAngle()); });
+    reg.Add("semiCapacity", [this]() { return static_cast<int64_t>(haul_.Book().Semi() < 0 ? 0 : 4 + focus_); });
+    reg.Add("semiX", [this]() { return static_cast<double>(semis_[focus_].Pos.x); });
+    reg.Add("semiZ", [this]() { return static_cast<double>(semis_[focus_].Pos.z); });
+    reg.Add("semiWheels", [this]() { return static_cast<int64_t>(levelIndex_.Semi[focus_].Wheels.size()); });
     reg.Add("bayCapacity", [this]() { return static_cast<int64_t>(haul_.Book().BayCapacity(HaulTruck())); });
     reg.Add("tireMeshes", [this]() -> int64_t
     {
@@ -626,7 +637,7 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
                 {
                     return {};
                 }
-                const NextWandering::FSiteMarker* site = haul_.SiteAt(PlayerGround());
+                const NextWandering::FSiteMarker* site = haul_.FreightSite(HaulTruck(), PlayerGround());
                 return site ? site->Id : std::string();
             });
     reg.Add("fuelOpen", [this]() -> std::string
@@ -730,6 +741,7 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
 {
     sceneReady_ = false;
     winch_.Detach();
+    for (int i = 0; i < 2; ++i) StopSemi(i);
     vehicle_.Exit(GetEngine().GetPhysicsEngine());
     suitPlayer_.Despawn();
     convoy_.Clear();
@@ -941,6 +953,7 @@ void NextWanderingGameInstance::OnSceneUnloaded()
         SaveWork(true);
         workLive_ = false;
     }
+    for (int i = 0; i < 2; ++i) StopSemi(i);
     wheelTracks_.Clear();
     shotPlasma_ = {};
     snowfall_ = {};
@@ -1079,6 +1092,8 @@ void NextWanderingGameInstance::ParkActiveTruck()
     NextWandering::FConvoyPose pose{};
     pose.Position = vehicle_.GroundPosition();
     pose.Rotation = vehicle_.BodyRotation();
+    if (semis_[focus_].Body) ParkSemi(focus_);
+    semiCamera_ = false;
     vehicle_.Exit(GetEngine().GetPhysicsEngine());
     convoy_.Park(idx, pose);
 }
@@ -1117,6 +1132,12 @@ bool NextWanderingGameInstance::BoardTruck(int idx)
         vehicleCamera_.Reset(vehicle_);
     }
     playerTruckIdx_ = idx;
+    SelectSemi();
+    if (haul_.Book().Towing(idx) && !semis_[focus_].Body && !StartSemi())
+    {
+        haul_.Book().Uncouple(idx);
+        PushToast("无法恢复连接 · 挂车已驻车");
+    }
     SyncCargoLoad();
     haul_.ResetShockTracking();
     suitPlayer_.Despawn();
@@ -1195,7 +1216,7 @@ void NextWanderingGameInstance::HaulInteract(bool returnCargo)
     {
         return;
     }
-    const NextWandering::FSiteMarker* site = haul_.SiteAt(vehicle_.GroundPosition());
+    const NextWandering::FSiteMarker* site = haul_.FreightSite(truck, vehicle_.GroundPosition());
     if (!site)
     {
         PushToast("不在站点作业圈内");
@@ -1288,6 +1309,11 @@ void NextWanderingGameInstance::RecoverToGarage()
     winch_.Detach();
     slippingSeconds_ = 0.0f;
     const int returned = haul_.Book().ReturnTruckCargo(truck);
+    if (haul_.Book().Uncouple(truck) && !ResetSemi(focus_))
+    {
+        ParkSemi(focus_);
+        PushToast("仓库车位被占 · 半挂留在原位");
+    }
     if (workLive_)
     {
         stations_[truck] = haul_.Book().GarageSite();
@@ -1295,6 +1321,7 @@ void NextWanderingGameInstance::RecoverToGarage()
     }
     pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
     vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos, rot);
+    MoveSemi();
     haul_.ResetShockTracking();
     SyncCargoLoad();
     if (returned > 0 && haul_.Book().RequiredCount() > 0)
@@ -1380,6 +1407,7 @@ void NextWanderingGameInstance::UpdateTruckBounds()
     const glm::quat facing = glm::angleAxis(std::atan2(-dir.y, dir.x), glm::vec3(0.0f, 1.0f, 0.0f));
     winch_.Detach();
     vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos, facing);
+    MoveSemi();
     haul_.ResetShockTracking();
     vehicleCamera_.Reset(vehicle_);
     cameraHandoff_.Cancel();
@@ -1409,7 +1437,11 @@ void NextWanderingGameInstance::ToggleOrbitalMap()
     {
         const int cargoTruck = haul_.Destination(HaulTruck(), PlayerGround()).Carrier;
         const int carrier = cargoTruck >= 0 ? cargoTruck : RelayTruck();
-        if (carrier >= 0 && IsFleetTruck(carrier))
+        if (haul_.Book().IsSemi(carrier))
+        {
+            orbitalMap_.FlyTo(semis_[carrier - haul_.Book().Semi()].Pos);
+        }
+        else if (carrier >= 0 && IsFleetTruck(carrier))
         {
             mapConsole_.Tab = NextWandering::EMapTab::Fleet;
             mapConsole_.Selected = fmt::format("truck:{}", carrier);
@@ -1532,6 +1564,7 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
         }
         out.Trucks.push_back(std::move(truck));
     }
+    SemiHud(out);
 }
 
 void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
@@ -1562,6 +1595,15 @@ void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
         mode_ = EMode::FreeCam;
         return;
     }
+    if ((siteId == "S04" || siteId == "S05") && haul_.Book().Semi() >= 0 && !haul_.Book().Towing(ActiveTruck()))
+    {
+        const int i = siteId == "S05";
+        const auto& rig = semis_[i];
+        const auto p = rig.Pos + rig.Rot * glm::vec3(12.4f + 2.7f * i, 0, 0);
+        const auto dir = rig.Rot * glm::vec3(1, 0, 0);
+        ApplyDebugWarp(fmt::format("@{},{},{}", p.x, -p.z, glm::degrees(std::atan2(-dir.z, dir.x))));
+        return;
+    }
     // "@x,y[,heading]": the truck to a map point (SCAD x east, y north; heading in degrees
     // counter-clockwise from east), for scripted drives over a given stretch.
     if (!siteId.empty() && siteId[0] == '@')
@@ -1580,6 +1622,7 @@ void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
         winch_.Detach();
         vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos,
                          glm::angleAxis(glm::radians(heading), glm::vec3(0.0f, 1.0f, 0.0f)));
+        MoveSemi();
         haul_.ResetShockTracking();
         vehicleCamera_.Reset(vehicle_);
         cameraHandoff_.Cancel();
@@ -1603,6 +1646,7 @@ void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
         pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
         winch_.Detach();
         vehicle_.Recover(physics, pos, site->Rotation);
+        MoveSemi();
         haul_.ResetShockTracking();
         vehicleCamera_.Reset(vehicle_);
         cameraHandoff_.Cancel();
@@ -2229,6 +2273,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         }
 
         desiredCam = vehicleCamera_.Update(dt, vehicle_, cameraShake_);
+        SemiCamera(desiredCam);
     }
     else if (cameraRail_.HasKeys())
     {
@@ -2300,10 +2345,18 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
             view.SetMotionBlurMaxPixelsScale(1.0f);
         }
     }
+    if (roaming && haul_.Book().Semi() >= 0)
+    {
+        for (int i = 0; i < 2; ++i) TickSemi(i);
+        SelectSemi();
+    }
     // Run after vehicle_.Tick / UpdateTruckBounds / haul_.TickDrive so cargo props riding in
     // the truck bed follow this frame's interpolated hull transform without lagging a frame.
     haul_.UpdateVisuals(GetEngine().GetScene(), GetEngine().GetPhysicsEngine(), !roaming,
                         (lastStageMask_ & 1u) != 0u, lastStageMask_ != stageMaskBefore, dt);
+    if (haul_.Book().Semi() >= 0)
+        for (int i = 0; i < 2; ++i)
+            Assets::NodeUtils::SetVisibleRecursive(levelIndex_.Legs[i], roaming && haul_.Book().Tow(i) < 0);
     const bool truckBraking = (mode_ == EMode::Drive) && (keyBack_ || keySpace_ || orbitalMap_.IsOpen());
     runtimeLights_.Update(GetEngine().GetScene(), levelIndex_, activeCamera_.Position,
                           ActiveTruck(), !roaming, truckBraking, (lastStageMask_ & 1u) != 0u,
@@ -2680,7 +2733,7 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         }
         if (down && repeat && (key == SDLK_W || key == SDLK_S || key == SDLK_A || key == SDLK_D ||
                                key == SDLK_SPACE || key == SDLK_F)) return true;
-        if (down && !repeat && key == SDLK_B && mode_ == EMode::Drive && haul_.Book().BayUsedSlots(ActiveTruck()) > 0)
+        if (down && !repeat && key == SDLK_B && mode_ == EMode::Drive && (semis_[focus_].Body || haul_.Book().BayUsedSlots(ActiveTruck()) > 0))
         {
             rescueFromMenu_ = false;
             SetBreak(EBreak::Rescue);
@@ -2937,16 +2990,29 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             ExitVehicleToFoot();
             return true;
         }
+        if (key == SDLK_Y && haul_.Book().Semi() >= 0)
+        {
+            ToggleSemi();
+            return true;
+        }
+        if (key == SDLK_I && haul_.Book().Saddle(ActiveTruck()))
+        {
+            semiCamera_ = !semiCamera_;
+            cameraHandoff_.Cancel();
+            return true;
+        }
         if (key == SDLK_K && haul_.Book().BedSwapEnabled())
         {
             const auto* site = haul_.SiteAt(vehicle_.GroundPosition());
             if (!site || site->Id != haul_.Book().GarageSite())
                 PushToast("请前往" + haul_.Book().SiteName(haul_.Book().GarageSite()) + "改装");
             else if (std::abs(vehicle_.ForwardSpeedMs()) > 0.5f) PushToast("请停稳再改装");
+            else if (semis_[focus_].Body) PushToast("请先按 Y 摘挂");
             else if (!haul_.Book().Bay(ActiveTruck()).empty()) PushToast("先交货或回原站按 U 退货");
             else
             {
                 previewFlat_ = haul_.Book().Flatbed(ActiveTruck());
+                previewSaddle_ = haul_.Book().Saddle(ActiveTruck());
                 previewSetup_ = haul_.Book().Setup(ActiveTruck());
                 SetBreak(EBreak::Workshop);
             }
@@ -3030,6 +3096,7 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             const glm::vec3 right = glm::normalize(glm::cross(fwd, glm::vec3(0.0f, 1.0f, 0.0f)));
             const glm::quat upright = glm::normalize(glm::quat_cast(glm::mat3(fwd, glm::vec3(0.0f, 1.0f, 0.0f), right)));
             vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos, upright);
+            MoveSemi();
             saveDirty_ = true;
             return true;
         }
@@ -3264,6 +3331,7 @@ bool NextWanderingGameInstance::IsFleetTruck(int index) const
 
 std::string NextWanderingGameInstance::TruckCode(int index) const
 {
+    if (haul_.Book().IsSemi(index)) return index == haul_.Book().Semi() ? "S04" : "S05";
     // Convoy hull numbers: the player's lead truck is CN171-11, the rest of the fleet follows on
     // (film-only trucks take no number).
     int hull = 11;

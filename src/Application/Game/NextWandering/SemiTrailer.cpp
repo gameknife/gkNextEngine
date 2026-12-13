@@ -1,0 +1,377 @@
+#include "Engine/Common/CoreMinimal.hpp"
+#include "Application/Game/NextWandering/NextWanderingGameInstance.hpp"
+#include "Engine/Assets/Core/Node.hpp"
+#include "Engine/Runtime/Engine.hpp"
+#include "Engine/Runtime/Scene/NodeUtils.hpp"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+namespace
+{
+    constexpr glm::vec3 hitch{-3.45f, 0.39f, 0};
+    glm::vec3 Pin(int index) { return {6.35f + index * 2.7f, 0, 0}; }
+    // SCAD, save and HUD use the rear bogie as origin. Extend the collision body
+    // towards the hitch on S05, leaving the same clearance to the tractor on both.
+    glm::vec3 BodyOffset(int index) { return {1.35f * index, 0, 0}; }
+    glm::vec3 HalfSize(int index) { return {3.30f + 1.35f * index, 0.40f, 1.55f}; }
+    constexpr float deckHeight = 1.84f;
+
+    glm::quat Heading(glm::quat rot)
+    {
+        const auto dir = rot * glm::vec3(1, 0, 0);
+        return glm::angleAxis(std::atan2(-dir.z, dir.x), glm::vec3(0, 1, 0));
+    }
+}
+
+void NextWanderingGameInstance::SelectSemi()
+{
+    const auto& book = haul_.Book();
+    if (book.Semi() < 0 || !vehicle_.IsActive()) return;
+    const int i = book.TrailerOf(ActiveTruck());
+    const auto distance = [&](int j)
+    {
+        const auto& rig = semis_[j];
+        return glm::distance(vehicle_.BodyPosition() + vehicle_.BodyRotation() * hitch, rig.Pos + rig.Rot * Pin(j));
+    };
+    focus_ = i >= 0 ? i : distance(1) < distance(0) ? 1 : 0;
+}
+
+float NextWanderingGameInstance::PinDistance() const
+{
+    return glm::distance(vehicle_.BodyPosition() + vehicle_.BodyRotation() * hitch, semis_[focus_].Pos + semis_[focus_].Rot * Pin(focus_));
+}
+
+float NextWanderingGameInstance::PinAngle() const
+{
+    return glm::degrees(2.0f * std::acos(std::min(1.0f, std::abs(glm::dot(Heading(vehicle_.BodyRotation()), Heading(semis_[focus_].Rot))))));
+}
+
+void NextWanderingGameInstance::StopSemi(int index)
+{
+    auto* physics = GetEngine().GetPhysicsEngine();
+    if (physics && semis_[index].Body) physics->RemoveVehicle(semis_[index].Body);
+    if (physics && !semis_[index].Parked.IsInvalid() && physics->GetBody(semis_[index].Parked)) physics->RemoveBody(semis_[index].Parked);
+    semis_[index].Body = invalidNextVehicleId;
+    semis_[index].Parked = {};
+    semis_[index].Slots = -1;
+}
+
+void NextWanderingGameInstance::ParkSemi(int index)
+{
+    StopSemi(index);
+    auto& rig = semis_[index];
+    rig.Parked = GetEngine().GetPhysicsEngine()->CreateBoxBody(rig.Pos + rig.Rot * BodyOffset(index), rig.Rot,
+                                                              HalfSize(index) * 2.0f, NextMotionType::Static);
+}
+
+bool NextWanderingGameInstance::ResetSemi(int index)
+{
+    auto& semi = semis_[index];
+    auto* physics = GetEngine().GetPhysicsEngine();
+    const auto own = semi.Body ? physics->GetVehicleBodyID(semi.Body) : semi.Parked;
+    for (float side : {0.0f, -5.5f, 5.5f, -11.0f, 11.0f})
+    {
+        auto pos = semi.Home + semi.Facing * glm::vec3(0, 0, side);
+        pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, -9999) + deckHeight;
+        if (std::abs(pos.y - semi.Home.y) > 1.0f) continue;
+        const float length = 5.4f + index * 1.35f;
+        const auto center = pos + semi.Facing * glm::vec3(length - 3.3f, 0, 0);
+        if (physics->OverlapsBox(center, semi.Facing, {length, 0.5f, 1.6f}, own, {})) continue;
+        bool occupied = false;
+        for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
+        {
+            if (!IsFleetTruck(i) || i == ActiveTruck()) continue;
+            const auto d = glm::inverse(semi.Facing) * (convoy_.CurrentPose(i).Position - center);
+            if (std::abs(d.x) < length + 5 && std::abs(d.z) < 3.4f) occupied = true;
+        }
+        if (occupied) continue;
+        semi.Pos = pos;
+        semi.Rot = semi.Facing;
+        ParkSemi(index);
+        return true;
+    }
+    return false;
+}
+
+std::string NextWanderingGameInstance::HitchProblem()
+{
+    const auto& book = haul_.Book();
+    const int truck = ActiveTruck();
+    if (!book.Saddle(truck)) return "请先回库按 K 安装牵引座";
+    if (book.Tow(focus_) >= 0 && !book.Towing(truck)) return "挂车已连接 " + TruckCode(book.Tow(focus_));
+    if (vehicle_.SpeedKmh() > 1.5f) return "请停车再操作";
+    auto* physics = GetEngine().GetPhysicsEngine();
+    const bool towing = book.Towing(truck);
+    if (!towing)
+    {
+        const auto diff = (vehicle_.BodyPosition() + vehicle_.BodyRotation() * hitch) - (semis_[focus_].Pos + semis_[focus_].Rot * Pin(focus_));
+        if (glm::length(glm::vec2(diff.x, diff.z)) > 1.5f) return "倒车靠近主销";
+        if (std::abs(diff.y) > 0.65f) return "主销高度不符";
+        if (PinAngle() > 18.0f) return "车头与挂车方向偏差过大";
+        const auto& rig = semis_[focus_];
+        const auto center = rig.Pos + diff + rig.Rot * BodyOffset(focus_);
+        if (physics->OverlapsBox(center, rig.Rot, HalfSize(focus_), vehicle_.BodyId(physics), rig.Parked))
+            return "挂车周围有障碍";
+        return {};
+    }
+    if (!semis_[focus_].Body || PinDistance() > 0.6f || PinAngle() > 40) return "请先拉直车组";
+    const auto up = semis_[focus_].Rot * glm::vec3(0, 1, 0);
+    if (up.y < 0.983f) return "坡度过大 · 请移到平地";
+    for (float x : {3.1f + 2.7f * focus_, -2.25f})
+    {
+        for (float z : {-1.1f, 1.1f})
+        {
+            const auto foot = semis_[focus_].Pos + semis_[focus_].Rot * glm::vec3(x, -deckHeight, z);
+            if (std::abs(levelIndex_.SampleGroundHeight(foot.x, foot.z, -9999) - foot.y) > 0.48f)
+                return "支腿下方地面不平";
+            if (x > 0 && physics->OverlapsBox(foot + up * 0.95f, semis_[focus_].Rot, {0.3f, 0.57f, 0.28f},
+                                              vehicle_.BodyId(physics), physics->GetVehicleBodyID(semis_[focus_].Body)))
+                return "支腿下方有障碍";
+        }
+    }
+    return {};
+}
+
+bool NextWanderingGameInstance::StartSemi()
+{
+    auto* physics = GetEngine().GetPhysicsEngine();
+    StopSemi(focus_);
+    FNextVehicleSettings cfg{};
+    const auto offset = BodyOffset(focus_);
+    const auto anchor = Pin(focus_) - offset;
+    cfg.initialPosition = vehicle_.BodyPosition() + vehicle_.BodyRotation() * hitch - semis_[focus_].Rot * anchor;
+    cfg.initialRotation = semis_[focus_].Rot;
+    cfg.mass = 5200.0f + 900.0f * focus_;
+    cfg.chassisHalfExtent = HalfSize(focus_);
+    cfg.centerOfMassOffset = {0.8f, -0.2f, 0};
+    cfg.frontAntiRollStiffness = cfg.rearAntiRollStiffness = 17000;
+    for (float x : {-2.25f, -0.45f})
+    {
+        for (float z : {-1.31f, 1.31f})
+        {
+            FNextWheelSettings wheel;
+            wheel.position = {x - offset.x, -0.67f, z};
+            wheel.radius = 0.78f;
+            wheel.width = 0.54f;
+            wheel.inertia = 48;
+            wheel.suspensionMin = 0.12f;
+            wheel.suspensionMax = 0.53f;
+            wheel.suspensionFrequency = 2.0f;
+            wheel.suspensionDamping = 0.85f;
+            wheel.maxBrakeTorque = 12500;
+            wheel.maxHandBrakeTorque = 18000;
+            cfg.wheels.push_back(wheel);
+        }
+    }
+    semis_[focus_].Body = physics->CreateWheeledVehicle(cfg);
+    if (!semis_[focus_].Body || !physics->LinkVehicles(vehicle_.VehicleId(), semis_[focus_].Body, hitch, anchor, glm::radians(glm::vec3(12, 68, 26))))
+    {
+        ParkSemi(focus_);
+        return false;
+    }
+    semis_[focus_].Pos = cfg.initialPosition - cfg.initialRotation * offset;
+    return true;
+}
+
+void NextWanderingGameInstance::ToggleSemi()
+{
+    const auto reason = HitchProblem();
+    if (GetEngine().GetOptions().AgentValidation)
+        SPDLOG_INFO("[NW hitch] S0{} distance {:.2f} yaw {:.1f} speed {:.2f} {}", 4 + focus_, PinDistance(),
+                    PinAngle(), vehicle_.SpeedKmh(), reason);
+    if (!reason.empty()) { PushToast(reason); return; }
+    auto& book = haul_.Book();
+    if (book.Towing(ActiveTruck()))
+    {
+        book.Uncouple(ActiveTruck());
+        ParkSemi(focus_);
+        PushToast("支腿已落地 · 挂车驻车，货物留在原位");
+    }
+    else
+    {
+        if (!book.Couple(ActiveTruck(), focus_)) return;
+        if (!StartSemi())
+        {
+            book.Uncouple(ActiveTruck());
+            PushToast("锁止失败 · 挂车留在原位");
+            return;
+        }
+        PushToast("主销已锁止 · 半挂已接通制动");
+    }
+    SyncCargoLoad();
+    haul_.ResetShockTracking();
+    saveDirty_ = true;
+    Checkpoint();
+}
+
+void NextWanderingGameInstance::MoveSemi()
+{
+    if (!semis_[focus_].Body) return;
+    semis_[focus_].Rot = vehicle_.BodyRotation();
+    semis_[focus_].Pos = vehicle_.BodyPosition() + vehicle_.BodyRotation() * hitch - semis_[focus_].Rot * Pin(focus_);
+    auto* physics = GetEngine().GetPhysicsEngine();
+    const auto& rig = semis_[focus_];
+    physics->SetVehicleBodyTransform(rig.Body, rig.Pos + rig.Rot * BodyOffset(focus_), rig.Rot);
+    physics->SetBodyVelocity(physics->GetVehicleBodyID(semis_[focus_].Body), {}, {});
+}
+
+void NextWanderingGameInstance::TickSemi(int index)
+{
+    const auto& book = haul_.Book();
+    const auto& rig = levelIndex_.Semi[index];
+    if (book.Semi() < 0 || !rig.Root) return;
+    auto* physics = GetEngine().GetPhysicsEngine();
+    auto pos = semis_[index].Pos;
+    auto rot = semis_[index].Rot;
+    if (semis_[index].Body)
+    {
+        const int used = book.BayUsedSlots(book.Semi(index));
+        if (used != semis_[index].Slots)
+        {
+            physics->SetVehicleMass(semis_[index].Body, 5200.0f + 900 * index + 1450.0f * used);
+            semis_[index].Slots = used;
+        }
+        FNextVehicleInput in{};
+        in.brake = vehicle_.Brake();
+        in.handbrake = vehicle_.HandbrakeActive() || mode_ != EMode::Drive || orbitalMap_.IsOpen() ? 1.0f : 0.0f;
+        physics->SetVehicleInput(semis_[index].Body, in);
+        physics->GetVehicleBodyTransform(semis_[index].Body, semis_[index].Pos, semis_[index].Rot);
+        physics->GetVehicleInterpolatedBodyTransform(semis_[index].Body, pos, rot);
+        semis_[index].Pos -= semis_[index].Rot * BodyOffset(index);
+        pos -= rot * BodyOffset(index);
+    }
+    rig.Root->SetTranslation(pos);
+    rig.Root->SetRotation(rot);
+    for (int i = 0; i < static_cast<int>(rig.Wheels.size()); ++i)
+    {
+        const auto& wheel = rig.Wheels[i];
+        const int slot = semis_[index].Wheels[i];
+        glm::vec3 local(slot < 2 ? -2.25f : -0.45f, -1.06f, slot % 2 ? 1.31f : -1.31f);
+        glm::quat spin(1, 0, 0, 0);
+        if (semis_[index].Body)
+        {
+            physics->GetVehicleInterpolatedWheelLocalTransform(semis_[index].Body, slot, local, spin);
+            local += BodyOffset(index);
+            const auto contact = physics->GetVehicleWheelContactBody(semis_[index].Body, slot);
+            const auto surface = NextWandering::FSurfaceQuery::SampleWheel(levelIndex_.Terrains, contact, pos + rot * local,
+                                                                           levelIndex_.IceBridgeBodyIds, &levelIndex_.DeckBodyIds);
+            const auto tire = NextWandering::FSurfaceQuery::ParamsFor(surface);
+            physics->SetVehicleWheelFrictionScale(semis_[index].Body, slot, tire.LongitudinalFriction, tire.LateralFriction);
+        }
+        wheel->SetTranslation(local);
+        wheel->SetRotation(spin);
+    }
+    rig.Root->RecalcTransform(true);
+
+}
+
+void NextWanderingGameInstance::SemiHud(NextWandering::FHaulHud& hud)
+{
+    const auto& book = haul_.Book();
+    hud.SemiLabel = {};
+    hud.HitchHint.clear();
+    if (book.Semi() < 0) return;
+    for (int i = 0; i < 2; ++i)
+    {
+        hud.SemiPos[i] = semis_[i].Pos + semis_[i].Rot * Pin(i);
+        hud.SemiLabel[i] = fmt::format("S0{}  {}/{}  {}", 4+i, book.BayUsedSlots(book.Semi(i)), 4+i,
+                                      book.Tow(i) < 0 ? "驻车" : TruckCode(book.Tow(i)));
+        for (const auto& item : book.Bay(book.Semi(i))) hud.SemiLabel[i] += " " + book.CargoName(item.Type);
+    }
+    const int truck = HaulTruck();
+    const bool saddle = book.Saddle(truck);
+    const bool findTrailer = saddle && !book.Towing(truck) && hud.TargetTruck < 0 && !hud.NeedsFrame;
+    if (book.IsSemi(hud.TargetTruck) || (findTrailer && book.Tow(focus_) < 0))
+    {
+        const int target = book.IsSemi(hud.TargetTruck) ? hud.TargetTruck - book.Semi() : focus_;
+        hud.HasTarget = true;
+        hud.TargetTruck = -1;
+        hud.TargetName = target ? "S05 长半挂" : "S04 半挂";
+        hud.TargetPosition = hud.SemiPos[target];
+        hud.TargetDistance = glm::distance(hud.PlayerPosition, hud.TargetPosition);
+        hud.TargetInRange = hud.TargetDistance < 5;
+        hud.Route.clear();
+        hud.Landmark.clear();
+        hud.GullyWarning = false;
+        hud.RouteHint = saddle ? "对准挂车前端 · I 对位视角 · Y 挂接" : "货物留在半挂上 · 回库按 K 安装牵引座";
+    }
+    if (!saddle || mode_ != EMode::Drive) return;
+    const char* code = focus_ ? "S05" : "S04";
+    if (book.Towing(truck))
+        hud.HitchHint = fmt::format("{}   已连接    转角 {:.0f}°    Y 摘挂    I 视角", code, PinAngle());
+    else if (book.Tow(focus_) >= 0)
+        hud.HitchHint = std::string(code) + " 由 " + TruckCode(book.Tow(focus_)) + " 牵引";
+    else
+        hud.HitchHint = fmt::format("{}   主销 {:.1f} m    偏角 {:.0f}°    I 视角    Y 挂接", code, PinDistance(), PinAngle());
+}
+
+void NextWanderingGameInstance::SemiCamera(NextWandering::FCameraSample& camera) const
+{
+    if (!haul_.Book().Saddle(ActiveTruck())) return;
+    const auto front = Heading(vehicle_.RenderBodyRotation()) * glm::vec3(1, 0, 0);
+    const auto up = glm::vec3(0, 1, 0);
+    const auto center = vehicle_.RenderBodyPosition() - front * 3.45f;
+    if (semiCamera_)
+    {
+        camera.Position = center + up * 14.0f + front * 0.5f;
+        camera.Rotation = glm::normalize(glm::quat_cast(glm::inverse(glm::lookAtRH(camera.Position, center, front))));
+        camera.FovDeg = 54;
+        camera.FocalDistance = 14;
+        camera.Aperture = 0;
+    }
+    else if (vehicleCamera_.ViewMode() != NextWandering::FVehicleCamera::EViewMode::InCab)
+    {
+        // Ease back to solo orbit only after the camera clears the parked cargo.
+        const float weight = semis_[focus_].Body ? 1.0f : 1.0f - glm::smoothstep(5.0f, 20.0f, PinDistance());
+        if (weight <= 0) return;
+        const auto view = camera.Rotation * glm::vec3(0, 0, -1);
+        const auto target = glm::mix(camera.Position + view * camera.FocalDistance, center + up, weight);
+        const auto along = glm::normalize(glm::vec3(view.x, 0, view.z));
+        const float pitch = std::clamp(std::asin(-view.y) + 0.24f * weight, 0.04f, 1.32f);
+        const float distance = camera.FocalDistance + (8.0f + 2.0f * focus_) * weight;
+        camera.Position = target + distance * (up * std::sin(pitch) - along * std::cos(pitch));
+        camera.Rotation = glm::normalize(glm::quat_cast(glm::inverse(glm::lookAtRH(camera.Position, target, up))));
+        camera.FocalDistance = distance;
+    }
+}
+
+void NextWanderingGameInstance::RestoreSemiPose(int index)
+{
+    auto& book = haul_.Book();
+    auto* physics = GetEngine().GetPhysicsEngine();
+    const int tow = book.Tow(index);
+    const glm::vec3 tractor = semis_[index].Pos + semis_[index].Rot * Pin(index) - semis_[index].Tractor * glm::vec3(hitch.x, deckHeight, 0);
+    const auto blocked = [&](glm::vec3 center, glm::quat rot, glm::vec3 size)
+    {
+        if ((rot * glm::vec3(0, 1, 0)).y < 0.75f) return true;
+        const float h = levelIndex_.SampleGroundHeight(center.x, center.z, -9999);
+        if (center.y < h + 0.5f || center.y > h + 4.5f) return true;
+        if (physics->OverlapsBox(center, rot, size, {}, {})) return true;
+        for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
+        {
+            if (!IsFleetTruck(i) || i == tow) continue;
+            const auto delta = glm::inverse(rot) * (convoy_.CurrentPose(i).Position - center);
+            if (std::abs(delta.x) < size.x + 4 && std::abs(delta.z) < size.z + 1.6f) return true;
+        }
+        return false;
+    };
+    if (blocked(semis_[index].Pos + semis_[index].Rot * BodyOffset(index), semis_[index].Rot, HalfSize(index)) ||
+        (tow >= 0 && blocked(tractor + glm::vec3(0, 1.45f, 0), semis_[index].Tractor, {5.2f, 0.72f, 1.42f})))
+    {
+        SPDLOG_WARN("[NW hitch] S0{} blocked at {:.1f},{:.1f},{:.1f}, tow {}", 4 + index,
+                    semis_[index].Pos.x, semis_[index].Pos.y, semis_[index].Pos.z, tow);
+        if (tow >= 0) book.Uncouple(tow);
+        if (ResetSemi(index))
+            PushToast("原车位被占 · 半挂与货物已移回仓库", 6);
+        else
+        {
+            semis_[index].Pos = semis_[index].Home;
+            semis_[index].Rot = semis_[index].Facing;
+            ParkSemi(index);
+            PushToast("仓库拥挤 · 请检查挂车车位", 6);
+        }
+        return;
+    }
+    if (tow >= 0) convoy_.Park(tow, {tractor, semis_[index].Tractor});
+    ParkSemi(index);
+}

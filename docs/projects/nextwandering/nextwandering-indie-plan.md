@@ -11,7 +11,7 @@ last_updated: 2026-12-14
 
 [产品设计与契约](nextwandering-indie-design.md) · [现行实现](../../AGENT_GUIDE/NextWandering.md) · [验证命令见文末](#验证清单)
 
-**NW-10A 至 NW-10D 已接入，等待整体验收。** 北区和南区均可自由换挂。保留南区两翼接力与改装对照的人工体验项，先做 NW-10F，随后推进 E、G、H、I，再进入 NW-11。NW-06 仍按决定跳过，保留发布前盲测。
+**NW-10A 至 NW-10D 已接入，等待整体验收。** 北区和南区均可自由换挂。保留南区两翼接力与改装对照的人工体验项，[NW-10F 三维车库](../../AGENT_GUIDE/NextWandering.md#三维车库与车队)已实现，待人工验收。后续依次推进 E、G、H、I，再进入 NW-11。NW-06 仍按决定跳过，保留发布前盲测。
 
 [半挂试玩操作](../../AGENT_GUIDE/NextWandering.md#半挂运输)从北区开始。先用两格斗分两趟修桥，再比较短挂一次交齐、长挂混装接力。[验收记录与 19 单运力表](nextwandering-semi-check.md)列出自动回归和人工驾驶边界。
 
@@ -77,7 +77,7 @@ last_updated: 2026-12-14
 
 | 顺序 | 范围 | 验收条件 | 人日 |
 | --- | --- | --- | --- |
-| NW-10F 三维车库 | 实车环绕与缩放，货台、轮胎实时预览，引擎和抓地对比，车队与挂车管理，按车保存方案 | 两区可用，取消不改实装，换车不串货，重启能调用个人方案。U、V、H | 3–5 |
+| NW-10F 三维车库（待验收） | 实车环绕与缩放，货台、轮胎实时预览，引擎和抓地对比，车队与挂车管理，按车保存方案 | 两区可用，取消不改实装，换车不串货，重启能调用个人方案。U、V、H | 3–5 |
 | NW-10E 重载驾驶 | 地表与载重响应、悬挂和侧倾、货物震动、倒车辅助和后视镜、支腿和装卸动画、积雪泥污、陷车与翻覆救援 | 对照同一路段空满载，长挂可倒入窄位，救援前后货物守恒。U、V、H | 5–9 |
 | NW-10G 成长解锁 | 工程进度解锁重载引擎、专用胎和长挂，修复设施提供补给。首轮不引入货币 | 新档仅用初始配置能通关键合同，旧档保留已装和已保存方案，解锁原因可查。D、U、V、H | 3–5 |
 | NW-10H 动态环境 | 分级风雪和能见度、昼夜照明、调度无线电、施工表现、环境机械与车流声音 | 恶劣天气仍可辨认作业提示，完工状态与设施灯光跨区续玩一致，复测夜间性能。V、H | 5–9 |
@@ -144,6 +144,7 @@ last_updated: 2026-12-14
 .\gnb.bat validate --all --target NextWandering
 python tools/nextwandering/verify_save.py
 python tools/nextwandering/verify_save.py --trailers
+python tools/nextwandering/verify_save.py --garage
 ```
 
 - 检查两图 `committed scene`。复用 `game.tracked / nextStop / completed / bayCargo / fuelOpen / areaProgress`。

@@ -133,7 +133,12 @@ bool NextWanderingGameInstance::SaveWork(bool force)
         if (fleetIds_[i].empty()) continue;
         const float fuel = i == ActiveTruck() ? vehicle_.FuelLiters() :
             (truckFuel_[i] < 0 ? vehicle_.FuelCapacity() : truckFuel_[i]);
-        vehicles[fleetIds_[i]] = {{"fuel", fuel}, {"station", stations_[i]}};
+        auto& car = vehicles[fleetIds_[i]];
+        car = {{"fuel", fuel}, {"station", stations_[i]}};
+        const auto& preset = garagePresets_[i];
+        if (preset.Saved)
+            car["preset"] = {{"heavy", preset.Setup.Heavy}, {"tires", preset.Setup.TireId()},
+                             {"bed", preset.Saddle ? "saddle" : preset.Flat ? "flat" : "framed"}};
     }
     nlohmann::json state = {{"book", book.Snapshot(fleetIds_)}, {"vehicles", vehicles},
                             {"active", fleetIds_.at(playerTruckIdx_)}, {"reportSeen", reportSeen_}};
@@ -174,6 +179,7 @@ bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
         size_t count = 0;
         auto fuel = truckFuel_;
         auto stations = stations_;
+        auto presets = garagePresets_;
         for (int i = 0; i < static_cast<int>(fleetIds_.size()); ++i)
         {
             const auto& id = fleetIds_[i];
@@ -181,6 +187,17 @@ bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
             ++count;
             if (data.at("active") == id) active = i;
             const auto& car = cars.at(id);
+            if (car.contains("preset"))
+            {
+                const auto& saved = car.at("preset");
+                const auto& tires = saved.at("tires");
+                const auto& bed = saved.at("bed");
+                if (tires != "snow" && tires != "road" && tires != "studded") return false;
+                if (bed != "flat" && bed != "framed" && bed != "saddle") return false;
+                using Tire = NextWandering::ETire;
+                presets[i] = {{saved.at("heavy").get<bool>(), tires == "snow" ? Tire::Snow :
+                               tires == "studded" ? Tire::Studded : Tire::Road}, bed == "flat", bed == "saddle", true};
+            }
             fuel[i] = car.at("fuel").get<float>();
             if (!(fuel[i] >= 0 && fuel[i] <= std::max(50.0f, config_.Vehicle.FuelCapacityL))) return false;
             auto& station = stations[i];
@@ -222,6 +239,7 @@ bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
         haul_.Book() = std::move(restored);
         reportSeen_ = seen;
         truckFuel_ = std::move(fuel);
+        garagePresets_ = std::move(presets);
         stations_ = std::move(stations);
         playerTruckIdx_ = active;
         return true;
@@ -263,6 +281,7 @@ void NextWanderingGameInstance::StartWork()
     if (ready) book.EnableSemi(static_cast<int>(convoy_.Count()));
     book.BeginShift();
     fleetIds_.assign(convoy_.Count(), {});
+    garagePresets_.assign(convoy_.Count(), {});
     stations_.assign(convoy_.Count(), "@spawn");
     resumed_ = false;
     reportSeen_ = false;

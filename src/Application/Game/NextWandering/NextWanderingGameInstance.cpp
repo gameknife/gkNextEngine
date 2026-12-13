@@ -615,6 +615,15 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("heavyEngine", [this]() { return vehicle_.Setup().Heavy; });
     reg.Add("tires", [this]() -> std::string { return vehicle_.Setup().TireId(); });
     reg.Add("flatbed", [this]() { return haul_.Book().Flatbed(HaulTruck()); });
+    reg.Add("saddleVisible", [this]()
+    {
+        const auto* rig = convoy_.GetTransporter(HaulTruck());
+        return rig && rig->Saddle && HasVisibleMesh(*rig->Saddle);
+    });
+    reg.Add("garageFleet", [this]() { return break_ == EBreak::Workshop && garageFleet_; });
+    reg.Add("garageTarget", [this]() { return static_cast<int64_t>(garageTarget_); });
+    reg.Add("garagePreset", [this]() { return ActiveTruck() >= 0 && ActiveTruck() < static_cast<int>(garagePresets_.size()) && garagePresets_[ActiveTruck()].Saved; });
+    reg.Add("garageYaw", [this]() { return static_cast<double>(garageYaw_); });
     reg.Add("workshop", [this]() { return break_ == EBreak::Workshop; });
     reg.Add("frameVisible", [this]()
     {
@@ -2376,6 +2385,11 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
     {
         return false;
     }
+    if (break_ == EBreak::Workshop)
+    {
+        NextWandering::FCameraRail::FillEngineCamera(GarageCamera(), outRenderCamera);
+        return true;
+    }
     NextWandering::FCameraSample renderCamera = activeCamera_;
     if (orbitRebased_)
     {
@@ -2491,7 +2505,8 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
 {
     if (break_ != EBreak::None)
     {
-        DrawBreak();
+        if (break_ == EBreak::Workshop) DrawGarage();
+        else DrawBreak();
         return {Runtime::EUiDeveloperLayer::None};
     }
     // The HUD uses foreground draw lists, which otherwise cover the console input line.
@@ -3011,6 +3026,12 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             else if (!haul_.Book().Bay(ActiveTruck()).empty()) PushToast("先交货或回原站按 U 退货");
             else
             {
+                garageTarget_ = ActiveTruck();
+                garageFleet_ = false;
+                garageYaw_ = 0.96f;
+                garagePitch_ = 0.34f;
+                garageZoom_ = 1.0f;
+                garageNotice_.clear();
                 previewFlat_ = haul_.Book().Flatbed(ActiveTruck());
                 previewSaddle_ = haul_.Book().Saddle(ActiveTruck());
                 previewSetup_ = haul_.Book().Setup(ActiveTruck());
@@ -3266,6 +3287,11 @@ bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 
 bool NextWanderingGameInstance::OnScroll(double /*xoffset*/, double yoffset)
 {
+    if (break_ == EBreak::Workshop)
+    {
+        garageZoom_ = std::clamp(garageZoom_ - static_cast<float>(yoffset) * 0.08f, 0.55f, 1.6f);
+        return true;
+    }
     if (break_ != EBreak::None || review_.Open())
     {
         return true;

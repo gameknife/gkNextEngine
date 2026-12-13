@@ -133,6 +133,24 @@ private:
     int FindNearestTruck(const glm::vec3& worldPos, float maxDistance, float& outDistance) const;
     bool BoardTruck(int index);
     void ParkActiveTruck();
+    struct FGaragePreset
+    {
+        NextWandering::FTruckSetup Setup;
+        bool Flat = false;
+        bool Saddle = false;
+        bool Saved = false;
+    };
+    std::vector<FGaragePreset> garagePresets_;
+    int garageTarget_ = -1;
+    bool garageFleet_ = false;
+    float garageYaw_ = 0.96f;
+    float garagePitch_ = 0.34f;
+    float garageZoom_ = 1.0f;
+    std::string garageNotice_;
+    void GarageAppearance(bool preview);
+    void GarageKey(SDL_Keycode key);
+    void DrawGarage();
+    NextWandering::FCameraSample GarageCamera() const;
     NextWandering::FTruckSetup previewSetup_;
     bool previewFlat_ = false;
     bool previewSaddle_ = false;

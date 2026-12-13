@@ -100,6 +100,31 @@ def verify(slot):
     print("Verified partial delivery, bridge crossing, completed shift, backup, vehicle IDs, fuel and parking.")
 
 
+def verify_garage(slot):
+    # Save a favorite without fitting it, then resume through the regular menu.
+    writer = json.loads((SCRIPTS / "nextwandering-garage.agentscript.json").read_bytes())
+    end = next(i for i, step in enumerate(writer["steps"]) if step.get("code") == "ESCAPE")
+    writer["steps"] = writer["steps"][:end+1]
+    writer["name"] = "nw-garage-write"
+    path = slot / "nw-garage-write.agentscript.json"
+    path.write_text(json.dumps(writer), encoding="utf-8")
+    subprocess.run([str(GNB), "validate", "--lint", str(path)], cwd=ROOT, check=True)
+    run(slot, path)
+    file = slot / "shift.json"
+    area = json.loads(file.read_bytes())["data"]["areas"]["surface"]
+    lead = area["active"]
+    assert area["vehicles"][lead]["preset"] == {"heavy": True, "tires": "snow", "bed": "flat"}
+    assert area["book"]["beds"][lead] == "framed"
+    assert all("preset" not in car for k, car in area["vehicles"].items() if k != lead)
+    probe(slot, "nw-garage-read", [
+        check("garagePreset", True), check("flatbed", False), check("heavyEngine", False),
+        dict(type="key", code="k"), check("workshop", True), dict(type="key", code="l"),
+        check("frameVisible", False), check("tires", "road"), dict(type="key", code="RETURN"),
+        check("flatbed", True), check("heavyEngine", True), check("tires", "snow"),
+    ])
+    print("Verified garage preset identity and independent preview, cancellation and installation.")
+
+
 def verify_trailers(slot):
     file = slot / "shift.json"
 
@@ -173,4 +198,9 @@ if __name__ == "__main__":
     base = Path(tempfile.gettempdir()) / "NextWandering-validation"
     base.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=base, prefix="verify-") as directory:
-        (verify_trailers if "--trailers" in sys.argv else verify)(Path(directory))
+        if "--garage" in sys.argv:
+            verify_garage(Path(directory))
+        elif "--trailers" in sys.argv:
+            verify_trailers(Path(directory))
+        else:
+            verify(Path(directory))

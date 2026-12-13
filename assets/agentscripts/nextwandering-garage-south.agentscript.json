@@ -1,0 +1,50 @@
+{
+  "name": "nextwandering-garage-south",
+  "target": "NextWandering",
+  "defaults": {
+    "waitFrames": 2,
+    "stepTimeoutMs": 20000
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "tags": [
+    "nextwandering"
+  ],
+  "waitReady": false,
+  "steps": [
+    {"type":"wait-frames","n":10,"readyQuery":"scene.ready","timeoutMs":120000},
+    {"type":"assert","query":"game.mode","op":"eq","value":"menu","fatal":true},
+    {"type":"wait-frames","n":12},
+    {"type":"screenshot","out":"screenshots/south_menu","ui":true},
+    {"type":"key","code":"PAGEDOWN"},
+    {"type":"wait-until","query":"game.take","op":"eq","value":"antarctic","timeoutMs":120000,"fatal":true},
+    {"type":"wait-until","query":"game.mode","op":"eq","value":"drive","timeoutMs":120000,"fatal":true},
+    {"type":"wait-frames","n":65},
+    {"type":"assert","query":"game.tracked","op":"eq","value":"lining_ring","fatal":true},
+    {"type":"assert","query":"game.bayUsed","op":"eq","value":0,"fatal":true},
+    {"type":"assert","query":"game.hopperVisible","op":"eq","value":false,"fatal":true},
+    {"type":"assert","query":"game.requiredDone","op":"eq","value":0,"fatal":true},
+    {"type":"cvar","name":"nw.debugWarp","set":"garage"},
+    {"type":"wait-until","query":"game.nearSite","op":"eq","value":"garage","fatal":true},
+    {"type":"wait-frames","n":30},
+    {"type":"wait-until","query":"game.speedKmh","op":"lt","value":1.5,"fatal":true},
+    {"type":"key","code":"k"},
+    {"type":"assert","query":"game.workshop","op":"eq","value":true,"fatal":true},
+    {"type":"key","code":"3"},
+    {"type":"key","code":"4"},
+    {"type":"key","code":"4"},
+    {"type":"wait-frames","n":22},
+    {"type":"screenshot","out":"screenshots/nw_garage_south","ui":true},
+    {"type":"key","code":"TAB"},
+    {"type":"key","code":"UP"},
+    {"type":"wait-frames","n":20},
+    {"type":"screenshot","out":"screenshots/nw_garage_south_fleet","ui":true},
+    {"type":"key","code":"RETURN"},
+    {"type":"assert","query":"game.workshop","op":"eq","value":false,"fatal":true},
+    {"type":"wait-until","query":"game.mapSettled","op":"eq","value":true,"fatal":true,"timeoutMs":12000},
+    {"type":"wait-frames","n":18},
+    {"type":"screenshot","out":"screenshots/nw_garage_map","ui":true}
+  ]
+}

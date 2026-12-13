@@ -246,6 +246,7 @@ namespace NextWandering
         // Place props and toggle structures. film = the long take is playing (every hopper full, props
         // on trucks hidden); groundVisible = the ground layer is shown; forceVisibility after anything
         // else (stage switches) touched node visibility.
+        void SetTruckAppearance(int truck, bool flat, bool saddle, FTruckSetup setup, bool groundVisible);
         void UpdateVisuals(Assets::Scene& scene, NextPhysics* physics, bool film, bool groundVisible,
                            bool forceVisibility, float deltaSeconds);
 

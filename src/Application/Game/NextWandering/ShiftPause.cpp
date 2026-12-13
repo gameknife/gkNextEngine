@@ -15,6 +15,7 @@ bool NextWanderingGameInstance::CanPause() const
 void NextWanderingGameInstance::SetBreak(EBreak page)
 {
     if (break_ == page) return;
+    if (break_ == EBreak::Workshop) GarageAppearance(false);
     rescueSemi_ = -1;
     ClearInputState();
     auto* physics = GetEngine().GetPhysicsEngine();
@@ -52,39 +53,7 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
     const bool enter = key == SDLK_RETURN || key == SDLK_KP_ENTER;
     if (break_ == Page::Workshop)
     {
-        if (key == SDLK_ESCAPE) SetBreak(Page::None);
-        else if (key == SDLK_1 || key == SDLK_LEFT) { previewFlat_ = false; previewSaddle_ = false; }
-        else if (key == SDLK_2 || key == SDLK_RIGHT) { previewFlat_ = true; previewSaddle_ = false; }
-        else if (key == SDLK_5 && haul_.Book().Semi() >= 0) { previewFlat_ = false; previewSaddle_ = true; }
-        else if (key == SDLK_3) previewSetup_.Heavy = !previewSetup_.Heavy;
-        else if (key == SDLK_4)
-        {
-            using Tire = NextWandering::ETire;
-            previewSetup_.Tire = previewSetup_.Tire == Tire::Road ? Tire::Snow :
-                                 previewSetup_.Tire == Tire::Snow ? Tire::Studded : Tire::Road;
-        }
-        else if (enter)
-        {
-            const int truck = ActiveTruck();
-            auto& book = haul_.Book();
-            if (!book.BedSwapEnabled() || truck < 0 || !book.Bay(truck).empty()) return;
-            if (!vehicle_.Refit(GetEngine().GetPhysicsEngine(), previewSetup_))
-            {
-                SetBreak(Page::None);
-                PushToast("改装失败 · 保留原配置");
-                return;
-            }
-            book.FitSetup(truck, previewFlat_, previewSetup_, previewSaddle_);
-            semiCamera_ = false;
-            haul_.ResetShockTracking();
-            SyncCargoLoad();
-            saveDirty_ = true;
-            if (Checkpoint())
-            {
-                SetBreak(Page::None);
-                PushToast(fmt::format("已安装 · {} · {} · {}", book.BedName(truck), previewSetup_.EngineName(), previewSetup_.TireName()));
-            }
-        }
+        GarageKey(key);
         return;
     }
     if (break_ == Page::LoadError)
@@ -226,13 +195,13 @@ void NextWanderingGameInstance::DrawBreak()
     };
     auto row = [&](SDL_Keycode code, const char* key, std::string_view label)
     {
-        ImVec2 a(left - Px(8), y), b(x + w - Px(30), y + Px(break_ == Page::Workshop ? 43 : 52));
+        ImVec2 a(left - Px(8), y), b(x + w - Px(30), y + Px(52));
         const bool hover = ImGui::IsMouseHoveringRect(a, b, false);
         if (hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) clicked = code;
         dl->AddRectFilled(a, b, hover ? Col::PlateRaised : IM_COL32(120, 150, 180, 19), Px(4));
-        Keycap(dl, {left + Px(6), y + Px(break_ == Page::Workshop ? 9 : 13)}, key, 1, hover);
-        Text(dl, EFont::Body, {left + Px(104), y + Px(break_ == Page::Workshop ? 9 : 13)}, hover ? accent : Col::Text, label, 1);
-        y += Px(break_ == Page::Workshop ? 49 : 60);
+        Keycap(dl, {left + Px(6), y + Px(13)}, key, 1, hover);
+        Text(dl, EFont::Body, {left + Px(104), y + Px(13)}, hover ? accent : Col::Text, label, 1);
+        y += Px(60);
     };
     const auto status = [&]() -> std::string
     {
@@ -246,47 +215,6 @@ void NextWanderingGameInstance::DrawBreak()
     };
     switch (break_)
     {
-    case Page::Workshop:
-    {
-        const auto& book = haul_.Book();
-        const int truck = ActiveTruck();
-        using Surface = NextWandering::ESurfaceType;
-        const auto current = book.Setup(truck);
-        heading("车辆改装");
-        y = top + Px(123);
-        line(fmt::format("{}    当前  {}  /  {}  /  {}", TruckCode(truck), book.BedName(truck),
-                         current.EngineName(), current.TireName()));
-        row(SDLK_1, "1", previewFlat_ || previewSaddle_ ? "带框斗    2 格    散料兼容 · 围板保护" : "带框斗    2 格    散料兼容 · 围板保护    已选");
-        row(SDLK_2, "2", previewFlat_ ? "平板斗    2 格    轻量 · 仅固定货物    已选" : "平板斗    2 格    轻量 · 仅固定货物");
-        row(SDLK_3, "3", fmt::format("引擎   {}    低转扭矩 {:.0f}%   全油门油耗 {:.0f}%", previewSetup_.EngineName(),
-                                    previewSetup_.TorqueScale() * 100, previewSetup_.FuelScale(1) * 100));
-        row(SDLK_4, "4", fmt::format("轮胎   {}    硬路 {:.0f}%   深雪 {:.0f}%   黑冰 {:.0f}%", previewSetup_.TireName(),
-                                    previewSetup_.Grip(Surface::PackedRoad) * 100, previewSetup_.Grip(Surface::DeepSnow) * 100,
-                                    previewSetup_.Grip(Surface::BlackIce) * 100));
-        if (book.Semi() >= 0)
-            row(SDLK_5, "5", previewSaddle_ ? "牵引座    仓库可接 4 / 5 格半挂    已选" : "牵引座    仓库可接 4 / 5 格半挂");
-        if (book.Tracked() >= 0)
-        {
-            const auto& tasks = book.Contracts()[book.Tracked()].Tasks;
-            int slots = 0;
-            bool blocked = false;
-            std::string summary;
-            for (int i = 0; i < static_cast<int>(tasks.size()); ++i)
-            {
-                const auto& task = tasks[i];
-                const int left = task.Count - book.Delivered(book.Tracked(), i);
-                if (!left) continue;
-                const auto* cargo = book.CargoType(task.Cargo);
-                const int size = cargo->Bulk ? 2 : cargo->Slots;
-                slots += size * left;
-                blocked |= (previewFlat_ || previewSaddle_) && cargo->Bulk;
-                summary += fmt::format("{} × {} ({}格)  ", cargo->Name, left, size);
-            }
-            line(summary + (blocked ? "需要带框斗" : previewSaddle_ ? fmt::format("短挂至少 {} 趟 · 长挂至少 {} 趟", (slots + 3) / 4, (slots + 4) / 5) : fmt::format("至少 {} 趟", (slots + 1) / 2)));
-        }
-        row(SDLK_RETURN, "Enter", "免费安装");
-        break;
-    }
     case Page::LoadError:
         heading("工区加载失败");
         line("检查场景资源后重试，原有班次仍保留。");

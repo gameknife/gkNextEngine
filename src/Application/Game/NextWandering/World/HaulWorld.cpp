@@ -542,6 +542,33 @@ namespace NextWandering
         }
     }
 
+    void FHaulWorld::SetTruckAppearance(int truck, bool flat, bool saddle, FTruckSetup setup, bool groundVisible)
+    {
+        if (truck < 0 || truck >= static_cast<int>(trucks_.size())) return;
+        auto& rig = trucks_[truck];
+        if (rig.Saddle)
+        {
+            Assets::NodeUtils::SetVisibleRecursive(rig.Saddle, groundVisible && saddle);
+            Assets::NodeUtils::SetVisibleRecursive(rig.FlintCore, groundVisible && !saddle);
+        }
+        for (const auto& node : rig.IceStuds)
+            Assets::NodeUtils::SetVisibleRecursive(node, groundVisible && setup.Tire == ETire::Studded);
+        for (const auto& node : rig.SnowLugs)
+            Assets::NodeUtils::SetVisibleRecursive(node, groundVisible && setup.Tire == ETire::Snow);
+        if (book_.BedSwapEnabled())
+        {
+            const float width = setup.WidthScale();
+            for (const auto& wheel : rig.Wheels)
+            {
+                if (wheel) wheel->SetScale({1.0f, 1.0f, width});
+            }
+        }
+        if (rig.BedFrame)
+            Assets::NodeUtils::SetVisibleRecursive(rig.BedFrame, groundVisible && !saddle && !flat);
+        if (rig.OreLoad && book_.Bay(truck).empty()) Assets::NodeUtils::SetVisibleRecursive(rig.OreLoad, false);
+        if (rig.Root) rig.Root->RecalcTransform(true);
+    }
+
     void FHaulWorld::UpdateVisuals(Assets::Scene& scene, NextPhysics* physics, bool film, bool groundVisible,
                                    bool forceVisibility, float deltaSeconds)
     {
@@ -570,27 +597,8 @@ namespace NextWandering
                 if (root) Assets::NodeUtils::SetVisibleRecursive(root, book_.Semi() >= 0 && groundVisible && !film);
             for (size_t t = 0; t < trucks_.size(); ++t)
             {
-                const bool saddle = book_.Saddle(static_cast<int>(t));
-                if (trucks_[t].Saddle)
-                {
-                    Assets::NodeUtils::SetVisibleRecursive(trucks_[t].Saddle, groundVisible && saddle);
-                    Assets::NodeUtils::SetVisibleRecursive(trucks_[t].FlintCore, groundVisible && !saddle);
-                }
-                const auto setup = book_.Setup(static_cast<int>(t));
-                for (const auto& node : trucks_[t].IceStuds)
-                    Assets::NodeUtils::SetVisibleRecursive(node, groundVisible && setup.Tire == ETire::Studded);
-                for (const auto& node : trucks_[t].SnowLugs)
-                    Assets::NodeUtils::SetVisibleRecursive(node, groundVisible && setup.Tire == ETire::Snow);
-                if (book_.BedSwapEnabled())
-                {
-                    const float width = setup.WidthScale();
-                    for (const auto& wheel : trucks_[t].Wheels)
-                    {
-                        if (wheel) wheel->SetScale({1.0f, 1.0f, width});
-                    }
-                }
-                if (trucks_[t].BedFrame)
-                    Assets::NodeUtils::SetVisibleRecursive(trucks_[t].BedFrame, groundVisible && !saddle && !book_.Flatbed(static_cast<int>(t)));
+                const int truck = static_cast<int>(t);
+                SetTruckAppearance(truck, book_.Flatbed(truck), book_.Saddle(truck), book_.Setup(truck), groundVisible);
                 if (trucks_[t].OreLoad)
                 {
                     const auto& bay = book_.Bay(static_cast<int>(t));

@@ -46,6 +46,28 @@ python tools/nextwandering/ui_glyphs.py
 - 本地验收可在启动进程时设置环境变量 `NW_TRIAL=1`，使用独立的 `trial` 存档目录。正常启动继续读取 `work`。测试脚本仍走隔离路径。北区可用 `nw.debugWarp` 依次前往 `relay3`、`warehouse`、`bridge_w`、`warehouse`、`bridge_w`、`garage`，每站停稳操作。
 - [改装脚本](../../assets/agentscripts/nextwandering-bed-swap.agentscript.json)检查带货拒绝、取消、围板显隐和散料限制。[两趟修桥](../../assets/agentscripts/nextwandering-bridge-two-trips.agentscript.json)检查首交返仓和最终通桥。可查询 `game.flatbed`、`game.frameVisible`、`game.workshop`、`game.bayCapacity`。
 
+## 引擎与轮胎
+
+空车在北区地表站或南区调度站停稳按 **K**。按 **3** 在原厂与重载低转引擎之间切换，按 **4** 循环选择公路、深雪或冰钉胎。1、2 仍选后斗。Enter 一次安装全部预选项，Esc 放弃。驾驶仪表和地图车辆详情显示已安装配置。旧档默认原厂引擎与公路胎，后斗和货物按旧档保留。
+
+| 轮胎 | 压实路 | 深雪 | 黑冰 | 主要取舍 |
+| --- | --- | --- | --- | --- |
+| 公路 | 100% | 100% | 100% | 保留原有抓地，硬路滚阻最低 |
+| 深雪 | 86% | 155% | 82% | 加宽胎肩，深雪沉陷与阻力乘 0.56 |
+| 冰钉 | 92% | 78% | 215% | 冰上制动和横向抓地更强，深雪沉陷和阻力更大 |
+
+百分比表示同一地表相对于公路胎的纵向和横向摩擦系数。实际轮胎按各自接地点取样。重载引擎低转扭矩增加 32%，高转衰减更早，额外油耗随油门和载荷上升，最高增加 40%。参数见 [TruckSetup.hpp](../../src/Application/Game/NextWandering/Vehicle/TruckSetup.hpp) 和 [车辆物理](../../src/Application/Game/NextWandering/Vehicle/TransporterVehicle.cpp)。
+
+[改装对照脚本](../../assets/agentscripts/nextwandering-truck-setup.agentscript.json)使用满斗散料和全轮驱动，按相同路线单独换一个部件。控制台用 `nw.debugWarp @222,-403,0` 到北区深雪，`nw.debugWarp @-628,-564,0` 到北区冰面，`nw.debugWarp @1330,3880,4` 到南区坡道。自动测试日志搜索 `[NW drive]` 查看距离、秒数、耗油与首尾速度。脚本还核对 `game.heavyEngine`、`game.tires`、`game.tireMeshes`，跨进程恢复用 `python tools/nextwandering/verify_save.py`。
+
+下表是 2026-12-13 同一次脚本运行的读数。站点和起点靠调试传送衔接，测试段由脚本实际驾驶，每次只换一个部件。数值供调校对照，人工验收仍需检查行驶手感与整条路线。
+
+| 路段 | 原厂引擎、公路胎 | 单项改装 |
+| --- | --- | --- |
+| 北区深雪，自动挡起步约 20 m | 5.55 s，2.95 L | 深雪胎 4.35 s，1.79 L |
+| 北区冰湖，低挡锁差速，19.89 km/h 制动到低于 1 km/h | 5.21 m | 冰钉胎 2.60 m |
+| 南区出渣坡，低挡锁差速，松手刹起步约 40 m | 9.21 s，3.07 L | 重载低转 8.67 s，3.49 L |
+
 ## 南区两翼接力
 
 NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10A 正式班次按下表分批作业。

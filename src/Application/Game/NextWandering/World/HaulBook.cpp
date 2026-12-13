@@ -219,6 +219,7 @@ namespace NextWandering
         }
         bays_.clear();
         beds_.clear();
+        setups_.clear();
         siteDrops_.assign(sites_.size(), 0);
         RefreshStates(nullptr);
         tracked_ = -1;
@@ -501,10 +502,17 @@ namespace NextWandering
                beds_[truck] == EBed::Legacy && !Bay(truck).empty();
     }
 
-    bool FHaulBook::FitBed(int truck, bool flat)
+    FTruckSetup FHaulBook::Setup(int truck) const
+    {
+        return truck >= 0 && static_cast<size_t>(truck) < setups_.size() ? setups_[truck] : FTruckSetup{};
+    }
+
+    bool FHaulBook::FitSetup(int truck, bool flat, FTruckSetup setup)
     {
         if (!bedSwap_ || truck < 0 || !Bay(truck).empty()) return false;
         if (static_cast<size_t>(truck) >= beds_.size()) beds_.resize(truck + 1);
+        if (static_cast<size_t>(truck) >= setups_.size()) setups_.resize(truck + 1);
+        setups_[truck] = setup;
         beds_[truck] = flat ? EBed::Flat : EBed::Framed;
         ++revision_;
         return true;

@@ -58,11 +58,13 @@ def verify(slot):
     assert [n for key, n in area["book"]["tasks"] if key[0] == "west_bridge"] == [1]
     assert area["book"]["bays"][area["active"]][0][1] == "girder"
     assert area["book"]["beds"][area["active"]] == "flat"
+    assert area["book"]["setups"][area["active"]] == {"engine": "heavy", "tires": "snow"}
 
     run(slot, SCRIPTS / "nextwandering-save-read.agentscript.json")
     probe(slot, "nw-checkpoint-complete", [
         check("shiftComplete", True), check("pendingResult", True), check("bayUsed", 0),
         check("hopperVisible", False), check("resumeSite", "ridge_obs"),
+        check("heavyEngine", True), check("tires", "snow"),
         check("flatbed", True), check("frameVisible", False), check("bayCapacity", 2),
         {"type": "key", "code": "RETURN"}, check("review", "report"),
         {"type": "key", "code": "ESCAPE"}, check("pendingResult", False),
@@ -84,6 +86,7 @@ def verify(slot):
     write_fixture(slot / "shift.bak", partial)
     file.write_bytes(b'{"version":1,')
     probe(slot, "nw-checkpoint-repair", [
+        check("heavyEngine", False), check("tires", "road"),
         check("requiredDone", 1), check("resumeSite", "warehouse"), check("bayCargo", "flint_bulk"),
         check("fuel", 142, "gt"), check("fuel", 144, "lt"), check("saveStatus", "ready"),
     ])
@@ -92,6 +95,7 @@ def verify(slot):
     assert fixed["vehicles"][lead] == {"station": "garage", "fuel": 211.0}
     assert fixed["book"]["bays"] == area["book"]["bays"]
     assert fixed["book"]["beds"] == area["book"]["beds"]
+    assert fixed["book"]["setups"] == area["book"]["setups"]
     print("Verified partial delivery, bridge crossing, completed shift, backup, vehicle IDs, fuel and parking.")
 
 

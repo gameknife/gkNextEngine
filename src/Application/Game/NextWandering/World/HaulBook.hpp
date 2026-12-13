@@ -2,6 +2,8 @@
 
 #include "Engine/Common/CoreMinimal.hpp"
 
+#include "Application/Game/NextWandering/Vehicle/TruckSetup.hpp"
+
 #include <nlohmann/json_fwd.hpp>
 #include <cstdint>
 #include <string>
@@ -154,7 +156,9 @@ namespace NextWandering
             return LegacyLoad(truck) ? "旧斗" : Flatbed(truck) ? "平板" : "带框";
         }
         bool LegacyLoad(int truck) const;
-        bool FitBed(int truck, bool flat);
+        FTruckSetup Setup(int truck) const;
+        bool FitSetup(int truck, bool flat, FTruckSetup setup);
+        bool FitBed(int truck, bool flat) { return FitSetup(truck, flat, Setup(truck)); }
         int BayCapacity(int truck) const { return bedSwap_ && !LegacyLoad(truck) ? 2 : bayCapacity_; }
         int CargoSlots(int truck, const FCargoTypeDef& cargo) const;
         bool Fits(int truck, const FCargoTypeDef& cargo) const;
@@ -257,6 +261,7 @@ namespace NextWandering
         bool bedSwap_ = false;
         enum class EBed { Framed, Flat, Legacy };
         std::vector<EBed> beds_;
+        std::vector<FTruckSetup> setups_;
         bool shiftActive_ = false;
         uint64_t revision_ = 1;
     };

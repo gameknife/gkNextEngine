@@ -160,6 +160,7 @@ namespace NextWandering
 
     SaveJson FHaulBook::Snapshot(const std::vector<std::string>& fleet) const
     {
+        SaveJson setups = SaveJson::object();
         SaveJson beds = SaveJson::object();
         SaveJson tasks = SaveJson::array(), props = SaveJson::array(), bays = SaveJson::object();
         for (size_t c = 0; c < contracts_.size(); ++c)
@@ -179,6 +180,11 @@ namespace NextWandering
             if (fleet[i].empty()) continue;
             const int truck = static_cast<int>(i);
             if (bedSwap_) beds[fleet[i]] = LegacyLoad(truck) ? "legacy" : Flatbed(truck) ? "flat" : "framed";
+            if (bedSwap_)
+            {
+                const auto setup = Setup(truck);
+                setups[fleet[i]] = {{"engine", setup.Heavy ? "heavy" : "stock"}, {"tires", setup.TireId()}};
+            }
             auto& bay = bays[fleet[i]] = SaveJson::array();
             for (const auto& item : Bay(static_cast<int>(i)))
             {
@@ -187,7 +193,11 @@ namespace NextWandering
         }
         SaveJson snapshot = {{"tasks", tasks}, {"props", props}, {"bays", bays},
                 {"tracked", tracked_ < 0 ? "" : contracts_[tracked_].Id}};
-        if (bedSwap_) snapshot["beds"] = std::move(beds);
+        if (bedSwap_)
+        {
+            snapshot["beds"] = std::move(beds);
+            snapshot["setups"] = std::move(setups);
+        }
         return snapshot;
     }
 
@@ -239,6 +249,23 @@ namespace NextWandering
             if (!oldSave && (!bedSwap_ || !data.at("beds").is_object() || data.at("beds").size() != bays.size()))
                 return false;
             if (bedSwap_) next.beds_.resize(fleet.size());
+            if (data.contains("setups"))
+            {
+                const auto& setups = data.at("setups");
+                if (oldSave || !setups.is_object() || setups.size() != bays.size()) return false;
+                next.setups_.resize(fleet.size());
+                for (size_t i = 0; i < fleet.size(); ++i)
+                {
+                    if (fleet[i].empty()) continue;
+                    const auto& parts = setups.at(fleet[i]);
+                    auto& setup = next.setups_[i];
+                    if (parts.at("engine") == "heavy") setup.Heavy = true;
+                    else if (parts.at("engine") != "stock") return false;
+                    if (parts.at("tires") == "snow") setup.Tire = ETire::Snow;
+                    else if (parts.at("tires") == "studded") setup.Tire = ETire::Studded;
+                    else if (parts.at("tires") != "road") return false;
+                }
+            }
             std::map<SaveJson, int> props;
             for (size_t i = 0; i < instances_.size(); ++i)
                 if (!props.emplace(CargoKey(instances_[i]), static_cast<int>(i)).second) return false;

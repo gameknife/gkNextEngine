@@ -222,13 +222,13 @@ namespace NextWandering
     }
 
     FNextVehicleSettings FTransporterVehicle::BuildVehicleSettings(const glm::vec3& bodyPos, const glm::quat& bodyRot,
-                                                                   const FVehicleConfig& cfg)
+                                                                   const FVehicleConfig& cfg, FTruckSetup setup)
     {
         FNextVehicleSettings settings{};
         settings.initialPosition = bodyPos;
         settings.initialRotation = glm::normalize(bodyRot);
         settings.chassisHalfExtent = {5.20f, 0.72f, 1.42f};
-        const float torqueNm = std::max(cfg.MaxTorqueNm, 1200.0f);
+        const float torqueNm = std::max(cfg.MaxTorqueNm, 1200.0f) * setup.TorqueScale();
         settings.mass = std::max(cfg.MassKg, 4000.0f);
         settings.maxEngineTorque = torqueNm;
         settings.maxSteerAngleDeg = cfg.MaxSteerAngleDeg;
@@ -244,6 +244,12 @@ namespace NextWandering
         settings.engine.normalizedTorque = {{0.0f, 0.82f}, {0.22f, 0.96f}, {0.48f, 1.0f},
                                             {0.78f, 0.90f}, {1.0f, 0.55f}};
 
+        // Keep the extra pull below cruising rpm. Peak power falls off sooner in high range.
+        if (setup.Heavy)
+        {
+            settings.engine.normalizedTorque = {{0.0f, 0.82f}, {0.22f, 0.96f}, {0.42f, 1.0f},
+                                                {0.62f, 0.84f}, {0.78f, 0.67f}, {1.0f, 0.38f}};
+        }
         settings.transmission.automatic = true;
         settings.transmission.gearRatios = {4.20f, 2.75f, 1.85f, 1.30f, 0.95f};
         settings.transmission.reverseRatio = -4.00f;
@@ -345,9 +351,10 @@ namespace NextWandering
     bool FTransporterVehicle::Enter(NextPhysics* physics, int transporterIndex, const FTransporterNodeSet& rig,
                                     const FConvoyPose& pose, const FVehicleConfig& cfg,
                                     const std::unordered_set<uint32_t>& iceBridgeBodies,
-                                    const std::unordered_set<uint32_t>& deckBodies)
+                                    const std::unordered_set<uint32_t>& deckBodies, FTruckSetup setup)
     {
         Exit(physics);
+        setup_ = setup;
         deckBodies_ = deckBodies;
         if (!physics || !rig.Root)
         {
@@ -389,7 +396,7 @@ namespace NextWandering
         renderBodyPos_ = bodyPos_;
         renderBodyRot_ = bodyRot_;
 
-        const FNextVehicleSettings settings = BuildVehicleSettings(bodyPos_, bodyRot_, cfg);
+        const FNextVehicleSettings settings = BuildVehicleSettings(bodyPos_, bodyRot_, cfg, setup_);
         vehicleId_ = physics->CreateWheeledVehicle(settings);
         if (vehicleId_ == invalidNextVehicleId)
         {
@@ -415,6 +422,27 @@ namespace NextWandering
         ApplyVisuals(physics);
 
         SPDLOG_INFO("[NextWandering] entered 8x8 transporter '{}' (id={})", rig.Id, vehicleId_);
+        return true;
+    }
+
+    bool FTransporterVehicle::Refit(NextPhysics* physics, FTruckSetup setup)
+    {
+        if (!physics || !active_) return false;
+        if (setup.Heavy != setup_.Heavy)
+        {
+            // Engine curves belong to the Jolt constraint. Swap at rest while the workshop
+            // owns the pause, keeping the original vehicle if allocation fails.
+            const auto replacement = physics->CreateWheeledVehicle(BuildVehicleSettings(bodyPos_, bodyRot_, config_, setup));
+            if (replacement == invalidNextVehicleId) return false;
+            physics->RemoveVehicle(vehicleId_);
+            vehicleId_ = replacement;
+            physics->SetVehicleAllWheelDrive(vehicleId_, drivetrain_.Awd);
+            physics->SetVehicleDiffLock(vehicleId_, drivetrain_.DiffLock);
+            telemetry_ = {};
+            currentThrottle_ = currentSteer_ = forwardSpeed_ = 0.0f;
+            ++poseRevision_;
+        }
+        setup_ = setup;
         return true;
     }
 
@@ -601,7 +629,7 @@ namespace NextWandering
             const ESurfaceType surface =
                 touching ? FSurfaceQuery::SampleWheel(terrains, contactBody, wWorldPos, iceBridgeBodies_, &deckBodies_)
                          : wheelSurfaces_[i];
-            const FArcticSurfaceSpec params = FSurfaceQuery::ParamsFor(surface);
+            const FArcticSurfaceSpec params = setup_.Contact(surface);
 
             wheelSurfaces_[i] = surface;
             if (touching)
@@ -717,7 +745,7 @@ namespace NextWandering
         const float slipMult = 1.0f + std::clamp(avgSlip, 0.0f, 2.0f) * 0.45f * maxFuelPenalty;
         const float loadMult = 1.0f + 0.35f * std::clamp(cargoLoad_, -0.10f, 1.0f);
         const float burnPerSec =
-            (0.035f + 0.18f * throttleMag) * awdMult * diffMult * slipMult * loadMult; // ~2..32 L/min
+            (0.035f + 0.18f * throttleMag) * awdMult * diffMult * slipMult * loadMult * setup_.FuelScale(std::min(1.0f, throttleMag * (1.0f + 0.5f * std::max(cargoLoad_, 0.0f)))); // ~2..32 L/min
         fuelBurnLPerMin_ = hasFuel ? burnPerSec * 60.0f : 0.0f;
         if (!infiniteFuel)
         {

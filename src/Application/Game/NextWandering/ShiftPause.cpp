@@ -54,14 +54,32 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
         if (key == SDLK_ESCAPE) SetBreak(Page::None);
         else if (key == SDLK_1 || key == SDLK_LEFT) previewFlat_ = false;
         else if (key == SDLK_2 || key == SDLK_RIGHT) previewFlat_ = true;
-        else if (enter && haul_.Book().FitBed(ActiveTruck(), previewFlat_))
+        else if (key == SDLK_3) previewSetup_.Heavy = !previewSetup_.Heavy;
+        else if (key == SDLK_4)
         {
+            using Tire = NextWandering::ETire;
+            previewSetup_.Tire = previewSetup_.Tire == Tire::Road ? Tire::Snow :
+                                 previewSetup_.Tire == Tire::Snow ? Tire::Studded : Tire::Road;
+        }
+        else if (enter)
+        {
+            const int truck = ActiveTruck();
+            auto& book = haul_.Book();
+            if (!book.BedSwapEnabled() || truck < 0 || !book.Bay(truck).empty()) return;
+            if (!vehicle_.Refit(GetEngine().GetPhysicsEngine(), previewSetup_))
+            {
+                SetBreak(Page::None);
+                PushToast("改装失败 · 保留原配置");
+                return;
+            }
+            book.FitSetup(truck, previewFlat_, previewSetup_);
+            haul_.ResetShockTracking();
             SyncCargoLoad();
             saveDirty_ = true;
             if (Checkpoint())
             {
                 SetBreak(Page::None);
-                PushToast(previewFlat_ ? "已安装平板斗" : "已安装带框斗");
+                PushToast(fmt::format("已安装 · {}斗 · {} · {}", book.BedName(truck), previewSetup_.EngineName(), previewSetup_.TireName()));
             }
         }
         return;
@@ -210,11 +228,20 @@ void NextWanderingGameInstance::DrawBreak()
     {
         const auto& book = haul_.Book();
         const int truck = ActiveTruck();
-        heading("后斗改装");
-        line(fmt::format("{}    当前 · {}斗    /    空位 2 格    /    免费换装", TruckCode(truck), book.BedName(truck)));
-        row(SDLK_1, "1", previewFlat_ ? "带框斗    2 格" : "带框斗    2 格     ·  已选");
-        row(SDLK_2, "2", previewFlat_ ? "平板斗    2 格     ·  已选" : "平板斗    2 格");
-        line(previewFlat_ ? "自重较轻 · 仅限固定货物 · 易损货保护较弱" : "围板保护易损货 · 可装散料或固定货物");
+        using Surface = NextWandering::ESurfaceType;
+        const auto current = book.Setup(truck);
+        heading("车辆改装");
+        y = top + Px(123);
+        line(fmt::format("{}    当前  {}斗  /  {}  /  {}", TruckCode(truck), book.BedName(truck),
+                         current.EngineName(), current.TireName()));
+        row(SDLK_1, "1", previewFlat_ ? "带框斗    2 格    散料兼容 · 围板保护" : "带框斗    2 格    散料兼容 · 围板保护    已选");
+        row(SDLK_2, "2", previewFlat_ ? "平板斗    2 格    轻量 · 仅固定货物    已选" : "平板斗    2 格    轻量 · 仅固定货物");
+        row(SDLK_3, "3", fmt::format("引擎   {}    低转扭矩 {:.0f}%   全油门油耗 {:.0f}%", previewSetup_.EngineName(),
+                                    previewSetup_.TorqueScale() * 100, previewSetup_.FuelScale(1) * 100));
+        row(SDLK_4, "4", fmt::format("轮胎   {}    硬路 {:.0f}%   深雪 {:.0f}%   黑冰 {:.0f}%", previewSetup_.TireName(),
+                                    previewSetup_.Grip(Surface::PackedRoad) * 100, previewSetup_.Grip(Surface::DeepSnow) * 100,
+                                    previewSetup_.Grip(Surface::BlackIce) * 100));
+        line("按 3 或 4 循环切换 · 数值以原厂引擎和公路胎为基准");
         if (book.Tracked() >= 0)
         {
             const auto& tasks = book.Contracts()[book.Tracked()].Tasks;
@@ -234,7 +261,7 @@ void NextWanderingGameInstance::DrawBreak()
             }
             line(summary + (blocked ? "需要带框斗" : fmt::format("至少 {} 趟", (slots + 1) / 2)));
         }
-        row(SDLK_RETURN, "Enter", "确认安装");
+        row(SDLK_RETURN, "Enter", "免费安装");
         break;
     }
     case Page::LoadError:

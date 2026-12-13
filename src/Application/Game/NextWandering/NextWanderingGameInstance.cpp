@@ -220,6 +220,7 @@ namespace
     bool IsNoCollisionModule(const std::string& name)
     {
         return name == "we_veh_transport" || name == "we_part_chassis" || name == "we_part_flint_core" ||
+               name == "we_part_ice_studs" || name == "we_part_snow_lugs" ||
                name == "we_part_bed_frame" || name == "we_part_wheel" || name == "we_part_plume" || name == "we_mega_engine" ||
                name == "we_mega_engine_far" || name == "we_mega_bwe" || name == "we_mega_nozzle" ||
                name == "we_sky_jupiter" || name == "we_sky_station" || name == "we_sky_cloud_ring" ||
@@ -592,6 +593,16 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("relayTruck", [this]() { return static_cast<int64_t>(RelayTruck()); });
     reg.Add("activeTruck", [this]() { return static_cast<int64_t>(ActiveTruck()); });
     reg.Add("bayCapacity", [this]() { return static_cast<int64_t>(haul_.Book().BayCapacity(HaulTruck())); });
+    reg.Add("tireMeshes", [this]() -> int64_t
+    {
+        const auto* rig = convoy_.GetTransporter(HaulTruck());
+        if (!rig) return 0;
+        const auto visible = [](const auto& node) { return node && HasVisibleMesh(*node); };
+        return std::count_if(rig->IceStuds.begin(), rig->IceStuds.end(), visible) +
+               std::count_if(rig->SnowLugs.begin(), rig->SnowLugs.end(), visible);
+    });
+    reg.Add("heavyEngine", [this]() { return vehicle_.Setup().Heavy; });
+    reg.Add("tires", [this]() -> std::string { return vehicle_.Setup().TireId(); });
     reg.Add("flatbed", [this]() { return haul_.Book().Flatbed(HaulTruck()); });
     reg.Add("workshop", [this]() { return break_ == EBreak::Workshop; });
     reg.Add("frameVisible", [this]()
@@ -1095,7 +1106,7 @@ bool NextWanderingGameInstance::BoardTruck(int idx)
         const NextWandering::FConvoyPose pose = convoy_.CurrentPose(idx);
         NextPhysics* physics = GetEngine().GetPhysicsEngine();
         if (!vehicle_.Enter(physics, idx, *rig, pose, config_.Vehicle, levelIndex_.IceBridgeBodyIds,
-                            levelIndex_.DeckBodyIds))
+                            levelIndex_.DeckBodyIds, haul_.Book().Setup(idx)))
         {
             PushToast("无法启动运载车物理底盘");
             return false;
@@ -1501,6 +1512,11 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
         truck.BayUsed = haul_.Book().BayUsedSlots(i);
         truck.BayCapacity = haul_.Book().BayCapacity(i);
         truck.BedName = haul_.Book().BedName(i);
+        if (haul_.Book().BedSwapEnabled())
+        {
+            const auto setup = haul_.Book().Setup(i);
+            truck.Equipment = fmt::format("{} · {}", setup.EngineName(), setup.TireName());
+        }
         if (i == relay)
         {
             truck.RelayStation = relayStation;
@@ -2152,6 +2168,27 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         const bool winchReel = keyWinchReel_ && !mapOpen;
         vehicle_.Tick(dt, physics, levelIndex_.Terrains, driveIn, infiniteFuel_,
                       winchReel && winch_.IsAttached());
+        if (GetEngine().GetOptions().AgentValidation)
+        {
+            // Log fixed-distance runs and braking from the first frame of pedal input.
+            auto& probe = driveProbe_;
+            const int pedal = driveIn.Brake > 0 ? -1 : driveIn.Throttle > 0 ? 1 : 0;
+            const auto pos = vehicle_.GroundPosition();
+            if (probe.Input != pedal)
+                probe = {pos, 0, vehicle_.FuelLiters(), vehicle_.SpeedKmh(), pedal};
+            probe.Time += dt;
+            const float distance = glm::length(glm::vec2(pos.x - probe.Start.x, pos.z - probe.Start.z));
+            if ((pedal == 1 && distance >= probe.NextMark) ||
+                (pedal == -1 && probe.StartSpeed > 1 && vehicle_.SpeedKmh() < 1))
+            {
+                SPDLOG_INFO("[NW drive] {} {} {} {} {:.2f} m {:.3f} s {:.3f} L {:.2f} to {:.2f} km/h",
+                            pedal == 1 ? "pull" : "brake", vehicle_.Setup().Heavy ? "heavy" : "stock",
+                            vehicle_.Setup().TireId(), NextWandering::FSurfaceQuery::SurfaceCode(vehicle_.DominantSurface()),
+                            distance, probe.Time, probe.Fuel - vehicle_.FuelLiters(), probe.StartSpeed, vehicle_.SpeedKmh());
+                probe.NextMark += 20;
+                if (pedal == -1) probe.StartSpeed = 0;
+            }
+        }
         winch_.Tick(dt, physics, vehicle_, winchReel);
         int spinning = 0;
         for (size_t i = 0; i < vehicle_.WheelSlips().size(); ++i)
@@ -2910,6 +2947,7 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             else
             {
                 previewFlat_ = haul_.Book().Flatbed(ActiveTruck());
+                previewSetup_ = haul_.Book().Setup(ActiveTruck());
                 SetBreak(EBreak::Workshop);
             }
             return true;

@@ -42770,7 +42770,7 @@
               "default": "9"
             }
           ],
-          "line": 5813,
+          "line": 5840,
           "footprint": [
             1.04,
             1.2
@@ -42804,7 +42804,7 @@
               "default": "6"
             }
           ],
-          "line": 5726,
+          "line": 5753,
           "footprint": [
             2.6,
             0.36
@@ -42880,7 +42880,7 @@
               "default": "2.5"
             }
           ],
-          "line": 4148,
+          "line": 4175,
           "footprint": [
             5.17,
             114.27
@@ -42926,7 +42926,7 @@
               "default": "32"
             }
           ],
-          "line": 2648,
+          "line": 2675,
           "footprint": [
             18.55,
             236.3
@@ -42956,7 +42956,7 @@
               "default": "9.5"
             }
           ],
-          "line": 5054,
+          "line": 5081,
           "footprint": [
             20.6,
             20.6
@@ -42982,7 +42982,7 @@
               "default": "14"
             }
           ],
-          "line": 5402,
+          "line": 5429,
           "footprint": [
             30.3,
             35.78
@@ -43016,7 +43016,7 @@
               "default": "1"
             }
           ],
-          "line": 1832,
+          "line": 1859,
           "footprint": [
             53.2,
             24.85
@@ -43042,7 +43042,7 @@
               "default": "1"
             }
           ],
-          "line": 5502,
+          "line": 5529,
           "footprint": [
             71.7,
             36.38
@@ -43063,7 +43063,7 @@
           "category": "bldg",
           "params": "",
           "paramList": [],
-          "line": 1536,
+          "line": 1563,
           "footprint": [
             32.58,
             35.23
@@ -43084,7 +43084,7 @@
           "category": "bldg",
           "params": "",
           "paramList": [],
-          "line": 1647,
+          "line": 1674,
           "footprint": [
             35.6,
             35.6
@@ -43110,7 +43110,7 @@
               "default": "1"
             }
           ],
-          "line": 4927,
+          "line": 4954,
           "footprint": [
             21.91,
             18.26
@@ -43136,7 +43136,7 @@
               "default": "1"
             }
           ],
-          "line": 5118,
+          "line": 5145,
           "footprint": [
             22.0,
             15.0
@@ -43162,7 +43162,7 @@
               "default": "1"
             }
           ],
-          "line": 4999,
+          "line": 5026,
           "footprint": [
             15.8,
             14.0
@@ -43188,7 +43188,7 @@
               "default": "1"
             }
           ],
-          "line": 5187,
+          "line": 5214,
           "footprint": [
             18.12,
             16.14
@@ -43214,7 +43214,7 @@
               "default": "1"
             }
           ],
-          "line": 5860,
+          "line": 5887,
           "footprint": [
             9.73,
             5.15
@@ -43235,7 +43235,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 807,
+          "line": 834,
           "footprint": [
             10.04,
             4.42
@@ -43256,7 +43256,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 1047,
+          "line": 1074,
           "footprint": [
             11.97,
             3.4
@@ -43277,7 +43277,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 972,
+          "line": 999,
           "footprint": [
             10.9,
             3.84
@@ -43298,7 +43298,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 1111,
+          "line": 1138,
           "footprint": [
             2.44,
             2.75
@@ -43319,7 +43319,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 1142,
+          "line": 1169,
           "footprint": [
             11.75,
             3.48
@@ -43340,7 +43340,7 @@
           "category": "dr",
           "params": "",
           "paramList": [],
-          "line": 4523,
+          "line": 4550,
           "footprint": [
             5.27,
             4.66
@@ -43366,7 +43366,7 @@
               "default": "8"
             }
           ],
-          "line": 4654,
+          "line": 4681,
           "footprint": [
             3.31,
             1.56
@@ -43392,7 +43392,7 @@
               "default": "8"
             }
           ],
-          "line": 4600,
+          "line": 4627,
           "footprint": [
             2.48,
             1.05
@@ -43413,7 +43413,7 @@
           "category": "dr",
           "params": "",
           "paramList": [],
-          "line": 4478,
+          "line": 4505,
           "footprint": [
             6.03,
             3.55
@@ -43451,7 +43451,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 5662,
+          "line": 5689,
           "footprint": [
             1221.01,
             871.06
@@ -43561,7 +43561,7 @@
               "default": "we_HAZARD()"
             }
           ],
-          "line": 5766,
+          "line": 5793,
           "footprint": [
             0.87,
             0.9
@@ -43582,7 +43582,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 3748,
+          "line": 3775,
           "footprint": [
             13.8,
             4.2
@@ -43607,7 +43607,7 @@
               "name": "c"
             }
           ],
-          "line": 3779,
+          "line": 3806,
           "footprint": [
             3.07,
             4.34
@@ -43628,7 +43628,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 3694,
+          "line": 3721,
           "footprint": [
             15.11,
             3.82
@@ -43649,7 +43649,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 3840,
+          "line": 3867,
           "footprint": [
             15.18,
             4.1
@@ -43675,7 +43675,7 @@
               "default": "1"
             }
           ],
-          "line": 3874,
+          "line": 3901,
           "footprint": [
             11.3,
             3.53
@@ -43696,7 +43696,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 3926,
+          "line": 3953,
           "footprint": [
             1.98,
             3.72
@@ -43805,7 +43805,7 @@
               "default": "5.4"
             }
           ],
-          "line": 5696,
+          "line": 5723,
           "ok": false
         },
         {
@@ -44298,7 +44298,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2347,
+          "line": 2374,
           "footprint": [
             122.57,
             31.4
@@ -44378,7 +44378,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 5594,
+          "line": 5621,
           "footprint": [
             1318.86,
             526.84
@@ -44472,7 +44472,7 @@
               "default": "true"
             }
           ],
-          "line": 2775,
+          "line": 2802,
           "footprint": [
             1416.31,
             1479.21
@@ -44522,7 +44522,7 @@
               "default": "56"
             }
           ],
-          "line": 4208,
+          "line": 4235,
           "footprint": [
             351.02,
             351.02
@@ -44548,7 +44548,7 @@
               "default": "we_ARMOR()"
             }
           ],
-          "line": 5787,
+          "line": 5814,
           "footprint": [
             3.2,
             1.78
@@ -44622,7 +44622,7 @@
               "default": "1.4"
             }
           ],
-          "line": 5848,
+          "line": 5875,
           "footprint": [
             0.49,
             0.49
@@ -44673,7 +44673,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 720,
+          "line": 747,
           "footprint": [
             6.27,
             3.85
@@ -44719,7 +44719,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2455,
+          "line": 2482,
           "footprint": [
             122.57,
             17.73
@@ -44753,7 +44753,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2586,
+          "line": 2613,
           "footprint": [
             31.3,
             6.08
@@ -44779,7 +44779,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1202,
+          "line": 1229,
           "footprint": [
             11.98,
             4.42
@@ -44829,7 +44829,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2238,
+          "line": 2265,
           "footprint": [
             51.79,
             4.45
@@ -44855,7 +44855,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 700,
+          "line": 727,
           "footprint": [
             6.27,
             3.85
@@ -44885,7 +44885,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3935,
+          "line": 3962,
           "footprint": [
             1.98,
             3.72
@@ -44902,6 +44902,32 @@
           "ok": true
         },
         {
+          "name": "we_part_ice_studs",
+          "category": "part",
+          "params": "collision = \"none\"",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 662,
+          "footprint": [
+            1.73,
+            0.5
+          ],
+          "height": 0.86,
+          "zMin": -0.86,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 1920,
+          "colors": 1,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_part_ore_load",
           "category": "part",
           "params": "collision = \"none\"",
@@ -44911,7 +44937,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 766,
+          "line": 793,
           "footprint": [
             5.34,
             2.75
@@ -44961,7 +44987,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2728,
+          "line": 2755,
           "footprint": [
             1.64,
             84.22
@@ -45017,7 +45043,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1505,
+          "line": 1532,
           "footprint": [
             14.3,
             1.68
@@ -45043,7 +45069,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1628,
+          "line": 1655,
           "footprint": [
             3.34,
             3.29
@@ -45060,9 +45086,35 @@
           "ok": true
         },
         {
+          "name": "we_part_snow_lugs",
+          "category": "part",
+          "params": "collision = \"none\"",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 673,
+          "footprint": [
+            1.68,
+            0.74
+          ],
+          "height": 0.84,
+          "zMin": -0.84,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 480,
+          "colors": 40,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_part_wheel",
           "category": "part",
-          "params": "side = 1, collision = \"none\"",
+          "params": "side = 1, collision = \"none\", equipment = false",
           "paramList": [
             {
               "name": "side",
@@ -45071,6 +45123,10 @@
             {
               "name": "collision",
               "default": "\"none\""
+            },
+            {
+              "name": "equipment",
+              "default": "false"
             }
           ],
           "line": 603,
@@ -45127,7 +45183,7 @@
               "default": "2.6"
             }
           ],
-          "line": 4323,
+          "line": 4350,
           "footprint": [
             140.54,
             136.87
@@ -45163,7 +45219,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 4681,
+          "line": 4708,
           "footprint": [
             10.18,
             0.18
@@ -45193,7 +45249,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 4846,
+          "line": 4873,
           "footprint": [
             4.24,
             3.33
@@ -45223,7 +45279,7 @@
               "default": "true"
             }
           ],
-          "line": 2099,
+          "line": 2126,
           "footprint": [
             4.11,
             3.68
@@ -45257,7 +45313,7 @@
               "default": "true"
             }
           ],
-          "line": 4700,
+          "line": 4727,
           "footprint": [
             6.47,
             3.79
@@ -45307,7 +45363,7 @@
               "default": "0"
             }
           ],
-          "line": 2177,
+          "line": 2204,
           "footprint": [
             51.79,
             5.45
@@ -45337,7 +45393,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 4911,
+          "line": 4938,
           "footprint": [
             11.34,
             9.12
@@ -45367,7 +45423,7 @@
               "default": "true"
             }
           ],
-          "line": 4755,
+          "line": 4782,
           "footprint": [
             7.72,
             5.91
@@ -45393,7 +45449,7 @@
               "default": "true"
             }
           ],
-          "line": 2055,
+          "line": 2082,
           "footprint": [
             2.8,
             1.55
@@ -45423,7 +45479,7 @@
               "default": "true"
             }
           ],
-          "line": 4388,
+          "line": 4415,
           "footprint": [
             5.34,
             2.86
@@ -45457,7 +45513,7 @@
               "default": "1"
             }
           ],
-          "line": 4116,
+          "line": 4143,
           "footprint": [
             23.67,
             21.46
@@ -45487,7 +45543,7 @@
               "default": "true"
             }
           ],
-          "line": 1936,
+          "line": 1963,
           "footprint": [
             10.61,
             8.26
@@ -45517,7 +45573,7 @@
               "default": "true"
             }
           ],
-          "line": 3941,
+          "line": 3968,
           "footprint": [
             1.15,
             1.19
@@ -45551,7 +45607,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 4887,
+          "line": 4914,
           "footprint": [
             19.8,
             5.39
@@ -45589,7 +45645,7 @@
               "default": "true"
             }
           ],
-          "line": 3987,
+          "line": 4014,
           "footprint": [
             65.12,
             10.2
@@ -45615,7 +45671,7 @@
               "default": "40"
             }
           ],
-          "line": 5301,
+          "line": 5328,
           "footprint": [
             40.43,
             0.86
@@ -45645,7 +45701,7 @@
               "default": "4"
             }
           ],
-          "line": 5329,
+          "line": 5356,
           "footprint": [
             120.28,
             8.89
@@ -45679,7 +45735,7 @@
               "default": "true"
             }
           ],
-          "line": 1909,
+          "line": 1936,
           "footprint": [
             48.0,
             12.25
@@ -45726,7 +45782,7 @@
               "default": "0"
             }
           ],
-          "line": 4303,
+          "line": 4330,
           "footprint": [
             0.0,
             0.05
@@ -45764,7 +45820,7 @@
               "default": "we_ARMOR()"
             }
           ],
-          "line": 5714,
+          "line": 5741,
           "footprint": [
             3.8,
             0.19
@@ -45806,7 +45862,7 @@
               "default": "true"
             }
           ],
-          "line": 5736,
+          "line": 5763,
           "footprint": [
             6.38,
             0.6
@@ -45832,7 +45888,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2755,
+          "line": 2782,
           "footprint": [
             1381.56,
             1436.64
@@ -45886,7 +45942,7 @@
               "default": "true"
             }
           ],
-          "line": 2987,
+          "line": 3014,
           "footprint": [
             9200.0,
             9200.0
@@ -45928,7 +45984,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3069,
+          "line": 3096,
           "ok": false
         },
         {
@@ -45957,7 +46013,7 @@
               "default": "40"
             }
           ],
-          "line": 3059,
+          "line": 3086,
           "footprint": [
             8366.98,
             8367.62
@@ -45991,7 +46047,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3101,
+          "line": 3128,
           "footprint": [
             9402.4,
             7858.68
@@ -46021,7 +46077,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3017,
+          "line": 3044,
           "footprint": [
             9200.0,
             9200.0
@@ -46071,7 +46127,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3025,
+          "line": 3052,
           "ok": false
         },
         {
@@ -46084,7 +46140,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2124,
+          "line": 2151,
           "footprint": [
             2960.0,
             2960.0
@@ -46110,7 +46166,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2917,
+          "line": 2944,
           "footprint": [
             1416.31,
             1479.21
@@ -46144,7 +46200,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3141,
+          "line": 3168,
           "footprint": [
             100586.86,
             99878.82
@@ -46170,7 +46226,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2140,
+          "line": 2167,
           "footprint": [
             274.0,
             196.0
@@ -46204,7 +46260,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3362,
+          "line": 3389,
           "footprint": [
             602.4,
             512.1
@@ -46242,7 +46298,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3483,
+          "line": 3510,
           "footprint": [
             602.4,
             602.4
@@ -46272,7 +46328,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3126,
+          "line": 3153,
           "footprint": [
             4590.0,
             4590.0
@@ -46297,7 +46353,7 @@
               "name": "seed"
             }
           ],
-          "line": 3294,
+          "line": 3321,
           "footprint": [
             52.0,
             52.0
@@ -46337,7 +46393,7 @@
               "name": "finishes"
             }
           ],
-          "line": 3344,
+          "line": 3371,
           "footprint": [
             74.8,
             74.8
@@ -46362,7 +46418,7 @@
               "name": "positions"
             }
           ],
-          "line": 3336,
+          "line": 3363,
           "footprint": [
             76.0,
             76.0
@@ -46383,7 +46439,7 @@
           "category": "sta",
           "params": "",
           "paramList": [],
-          "line": 3323,
+          "line": 3350,
           "footprint": [
             24.0,
             24.0
@@ -46409,7 +46465,7 @@
               "default": "1"
             }
           ],
-          "line": 3268,
+          "line": 3295,
           "footprint": [
             15.8,
             23.4
@@ -46455,7 +46511,7 @@
               "name": "surface"
             }
           ],
-          "line": 3222,
+          "line": 3249,
           "ok": false
         },
         {
@@ -46468,7 +46524,7 @@
               "default": "96"
             }
           ],
-          "line": 3252,
+          "line": 3279,
           "footprint": [
             97.8,
             2.4
@@ -46526,7 +46582,7 @@
               "default": "2.0"
             }
           ],
-          "line": 3192,
+          "line": 3219,
           "footprint": [
             1.1,
             1.05
@@ -46562,7 +46618,7 @@
               "default": "4"
             }
           ],
-          "line": 3239,
+          "line": 3266,
           "footprint": [
             16.0,
             1.4
@@ -46600,7 +46656,7 @@
               "default": "\"T01\""
             }
           ],
-          "line": 5831,
+          "line": 5858,
           "footprint": [
             6.08,
             6.53
@@ -46621,7 +46677,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1317,
+          "line": 1344,
           "footprint": [
             2.48,
             3.36
@@ -46642,7 +46698,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1259,
+          "line": 1286,
           "footprint": [
             8.83,
             3.22
@@ -46663,7 +46719,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1451,
+          "line": 1478,
           "footprint": [
             8.32,
             2.42
@@ -46684,7 +46740,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1384,
+          "line": 1411,
           "footprint": [
             6.17,
             2.23
@@ -46705,7 +46761,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1483,
+          "line": 1510,
           "footprint": [
             0.52,
             1.02
@@ -46747,7 +46803,7 @@
               "default": "16"
             }
           ],
-          "line": 659,
+          "line": 686,
           "footprint": [
             1.98,
             0.72
@@ -46777,7 +46833,7 @@
               "default": "true"
             }
           ],
-          "line": 4466,
+          "line": 4493,
           "footprint": [
             6.48,
             4.66
@@ -46803,7 +46859,7 @@
               "default": "true"
             }
           ],
-          "line": 1242,
+          "line": 1269,
           "footprint": [
             9.12,
             3.36
@@ -46853,7 +46909,7 @@
               "default": "\"\""
             }
           ],
-          "line": 3672,
+          "line": 3699,
           "footprint": [
             15.22,
             4.34
@@ -46872,7 +46928,7 @@
         {
           "name": "we_veh_transport",
           "category": "veh",
-          "params": "id = \"cn171_373\", slot = 0, speed = 6.2, fleet = true, collision = \"none\"",
+          "params": "id = \"cn171_373\", slot = 0, speed = 6.2, fleet = true, collision = \"none\", equipment = false",
           "paramList": [
             {
               "name": "id",
@@ -46893,9 +46949,13 @@
             {
               "name": "collision",
               "default": "\"none\""
+            },
+            {
+              "name": "equipment",
+              "default": "false"
             }
           ],
-          "line": 1226,
+          "line": 1253,
           "footprint": [
             11.98,
             4.42

@@ -151,6 +151,7 @@ namespace NextWandering
         bool Active = false;  // being driven right now
         float FuelFraction = 1.0f;
         int BayCapacity = 4;
+        std::string Equipment;
         std::string BedName;
         int BayUsed = 0;
     };
@@ -174,6 +175,7 @@ namespace NextWandering
 
         int BayUsed = 0;
         int BayCapacity = 4;
+        std::string Equipment;
         bool Workshop = false;
         std::string BedName;
         std::vector<std::string> BayItems;

@@ -600,7 +600,7 @@ module we_mega_engine_far(scale_k = 0.65, collision = "none")
 // 2. CN171-11 8x8 重型极地运载车（车头 +X，底面 z = 0，全件 collision = "none"）
 // ============================================================================
 
-module we_part_wheel(side = 1, collision = "none")
+module we_part_wheel(side = 1, collision = "none", equipment = false)
 {
     // 局部原点 = 轮心，轮轴沿 SCAD Y（引擎 Z）；半径 0.85 m，胎宽 0.58 m
     gk_flatten()
@@ -651,6 +651,33 @@ module we_part_wheel(side = 1, collision = "none")
         we_m_chrome()
             translate([0, side * 0.355, 0]) rotate([90, 0, 0]) cylinder(r = 0.05, h = 0.022, center = true, $fn = 10);
     }
+    if (equipment)
+    {
+        we_part_ice_studs(collision = "none");
+        we_part_snow_lugs(collision = "none");
+    }
+}
+
+// 两组随轮旋转的轮胎附件由货运模式按车辆配置切换。
+module we_part_ice_studs(collision = "none")
+{
+    gk_flatten()
+        we_m_chrome()
+            for (k = [0 : 19], sy = [-1, 1])
+                rotate([0, k * 18 + (sy > 0 ? 9 : 0), 0])
+                    translate([0, sy * 0.14, 0.838]) rotate([0, 0, sy * 28])
+                        for (d = [-0.08, 0.08])
+                            translate([0.032, d, 0]) cylinder(r = 0.024, h = 0.043, center = true, $fn = 6);
+}
+
+module we_part_snow_lugs(collision = "none")
+{
+    gk_flatten()
+        we_m_tire(0.96)
+            for (k = [0 : 19], sy = [-1, 1])
+                rotate([0, k * 18 + (sy > 0 ? 9 : 0), 0])
+                    translate([0, sy * 0.264, 0.739]) rotate([sy * -18, 0, sy * 24])
+                        we_boxc([0.125, 0.123, 0.175]);
 }
 
 // 通用重载车轮（矿卡、油罐车共用；比运载车的 we_part_wheel 精简，几十台车同屏也压得住面数）：
@@ -1223,7 +1250,7 @@ module we_part_chassis(collision = "none")
 }
 
 // speed：长镜头里这台车沿车头方向匀速巡航的速度（m/s，0 = 停驻），游戏按 f(shotTime) 驱动
-module we_veh_transport(id = "cn171_373", slot = 0, speed = 6.2, fleet = true, collision = "none")
+module we_veh_transport(id = "cn171_373", slot = 0, speed = 6.2, fleet = true, collision = "none", equipment = false)
 {
     we_part_chassis(collision = "none");
     we_part_flint_core(collision = "none");
@@ -1231,7 +1258,7 @@ module we_veh_transport(id = "cn171_373", slot = 0, speed = 6.2, fleet = true, c
     for (ax = [3.80, 1.55, -1.55, -3.80])
     {
         for (sy = [-1, 1])
-            translate([ax, sy * 1.55, 0.85]) we_part_wheel(side = sy, collision = "none");
+            translate([ax, sy * 1.55, 0.85]) we_part_wheel(side = sy, collision = "none", equipment = equipment);
     }
 }
 

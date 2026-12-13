@@ -404,7 +404,7 @@ namespace NextWandering::Ui
 
             float y = min.y + pad;
             const float cw = Caption(dl, ImVec2(min.x + pad, y + Px(4.0f)), Col::TextDim, s.TruckCode, a);
-            Text(dl, EFont::Bold, ImVec2(min.x + pad + cw + Px(10.0f), y), Col::Text, "重型 8×8 运载车", a);
+            Text(dl, EFont::Bold, ImVec2(min.x + pad + cw + Px(10.0f), y), Col::Text, haul.Equipment, a);
             y += Px(26.0f) + Px(4.0f);
 
             const float labelX = min.x + pad + Px(28.0f);
@@ -752,7 +752,7 @@ namespace NextWandering::Ui
             const bool extraLoad = leaving && haul.PromptAction == EHaulAction::Load && haul.PromptActionable;
             if (haul.Workshop && !haul.PromptActionable)
             {
-                DrawPrompt(dl, vp, haul.SiteName, "K", "改装后斗", !haul.BayUsed, haul.BayUsed ? "需空车" : "", aSite);
+                DrawPrompt(dl, vp, haul.SiteName, "K", "车辆改装", !haul.BayUsed, haul.BayUsed ? "需空车" : "", aSite);
             }
             else if (northSample && leaving && haul.BayUsed > 0)
             {

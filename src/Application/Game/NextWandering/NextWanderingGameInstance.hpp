@@ -85,6 +85,13 @@ private:
     EBreak break_ = EBreak::None;
     bool breakOwnsPhysics_ = false;
     bool testFocusLost_ = false;
+    struct FDriveProbe
+    {
+        glm::vec3 Start{};
+        float Time = 0, Fuel = 0, StartSpeed = 0;
+        int Input = 0;
+        int NextMark = 20;
+    } driveProbe_;
     bool testSaveError_ = false;
     bool rescueFromMenu_ = false;
     glm::vec3 breakPosition_{};
@@ -126,6 +133,7 @@ private:
     int FindNearestTruck(const glm::vec3& worldPos, float maxDistance, float& outDistance) const;
     bool BoardTruck(int index);
     void ParkActiveTruck();
+    NextWandering::FTruckSetup previewSetup_;
     bool previewFlat_ = false;
     void HaulInteract(bool returnCargo = false);
     void RecoverToGarage();

@@ -515,7 +515,7 @@ module nw_tracks(paths, w = 0.8, collision = "none")
 // （南）擦过；镜头随即转向南贴着头车侧面跟拍，3.5 s 起朝着来路倒飞拉高（参考片的"后退拉高"运镜）
 for (k = [0 : 2])
     ter_place(TERR, 34 + k * 30, -292) rotate([0, 0, 180])
-        we_veh_transport(id = str("cn171_", 373 + k), slot = k, speed = 8.0);
+        we_veh_transport(id = str("cn171_", 373 + k), slot = k, speed = 8.0, equipment = true);
 
 // 北侧车道排队待装的矿用重卡（镜头倒飞时从画面下沿掠过）与南侧停车列
 YARD_HAULERS = [[-95, -270, 1], [-70, -270, 2], [35, -269, 3], [62, -269, 4], [-58, -257, 9], [-18, -258, 10],
@@ -2004,7 +2004,7 @@ module nw_prop(kind = "", seed = 1, site = "")
     if (kind == "container") we_prop_container(seed = seed);
     if (kind == "boulder") we_prop_boulder(seed = seed);
     if (kind == "fuel_tanker") we_veh_fuel_tanker();
-    if (kind == "stranded") we_veh_transport(id = "cn171_stranded", slot = 3, speed = 0);
+    if (kind == "stranded") we_veh_transport(id = "cn171_stranded", slot = 3, speed = 0, equipment = true);
     if (kind == "ne_tower")
     {
         nw_ne_tower(h = 42);

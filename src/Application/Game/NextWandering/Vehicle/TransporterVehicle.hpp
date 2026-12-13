@@ -7,6 +7,8 @@
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 
+#include "Application/Game/NextWandering/Vehicle/TruckSetup.hpp"
+
 #include <array>
 #include <cstdint>
 #include <string>
@@ -72,12 +74,14 @@ namespace NextWandering
 
         // Builds the Jolt 8x8 heavy-transporter settings from config (exposed for physics integration tests).
         static FNextVehicleSettings BuildVehicleSettings(const glm::vec3& bodyPos, const glm::quat& bodyRot,
-                                                         const FVehicleConfig& cfg);
+                                                         const FVehicleConfig& cfg, FTruckSetup setup = {});
 
         bool Enter(NextPhysics* physics, int transporterIndex, const FTransporterNodeSet& rig,
                    const FConvoyPose& pose, const FVehicleConfig& cfg,
                    const std::unordered_set<uint32_t>& iceBridgeBodies,
-                   const std::unordered_set<uint32_t>& deckBodies = {});
+                   const std::unordered_set<uint32_t>& deckBodies = {}, FTruckSetup setup = {});
+        bool Refit(NextPhysics* physics, FTruckSetup setup);
+        FTruckSetup Setup() const { return setup_; }
         void Exit(NextPhysics* physics);
 
         void Tick(float deltaSeconds, NextPhysics* physics, const std::vector<Runtime::TerrainComponent*>& terrains,
@@ -138,6 +142,7 @@ namespace NextWandering
     private:
         void ApplyVisuals(NextPhysics* physics) const;
 
+        FTruckSetup setup_;
         bool active_ = false;
         uint32_t poseRevision_ = 0;
         int transporterIndex_ = -1;

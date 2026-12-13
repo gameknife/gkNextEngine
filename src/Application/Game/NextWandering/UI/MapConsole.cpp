@@ -1369,6 +1369,8 @@ namespace NextWandering::Ui
                 y = ConsoleInfoRow(dl, x, w, y, "燃料", fmt::format("{:.0f}%", t->FuelFraction * 100.0f),
                                    t->FuelFraction < 0.2f ? Col::Danger : Col::Text, a);
                 y = ConsoleInfoRow(dl, x, w, y, t->BedName, fmt::format("{}/{}", t->BayUsed, t->BayCapacity), Col::Text, a);
+                if (!t->Equipment.empty())
+                    y = ConsoleInfoRow(dl, x, w, y, "配置", t->Equipment, Col::Text, a);
                 if (!t->RelayStation.empty())
                     y = ConsoleInfoRow(dl, x, w, y, "接力推荐", t->RelayStation, Col::Nav, a);
                 if (t->Index == haul.TargetTruck)

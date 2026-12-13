@@ -43,6 +43,14 @@ namespace NextWandering
             {
                 out.OreLoad = node;
             }
+            else if (name == "we_part_ice_studs")
+            {
+                out.IceStuds.push_back(node);
+            }
+            else if (name == "we_part_snow_lugs")
+            {
+                out.SnowLugs.push_back(node);
+            }
             else if (name == "we_part_wheel" || name == "fr_tyre")
             {
                 out.Wheels.push_back(node);

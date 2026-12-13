@@ -565,6 +565,19 @@ namespace NextWandering
             }
             for (size_t t = 0; t < trucks_.size(); ++t)
             {
+                const auto setup = book_.Setup(static_cast<int>(t));
+                for (const auto& node : trucks_[t].IceStuds)
+                    Assets::NodeUtils::SetVisibleRecursive(node, groundVisible && setup.Tire == ETire::Studded);
+                for (const auto& node : trucks_[t].SnowLugs)
+                    Assets::NodeUtils::SetVisibleRecursive(node, groundVisible && setup.Tire == ETire::Snow);
+                if (book_.BedSwapEnabled())
+                {
+                    const float width = setup.WidthScale();
+                    for (const auto& wheel : trucks_[t].Wheels)
+                    {
+                        if (wheel) wheel->SetScale({1.0f, 1.0f, width});
+                    }
+                }
                 if (trucks_[t].BedFrame)
                     Assets::NodeUtils::SetVisibleRecursive(trucks_[t].BedFrame, groundVisible && !book_.Flatbed(static_cast<int>(t)));
                 if (trucks_[t].OreLoad)
@@ -693,6 +706,8 @@ namespace NextWandering
 
         out.BayCapacity = book_.BayCapacity(truck);
         out.BedName = book_.BedName(truck);
+        const auto setup = book_.Setup(truck);
+        out.Equipment = book_.BedSwapEnabled() ? fmt::format("{} · {}", setup.EngineName(), setup.TireName()) : "重型 8×8 运载车";
         out.Workshop = false;
         out.BayUsed = book_.BayUsedSlots(truck);
         out.BayItems.clear();

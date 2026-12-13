@@ -1403,6 +1403,46 @@ TEST_CASE("Truck mix follows wheel contact, slip and engine state", "[Unit][Next
     CHECK(coast.Gain[Mix::Idle] + coast.Gain[Mix::Pull] + coast.Gain[Mix::High] == 0);
 }
 
+TEST_CASE("Truck equipment has surface tradeoffs and survives fleet reordering", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    const FTruckSetup stock{}, snow{true, ETire::Snow}, ice{false, ETire::Studded};
+    const auto base = FTransporterVehicle::BuildVehicleSettings({}, {1, 0, 0, 0}, {});
+    const auto heavy = FTransporterVehicle::BuildVehicleSettings({}, {1, 0, 0, 0}, {}, snow);
+    CHECK(heavy.engine.maxTorque > base.engine.maxTorque);
+    CHECK(heavy.engine.normalizedTorque.back().y * heavy.engine.maxTorque <
+          base.engine.normalizedTorque.back().y * base.engine.maxTorque);
+    CHECK(snow.FuelScale(0) == stock.FuelScale(0));
+    CHECK(snow.FuelScale(1) > stock.FuelScale(1));
+    for (auto surface : {ESurfaceType::PackedRoad, ESurfaceType::DeepSnow, ESurfaceType::BlackIce, ESurfaceType::ShallowSnow})
+    {
+        CHECK(stock.Contact(surface).LongitudinalFriction == FSurfaceQuery::ParamsFor(surface).LongitudinalFriction);
+        CHECK((snow.Grip(surface) > 1) == (surface == ESurfaceType::DeepSnow || surface == ESurfaceType::ShallowSnow));
+        CHECK((ice.Grip(surface) > 1) == (surface == ESurfaceType::BlackIce));
+    }
+    CHECK(snow.Contact(ESurfaceType::DeepSnow).ViscousDragPerWheel < stock.Contact(ESurfaceType::DeepSnow).ViscousDragPerWheel);
+    auto book = MakeHaulBook();
+    book.EnableBedSwap();
+    REQUIRE(book.FitSetup(0, false, snow));
+    REQUIRE(book.FitSetup(1, true, ice));
+    book.LoadBulk(0, "flint_bulk", "loader");
+    CHECK_FALSE(book.FitSetup(0, true, ice));
+    auto state = book.Snapshot({"lead", "spare"});
+    REQUIRE(book.Restore(state, {"spare", "lead"}));
+    CHECK(book.Setup(1).Heavy);
+    CHECK(book.Setup(1).Tire == ETire::Snow);
+    CHECK(book.Flatbed(0));
+    CHECK(book.Setup(0).Tire == ETire::Studded);
+    state["setups"]["lead"]["tires"] = "invalid";
+    CHECK_FALSE(book.Restore(state, {"lead", "spare"}));
+    CHECK(book.Setup(1).Heavy);
+    state.erase("setups");
+    REQUIRE(book.Restore(state, {"lead", "spare"}));
+    CHECK_FALSE(book.Setup(1).Heavy);
+    CHECK(book.Setup(1).Tire == ETire::Road);
+    CHECK(book.Flatbed(1));
+}
+
 TEST_CASE("Work beds retain cargo identity across fitting, partial deliveries and migration", "[Unit][NextWandering]")
 {
     const std::vector<std::string> ids{"lead", "spare"};

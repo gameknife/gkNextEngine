@@ -25,6 +25,9 @@
 #include <Jolt/Physics/Collision/Shape/ScaledShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
+#include <Jolt/Physics/Constraints/SixDOFConstraint.h>
+#include <Jolt/Physics/Collision/CollideShape.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Vehicle/VehicleConstraint.h>
 #include <Jolt/Physics/Vehicle/WheeledVehicleController.h>
 #include <Jolt/Physics/Vehicle/VehicleCollisionTester.h>
@@ -56,6 +59,8 @@ struct FJoltPhysicsBackend::FVehicleData
 {
     NextBodyID bodyID;
     Ref<VehicleConstraint> constraint;
+    Ref<TwoBodyConstraint> link;
+    NextVehicleID tow = invalidNextVehicleId;
     std::vector<std::pair<float, float>> frictionScales;
     std::vector<bool> differentialDriven;
     float lastThrottle = 0.0f;
@@ -1366,6 +1371,7 @@ void FJoltPhysicsBackend::OnSceneDestroyed()
     for (auto& [id, vehicle] : vehicles_)
     {
         (void)id;
+        if (vehicle->link) context_->physicsSystem.RemoveConstraint(vehicle->link);
         context_->physicsSystem.RemoveStepListener(vehicle->constraint);
         context_->physicsSystem.RemoveConstraint(vehicle->constraint);
     }
@@ -1565,10 +1571,75 @@ NextVehicleID FJoltPhysicsBackend::CreateWheeledVehicle(const FNextVehicleSettin
     return id;
 }
 
+bool FJoltPhysicsBackend::LinkVehicles(NextVehicleID tow, NextVehicleID follower, glm::vec3 hitch,
+                                       glm::vec3 pin, glm::vec3 angularLimits)
+{
+    CompleteTick();
+    if (tow == follower || !vehicles_.contains(tow) || !vehicles_.contains(follower)) return false;
+    auto& data = *vehicles_.at(follower);
+    if (data.link) return false;
+    Body& first = *vehicles_.at(tow)->constraint->GetVehicleBody();
+    Body& second = *data.constraint->GetVehicleBody();
+    SixDOFConstraintSettings joint;
+    joint.mSpace = EConstraintSpace::LocalToBodyCOM;
+    joint.mPosition1 = RVec3(hitch.x, hitch.y, hitch.z) - first.GetShape()->GetCenterOfMass();
+    joint.mPosition2 = RVec3(pin.x, pin.y, pin.z) - second.GetShape()->GetCenterOfMass();
+    using Axis = SixDOFConstraintSettings::EAxis;
+    joint.MakeFixedAxis(Axis::TranslationX);
+    joint.MakeFixedAxis(Axis::TranslationY);
+    joint.MakeFixedAxis(Axis::TranslationZ);
+    joint.SetLimitedAxis(Axis::RotationX, -angularLimits.x, angularLimits.x);
+    joint.SetLimitedAxis(Axis::RotationY, -angularLimits.y, angularLimits.y);
+    joint.SetLimitedAxis(Axis::RotationZ, -angularLimits.z, angularLimits.z);
+    data.link = joint.Create(first, second);
+    if (!data.link) return false;
+    data.tow = tow;
+    context_->physicsSystem.AddConstraint(data.link);
+    return true;
+}
+
+void FJoltPhysicsBackend::SetVehicleMass(NextVehicleID id, float kg)
+{
+    CompleteTick();
+    if (!vehicles_.contains(id) || !(kg > 0.0f)) return;
+    Body& body = *vehicles_.at(id)->constraint->GetVehicleBody();
+    auto properties = body.GetShape()->GetMassProperties();
+    properties.ScaleToMass(kg);
+    auto* motion = body.GetMotionProperties();
+    motion->SetMassProperties(motion->GetAllowedDOFs(), properties);
+}
+
+bool FJoltPhysicsBackend::OverlapsBox(glm::vec3 center, glm::quat rotation, glm::vec3 halfSize,
+                                     NextBodyID ignore, NextBodyID other)
+{
+    CompleteTick();
+    if (!context_) return true;
+    BoxShape box(Vec3(halfSize.x, halfSize.y, halfSize.z), 0.01f);
+    box.SetEmbedded();
+    IgnoreMultipleBodiesFilter filter;
+    if (!ignore.IsInvalid()) filter.IgnoreBody(ToJoltBodyID(ignore));
+    if (!other.IsInvalid()) filter.IgnoreBody(ToJoltBodyID(other));
+    const auto transform = RMat44::sRotationTranslation(Quat(rotation.x, rotation.y, rotation.z, rotation.w),
+                                                        RVec3(center.x, center.y, center.z));
+    AnyHitCollisionCollector<CollideShapeCollector> hit;
+    context_->physicsSystem.GetNarrowPhaseQuery().CollideShape(&box, Vec3::sReplicate(1), transform, {},
+                                                             RVec3::sZero(), hit, {}, {}, filter);
+    return hit.HadHit();
+}
+
 void FJoltPhysicsBackend::RemoveVehicle(NextVehicleID id)
 {
     CompleteTick();
     auto it = vehicles_.find(id); if (it == vehicles_.end()) return;
+    for (auto& [key, vehicle] : vehicles_)
+    {
+        if (vehicle->link && (key == id || vehicle->tow == id))
+        {
+            context_->physicsSystem.RemoveConstraint(vehicle->link);
+            vehicle->link = nullptr;
+            vehicle->tow = invalidNextVehicleId;
+        }
+    }
     const NextBodyID bodyId = it->second->bodyID;
     context_->physicsSystem.RemoveStepListener(it->second->constraint);
     context_->physicsSystem.RemoveConstraint(it->second->constraint);

@@ -225,5 +225,9 @@ public:
                                               float lateral) = 0;
     virtual void SetVehicleBodyTransform(NextVehicleID vehicleID, const glm::vec3& position,
                                          const glm::quat& rotation) = 0;
+    // Local body anchors, angular limits in radians. Removing either vehicle releases the link.
+    virtual bool LinkVehicles(NextVehicleID tow, NextVehicleID follower, glm::vec3 hitch, glm::vec3 pin, glm::vec3 angularLimits) = 0;
+    virtual void SetVehicleMass(NextVehicleID id, float kg) = 0;
+    virtual bool OverlapsBox(glm::vec3 center, glm::quat rotation, glm::vec3 halfSize, NextBodyID ignore, NextBodyID other) = 0;
     virtual NextBodyID GetVehicleBodyID(NextVehicleID vehicleID) const = 0;
 };

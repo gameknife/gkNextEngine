@@ -1,11 +1,11 @@
 // ============================================================================
-// brotato_survivor.scad - The Brotato3D hero: a road-trip survivor on the
+// brotato_survivor.scad - The Brotato3D hero: an N-017 exosuit operator on the
 // NextDayz articulated skeleton.
 //
 // Same contract as nextdayz_survivor.scad (1 unit = 1 m, Z-up, faces -Y, the
 // _r bones at -X, weapon frame / IK target / socket bones), so the weapon
 // models of brotato_weapons.scad drop straight into the firing hand. The body
-// is dressed from the nextdayz_body.scad garment shells; the jacket is
+// is dressed from the nextdayz_body.scad garment shells; the mission trim is
 // ROLECOLOR and takes the selected character colour at runtime.
 //
 // Runtime contract (Brotato3D FPlayerRigVisual):
@@ -79,64 +79,86 @@ RIG = [
 // --- Outfit ------------------------------------------------------------------
 
 ROLECOLOR = [1.00, 0.00, 1.00];
-PANTS  = [0.20, 0.21, 0.17];
-PANTS_D = [0.14, 0.15, 0.12];
-BELT   = [0.10, 0.08, 0.06];
-BOOT   = [0.13, 0.10, 0.08];
-SOLE   = [0.06, 0.06, 0.06];
-PACK   = [0.34, 0.36, 0.22];
-PACK_D = [0.24, 0.26, 0.16];
-ROLL   = [0.62, 0.50, 0.32];
-CAP    = [0.12, 0.13, 0.15];
-ZIP    = [0.78, 0.76, 0.70];
+
+SUIT = [0.055, 0.08, 0.11];
+FRAME = [0.22, 0.28, 0.32];
+SHELL = [0.66, 0.73, 0.76];
+ICE = [0.04, 0.92, 1.00];
+
+module exo(c, p, size, bevel = 0.012)
+{
+    if (c == ICE) gk_material(c, emission=1.2) translate(p) rf_box(size, bevel);
+    else color(c) translate(p) rf_box(size, bevel);
+}
 
 module part_pelvis()
 {
-    color(PANTS) ndb_shell_seat();
-    color(BELT) ndb_seat_band(0.070, 0.112, 0.008);
-    color(ZIP) translate([0, -0.124, 0.092]) cube([0.046, 0.012, 0.034], center = true);
+    color(SUIT) ndb_shell_seat();
+    color(FRAME) ndb_seat_band(0.055, 0.115, 0.015);
+    exo(SHELL, [0,-0.13,0.08], [0.115,0.038,0.065]);
+    for (x = [-0.17,0.17]) exo(ROLECOLOR, [x,0,0.04], [0.075,0.17,0.135]);
 }
 
 module part_torso()
 {
-    color(ROLECOLOR) ndb_shell_coat();
-    // Zip, a darker hem and collar so the jacket reads from above.
-    color(ZIP) translate([0, -0.141, 0.260]) cube([0.012, 0.008, 0.440], center = true);
-    color(PANTS_D) ndb_coat_band(-0.020, 0.030, 0.006);
-    color(PANTS_D) translate([0, 0.004, 0.500]) rf_box([0.230, 0.180, 0.034], 0.012);
-    // Road-trip pack with a bedroll: the strongest read from the top-down camera.
-    color(PACK) translate([0, 0.205, 0.250]) rf_box([0.290, 0.150, 0.360], 0.030);
-    color(PACK_D) translate([0, 0.292, 0.190]) rf_box([0.210, 0.040, 0.170], 0.016);
-    color(ROLL) translate([0, 0.200, 0.470]) rotate([0, 90, 0]) cylinder(h = 0.360, r = 0.062, center = true, $fn = 10);
-    color(PACK_D) for (x = [-0.115, 0.115]) translate([x, 0.200, 0.470]) rotate([0, 90, 0]) cylinder(h = 0.022, r = 0.066, center = true, $fn = 10);
-    color(PACK_D) for (x = [-0.120, 0.120]) translate([x, -0.020, 0.300]) rf_box([0.044, 0.300, 0.370], 0.010);
+    color(SUIT) ndb_shell_coat();
+    exo(ROLECOLOR, [0,-0.105,0.345], [0.36,0.136,0.245], 0.032);
+    exo(SHELL, [0,-0.15,0.38], [0.24,0.065,0.118]);
+    exo(ICE, [0,-0.19,0.38], [0.14,0.016,0.032], 0.004);
+    exo(FRAME, [0,0,0.49], [0.355,0.3,0.065]);
+    exo(SUIT, [0,0.19,0.286], [0.38,0.205,0.48], 0.03);
+    exo(ROLECOLOR, [0,0.282,0.305], [0.23,0.09,0.42]);
+    for (z = [0.23,0.31,0.39])
+        exo(ICE,[0,0.333,z],[0.15,0.018,0.033],0.004);
+    for (side = [-1,1])
+    {
+        exo(FRAME,[side*0.185,0.135,0.29],[0.06,0.14,0.47]);
+        exo(SHELL,[side*0.174,0.24,0.32],[0.098,0.15,0.4],0.028);
+        exo(ICE,[side*0.174,0.24,0.525],[0.075,0.09,0.02],0.005);
+    }
 }
 
 module part_head()
 {
-    ndb_part_head();
-    color(CAP) translate([0, 0.012, 0.226]) rf_box([0.204, 0.236, 0.066], 0.026);
-    color(CAP) translate([0, -0.150, 0.204]) rf_box([0.170, 0.110, 0.016], 0.006);
-    color(ROLECOLOR) translate([0, -0.104, 0.232]) cube([0.070, 0.008, 0.030], center = true);
+    exo(SHELL,[0,0,0.144],[0.266,0.29,0.285],0.055);
+    exo(SUIT,[0,-0.092,0.151],[0.272,0.167,0.15],0.034);
+    exo(ICE,[0,-0.168,0.171],[0.202,0.027,0.061],0.009);
+    exo(FRAME,[0,-0.132,0.065],[0.126,0.099,0.088]);
+    exo(ROLECOLOR,[0,0,0.27],[0.087,0.243,0.049]);
+    for (x = [-0.14,0.14]) exo(ROLECOLOR,[x,0,0.136],[0.04,0.12,0.13]);
 }
 
-module part_upperarm() { color(ROLECOLOR) ndb_shell_sleeve(false); }
+module part_upperarm()
+{
+    color(SUIT) ndb_shell_sleeve(false);
+    exo(ROLECOLOR,[0,0,-0.04],[0.227,0.24,0.202],0.038);
+    exo(SHELL,[0,0,-0.089],[0.232,0.245,0.041]);
+    exo(FRAME,[0,0.072,-0.196],[0.09,0.063,0.24]);
+}
 module part_forearm()
 {
-    color(ROLECOLOR) ndb_shell_sleeve(true);
-    color(PANTS_D) ndb_band(ndb_sleeve_fore(), -0.299, -0.262, 0.006);
+    color(SUIT) ndb_shell_sleeve(true);
+    exo(FRAME,[0,0,-0.15],[0.165,0.17,0.24],0.026);
+    exo(ROLECOLOR,[0,0,-0.214],[0.178,0.182,0.107]);
 }
-module part_hand() { ndb_part_hand(); }
+module part_hand() { exo(SUIT,[0,0,-0.055],[0.104,0.115,0.147],0.022); }
 module part_thigh()
 {
-    color(PANTS) ndb_shell_leg(false);
-    color(PANTS_D) translate([0.098, 0, -0.210]) rf_box([0.030, 0.120, 0.150], 0.010);
+    color(SUIT) ndb_shell_leg(false);
+    exo(FRAME,[0.086,0,-0.19],[0.056,0.107,0.4]);
+    exo(SHELL,[0.097,0,-0.18],[0.065,0.18,0.178]);
 }
-module part_calf() { color(PANTS) ndb_shell_leg(true); }
+module part_calf()
+{
+    color(SUIT) ndb_shell_leg(true);
+    exo(ROLECOLOR,[0,-0.065,-0.04],[0.174,0.121,0.166],0.025);
+    exo(FRAME,[0.074,0,-0.18],[0.05,0.095,0.365]);
+    exo(SHELL,[0,-0.06,-0.23],[0.124,0.076,0.204]);
+}
 module part_foot()
 {
-    color(BOOT) ndb_boot_upper();
-    color(SOLE) ndb_boot_sole();
+    color(FRAME) ndb_boot_upper();
+    color(SUIT) ndb_boot_sole();
 }
 
 // --- Bones -------------------------------------------------------------------

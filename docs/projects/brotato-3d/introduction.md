@@ -3,7 +3,7 @@ title: Brotato3D 项目介绍
 category: project
 status: 现行
 owner: docs
-last_updated: 2026-11-15
+last_updated: 2026-12-13
 ---
 
 # Brotato3D 项目介绍
@@ -11,6 +11,12 @@ last_updated: 2026-11-15
 Brotato3D 是 gkNextEngine 内置的俯视角 3D 生存射击子项目。它参考 Brotato / Vampire Survivors 类玩法，用 C++20 原生实现一套完整的“角色选择 → 波次战斗 → 掉落成长 → 商店构筑 → Boss 结算”循环，同时把引擎的程序化场景、Jolt 物理、ImGui HUD、音频、配置热调和运行时节点管理串在一个可玩的样例里。
 
 它不是脚本 demo，而是一个面向引擎能力验证的原生游戏原型：玩法逻辑放在 C++ 子系统中，武器、敌人、角色、物品、波次和场景数值放在 JSON 配置里。这样既能保持运行时性能和工程边界，也方便快速调参。
+
+## 地表断联 · N-017
+
+行星发动机换班时，北区地下城失去了地表调度权。维修机群将返程车队识别为入侵者。三名外骨骼值勤兵可从升降站、断桥或供能环路出发，回收零件，守到极夜，进入接驳车信标区撤离。
+
+原生 Brotato3D 使用共享项目配置。保留地图 ID、武器 ID、骨骼插槽、动画和验证查询以兼容现有存档和脚本。地图用 NextWandering 的冰雪材质和工业色板，阻挡物沿用 dd_bldg_ / dd_veh_ 前缀，低矮雪迹不参与寻路。青色标识车队，红色标识失控 AI，橙色标识地表救援设施。
 
 ## 当前形态
 
@@ -27,9 +33,9 @@ Brotato3D 是 gkNextEngine 内置的俯视角 3D 生存射击子项目。它参�
 Brotato3D 当前已经超过最初 MVP，核心系统包括：
 
 - 角色：`soldier`、`brawler`、`marksman` 三个起手角色，分别对应均衡、近战爆发、远程暴击取向。
-- 武器：SMG、Shotgun、Sniper、Flamethrower、Rocket、Laser，支持散射、穿透、爆炸、瞬发激光、击退和暴击。
-- 敌人：九种人形僵尸（行尸、壮汉、喷吐者、奔跑者、橄榄球员、膨胀者、女巫、投掷者、防暴警 Boss），对应普通追击、远程、冲锋、自爆、治疗、迫击炮、长枪冲刺、Boss 二阶段等行为。中弹会踉跄、按血量断肢，断腿后趴地爬行；死法分倒地、爆头和解体，尸体留在地上。
-- 波次：10 波配置，普通波之后进入 Dusk Surge 黄昏潮，幸存者巴士驶来（沿途碾碎僵尸），玩家需要在车门外驻留完成撤离；Boss 波跳过撤离流程。
+- 武器：雪燕脉冲器、裂冰阵列、极星长矛、融霜热流、坠日爆芯、晨线光束，支持散射、穿透、爆炸、瞬发激光、击退和暴击。
+- 敌人为九种失控机械，包含巡检、追索、重载、清障、储能、电弧、中继、投送和主控机型。受损后装甲脱落，部分机型仍能靠机械臂拖行。
+- 波次：10 波配置，普通波之后进入 Dusk Surge 黄昏潮，极地接驳车驶来（沿途碾碎敌机），玩家需要在车门外驻留完成撤离；Boss 波跳过撤离流程。
 - 构筑：升级卡、商店属性卡、武器购买与合并、被动 Item、低血触发、击杀触发、Dash 结束触发等。
 - 存档：记录总胜场、总击杀、最快通关时间和角色胜场。
 
@@ -40,9 +46,9 @@ Brotato3D 当前已经超过最初 MVP，核心系统包括：
 Brotato3D 的意义不只是“复刻一个玩法”，而是提供一个高频交互、实体密度高、反馈链条完整的引擎压力样例：
 
 - 大量运行时节点：敌人、子弹、碎块、拾取物、地面警示、激光和临时光源都需要稳定创建、复用、隐藏和同步。
-- 物理反馈：XP / Material / 尸块碎片使用 Jolt 物理体与 kinematic body 同步，让战斗反馈从纯 UI 飘字扩展到真实空间。
-- 固定末日场景：建筑与车辆是实心的（按 SCAD 模块名从场景里自动提取占地），僵尸用流场绕楼包抄，子弹和视线被墙挡住，挡住玩家的建筑会半透明。竞技场直接加载基于 `kit_deadly.scad` 搭建的城镇、公路郊外和沙漠荒野，再叠一层 `kit_deadly_wasteland.scad` 的“出过事”杂物（血迹、尸体、弃车、行李、警方路障），布局可持续人工修缮。
-- 刚体骨骼角色：主角沿用 NextDayz 的 20 骨骼人形骨架与分层动画（移动混合空间 + 持枪 IK + 后坐力），僵尸用 NextDayz 感染者的程序化步态，断肢是把真实骨骼子树甩出去做弹道。
+- 物理反馈：XP / Material / 机体碎片使用 Jolt 物理体与 kinematic body 同步，让战斗反馈从纯 UI 飘字扩展到真实空间。
+- 三张地表地图共用 `surface_city.scad` 与 `kit_wandering.scad`。建筑与车辆阻挡移动、视线和弹道，机群沿流场绕行，遮挡玩家的建筑自动淡化。
+- 刚体骨骼角色：主角沿用 NextDayz 的 20 骨骼人形骨架与分层动画（移动混合空间 + 持枪 IK + 后坐力），敌机用 NextDayz 感染者的程序化步态，断肢是把真实骨骼子树甩出去做弹道。
 - ImGui 游戏 HUD：主菜单、角色选择、战斗 HUD、升级、商店、暂停、设置和结算都在 ImGui 中实现，覆盖较完整的游戏 UI 状态机。
 - 数据加载链路：JSON 配置加载、校验、结构化为运行时数据，并与 C++ 子系统保持清晰分工。
 - 音频与资源 fallback：占位音频、图标和字体通过统一路径解析，缺失资源不会阻断玩法运行。
@@ -56,8 +62,8 @@ Brotato3D 的意义不只是“复刻一个玩法”，而是提供一个高频�
 | 主状态机 | `Brotato3DGameInstance.cpp/.hpp` | 生命周期、状态切换、场景重建、存档、子系统编排 |
 | 玩家 | `Brotato3DPlayerSystem.cpp`, `Brotato3DPlayerRigVisual.cpp` | 移动、Dash、受伤、属性应用、角色初始化；主角 ScadRig 动画图与手持武器 |
 | 武器 / 子弹 | `Brotato3DProjectileSystem.cpp` | 自动瞄准、开火、命中、暴击、爆炸、激光、武器合并 |
-| 敌人 | `Brotato3DEnemySystem.cpp`, `Brotato3DZombieVisual.cpp` | 刷怪、追击、远程、冲锋、自爆、治疗、迫击炮、长枪、Boss、尸群挤压；僵尸 rig 的动画与断肢 |
-| 断肢 / 血 | `Brotato3DGoreSystem.cpp` | 按血量断肢、爬行、血泊与血块 |
+| 敌人 | `Brotato3DEnemySystem.cpp`, `Brotato3DZombieVisual.cpp` | 刷怪、追击、远程、冲锋、自爆、治疗、迫击炮、长枪、Boss、机群挤压；敌机 rig 的动画与断肢 |
+| 机械解体 | `Brotato3DGoreSystem.cpp` | 按血量断肢、爬行、冷却液与装甲碎片 |
 | 阻挡 / 寻路 | `Brotato3DArenaNav.cpp`, `Brotato3DArenaSystem.cpp` | 从场景提取建筑占地、碰撞、流场绕障、视线、遮挡物淡化 |
 | 验证 | `Brotato3DValidation.cpp` | `brotato3d.validation.*` cvar 与 `game.*` agent 查询 |
 | 波次 | `Brotato3DWaveSystem.cpp/.hpp` | Active / DuskSurge / Intermission / Victory 状态机 |
@@ -74,7 +80,7 @@ Brotato3D 的意义不只是“复刻一个玩法”，而是提供一个高频�
 | --- | --- |
 | `characters.json` | 角色、起手武器、起始属性 |
 | `weapons.json` | 武器伤害、射速、射程、弹丸、爆炸、激光、击退 |
-| `enemies.json` | 敌人 HP、速度、伤害、僵尸外形（`rig` / `rigScale` / `body` / `tints`）、断肢规则、掉落和 AI 子能力 |
+| `enemies.json` | 敌人 HP、速度、伤害、敌机外形（`rig` / `rigScale` / `body` / `tints`）、断肢规则、掉落和 AI 子能力 |
 | `waves.json` | 波次时长、刷怪表、黄昏潮倍率、撤离参数、Boss 波 |
 | `upgrades.json` | 升级三选一卡池 |
 | `shop_items.json` | 商店属性卡、武器卡、被动 Item 入口 |

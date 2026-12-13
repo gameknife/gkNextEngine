@@ -192,6 +192,7 @@ namespace Brotato3D
 
             FWeaponDef def{};
             def.name = weaponJson.value("name", weaponId);
+            def.description = weaponJson.value("description", "");
             def.damage = weaponJson.value("damage", 1);
             def.atkSpeedHz = weaponJson.value("atkSpeedHz", 1.0f);
             def.rangeMeters = weaponJson.value("rangeMeters", 1.0f);

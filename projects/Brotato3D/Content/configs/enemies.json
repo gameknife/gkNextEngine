@@ -1,43 +1,92 @@
 {
   "enemies": {
     "rat": {
-      "name": "Walker",
+      "name": "巡检机",
       "rig": "walker",
       "rigScale": 1.0,
-      "body": [0.32, 1.75],
-      "tints": [[0.36, 0.47, 0.62], [0.66, 0.56, 0.3], [0.6, 0.3, 0.26], [0.48, 0.5, 0.5], [0.3, 0.52, 0.48], [0.62, 0.44, 0.56]],
+      "body": [
+        0.32,
+        1.75
+      ],
+      "tints": [
+        [
+          0.16,
+          0.21,
+          0.25
+        ],
+        [
+          0.31,
+          0.35,
+          0.38
+        ],
+        [
+          0.25,
+          0.18,
+          0.13
+        ]
+      ],
       "hp": 18,
       "moveSpeed": 2.6,
       "contactDamage": 4,
-      "size": [0.45, 0.45, 0.45],
-      "color": [0.65, 0.45, 0.25],
+      "size": [
+        0.45,
+        0.45,
+        0.45
+      ],
+      "color": [
+        0.65,
+        0.45,
+        0.25
+      ],
       "xpDrop": 1,
       "materialDrop": 1
     },
     "tank": {
-      "name": "Brute",
+      "name": "重载压机",
       "rig": "brute",
       "rigScale": 1.42,
-      "body": [0.5, 2.45],
+      "body": [
+        0.5,
+        2.45
+      ],
       "canCrawl": false,
       "hp": 80,
       "moveSpeed": 1.6,
       "contactDamage": 12,
-      "size": [0.85, 0.9, 0.85],
-      "color": [0.55, 0.15, 0.2],
+      "size": [
+        0.85,
+        0.9,
+        0.85
+      ],
+      "color": [
+        0.55,
+        0.15,
+        0.2
+      ],
       "xpDrop": 5,
       "materialDrop": 4
     },
     "spitter": {
-      "name": "Spitter",
+      "name": "电弧机",
       "rig": "spitter",
       "rigScale": 1.0,
-      "body": [0.32, 1.75],
+      "body": [
+        0.32,
+        1.75
+      ],
       "hp": 24,
       "moveSpeed": 2.2,
       "contactDamage": 6,
-      "size": [0.55, 0.55, 0.55],
-      "color": [0.3, 0.65, 0.45],
+      "size": [
+        0.55,
+        0.55,
+        0.55
+      ],
+      "color": [
+        0.3,
+        0.65,
+        0.45
+      ],
       "xpDrop": 2,
       "materialDrop": 2,
       "kitingDistance": 4.5,
@@ -45,23 +94,49 @@
         "projectileDamage": 5,
         "projectileSpeed": 8.0,
         "projectileLifetimeMs": 1200,
-        "projectileColor": [0.3, 0.95, 0.2],
+        "projectileColor": [
+          0.3,
+          0.95,
+          0.2
+        ],
         "projectileSize": 0.18,
         "fireIntervalMs": 1800,
         "preferredDistance": 4.5
       }
     },
     "charger": {
-      "name": "Runner",
+      "name": "追索机",
       "rig": "runner",
       "rigScale": 1.0,
-      "body": [0.32, 1.75],
-      "tints": [[0.8, 0.36, 0.16], [0.72, 0.22, 0.22], [0.84, 0.62, 0.18]],
+      "body": [
+        0.32,
+        1.75
+      ],
+      "tints": [
+        [
+          0.64,
+          0.105,
+          0.02
+        ],
+        [
+          0.46,
+          0.19,
+          0.05
+        ]
+      ],
       "hp": 42,
       "moveSpeed": 1.4,
       "contactDamage": 7,
-      "size": [0.65, 0.65, 0.65],
-      "color": [0.75, 0.35, 0.2],
+      "size": [
+        0.65,
+        0.65,
+        0.65
+      ],
+      "color": [
+        0.75,
+        0.35,
+        0.2
+      ],
       "xpDrop": 3,
       "materialDrop": 3,
       "charge": {
@@ -73,17 +148,39 @@
       }
     },
     "lance_charger": {
-      "name": "Linebacker",
+      "name": "清障机",
       "rig": "linebacker",
       "rigScale": 1.12,
-      "body": [0.38, 1.95],
-      "tints": [[0.92, 0.48, 0.1], [0.2, 0.36, 0.72]],
+      "body": [
+        0.38,
+        1.95
+      ],
+      "tints": [
+        [
+          0.64,
+          0.105,
+          0.02
+        ],
+        [
+          0.46,
+          0.19,
+          0.05
+        ]
+      ],
       "canCrawl": false,
       "hp": 90,
       "moveSpeed": 1.6,
       "contactDamage": 6,
-      "size": [0.55, 0.9, 0.55],
-      "color": [0.95, 0.5, 0.1],
+      "size": [
+        0.55,
+        0.9,
+        0.55
+      ],
+      "color": [
+        0.95,
+        0.5,
+        0.1
+      ],
       "xpDrop": 4,
       "materialDrop": 3,
       "lance": {
@@ -97,17 +194,39 @@
       }
     },
     "bomber": {
-      "name": "Bloater",
+      "name": "过载储能机",
       "rig": "bloater",
       "rigScale": 1.08,
-      "body": [0.42, 1.85],
-      "tints": [[0.74, 0.26, 0.2]],
+      "body": [
+        0.42,
+        1.85
+      ],
+      "tints": [
+        [
+          0.64,
+          0.105,
+          0.02
+        ],
+        [
+          0.46,
+          0.19,
+          0.05
+        ]
+      ],
       "canLoseLimbs": false,
       "hp": 30,
       "moveSpeed": 2.4,
       "contactDamage": 4,
-      "size": [0.6, 0.6, 0.6],
-      "color": [0.85, 0.25, 0.18],
+      "size": [
+        0.6,
+        0.6,
+        0.6
+      ],
+      "color": [
+        0.85,
+        0.25,
+        0.18
+      ],
       "xpDrop": 2,
       "materialDrop": 2,
       "bomb": {
@@ -118,15 +237,26 @@
       }
     },
     "shaman": {
-      "name": "Witch",
+      "name": "蜂群中继机",
       "rig": "witch",
       "rigScale": 1.05,
-      "body": [0.32, 1.85],
+      "body": [
+        0.32,
+        1.85
+      ],
       "hp": 32,
       "moveSpeed": 1.0,
       "contactDamage": 3,
-      "size": [0.55, 0.75, 0.55],
-      "color": [0.55, 0.25, 0.85],
+      "size": [
+        0.55,
+        0.75,
+        0.55
+      ],
+      "color": [
+        0.55,
+        0.25,
+        0.85
+      ],
       "xpDrop": 4,
       "materialDrop": 4,
       "heal": {
@@ -136,16 +266,27 @@
       }
     },
     "mortar_tank": {
-      "name": "Hurler",
+      "name": "投送机",
       "rig": "hurler",
       "rigScale": 1.6,
-      "body": [0.6, 2.75],
+      "body": [
+        0.6,
+        2.75
+      ],
       "canCrawl": false,
       "hp": 360,
       "moveSpeed": 0.9,
       "contactDamage": 8,
-      "size": [1.0, 1.1, 1.0],
-      "color": [0.3, 0.3, 0.42],
+      "size": [
+        1.0,
+        1.1,
+        1.0
+      ],
+      "color": [
+        0.3,
+        0.3,
+        0.42
+      ],
       "xpDrop": 8,
       "materialDrop": 5,
       "kitingDistance": 7.5,
@@ -161,17 +302,28 @@
       }
     },
     "boss_warden": {
-      "name": "Warden",
+      "name": "主控守卫",
       "rig": "warden",
       "rigScale": 2.3,
-      "body": [0.9, 3.95],
+      "body": [
+        0.9,
+        3.95
+      ],
       "canCrawl": false,
       "canLoseLimbs": false,
       "hp": 8000,
       "moveSpeed": 1.2,
       "contactDamage": 18,
-      "size": [1.6, 2.0, 1.6],
-      "color": [0.55, 0.1, 0.1],
+      "size": [
+        1.6,
+        2.0,
+        1.6
+      ],
+      "color": [
+        0.55,
+        0.1,
+        0.1
+      ],
       "xpDrop": 0,
       "materialDrop": 0,
       "boss": {
@@ -183,7 +335,11 @@
         "projectileDamage": 12,
         "projectileSpeed": 7.0,
         "projectileLifetimeMs": 1600,
-        "projectileColor": [1.0, 0.2, 0.1],
+        "projectileColor": [
+          1.0,
+          0.2,
+          0.1
+        ],
         "projectileSize": 0.24,
         "fireIntervalMs": 2200,
         "preferredDistance": 5.5

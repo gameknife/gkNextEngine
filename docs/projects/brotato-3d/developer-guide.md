@@ -3,7 +3,7 @@ title: Brotato3D 开发者指南
 category: project
 status: 现行
 owner: docs
-last_updated: 2026-11-15
+last_updated: 2026-12-13
 ---
 
 # Brotato3D 开发者指南
@@ -22,8 +22,7 @@ Brotato3D 是一款 **C++ 原生** 子应用（不是脚本游戏），位于：
 | --- | --- |
 | [src/Application/Game/Brotato3D/](../../../src/Application/Game/Brotato3D) | 全部 C++ 源码（32 个 cpp/hpp） |
 | [projects/Brotato3D/Content/configs/](../../../projects/Brotato3D/Content/configs) | 9 个 JSON 配置（敌人/武器/角色/波次/物品/商店/升级/场景/i18n）。属于 Brotato3D 游戏工程（`projects/Brotato3D/`，C# 版 `Brotato3DCSharp` 读同一份），运行时副本在 `assets/projects/Brotato3D/Content/configs/` |
-| `assets/sounds/brotato3d/` · `assets/textures/brotato3d/` | 官方 SFX 与 UI 图标，打包进 `assets/paks/brotato3d.pak` 运行时挂载 |
-| `assets/_placeholder/brotato/` | 仍待替换的占位 BGM / 字体 / HUD·菜单图（Brotato 参考素材，**不可分发**） |
+| `projects/Brotato3D/Content/audio/` · `Content/icons/` | 原生版合成音频和像素图标 |
 
 **一切玩法数值都通过 JSON 配置驱动**，C++ 只实现**机制（mechanics）**，例如"什么是 charge 冲撞"，而具体冲撞距离、冷却、伤害倍率全在 JSON 里。新增数据通常无需改 C++；只有新增**新机制**（例如全新的怪物 AI 类型）才需要改 C++。
 
@@ -43,7 +42,7 @@ Brotato3D 是一款 **C++ 原生** 子应用（不是脚本游戏），位于：
 | 数据加载 | [Brotato3DDataLoader.cpp](../../../src/Application/Game/Brotato3D/Brotato3DDataLoader.cpp) | 所有 JSON → 内存结构体 |
 | UI / HUD | [Brotato3DUI.cpp](../../../src/Application/Game/Brotato3D/Brotato3DUI.cpp) | ImGui 主菜单、HUD、升级/商店/结算面板 |
 | 音频 | [Brotato3DAudio.hpp](../../../src/Application/Game/Brotato3D/Brotato3DAudio.hpp) | 全部 SFX/BGM 通道集中在此 header（inline 函数） |
-| 资源路径 | [Brotato3DAssetPaths.hpp](../../../src/Application/Game/Brotato3D/Brotato3DAssetPaths.hpp) | `assets/_placeholder/brotato/` 解析 |
+| 资源路径 | [Brotato3DAssetPaths.hpp](../../../src/Application/Game/Brotato3D/Brotato3DAssetPaths.hpp) | 游戏工程音频和图标路径 |
 
 ### 1.2 核心数据结构（在 [Brotato3DDataLoader.hpp](../../../src/Application/Game/Brotato3D/Brotato3DDataLoader.hpp) 定义）
 
@@ -86,9 +85,9 @@ Idle → Active → (waveTimeRemainingSec → 0) → DuskSurge → (玩家进入
 ```
 
 - **DuskSurge（黄昏潮）**：刷怪间隔 / `duskSpawnMultiplier`，并且**无视 spawn count 上限**（无限刷），直到玩家走进撤离车区域累计 `extractionRequiredSec` 秒。
-- **撤离巴士**：每波黄昏开始时，幸存者巴士（`brotato_vehicles.scad` 的 `bone_veh_bus`）从屏幕上方或左右两侧
+- **撤离接驳车**：每波黄昏开始时，极地接驳车（`brotato_vehicles.scad` 的 `bone_veh_bus`）从屏幕上方或左右两侧
   驶入，停在玩家侧前方一个车道外，车门那一侧朝向玩家。撤离区是**车门外**半径 `extractionRadiusM` 的圈（不是车身中心），
-  巴士停稳后才开始计时；车顶灯把车门照亮。巴士开进来时会碾碎车道上的僵尸（Boss 除外）。停稳后车身是障碍，挡玩家、
+  接驳车停稳后才开始计时；车顶灯把车门照亮。接驳车开进来时会碾碎车道上的机械单位（Boss 除外）。停稳后车身是障碍，挡玩家、
   敌人和敌方子弹。
 - **Intermission**：固定 5 秒倒计时（写死在 `EnterShop()`），同时弹出商店面板。
 
@@ -153,7 +152,7 @@ crit   = round(damage * critMultiplier) when rng < (critChancePct + weapon.critC
 
 | 字段 | 含义 |
 | --- | --- |
-| `rig` | 僵尸外形：`assets/scad/characters/brotato_zombie_<rig>.scad`（walker / brute / spitter / runner / linebacker / bloater / witch / hurler / warden） |
+| `rig` | 机体外形：`assets/scad/characters/brotato_zombie_<rig>.scad`（walker / brute / spitter / runner / linebacker / bloater / witch / hurler / warden） |
 | `rigScale` | 整只放大倍数（Brute 1.42、Boss 2.3）；步频按缩放后的步幅自动匹配 |
 | `body` | `[半径, 身高]`（米）：C++ 版的碰撞半径、受击高度、血条锚点都按它算 |
 | `tints` | 衣服颜色池，每次刷出随机取一个（只影响 kit 里标了 `bz_TINT()` 的衬衫/帽衫部分） |
@@ -192,20 +191,20 @@ crit   = round(damage * critMultiplier) when rng < (critChancePct + weapon.critC
 
 **让新敌人出场**：在 [waves.json](../../../projects/Brotato3D/Content/configs/waves.json) 对应波次的 `spawns` 数组里加 `{"enemyId":"slime","count":N,"intervalMs":M}`。
 
-**视觉**：敌人是人形僵尸 ScadRig（[Brotato3DZombieVisual.cpp](../../../src/Application/Game/Brotato3D/Brotato3DZombieVisual.cpp)）。
+**视觉**：敌人是双足机械单位 ScadRig（[Brotato3DZombieVisual.cpp](../../../src/Application/Game/Brotato3D/Brotato3DZombieVisual.cpp)）。
 命中白闪、预警红闪、Boss 二阶段暴怒色由运行时按部件生成，**不需要**自己写材质。新外形的做法：在
-[`kit_bzombie.scad`](../../../assets/scad/lib/kit_bzombie.scad) 的 `bz_spec()` 里加一个变体（体型、肤色、服装、发型），
+[`kit_bzombie.scad`](../../../assets/scad/lib/kit_bzombie.scad) 的 `bz_trim(v)` 和 `bz_part_*` 里定义机型配色与结构，
 复制任一 `brotato_zombie_*.scad`（骨骼树别改：动作是从 walker 按骨骼名借来的），把 `V = "..."` 换成新变体名，
 JSON 里 `"rig"` 指过去。`gkNextUnitTests "[Brotato3D]"` 会检查新文件的骨架和 walker 一致。
 
 **表现层规则**（C++ 版）：
-- 每次命中：躯干按弹道方向 flinch，喷血；单发伤害 ≥ 1/4 血条或暴击 → 踉跄动作（Boss 除外）。
+- 每次命中：躯干按弹道方向 flinch，飞出装甲碎片；单发伤害 ≥ 1/4 血条或暴击 → 踉跄动作（Boss 除外）。
 - 每掉 1/3 血条断一肢，真实的那段肢体按弹道飞出、落地；断腿后改为爬行（`canCrawl`）。
 - 死法：普通击杀按受击方向前扑/后仰倒地；暴击击杀爆头；单发过量伤害（≥ 75% 血条）、爆炸、Boss、
-  被撤离巴士撞上 → 全身解体。尸体留 3.6 秒后沉入地面（同屏尸体超过 70 具时缩短到 1.3 秒）。
-- 设置面板"断肢与血迹"可关闭全部断肢、血迹和血块。
+  被撤离接驳车撞上 → 全身解体。残骸留 3.6 秒后沉入地面（同屏残骸超过 70 具时缩短到 1.3 秒）。
+- 设置面板"机械解体与冷却液"可关闭全部解体、冷却液和碎片。
 
-**HUD 图标**（可选）：放置 `assets/textures/brotato3d/icons/enemies/<enemyId>.png`。文件不存在不会报错，只是 HUD 不显示。
+**HUD 图标**（可选）：放置 `projects/Brotato3D/Content/icons/enemies/<enemyId>.png`。文件不存在不会报错，只是 HUD 不显示。
 
 ### 3.2 新增 / 调整一把武器
 
@@ -215,6 +214,7 @@ JSON 里 `"rig"` 指过去。`gkNextUnitTests "[Brotato3D]"` 会检查新文件�
 
 | 字段 | 含义 | 备注 |
 | --- | --- | --- |
+| `description` | 武器简述 | 选角悬停、挂载栏和整备界面共用 |
 | `damage` | 单发伤害 | 受 `damagePct` `damageFlat` 加成 |
 | `atkSpeedHz` | 每秒射击数 | 受 `atkSpeedPct` 加成 |
 | `rangeMeters` | 最大锁敌距离 | 受 `rangePct` 加成 |
@@ -280,7 +280,7 @@ JSON 里 `"rig"` 指过去。`gkNextUnitTests "[Brotato3D]"` 会检查新文件�
 
 `startStats` 字段集合见 [`ReadPlayerStats`](../../../src/Application/Game/Brotato3D/Brotato3DDataLoader.cpp)。`color` 同时用于主角夹克（`brotato_survivor.scad` 里的 `ROLECOLOR` 部分）、Dash 拖尾、玩家受伤碎块色。
 
-可选：`assets/textures/brotato3d/icons/characters/<id>.png` 用于角色选择面板。
+可选：`projects/Brotato3D/Content/icons/characters/<id>.png` 用于角色选择面板。
 
 ### 3.4 新增升级卡（每级 3 选 1）
 
@@ -331,7 +331,7 @@ JSON 里 `"rig"` 指过去。`gkNextUnitTests "[Brotato3D]"` 会检查新文件�
 }
 ```
 
-如果只是改数值（如把吸血鬼之牙的回血从 1 改成 2），改 JSON 即可。
+如果只是改数值（如把余热回收器的回血从 1 改成 2），改 JSON 即可。
 
 ### 3.7 新增 / 调整波次
 
@@ -360,37 +360,22 @@ JSON 里 `"rig"` 指过去。`gkNextUnitTests "[Brotato3D]"` 会检查新文件�
 
 文件：[arenas.json](../../../projects/Brotato3D/Content/configs/arenas.json)
 
-`scene`: 固定 SCAD 场景路径，当前场景位于 `assets/scad/source/brotato3d/`，统一复用 `kit_deadly.scad` 末日素材。
+`scene`: 固定 SCAD 场景路径，当前场景位于 `assets/scad/source/brotato3d/`，统一复用 `surface_city.scad` 和 `kit_wandering.scad` 的极地城市构件。
 `halfExtent`: `[halfX, halfZ]`，玩家和敌人的活动范围；SCAD 布景可以延伸到范围外作为远景。
 `baseGroundColor` / `borderColor`: 角色选择界面的场景色板，不参与生成场景几何。
 HUD 中的相机始终俯视玩家头顶，跟随有一个 `CameraFollowSharpness=8.0` 的 lerp（[Brotato3DGameInstance.cpp:26](../../../src/Application/Game/Brotato3D/Brotato3DGameInstance.cpp)）。
 
-> 角色选择界面可在小型城镇、公路郊外、沙漠荒野之间切换，选择后会立即加载对应 SCAD 场景。
+> 角色选择界面可在北区升降站、断裂高架、供能环路之间切换，选择后会立即加载对应 SCAD 场景。
 
 ---
 
 ## 4. 资产组织
 
-### 4.1 官方资产与占位资产
+### 4.1 地表断联资产
 
-[Brotato3DAssetPaths.hpp](../../../src/Application/Game/Brotato3D/Brotato3DAssetPaths.hpp) 分两类：
+原生版通过 `Brotato3D::Assets::Sfx` 读取 `projects/Brotato3D/Content/audio/` 下的合成音效和三首循环音乐。图标由 `Assets::Icon(category, id)` 映射到 `Content/icons/<category>/<id>.png`。构建会将整个 Content 目录同步到运行时的 `assets/projects/Brotato3D/`。菜单由 ImGui 绘制，字体使用引擎自带的 DroidSansFallback。
 
-- **`Brotato3D::Assets`（官方，可分发）**：SFX 与 UI 图标，落在 `assets/sounds/brotato3d/` 与 `assets/textures/brotato3d/`，打包进 `assets/paks/brotato3d.pak`（重建见 [`tools/brotato3d-pak/README.md`](../../../tools/brotato3d-pak/README.md)）。返回的是工程根相对路径，由引擎 package file system 负责 pak 查找与磁盘 fallback。
-- **`Brotato3D::PlaceholderAssets`（仍待替换，不可分发）**：BGM / 字体 / HUD·菜单图，仍来自 **Brotato 原版引用资源** `assets/_placeholder/brotato/`，仅供本地开发，**严禁随版本分发**。`Resolve()` 支持运行时根目录与仓库根目录两种 fallback；缺失资源静默跳过（字体会 fallback 到引擎自带字体）。
-
-启动日志若出现 `[PLACEHOLDER ASSETS] Brotato vendor reference assets detected — DO NOT DISTRIBUTE`，说明检测到占位素材，打包前请移除 `assets/_placeholder/brotato/`。
-
-### 4.2 资产路径 API
-
-| API | 路径模板 | 类别 |
-| --- | --- | --- |
-| `Assets::Sfx("xxx.wav")` | `assets/sounds/brotato3d/sfx/xxx.wav` | 官方（pak） |
-| `Assets::Icon("enemies", "rat")` | `assets/textures/brotato3d/icons/enemies/rat.png` | 官方（pak） |
-| `PlaceholderAssets::Bgm("battle.mp3")` | `assets/_placeholder/brotato/audio/bgm/battle.mp3` | 占位 |
-| `PlaceholderAssets::Font("xxx.ttf")` | `assets/_placeholder/brotato/fonts/xxx.ttf` | 占位 |
-| `PlaceholderAssets::Hud/Menu("xxx.png")` | `assets/_placeholder/brotato/ui/hud · menu/...` | 占位 |
-
-### 4.3 关键音效约定
+### 4.2 关键音效约定
 
 [Brotato3DAudio.hpp](../../../src/Application/Game/Brotato3D/Brotato3DAudio.hpp) 是**唯一**音频入口；UI / 玩法代码只调用 `PlayWeaponFireSfx`、`PlayHitSfx`、`PlayShopBuySfx` 等 inline 函数。新增武器/敌人想加音效，扩这个文件即可。
 
@@ -399,8 +384,8 @@ HUD 中的相机始终俯视玩家头顶，跟随有一个 `CameraFollowSharpnes
 | `PlayWeaponFireSfx(weaponId)` | `fire_<weaponId>_NN.wav`（多个则随机） |
 | `PlayHitSfx(damage, isCrit)` | `hit_normal_NN.wav` / `hit_crit_NN.wav` |
 | `PlayEnemyDeathSfx(name)` | `enemy_die_boss/tank/small_NN.wav` |
-| `PlayPickupXpSfx` `PlayPickupMaterialSfx` | `pickup_xp_NN.ogg` / `pickup_material.wav` |
-| `StartBgm("calm/battle/boss")` | `bgm_<cue>.mp3` |
+| `PlayPickupXpSfx` `PlayPickupMaterialSfx` | `pickup_xp_NN.wav` / `pickup_material.wav` |
+| `StartBgm("calm/battle/boss")` | `bgm_<cue>.wav` |
 
 `MasterDifficulty` (默认 1.0) 是个全局难度乘子（写在 [Brotato3DAudio.hpp:16](../../../src/Application/Game/Brotato3D/Brotato3DAudio.hpp)，但作用于敌人接触/迫击炮伤害，[Brotato3DEnemySystem.cpp:301](../../../src/Application/Game/Brotato3D/Brotato3DEnemySystem.cpp))。可作为 cheat / 难度模式开关。
 

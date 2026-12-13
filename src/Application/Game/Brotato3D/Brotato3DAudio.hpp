@@ -12,7 +12,7 @@ namespace Brotato3D
     inline float SfxVolume = 0.7f;
     inline float MusicVolume = 0.5f;
     inline bool ScreenShakeEnabled = true;
-    inline bool GoreEnabled = true;   // dismemberment + blood (settings toggle)
+    inline bool GoreEnabled = true;   // mechanical damage + coolant (settings toggle)
     inline bool FadeOccluders = true; // dither out what stands between the camera and the player
     inline bool ShowEnemyHpBars = true;
     inline float MasterDifficulty = 1.0f;
@@ -113,8 +113,8 @@ namespace Brotato3D
     inline void PlayPickupXpSfx()
     {
         PlayBrotatoSfxVariant({
-                           Assets::Sfx("pickup_xp_01.ogg"),
-                           Assets::Sfx("pickup_xp_02.ogg"),
+                           Assets::Sfx("pickup_xp_01.wav"),
+                           Assets::Sfx("pickup_xp_02.wav"),
                        },
                        0.6f,
                        45);
@@ -229,7 +229,7 @@ namespace Brotato3D
 
     inline void StartBgm(const std::string& trackName)
     {
-        const std::string path = PlaceholderAssets::Bgm(fmt::format("bgm_{}.mp3", trackName));
+        const std::string path = Assets::Sfx(fmt::format("bgm_{}.wav", trackName));
         if (NextEngine* engine = NextEngine::GetInstance())
         {
             if (NextAudio* audio = engine->GetAudio())

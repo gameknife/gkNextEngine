@@ -27,7 +27,7 @@ namespace
     constexpr float BusLightRadius = 7.0f;
     constexpr float BusLightHeight = 4.2f;
     constexpr float SegmentEpsilon = 0.0001f;
-    constexpr float NightSkyIntensity = 7.0f;   // dark enough to read as night, light enough to fight in
+    constexpr float NightSkyIntensity = 10.0f;   // dark enough to read as night, light enough to fight in
     constexpr float DaySkyIntensity = 30.0f;
     constexpr float DaySunIntensity = 360.0f;
     constexpr float SunRotationPerSecond = 0.0035f;
@@ -274,10 +274,10 @@ void Brotato3DGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<Asset
         FEnemyVisualResource visual{};
         visual.modelId = static_cast<uint32_t>(models.size() - 1);
         // The box is only the hidden proxy of the kinematic push body; the zombie itself is a
-        // ScadRig. These two are what flies off it when hit: flesh in the type's colour, and gore.
-        const glm::vec3 flesh = glm::mix(def.color, glm::vec3(0.62f, 0.06f, 0.05f), 0.55f);
-        visual.materialId = Assets::SceneBuilder::AddLambertianMaterial(materials, flesh);
-        visual.darkMaterialId = Assets::SceneBuilder::AddLambertianMaterial(materials, flesh * 0.45f);
+        // ScadRig. These two are what flies off it when hit: painted panels and dark chassis fragments.
+        const glm::vec3 panelColor = glm::mix(def.color, glm::vec3(0.21f, 0.29f, 0.38f), 0.55f);
+        visual.materialId = Assets::SceneBuilder::AddLambertianMaterial(materials, panelColor);
+        visual.darkMaterialId = Assets::SceneBuilder::AddLambertianMaterial(materials, panelColor * 0.45f);
         visual.hitFlashMaterialId = Assets::SceneBuilder::AddLambertianMaterial(materials, glm::vec3(1.0f));
         visual.warningMaterialId = Assets::SceneBuilder::AddLambertianMaterial(materials, glm::vec3(1.0f, 0.08f, 0.06f));
         visual.phase2MaterialId = Assets::SceneBuilder::AddLambertianMaterial(materials, glm::vec3(0.95f, 0.20f, 0.10f));
@@ -350,7 +350,6 @@ void Brotato3DGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<Asset
     BuildArenaWallBodies();
     BuildKinematicCollisionBodies(models, materials, nodes);
 
-    sceneReady_ = true;
     if (appState_ == Brotato3D::EAppState::MainMenu || appState_ == Brotato3D::EAppState::CharacterSelect)
     {
         Assets::NodeUtils::SetVisible(player_.bodyNode, false);
@@ -947,7 +946,7 @@ void Brotato3DGameInstance::BeginWaveBanner()
     const bool bossWave = waveDef && waveDef->bgmCue == "boss";
     Brotato3D::PlayWaveStartSfx(waveIndex);
     Brotato3D::StartBgm(waveDef ? waveDef->bgmCue : std::string("calm"));
-    waveBannerText_ = bossWave ? "BOSS INCOMING" : fmt::format("WAVE {} / {}", waveIndex + 1, waveCount);
+    waveBannerText_ = bossWave ? "AI  /  OVERSEER" : fmt::format("WAVE {} / {}", waveIndex + 1, waveCount);
     waveBannerMs_ = 1000.0f;
     if (bossWave)
     {
@@ -971,7 +970,7 @@ void Brotato3DGameInstance::ApplyLightingSettings()
     envSettings.SunElevation = glm::radians(38.0f + 14.0f * sunArc);
     envSettings.SunIntensity = DaySunIntensity * daylight;
     envSettings.SunColor = glm::mix(glm::vec3(1.0f, 0.72f, 0.48f),
-                                    glm::vec3(1.0f, 0.94f, 0.82f),
+                                    glm::vec3(0.82f, 0.92f, 1.0f),
                                     daylight);
 }
 

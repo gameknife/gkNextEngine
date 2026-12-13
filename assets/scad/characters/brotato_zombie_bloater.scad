@@ -1,11 +1,4 @@
-// ============================================================================
-// brotato_zombie_bloater.scad - Brotato3D zombie: a distended gut that bursts next to you (enemy id "bomber").
-//
-// Geometry comes from lib/kit_bzombie.scad (variant "bloater"); the bone tree below
-// is the shared Brotato3D zombie skeleton.
-// No clips here: they are adopted from brotato_zombie_walker.scad at load time.
-// ============================================================================
-
+// N-017 autonomous maintenance unit. Shared pivots and animation donor.
 use <../lib/kit_bzombie.scad>
 
 $fn = 8;

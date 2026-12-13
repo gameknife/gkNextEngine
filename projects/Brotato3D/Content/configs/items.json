@@ -2,8 +2,8 @@
   "items": [
     {
       "id": "vampire_fang",
-      "name": "吸血鬼之牙",
-      "description": "每次击杀回 1 HP",
+      "name": "余热回收器",
+      "description": "每次摧毁敌机恢复 1 生命",
       "trigger": "on_kill",
       "effect": "heal",
       "value": 1,
@@ -13,8 +13,8 @@
     },
     {
       "id": "regen_charm",
-      "name": "再生护符",
-      "description": "每 2 秒回 1 HP",
+      "name": "恒温内衬",
+      "description": "每 2 秒恢复 1 生命",
       "trigger": "on_tick",
       "effect": "heal_per_sec",
       "value": 0.5,
@@ -24,7 +24,7 @@
     },
     {
       "id": "magnet",
-      "name": "磁吸宝石",
+      "name": "磁力吊环",
       "description": "拾取半径 +60%",
       "trigger": "passive_stat",
       "effect": "stat_pickupRadiusPct",
@@ -35,8 +35,8 @@
     },
     {
       "id": "fury_core",
-      "name": "狂怒核心",
-      "description": "HP 低于 50% 时伤害 +30%",
+      "name": "应急超频板",
+      "description": "生命低于 50% 时伤害 +30%",
       "trigger": "low_hp_buff",
       "effect": "stat_damagePct",
       "value": 0.3,
@@ -47,8 +47,8 @@
     },
     {
       "id": "shrapnel",
-      "name": "碎片榴弹",
-      "description": "击杀有 25% 概率小爆炸",
+      "name": "连锁熔断器",
+      "description": "摧毁敌机时有 25% 概率引发小型爆炸",
       "trigger": "on_kill_chance",
       "effect": "explosion",
       "value": 0.25,
@@ -60,7 +60,7 @@
     },
     {
       "id": "speed_boots",
-      "name": "疾行靴",
+      "name": "助力踝关节",
       "description": "移速 +25%（永久）",
       "trigger": "passive_stat",
       "effect": "stat_moveSpeedPct",
@@ -85,7 +85,7 @@
     {
       "id": "spare_capacitor",
       "name": "备用电容",
-      "description": "Dash 技能豆上限 +1",
+      "description": "冲刺储能上限 +1",
       "trigger": "passive_stat",
       "effect": "stat_dashCharges",
       "value": 1,

@@ -54,20 +54,6 @@ namespace
         return handle.valid ? NextUI::ToImTextureId(handle.id) : EmptyTexture();
     }
 
-    ImTextureID LoadHudTexture(Brotato3DGameInstance& gameInstance, const std::string& relPath)
-    {
-        if (relPath.starts_with("panel_"))
-        {
-            return EmptyTexture();
-        }
-        return LoadUiTexture(gameInstance, Brotato3D::PlaceholderAssets::Hud(relPath));
-    }
-
-    ImTextureID LoadMenuTexture(Brotato3DGameInstance& gameInstance, const std::string& relPath)
-    {
-        return LoadUiTexture(gameInstance, Brotato3D::PlaceholderAssets::Menu(relPath));
-    }
-
     ImTextureID LoadIconTexture(Brotato3DGameInstance& gameInstance, const std::string& category, const std::string& id)
     {
         return LoadUiTexture(gameInstance, Brotato3D::Assets::Icon(category, id));
@@ -126,28 +112,22 @@ namespace
     using NextUI::Hud::DrawBar;
     using NextUI::Hud::DrawFullscreenDim;
     using NextUI::Hud::DrawImageContain;
-    using NextUI::Hud::DrawImageCover;
     using NextUI::Hud::DrawTexturedBar;
 
     void DrawPanel(ImDrawList* drawList,
-                   ImTextureID texture,
                    const ImVec2& min,
                    const ImVec2& max,
                    ImU32 fallbackColor,
                    float rounding,
-                   ImU32 tint = IM_COL32_WHITE,
-                   const ImVec2& textureSize = ImVec2(64.0f, 64.0f))
+                   ImU32 border = IM_COL32(65, 84, 99, 230))
     {
-        (void)texture;
-        (void)tint;
-        (void)textureSize;
         if (!drawList)
         {
             return;
         }
 
         drawList->AddRectFilled(min, max, fallbackColor, rounding);
-        drawList->AddRect(min, max, IM_COL32(0, 0, 0, 230), rounding, 0, 2.0f);
+        drawList->AddRect(min, max, border, rounding);
     }
 
     void DrawMaterialIcon(ImDrawList* drawList, const ImVec2& center, float radius, float scale)
@@ -292,7 +272,7 @@ namespace
         }
         if (enemyId == "lance_charger")
         {
-            return "charger";
+            return "lance_charger";
         }
         if (enemyId == "bomber")
         {
@@ -300,7 +280,7 @@ namespace
         }
         if (enemyId == "mortar_tank")
         {
-            return "tank";
+            return "mortar_tank";
         }
         if (enemyId == "shaman")
         {
@@ -359,6 +339,10 @@ namespace
         if (statKey == "critChancePct")
         {
             return "crit_chance";
+        }
+        if (statKey == "pickupRadiusPct")
+        {
+            return "range";
         }
         if (statKey == "rangePct")
         {
@@ -461,98 +445,64 @@ namespace
         }
     }
 
-    void DrawPlaceholderBadge(Brotato3DGameInstance& gameInstance)
+    // A layered polar skyline. Keep it independent of optional placeholder packs.
+    void DrawMenuBackdrop(float dimAlpha)
     {
-        if (!Utilities::FileHelper::IsAssetAvailable(Brotato3D::Assets::Sfx("fire_smg_01.wav")))
+        const auto* view = ImGui::GetMainViewport();
+        auto* draw = ImGui::GetBackgroundDrawList();
+        const auto pt = [view](float x, float y)
         {
-            return;
-        }
-
-        ImDrawList* drawList = ImGui::GetForegroundDrawList();
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        const float uiScale = GetUiScale(viewport);
-        const std::string text = "PLACEHOLDER ASSETS";
-        const ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
-        const ImVec2 padding(10.0f * uiScale, 6.0f * uiScale);
-        const ImVec2 max(viewport->Pos.x + viewport->Size.x - 12.0f * uiScale, viewport->Pos.y + 18.0f * uiScale);
-        const ImVec2 min(max.x - textSize.x - padding.x * 2.0f, max.y - textSize.y - padding.y * 2.0f);
-        drawList->AddRectFilled(min, max, IM_COL32(166, 28, 28, 185), 6.0f * uiScale);
-        drawList->AddRect(min, max, IM_COL32(255, 180, 180, 220), 6.0f * uiScale, 0, 1.5f * uiScale);
-        drawList->AddText(ImVec2(min.x + padding.x, min.y + padding.y), IM_COL32(255, 240, 240, 255), text.c_str());
-    }
-
-    void DrawMenuBackdrop(Brotato3DGameInstance& gameInstance, float dimAlpha)
-    {
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        ImDrawList* drawList = ImGui::GetBackgroundDrawList();
-        const float t = static_cast<float>(ImGui::GetTime());
-        const ImVec2 min = viewport->Pos;
-        const ImVec2 max(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y);
-        const ImVec2 viewportSize(viewport->Size.x, viewport->Size.y);
-
-        const std::string bgPath = Brotato3D::PlaceholderAssets::Menu("splash_bg.png");
-        const std::string mistBackPath = Brotato3D::PlaceholderAssets::Menu("splash_mist_back.png");
-        const std::string mistMidPath = Brotato3D::PlaceholderAssets::Menu("splash_mist_mid.png");
-        const std::string mistFrontPath = Brotato3D::PlaceholderAssets::Menu("splash_mist_front.png");
-        const std::string brotatoPath = Brotato3D::PlaceholderAssets::Menu("splash_brotato.png");
-        const std::string postPath = Brotato3D::PlaceholderAssets::Menu("splash_post.png");
-
-        const ImTextureID bg = LoadUiTexture(gameInstance, bgPath);
-        const ImTextureID mistBack = LoadUiTexture(gameInstance, mistBackPath);
-        const ImTextureID mistMid = LoadUiTexture(gameInstance, mistMidPath);
-        const ImTextureID mistFront = LoadUiTexture(gameInstance, mistFrontPath);
-        const ImTextureID brotato = LoadUiTexture(gameInstance, brotatoPath);
-        const ImTextureID post = LoadUiTexture(gameInstance, postPath);
-
-        if (bg)
-        {
-            DrawImageCover(drawList, bg, GetTexturePixelSize(gameInstance, bgPath), min, max);
-        }
-        else
-        {
-            drawList->AddRectFilled(min, max, IM_COL32(19, 22, 28, 255));
-        }
-
-        auto drawParallaxLayer = [drawList, &min, &viewportSize](ImTextureID texture,
-                                                                       const ImVec2& texSize,
-                                                                       float shiftX,
-                                                                       float shiftY,
-                                                                       ImU32 tint)
-        {
-            if (!texture)
-            {
-                return;
-            }
-            DrawImageCover(drawList,
-                           texture,
-                           texSize,
-                           ImVec2(min.x + shiftX, min.y + shiftY),
-                           ImVec2(min.x + shiftX + viewportSize.x, min.y + shiftY + viewportSize.y),
-                           tint);
+            return ImVec2(view->Pos.x + x * view->Size.x, view->Pos.y + y * view->Size.y);
         };
-
-        drawParallaxLayer(mistBack, GetTexturePixelSize(gameInstance, mistBackPath), std::sin(t * 0.17f) * 18.0f, 0.0f, IM_COL32(255, 255, 255, 160));
-        drawParallaxLayer(mistMid, GetTexturePixelSize(gameInstance, mistMidPath), std::sin(t * 0.23f) * 32.0f, 0.0f, IM_COL32(255, 255, 255, 180));
-        drawParallaxLayer(mistFront, GetTexturePixelSize(gameInstance, mistFrontPath), std::sin(t * 0.31f) * 54.0f, 0.0f, IM_COL32(255, 255, 255, 205));
-        if (brotato)
+        const ImU32 sky = IM_COL32(7, 19, 36, 255);
+        const ImU32 fog = IM_COL32(168, 204, 214, 255);
+        draw->AddRectFilledMultiColor(pt(0, 0), pt(1, 1), sky, sky, fog, fog);
+        for (int i = 1; i <= 32; ++i)
         {
-            const float h = viewport->Size.y * 0.74f;
-            const float w = h * 0.85f;
-            DrawImageContain(drawList,
-                             brotato,
-                             GetTexturePixelSize(gameInstance, brotatoPath),
-                             ImVec2(viewport->Pos.x + viewport->Size.x * 0.53f, viewport->Pos.y + viewport->Size.y * 0.18f),
-                             ImVec2(viewport->Pos.x + viewport->Size.x * 0.53f + w,
-                                    viewport->Pos.y + viewport->Size.y * 0.18f + h),
-                             0.0f,
-                             IM_COL32(255, 255, 255, 235));
+            const float w = i * 0.004f;
+            draw->AddQuadFilled(pt(0.72f - w, 0), pt(0.72f + w, 0), pt(0.74f + w * 0.2f, 0.43f),
+                                pt(0.70f - w * 0.2f, 0.43f), IM_COL32(73, 195, 255, 15));
         }
-
-        DrawFullscreenDim(viewport, dimAlpha);
-        if (post)
+        draw->AddRectFilled(pt(0.711f, 0), pt(0.729f, 0.43f), IM_COL32(212, 253, 255, 255));
+        for (int i = -4; i <= 4; ++i)
         {
-            DrawImageCover(drawList, post, GetTexturePixelSize(gameInstance, postPath), min, max, IM_COL32(255, 255, 255, 160));
+            const float x = 0.72f + i * 0.011f;
+            const float foot = 0.72f + i * 0.052f;
+            draw->AddQuadFilled(pt(x, 0.4f), pt(x + 0.01f, 0.4f), pt(foot + 0.045f, 0.79f),
+                                pt(foot - 0.03f, 0.79f), IM_COL32(31, 55, 73, 255));
+            draw->AddLine(pt(x, 0.4f), pt(foot, 0.79f), IM_COL32(120, 167, 185, 255), 3);
         }
+        for (int i = 0; i < 5; ++i)
+        {
+            const float y = 0.38f + i * 0.033f;
+            const float w = 0.052f + i * 0.009f;
+            draw->AddRectFilled(pt(0.72f - w, y), pt(0.72f + w, y + 0.025f), IM_COL32(16, 31, 48, 255));
+            draw->AddLine(pt(0.72f - w, y), pt(0.72f + w, y), IM_COL32(117, 221, 255, 255), 2);
+        }
+        for (int layer = 0; layer < 3; ++layer)
+        {
+            for (int i = 0; i < 42; ++i)
+            {
+                const float x = i * 0.025f - layer * 0.007f;
+                const float y = 0.56f + layer * 0.11f + ((i * i * 7 + layer * 13 + i) % 23) * 0.008f;
+                draw->AddRectFilled(pt(x, y), pt(x + 0.024f, 1), IM_COL32(42 - layer * 16, 65 - layer * 23, 83 - layer * 26, 255));
+                draw->AddLine(pt(x, y), pt(x + 0.024f, y), fog, 2);
+                for (int j = 1; j < 7; ++j)
+                {
+                    const float row = y + j * 0.016f;
+                    draw->AddLine(pt(x + 0.004f, row), pt(x + 0.02f, row),
+                                  (i * 7 + j) % 19 == 0 ? IM_COL32(255, 147, 48, 255) : IM_COL32(8, 22, 36, 150), 3);
+                }
+            }
+        }
+        const float time = static_cast<float>(ImGui::GetTime());
+        for (int i = 0; i < 480; ++i)
+        {
+            const float x = std::fmod(i * 0.618f + time * 0.018f, 1.0f);
+            const float y = std::fmod((i * i % 977) / 977.0f + time * (0.03f + (i % 5) * 0.007f), 1.0f);
+            draw->AddLine(pt(x, y), pt(x + 0.001f, y + 0.003f), IM_COL32(218, 246, 255, 145));
+        }
+        DrawFullscreenDim(view, dimAlpha);
     }
 
     int CountTierOneWeapons(const std::vector<Brotato3D::FWeaponRuntime>& weapons, const std::string& weaponId)
@@ -674,8 +624,7 @@ namespace Brotato3D
     {
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
         const float uiScale = GetUiScale(viewport);
-        DrawMenuBackdrop(gameInstance, 0.24f);
-        DrawPlaceholderBadge(gameInstance);
+        DrawMenuBackdrop(0.24f);
 
         ImGui::SetNextWindowPos(viewport->Pos, ImGuiCond_Always);
         ImGui::SetNextWindowSize(viewport->Size, ImGuiCond_Always);
@@ -684,28 +633,13 @@ namespace Brotato3D
                          ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoFocusOnAppearing);
         ImGui::SetWindowFontScale(uiScale);
         ImDrawList* drawList = ImGui::GetWindowDrawList();
-        const std::string logoPath = Brotato3D::PlaceholderAssets::Menu("logo.png");
-        const ImTextureID logo = LoadUiTexture(gameInstance, logoPath);
-        const ImTextureID panelTexture = LoadHudTexture(gameInstance, "panel_transparent.png");
         const ImVec2 panelMin(viewport->Pos.x + viewport->Size.x * 0.075f, viewport->Pos.y + viewport->Size.y * 0.15f);
-        const ImVec2 panelMax(panelMin.x + 488.0f * uiScale, panelMin.y + 628.0f * uiScale);
-        DrawPanel(drawList, panelTexture, panelMin, panelMax, IM_COL32(8, 12, 18, 230), 17.0f * uiScale, IM_COL32(78, 92, 110, 240));
+        const ImVec2 panelMax(panelMin.x + 364.0f * uiScale, panelMin.y + 500.0f * uiScale);
+        DrawPanel(drawList, panelMin, panelMax, IM_COL32(8, 12, 18, 230), 17.0f * uiScale, IM_COL32(78, 92, 110, 240));
         drawList->AddRect(panelMin, panelMax, IM_COL32(232, 182, 96, 110), 16.0f * uiScale, 0, 1.5f * uiScale);
 
-        if (logo)
         {
-            const ImVec2 logoMin(panelMin.x + 28.0f * uiScale, panelMin.y + 16.0f * uiScale);
-            DrawImageContain(drawList,
-                             logo,
-                             GetTexturePixelSize(gameInstance, logoPath),
-                             logoMin,
-                             ImVec2(logoMin.x + 416.0f * uiScale, logoMin.y + 148.0f * uiScale),
-                             0.0f,
-                             IM_COL32(255, 255, 255, 255));
-        }
-        else
-        {
-            const std::string title = "BROTATO 3D";
+            const std::string title = Tr(gameInstance, "main.title", "N-017");
             const float fontSize = 62.0f * uiScale;
             const ImVec2 textSize = CalcFontTextSize(gameInstance.GetBigFont(), fontSize, title);
             drawList->AddText(gameInstance.GetBigFont(),
@@ -719,13 +653,13 @@ namespace Brotato3D
                                     4.0f * uiScale);
         }
 
-        ImGui::SetCursorScreenPos(ImVec2(panelMin.x + 34.0f * uiScale, panelMin.y + 176.0f * uiScale));
+        ImGui::SetCursorScreenPos(ImVec2(panelMin.x + 34.0f * uiScale, panelMin.y + 132.0f * uiScale));
         ImGui::BeginGroup();
         ImGui::SetWindowFontScale(1.1f * uiScale);
         const std::string subtitle = Tr(gameInstance, "main.subtitle", "幸存 10 波");
         ImGui::TextColored(ImVec4(0.94f, 0.90f, 0.78f, 1.0f), "%s", subtitle.c_str());
         ImGui::SetWindowFontScale(uiScale);
-        ImGui::TextColored(ImVec4(0.88f, 0.79f, 0.55f, 1.0f), "%s", "P1-P10 playable build");
+        ImGui::TextColored(ImVec4(0.88f, 0.79f, 0.55f, 1.0f), "%s", Tr(gameInstance, "main.mission", "N-017").c_str());
         ImGui::Dummy(Scale(0.0f, 18.0f, uiScale));
         const Brotato3D::FBestRecord& bestRecord = gameInstance.GetBestRecord();
         const std::string bestText = TrFormat(gameInstance,
@@ -748,10 +682,10 @@ namespace Brotato3D
         }
         MaybePlayHoverSfx("main.start");
         ImGui::Dummy(Scale(0.0f, 8.0f, uiScale));
-        ImGui::BeginDisabled();
-        ImGui::Button(Tr(gameInstance, "main.continue", "继续上次").c_str(), buttonSize);
-        ImGui::EndDisabled();
-        ImGui::Dummy(Scale(0.0f, 8.0f, uiScale));
+        ImGui::PopStyleColor(3);
+        ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(36, 54, 70, 239));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(52, 84, 104, 255));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(23, 40, 58, 255));
         if (ImGui::Button(Tr(gameInstance, "main.settings", "设置").c_str(), buttonSize))
         {
             Brotato3D::PlayUiClickSfx();
@@ -775,8 +709,7 @@ namespace Brotato3D
     {
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
         const float uiScale = GetUiScale(viewport);
-        DrawMenuBackdrop(gameInstance, 0.34f);
-        DrawPlaceholderBadge(gameInstance);
+        DrawMenuBackdrop(0.34f);
 
         ImGui::SetNextWindowPos(viewport->Pos, ImGuiCond_Always);
         ImGui::SetNextWindowSize(viewport->Size, ImGuiCond_Always);
@@ -796,13 +729,14 @@ namespace Brotato3D
         ImGui::Text("%s", title.c_str());
         ImGui::SetWindowFontScale(uiScale);
 
+        ImGui::BeginDisabled(!gameInstance.IsArenaReady());
         const auto& characters = gameInstance.GetCharacterDefs();
         const float cardWidth = 250.0f * uiScale;
         const float cardHeight = 400.0f * uiScale;
         const float gap = 24.0f * uiScale;
         const float totalWidth = static_cast<float>(characters.size()) * cardWidth +
                                  std::max(0.0f, static_cast<float>(characters.size() - 1)) * gap;
-        ImGui::SetCursorPosY(viewport->Size.y * 0.24f);
+        ImGui::SetCursorPosY(viewport->Size.y * 0.16f);
         ImGui::SetCursorPosX((viewport->Size.x - totalWidth) * 0.5f);
         for (size_t index = 0; index < characters.size(); ++index)
         {
@@ -818,12 +752,13 @@ namespace Brotato3D
             ImGui::BeginChild(fmt::format("CharacterCard{}", character.id).c_str(), ImVec2(cardWidth, cardHeight), true);
             ImDrawList* drawList = ImGui::GetWindowDrawList();
             DrawPanel(drawList,
-                      LoadHudTexture(gameInstance, "panel_normal.png"),
                       ImGui::GetWindowPos(),
                       ImVec2(ImGui::GetWindowPos().x + cardWidth, ImGui::GetWindowPos().y + cardHeight),
                       IM_COL32(12, 16, 20, 235),
                       10.0f * uiScale,
                       selected ? IM_COL32(108, 98, 72, 255) : IM_COL32(72, 82, 96, 240));
+            ImGui::SetCursorPosY(10.0f * uiScale);
+            ImGui::Indent(20.0f * uiScale);
             const char* characterIcon = CharacterIconId(character.id);
             const ImTextureID portrait = characterIcon ? LoadIconTexture(gameInstance, "characters", characterIcon) : EmptyTexture();
             const ImVec2 portraitMin = ImGui::GetCursorScreenPos();
@@ -854,7 +789,13 @@ namespace Brotato3D
             ImGui::SetWindowFontScale(uiScale);
             ImGui::TextWrapped("%s", Localize(gameInstance, "character." + character.id + ".tagline", character.tagline).c_str());
             ImGui::Separator();
-            ImGui::Text("%s: %s", Tr(gameInstance, "character.weapon", "武器").c_str(), character.startWeapon.c_str());
+            const auto* weapon = gameInstance.FindWeapon(character.startWeapon);
+            ImGui::Text("%s: %s", Tr(gameInstance, "character.weapon", "武器").c_str(),
+                        weapon ? weapon->name.c_str() : character.startWeapon.c_str());
+            if (weapon && ImGui::IsItemHovered())
+            {
+                DrawWideTooltip(weapon->description, uiScale);
+            }
             ImGui::Text("%s: %.0f", Tr(gameInstance, "character.hp", "生命").c_str(), character.startStats.maxHpFlat);
             if (std::abs(character.startStats.damagePct) > 0.001f)
             {
@@ -878,6 +819,7 @@ namespace Brotato3D
                 gameInstance.SelectCharacter(character.id);
             }
             MaybePlayHoverSfx(fmt::format("character.{}", character.id));
+            ImGui::Unindent(20.0f * uiScale);
             ImGui::EndChild();
             ImGui::PopStyleColor(2);
         }
@@ -889,7 +831,7 @@ namespace Brotato3D
             const std::string arenaTitle = Tr(gameInstance, "arena.title", "选择场地");
             ImGui::SetCursorPosX((viewport->Size.x - ImGui::CalcTextSize(arenaTitle.c_str()).x) * 0.5f);
             ImGui::Text("%s", arenaTitle.c_str());
-            const float swatchSize = 46.0f * uiScale;
+            const float swatchSize = 160.0f * uiScale;
             const float arenaGap = 14.0f * uiScale;
             const float arenaTotalWidth = static_cast<float>(arenas.size()) * swatchSize +
                                           std::max(0.0f, static_cast<float>(arenas.size() - 1)) * arenaGap;
@@ -903,10 +845,10 @@ namespace Brotato3D
                 const Brotato3D::FArenaDef& arena = arenas[arenaIndex];
                 const bool selectedArena = gameInstance.GetSelectedArenaId() == arena.id;
                 ImGui::PushStyleColor(ImGuiCol_Button,
-                                      ImVec4(arena.baseGroundColor.r, arena.baseGroundColor.g, arena.baseGroundColor.b, 1.0f));
+                                      selectedArena ? ImVec4(0.76f, 0.26f, 0.08f, 1.0f) : ImVec4(0.13f, 0.22f, 0.29f, 1.0f));
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(arena.borderColor.r, arena.borderColor.g, arena.borderColor.b, 1.0f));
                 ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(arena.borderColor.r, arena.borderColor.g, arena.borderColor.b, 1.0f));
-                if (ImGui::Button(fmt::format("{}##Arena{}", selectedArena ? "*" : "", arena.id).c_str(), ImVec2(swatchSize, swatchSize)))
+                if (ImGui::Button(fmt::format("{}{}##Arena{}", selectedArena ? "> " : "", arena.name, arena.id).c_str(), ImVec2(swatchSize, 46.0f * uiScale)))
                 {
                     gameInstance.SelectArena(arena.id);
                 }
@@ -917,6 +859,7 @@ namespace Brotato3D
                 }
             }
         }
+        ImGui::EndDisabled();
         ImGui::End();
     }
 
@@ -929,9 +872,8 @@ namespace Brotato3D
         const int xpToNext = gameInstance.GetXpToNextLevel();
         const FWaveSystem& waveSystem = gameInstance.GetWaveSystem();
         const FWaveDef* waveDef = waveSystem.GetCurrentWaveDef();
-        const ImTextureID panelNormal = LoadHudTexture(gameInstance, "panel_normal.png");
-        const ImTextureID panelFlat = LoadHudTexture(gameInstance, "panel_flat.png");
-        const bool suppressForegroundUi = gameInstance.GetAppState() == EAppState::LevelUpPicking;
+        const bool suppressForegroundUi = gameInstance.GetAppState() == EAppState::LevelUpPicking ||
+                                          gameInstance.GetAppState() == EAppState::Shopping;
 
         constexpr float bottomPanelHeight = 62.0f;
         constexpr float bottomPanelMargin = 10.0f;
@@ -945,7 +887,6 @@ namespace Brotato3D
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                          ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
         DrawPanel(ImGui::GetWindowDrawList(),
-                  panelNormal,
                   ImGui::GetWindowPos(),
                   ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y),
                   bottomPanelColor,
@@ -1037,14 +978,14 @@ namespace Brotato3D
             {
                 waveStateColor = IM_COL32(255, 72, 56, 255);
             }
-            waveStateText = fmt::format("DUSK IN {}", FormatTime(remaining));
+            waveStateText = TrFormat(gameInstance, "hud.night", "NIGHT IN {0}", FormatTime(remaining));
         }
         else if (waveSystem.GetState() == EWaveState::DuskSurge)
         {
             const float pulse = 0.55f + 0.45f * std::sin(static_cast<float>(ImGui::GetTime()) * 8.0f) *
                                           std::sin(static_cast<float>(ImGui::GetTime()) * 8.0f);
             waveStateColor = ImGui::ColorConvertFloat4ToU32(ImVec4(1.0f, 0.28f + pulse * 0.35f, 0.16f, 1.0f));
-            waveStateText = "EXTRACT NOW";
+            waveStateText = Tr(gameInstance, "hud.board", "BOARD NOW");
         }
         else if (gameInstance.GetAppState() == EAppState::Shopping)
         {
@@ -1132,7 +1073,6 @@ namespace Brotato3D
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                          ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
         DrawPanel(ImGui::GetWindowDrawList(),
-                  panelFlat,
                   ImGui::GetWindowPos(),
                   ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y),
                   bottomPanelColor,
@@ -1198,7 +1138,6 @@ namespace Brotato3D
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                          ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
         DrawPanel(ImGui::GetWindowDrawList(),
-                  panelNormal,
                   ImGui::GetWindowPos(),
                   ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y),
                   bottomPanelColor,
@@ -1258,10 +1197,11 @@ namespace Brotato3D
                 const float range = weapon->def->rangeMeters * (1.0f + effectiveStats.rangePct);
                 ImGui::BeginTooltip();
                 ImGui::Text("%s", weapon->def->name.c_str());
-                ImGui::Text("Tier: %d", weapon->tier);
-                ImGui::Text("Damage: %d", damage);
-                ImGui::Text("Atk Speed: %.2f/s", atkSpeed);
-                ImGui::Text("Range: %.1fm", range);
+                ImGui::TextUnformatted(weapon->def->description.c_str());
+                ImGui::Text("%s  %d", Tr(gameInstance, "weapon.tier", "等级").c_str(), weapon->tier);
+                ImGui::Text("%s  %d", Tr(gameInstance, "character.damage", "伤害").c_str(), damage);
+                ImGui::Text("%s  %.2f/s", Tr(gameInstance, "weapon.speed", "频率").c_str(), atkSpeed);
+                ImGui::Text("%s  %.1fm", Tr(gameInstance, "character.range", "射程").c_str(), range);
                 ImGui::EndTooltip();
             }
         }
@@ -1482,7 +1422,7 @@ namespace Brotato3D
             drawList->AddText(ImVec2(barMin.x, barMin.y - 20.0f * uiScale),
                               waveSystem.IsPlayerInExtractionZone() ? IM_COL32(210, 255, 220, 255) :
                                                                       IM_COL32(255, 210, 120, 255),
-                              fmt::format("EXTRACTING {:>3.0f}%", progress * 100.0f).c_str());
+                              TrFormat(gameInstance, "hud.boarding", "EXTRACTING {0:.0f}%", progress * 100.0f).c_str());
             drawList->AddRectFilled(barMin, barMax, IM_COL32(55, 58, 64, 230), 5.0f * uiScale);
             drawList->AddRectFilled(barMin,
                                     ImVec2(barMin.x + barSize.x * progress, barMax.y),
@@ -1573,19 +1513,8 @@ namespace Brotato3D
             ImDrawList* drawList = ImGui::GetWindowDrawList();
             const ImVec2 windowMin = ImGui::GetWindowPos();
             const ImVec2 windowMax(windowMin.x + ImGui::GetWindowSize().x, windowMin.y + ImGui::GetWindowSize().y);
-            const ImTextureID shopBackground = LoadMenuTexture(gameInstance, "shop_background.png");
-            const ImTextureID modalPanel = LoadHudTexture(gameInstance, "panel_flat.png");
-            if (shopBackground)
-            {
-                DrawImageCover(drawList,
-                               shopBackground,
-                               GetTexturePixelSize(gameInstance, Brotato3D::PlaceholderAssets::Menu("shop_background.png")),
-                               windowMin,
-                               windowMax,
-                               IM_COL32(255, 255, 255, 110));
-            }
             drawList->AddRectFilled(windowMin, windowMax, IM_COL32(8, 10, 16, 164), 12.0f * uiScale);
-            DrawPanel(drawList, modalPanel, windowMin, windowMax, IM_COL32(12, 14, 20, 236), 12.0f * uiScale, IM_COL32(74, 86, 102, 246));
+            DrawPanel(drawList, windowMin, windowMax, IM_COL32(12, 14, 20, 236), 12.0f * uiScale, IM_COL32(74, 86, 102, 246));
             drawList->AddRect(windowMin, windowMax, IM_COL32(232, 182, 96, 102), 12.0f * uiScale, 0, 1.5f * uiScale);
 
             const std::string title = Tr(gameInstance, "upgrade.title", "选择 1 个升级");
@@ -1626,7 +1555,6 @@ namespace Brotato3D
                 ImGui::PushStyleColor(ImGuiCol_Border, accentColor);
                 ImGui::BeginChild(fmt::format("UpgradeCard{}", index).c_str(), ImVec2(cardWidth, cardHeight), true, ImGuiWindowFlags_NoScrollbar);
                 DrawPanel(ImGui::GetWindowDrawList(),
-                          LoadHudTexture(gameInstance, "panel_normal.png"),
                           ImGui::GetWindowPos(),
                           ImVec2(ImGui::GetWindowPos().x + cardWidth, ImGui::GetWindowPos().y + cardHeight),
                           IM_COL32(16, 20, 26, 232),
@@ -1710,21 +1638,10 @@ namespace Brotato3D
         const float uiScale = GetUiScale(ImGui::GetMainViewport());
         ImGui::OpenPopup("Shop");
         ImGui::SetNextWindowSize(Scale(760.0f, 420.0f, uiScale), ImGuiCond_Appearing);
-        if (ImGui::BeginPopupModal("Shop", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings))
+        if (ImGui::BeginPopupModal("Shop", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar))
         {
             ImGui::SetWindowFontScale(uiScale);
             ImDrawList* drawList = ImGui::GetWindowDrawList();
-            const ImTextureID shopBackground = LoadMenuTexture(gameInstance, "shop_background.png");
-            if (shopBackground)
-            {
-                DrawImageCover(drawList,
-                               shopBackground,
-                               GetTexturePixelSize(gameInstance, Brotato3D::PlaceholderAssets::Menu("shop_background.png")),
-                               ImGui::GetWindowPos(),
-                               ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x,
-                                      ImGui::GetWindowPos().y + ImGui::GetWindowSize().y),
-                               IM_COL32(255, 255, 255, 132));
-            }
             drawList->AddRectFilled(ImGui::GetWindowPos(),
                                     ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x,
                                            ImGui::GetWindowPos().y + ImGui::GetWindowSize().y),
@@ -1758,7 +1675,6 @@ namespace Brotato3D
                 ImGui::BeginChild(fmt::format("ShopCard{}", index).c_str(), Scale(175.0f, 260.0f, uiScale), true,
                                   ImGuiWindowFlags_NoScrollbar);
                 DrawPanel(ImGui::GetWindowDrawList(),
-                          LoadHudTexture(gameInstance, "panel_normal.png"),
                           ImGui::GetWindowPos(),
                           ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x,
                                  ImGui::GetWindowPos().y + ImGui::GetWindowSize().y),
@@ -1828,7 +1744,7 @@ namespace Brotato3D
                 if (weaponCard)
                 {
                     const int ownedTierOne = CountTierOneWeapons(gameInstance.GetWeapons(), offers[index].weaponId);
-                    ImGui::Text("%s", Tr(gameInstance, "shop.weapon", "武器").c_str());
+                    ImGui::TextWrapped("%s", offerDesc.c_str());
                     ImGui::Text("%s", TrFormat(gameInstance, "shop.merge", "合成：{0} / 2", std::min(ownedTierOne, 2)).c_str());
                     ImGui::TextWrapped("%s",
                                        ownedTierOne >= 1 ? Tr(gameInstance, "shop.merge_ready", "再买一把会合成 T2").c_str() :
@@ -1836,7 +1752,7 @@ namespace Brotato3D
                 }
                 else if (passiveItem)
                 {
-                    ImGui::Text("%s", offers[index].rarity.c_str());
+                    ImGui::Text("%s", Localize(gameInstance, "rarity." + offers[index].rarity, offers[index].rarity).c_str());
                     ImGui::TextWrapped("%s", offerDesc.c_str());
                 }
                 else
@@ -1889,7 +1805,7 @@ namespace Brotato3D
                     {
                         DrawWideTooltip(fmt::format("{}: {}\n{}",
                                                     Tr(gameInstance, "shop.weapon", "武器"),
-                                                    offerName,
+                                                    offerName + "\n" + offerDesc,
                                                     Tr(gameInstance, "hud.merge_hint", "3 把 T1 -> T2")),
                                         uiScale);
                     }
@@ -1951,7 +1867,7 @@ namespace Brotato3D
             }
             ImGui::Checkbox(Tr(gameInstance, "settings.shake", "启用屏幕震动").c_str(), &Brotato3D::ScreenShakeEnabled);
             ImGui::Checkbox(Tr(gameInstance, "settings.hp_bars", "显示敌人 HP 条").c_str(), &Brotato3D::ShowEnemyHpBars);
-            ImGui::Checkbox(Tr(gameInstance, "settings.gore", "断肢与血迹").c_str(), &Brotato3D::GoreEnabled);
+            ImGui::Checkbox(Tr(gameInstance, "settings.gore", "机械解体与冷却液").c_str(), &Brotato3D::GoreEnabled);
             ImGui::Checkbox(Tr(gameInstance, "settings.fade_occluders", "遮挡物半透明").c_str(), &Brotato3D::FadeOccluders);
             ImGui::SliderFloat("MasterDifficulty", &Brotato3D::MasterDifficulty, 0.5f, 1.5f, "%.2f");
             Brotato3D::MasterDifficulty = std::clamp(Brotato3D::MasterDifficulty, 0.5f, 1.5f);
@@ -1986,7 +1902,7 @@ namespace Brotato3D
         DrawFullscreenDim(viewport, 0.55f);
         ImGui::OpenPopup("Pause");
         ImGui::SetNextWindowSize(Scale(300.0f, 360.0f, uiScale), ImGuiCond_Appearing);
-        if (ImGui::BeginPopupModal("Pause", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings))
+        if (ImGui::BeginPopupModal("Pause", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar))
         {
             ImGui::SetWindowFontScale(uiScale);
             ImGui::Text("%s", Tr(gameInstance, "pause.title", "游戏暂停").c_str());
@@ -2027,11 +1943,10 @@ namespace Brotato3D
                                                            ImVec4(0.03f, 0.08f, 0.18f, 0.96f));
         ImGui::PushStyleColor(ImGuiCol_Border, defeated ? ImVec4(0.9f, 0.15f, 0.12f, 1.0f) :
                                                           ImVec4(0.95f, 0.72f, 0.22f, 1.0f));
-        if (ImGui::BeginPopupModal("Result", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings))
+        if (ImGui::BeginPopupModal("Result", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoTitleBar))
         {
             ImGui::SetWindowFontScale(uiScale);
             DrawPanel(ImGui::GetWindowDrawList(),
-                      LoadHudTexture(gameInstance, "panel_transparent.png"),
                       ImGui::GetWindowPos(),
                       ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x,
                              ImGui::GetWindowPos().y + ImGui::GetWindowSize().y),

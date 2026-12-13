@@ -95,6 +95,11 @@ public:
     Brotato3D::FPlayerRuntime& GetPlayer() { return player_; }
     const Brotato3D::FPlayerRuntime& GetPlayer() const { return player_; }
     const std::vector<Brotato3D::FEnemyRuntime>& GetEnemies() const { return enemies_; }
+    const Brotato3D::FWeaponDef* FindWeapon(const std::string& id) const
+    {
+        const auto it = weaponDefs_.find(id);
+        return it == weaponDefs_.end() ? nullptr : &it->second;
+    }
     const std::vector<Brotato3D::FWeaponRuntime>& GetWeapons() const { return equippedWeapons_; }
     const std::vector<Brotato3D::FProjectileRuntime>& GetProjectiles() const { return projectilePool_; }
     const std::vector<Brotato3D::FFloatingText>& GetFloatingTexts() const { return floatingTexts_; }
@@ -103,6 +108,7 @@ public:
     const std::vector<Brotato3D::FLaserBeam>& GetLaserBeams() const { return laserBeams_; }
     const std::vector<Brotato3D::FGroundIndicator>& GetGroundIndicators() const { return groundIndicators_; }
     const Brotato3D::FWaveSystem& GetWaveSystem() const { return waveSystem_; }
+    bool IsArenaReady() const { return sceneReady_; }
     Brotato3D::EAppState GetAppState() const { return appState_; }
     int GetXpToNextLevel() const;
     int GetKillCount() const { return killCount_; }

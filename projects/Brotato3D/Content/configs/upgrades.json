@@ -1,12 +1,60 @@
 {
   "cards": [
-    {"id":"dmg_pct",   "name":"+15% Damage",        "stat":"damagePct",      "delta":0.15, "weight":3},
-    {"id":"atkspd_pct","name":"+12% Attack Speed",  "stat":"atkSpeedPct",    "delta":0.12, "weight":3},
-    {"id":"speed_pct", "name":"+10% Move Speed",    "stat":"moveSpeedPct",   "delta":0.10, "weight":2},
-    {"id":"hp_flat",   "name":"+15 Max HP",         "stat":"maxHpFlat",      "delta":15,   "weight":3},
-    {"id":"range_pct", "name":"+15% Range",         "stat":"rangePct",       "delta":0.15, "weight":2},
-    {"id":"pickup",    "name":"+25% Pickup Radius", "stat":"pickupRadiusPct","delta":0.25, "weight":2},
-    {"id":"crit_chance","name":"+8% Crit Chance",   "stat":"critChancePct",  "delta":0.08, "weight":2},
-    {"id":"crit_multi", "name":"+30% Crit Damage",  "stat":"critMultiplier", "delta":0.30, "weight":2}
+    {
+      "id": "dmg_pct",
+      "name": "+15% 伤害",
+      "stat": "damagePct",
+      "delta": 0.15,
+      "weight": 3
+    },
+    {
+      "id": "atkspd_pct",
+      "name": "+12% 攻速",
+      "stat": "atkSpeedPct",
+      "delta": 0.12,
+      "weight": 3
+    },
+    {
+      "id": "speed_pct",
+      "name": "+10% 移速",
+      "stat": "moveSpeedPct",
+      "delta": 0.1,
+      "weight": 2
+    },
+    {
+      "id": "hp_flat",
+      "name": "+15 最大生命",
+      "stat": "maxHpFlat",
+      "delta": 15,
+      "weight": 3
+    },
+    {
+      "id": "range_pct",
+      "name": "+15% 射程",
+      "stat": "rangePct",
+      "delta": 0.15,
+      "weight": 2
+    },
+    {
+      "id": "pickup",
+      "name": "+25% 拾取范围",
+      "stat": "pickupRadiusPct",
+      "delta": 0.25,
+      "weight": 2
+    },
+    {
+      "id": "crit_chance",
+      "name": "+8% 暴击率",
+      "stat": "critChancePct",
+      "delta": 0.08,
+      "weight": 2
+    },
+    {
+      "id": "crit_multi",
+      "name": "+30% 暴击伤害",
+      "stat": "critMultiplier",
+      "delta": 0.3,
+      "weight": 2
+    }
   ]
 }

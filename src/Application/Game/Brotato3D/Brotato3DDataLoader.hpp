@@ -102,6 +102,7 @@ namespace Brotato3D
     struct FWeaponDef
     {
         std::string name;
+        std::string description;
         int damage = 1;
         float atkSpeedHz = 1.0f;
         float rangeMeters = 1.0f;

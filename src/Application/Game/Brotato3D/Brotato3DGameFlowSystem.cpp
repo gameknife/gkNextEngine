@@ -200,8 +200,10 @@ void Brotato3DGameInstance::ApplySelectedArena()
     arenaHalfExtent_ = arenaDef ? arenaDef->halfExtent : glm::vec2(12.0f, 8.0f);
     waveSystem_.SetArenaHalfExtent(arenaHalfExtent_);
 
-    if (sceneReady_)
+    if (sceneReady_ && arenaDef)
     {
+        // The old rig remains bound during async loading. Do not start a run against it.
+        sceneReady_ = false;
         GetEngine().RequestLoadScene({.filename = arenaDef->scenePath});
     }
 }

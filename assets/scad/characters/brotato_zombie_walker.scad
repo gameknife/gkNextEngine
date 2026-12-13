@@ -1,21 +1,4 @@
-// ============================================================================
-// brotato_zombie_walker.scad - Brotato3D zombie: the common shambler (enemy id "rat").
-//
-// Geometry comes from lib/kit_bzombie.scad (variant "walker"); the bone tree below
-// is the shared Brotato3D zombie skeleton.
-//
-// This file also owns the CLIPS for every Brotato3D zombie. The other variants
-// carry no anim_* data: Brotato3D copies these clips onto them by bone name at
-// load time (FZombieRigLibrary), which is why the pivots must not drift apart.
-//   loops    idle, walk, walk_limp, run, hobble, reach, crawl
-//   actions  alert (also the spit / heal / lob wind-up), attack_lunge,
-//            attack_swipe, stagger
-//   deaths   death_back, death_forward, death_crumple (hold their last frame)
-// The gaits and full-body actions are the rig_humanoid ones the NextDayz
-// infected uses (feet IK-planted on z = 0); crawl is what a zombie does once
-// its legs are shot off.
-// ============================================================================
-
+// N-017 autonomous maintenance unit. Shared pivots and animation donor.
 use <../lib/kit_bzombie.scad>
 use <../lib/rig_humanoid.scad>
 

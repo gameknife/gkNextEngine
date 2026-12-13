@@ -7,40 +7,41 @@
 // top +Z, so Brotato3D hangs it on bone_weapon_socket unchanged.
 // ============================================================================
 
-use <../lib/kit_coldwar.scad>
-use <../lib/kit_nd_arsenal.scad>
 use <../lib/rig_forms.scad>
 
-module bone_wpn_smg() { nd_wpn_bizon_held(); }
-module bone_wpn_shotgun() { cw_wpn_shotgun_held(); }
-module bone_wpn_sniper() { cw_wpn_svd_held(scope = true); }
-module bone_wpn_rocket() { cw_wpn_rpg_held(); }
-
-// Garage-built flamethrower: a fuel bottle slung under a scorched pipe.
-module bone_wpn_flamethrower()
+// Six sealed power tools share the convoy's ceramic housings and luminous charge strips.
+module field_tool(length, width, accent, bands, forks = 1, pod = false)
 {
-    color([0.20, 0.20, 0.22]) translate([0, -0.250, 0.060]) rotate([90, 0, 0]) cylinder(h = 0.620, r = 0.022, center = true, $fn = 8);
-    color([0.12, 0.10, 0.09]) translate([0, -0.570, 0.060]) rotate([90, 0, 0]) cylinder(h = 0.090, r1 = 0.036, r2 = 0.024, center = true, $fn = 8);
-    color([0.74, 0.20, 0.12]) translate([0, -0.180, -0.035]) rotate([90, 0, 0]) cylinder(h = 0.300, r = 0.052, center = true, $fn = 10);
-    color([0.60, 0.58, 0.52]) translate([0, -0.345, -0.035]) rf_box([0.050, 0.040, 0.050], 0.010);
-    color([0.16, 0.14, 0.12]) translate([0, 0.010, -0.040]) rotate([-14, 0, 0]) rf_box([0.036, 0.046, 0.110], 0.010);
-    color([0.16, 0.14, 0.12]) translate([0, -0.330, -0.010]) rf_box([0.034, 0.040, 0.100], 0.010);
-    color([0.30, 0.22, 0.16]) translate([0, 0.160, 0.040]) rf_box([0.040, 0.220, 0.090], 0.014);
-    color([1.00, 0.55, 0.10]) translate([0, -0.612, 0.036]) sphere(r = 0.014, $fn = 6);
+    dark = [0.045,0.068,0.093];
+    white = [0.62,0.7,0.77];
+    color(dark) translate([0,0.065,0.036]) rf_box([0.094,0.41,0.134],0.021);
+    color(white) translate([0,0.202,0.053]) rf_box([0.106,0.136,0.16],0.02);
+    color(dark) translate([0,-length/2,0.068]) rf_box([width,length,0.119],0.02);
+    for(side=[-1,1])
+        color(white) translate([side*width*0.5,-length*0.37,0.071])
+            rf_box([0.032,length*0.69,0.146],0.012);
+    for(i=[0:bands-1])
+        color(accent) translate([0,-0.08-i*length*0.52/bands,0.126])
+            rf_box([width+0.048,0.035,0.05],0.007);
+    for(i=[0:forks-1])
+        translate([(i-(forks-1)/2)*width/forks,-length,0.066])
+        {
+            color(white) rf_box([width*0.74/forks,0.17,0.102],0.009);
+            color(accent) translate([0,-0.087,0]) cube([width*0.56/forks,0.012,0.074],center=true);
+        }
+    if(pod) color(accent) translate([0,-length*0.47,-0.061])
+        rotate([90,0,0]) cylinder(h=length*0.68,r=width*0.53,center=true,$fn=8);
 }
-
-// Salvaged lab laser: a boxy receiver with a glowing coil.
-module bone_wpn_laser()
+module bone_wpn_smg() { field_tool(0.395,0.106,[0.03,0.87,1],2); }
+module bone_wpn_shotgun() { field_tool(0.51,0.208,[1,0.47,0.03],3,3); }
+module bone_wpn_sniper()
 {
-    color([0.80, 0.82, 0.84]) translate([0, -0.140, 0.062]) rf_box([0.060, 0.460, 0.090], 0.014);
-    color([0.22, 0.24, 0.28]) translate([0, -0.420, 0.062]) rf_box([0.044, 0.180, 0.060], 0.010);
-    color([0.30, 0.95, 1.00]) for (y = [-0.300, -0.230, -0.160, -0.090]) translate([0, y, 0.062]) rf_box([0.070, 0.030, 0.100], 0.008);
-    color([0.30, 0.95, 1.00]) translate([0, -0.516, 0.062]) sphere(r = 0.022, $fn = 6);
-    color([0.16, 0.16, 0.18]) translate([0, 0.010, -0.040]) rotate([-14, 0, 0]) rf_box([0.036, 0.046, 0.110], 0.010);
-    color([0.16, 0.16, 0.18]) translate([0, -0.300, -0.010]) rf_box([0.034, 0.040, 0.090], 0.010);
-    color([0.22, 0.24, 0.28]) translate([0, 0.180, 0.050]) rf_box([0.044, 0.200, 0.110], 0.016);
-    color([0.95, 0.80, 0.20]) translate([0.032, -0.060, 0.062]) cube([0.006, 0.060, 0.030], center = true);
+    field_tool(0.935,0.095,[0.3,0.74,1],5);
+    color([0.12,0.19,0.23]) translate([0,-0.15,0.19]) rf_box([0.085,0.31,0.106],0.02);
 }
+module bone_wpn_rocket() { field_tool(0.63,0.254,[1,0.28,0.03],2,1,true); }
+module bone_wpn_flamethrower() { field_tool(0.52,0.146,[1,0.12,0.018],4,2,true); }
+module bone_wpn_laser() { field_tool(0.655,0.14,[0.02,1,0.7],7,2); }
 
 module bone_root()
 {

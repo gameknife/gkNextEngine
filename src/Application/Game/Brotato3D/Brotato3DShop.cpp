@@ -41,6 +41,7 @@ namespace Brotato3D
         FShopItemDef offer{};
         offer.id = fmt::format("weapon_{}", weaponId);
         offer.name = weapon.name;
+        offer.description = weapon.description;
         offer.isWeaponCard = true;
         offer.weaponId = weaponId;
         if (weaponId == "smg" || weaponId == "shotgun")

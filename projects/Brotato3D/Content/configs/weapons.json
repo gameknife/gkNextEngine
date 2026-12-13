@@ -1,80 +1,110 @@
 {
   "weapons": {
     "smg": {
-      "name": "SMG",
+      "name": "雪燕脉冲器",
       "damage": 6,
       "atkSpeedHz": 4.0,
       "rangeMeters": 7.0,
       "projectileSpeed": 18.0,
       "projectileLifetimeMs": 800,
-      "projectileColor": [1.0, 0.85, 0.2],
+      "projectileColor": [
+        0.14,
+        0.87,
+        1
+      ],
       "projectileSize": 0.12,
       "knockbackMeters": 0.07,
-      "spreadDeg": 4.0
+      "spreadDeg": 4.0,
+      "description": "车队制式短脉冲，持续压制巡检机。"
     },
     "shotgun": {
-      "name": "Shotgun",
+      "name": "裂冰阵列",
       "damage": 4,
       "atkSpeedHz": 1.0,
       "rangeMeters": 5.5,
       "projectileSpeed": 16.0,
       "projectileLifetimeMs": 500,
-      "projectileColor": [1.0, 0.4, 0.2],
+      "projectileColor": [
+        1,
+        0.57,
+        0.09
+      ],
       "projectileSize": 0.14,
       "knockbackMeters": 0.12,
       "pellets": 5,
-      "spreadDeg": 18.0
+      "spreadDeg": 18.0,
+      "description": "五束同时散射，适合清理近身机群。"
     },
     "sniper": {
-      "name": "Sniper",
+      "name": "极星长矛",
       "damage": 35,
       "atkSpeedHz": 0.6,
       "rangeMeters": 14.0,
       "projectileSpeed": 36.0,
       "projectileLifetimeMs": 600,
-      "projectileColor": [0.85, 0.95, 1.0],
+      "projectileColor": [
+        0.45,
+        0.81,
+        1
+      ],
       "projectileSize": 0.08,
       "knockbackMeters": 0.42,
       "spreadDeg": 0.0,
-      "critChanceBonus": 0.20
+      "critChanceBonus": 0.2,
+      "description": "观测站的远距脉冲，单次伤害高，回充慢。"
     },
     "flamethrower": {
-      "name": "Flamethrower",
+      "name": "融霜热流",
       "damage": 3,
       "atkSpeedHz": 12.0,
       "rangeMeters": 4.0,
       "projectileSpeed": 9.0,
       "projectileLifetimeMs": 350,
-      "projectileColor": [1.0, 0.55, 0.10],
+      "projectileColor": [
+        1,
+        0.27,
+        0.04
+      ],
       "projectileSize": 0.16,
       "knockbackMeters": 0.025,
       "pellets": 1,
       "spreadDeg": 22.0,
-      "pierceCount": 3
+      "pierceCount": 3,
+      "description": "除冰车的热流模组，近距连续穿透。"
     },
     "rocket": {
-      "name": "Rocket",
+      "name": "坠日爆芯",
       "damage": 20,
       "atkSpeedHz": 0.5,
       "rangeMeters": 8.0,
       "projectileSpeed": 11.0,
       "projectileLifetimeMs": 1500,
-      "projectileColor": [1.0, 0.30, 0.10],
+      "projectileColor": [
+        1,
+        0.45,
+        0.07
+      ],
       "projectileSize": 0.22,
       "knockbackMeters": 0.34,
       "explosionRadius": 1.8,
-      "explosionDamage": 14
+      "explosionDamage": 14,
+      "description": "命中后爆开，波及周围的机械单位。"
     },
     "laser": {
-      "name": "Laser",
+      "name": "晨线光束",
       "damage": 14,
       "atkSpeedHz": 1.0,
       "rangeMeters": 11.0,
-      "projectileColor": [0.30, 0.95, 1.0],
+      "projectileColor": [
+        0.09,
+        1,
+        0.83
+      ],
       "knockbackMeters": 0.22,
       "instantHit": true,
       "beamWidth": 0.18,
-      "beamDurationMs": 100
+      "beamDurationMs": 100,
+      "description": "校准塔的瞬发光束，锁定即命中。"
     }
   }
 }

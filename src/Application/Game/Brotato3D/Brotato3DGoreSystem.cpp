@@ -41,8 +41,8 @@ void Brotato3DGameInstance::BuildGorePool(std::vector<Assets::Model>& models,
                                           std::vector<std::shared_ptr<Assets::Node>>& nodes)
 {
     // Saturated enough to stay red under the dusk sky; a near-black tone reads as an oil stain.
-    bloodMatId_ = Assets::SceneBuilder::AddLambertianMaterial(materials, glm::vec3(0.55f, 0.035f, 0.035f));
-    bloodDarkMatId_ = Assets::SceneBuilder::AddLambertianMaterial(materials, glm::vec3(0.34f, 0.02f, 0.025f));
+    bloodMatId_ = Assets::SceneBuilder::AddLambertianMaterial(materials, glm::vec3(0.035f, 0.115f, 0.14f));
+    bloodDarkMatId_ = Assets::SceneBuilder::AddLambertianMaterial(materials, glm::vec3(0.018f, 0.032f, 0.049f));
 
     // A flat eight-sided puddle; each decal gets its own yaw and stretch when placed.
     models.push_back(Assets::FProcModel::CreateBox(glm::vec3(-0.5f, 0.0f, -0.5f), glm::vec3(0.5f, 0.006f, 0.5f)));

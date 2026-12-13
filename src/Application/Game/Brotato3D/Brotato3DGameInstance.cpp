@@ -105,7 +105,7 @@ std::unique_ptr<NextGameInstanceBase> CreateGameInstance(Vulkan::WindowConfig& c
 Brotato3DGameInstance::Brotato3DGameInstance(Vulkan::WindowConfig& config, Runtime::Config::Options& options, NextEngine* engine) :
     NextGameInstanceBase(config, options, engine)
 {
-    ConfigureWindow(config, options, "Brotato3D", 1920, 1080, true);
+    ConfigureWindow(config, options, "N-017 / Surface Blackout", 1920, 1080, true);
 }
 
 void Brotato3DGameInstance::OnInit()
@@ -163,24 +163,7 @@ void Brotato3DGameInstance::OnInit()
     const Brotato3D::FArenaDef* initialArena = FindArenaDef(selectedArenaId_);
     GetEngine().RequestLoadScene({.filename = initialArena ? initialArena->scenePath : arenaDefs_.front().scenePath});
 
-    // Mount brotato3d.pak (SFX + UI icons). Missing is non-fatal: FPackageFileSystem
-    // will fall back to the on-disk copies under assets/sounds/brotato3d and
-    // assets/textures/brotato3d.
-    const std::string brotato3dPakPath =
-        Utilities::FileHelper::GetPlatformFilePath("assets/paks/brotato3d.pak");
-    if (std::filesystem::exists(brotato3dPakPath))
-    {
-        GetEngine().GetPakSystem().MountPak(brotato3dPakPath);
-    }
-
     Brotato3D::StartBgm("calm");
-
-    // SFX/icons have been absorbed into formal asset paths, but the underlying binary
-    // content is still proprietary Brotato reference material until the planned refresh.
-    if (Utilities::FileHelper::IsAssetAvailable(Brotato3D::Assets::Sfx("fire_smg_01.wav")))
-    {
-        spdlog::warn("[PLACEHOLDER ASSETS] Brotato vendor reference assets detected — DO NOT DISTRIBUTE");
-    }
 }
 
 void Brotato3DGameInstance::OnInitUI()
@@ -190,21 +173,8 @@ void Brotato3DGameInstance::OnInitUI()
     {
         ImGuiIO& io = ImGui::GetIO();
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
-        const std::string placeholderUiFont = Brotato3D::PlaceholderAssets::Font("NotoSansSC-Medium.otf");
-        const std::string fallbackChineseFont = "assets/fonts/DroidSansFallback.ttf";
-        const std::string fallbackLatinFont = "assets/fonts/Roboto-BoldCondensed.ttf";
-        const std::string placeholderBigFont = Brotato3D::PlaceholderAssets::Font("Anybody-Medium.ttf");
         const std::string uiGlyphs = CollectUiFontGlyphs();
-
-        std::string displayFont = fallbackLatinFont;
-        if (Utilities::FileHelper::IsAssetAvailable(placeholderUiFont))
-        {
-            displayFont = placeholderUiFont;
-        }
-        else if (Utilities::FileHelper::IsAssetAvailable(fallbackChineseFont))
-        {
-            displayFont = fallbackChineseFont;
-        }
+        const std::string displayFont = "assets/fonts/DroidSansFallback.ttf";
 
         ImFont* uiFont = NextUI::LoadFont(NextUI::FFontRequest{
             .filePath = displayFont,
@@ -213,24 +183,11 @@ void Brotato3DGameInstance::OnInitUI()
             .setAsDefault = true,
         });
 
-        const bool hasPlaceholderBigFont = Utilities::FileHelper::IsAssetAvailable(placeholderBigFont);
-        const std::string bigFontPath = hasPlaceholderBigFont ? placeholderBigFont : displayFont;
         bigFont_ = NextUI::LoadFont(NextUI::FFontRequest{
-            .filePath = bigFontPath,
+            .filePath = displayFont,
             .pixelSize = 32.0f,
             .extraGlyphsUtf8 = uiGlyphs.c_str(),
         });
-        if (bigFont_ && hasPlaceholderBigFont)
-        {
-            ImFontConfig mergeConfig;
-            mergeConfig.MergeMode = true;
-            NextUI::LoadFont(NextUI::FFontRequest{
-                .filePath = displayFont,
-                .pixelSize = 32.0f,
-                .extraGlyphsUtf8 = uiGlyphs.c_str(),
-                .fontConfig = &mergeConfig,
-            });
-        }
         if (!bigFont_)
         {
             bigFont_ = uiFont;

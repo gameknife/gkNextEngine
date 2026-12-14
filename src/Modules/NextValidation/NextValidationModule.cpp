@@ -6,6 +6,7 @@
 #include "Engine/Runtime/Config/CVarSystem.hpp"
 #include "Engine/Runtime/Engine.hpp"
 #include "Engine/Runtime/Interface/AgentControl.hpp"
+#include "Engine/Runtime/Profiling/TracyIntegration.hpp"
 #include "Engine/Utilities/FileHelper.hpp"
 #include "Modules/NextValidation/AgentControlServer.hpp"
 #include "Modules/NextValidation/SyntheticInput.hpp"
@@ -142,6 +143,11 @@ namespace
                 static_cast<float>(engine_.GetMousePos().x),
                 static_cast<float>(engine_.GetMousePos().y)};
 
+            if (method != "query" && method != "annotate" && method != "handshake")
+            {
+                // Script actions as Tracy messages: a capture of an agent run can be cut into its phases.
+                GkProfiling::Message(fmt::format("agent {} {}", method, params.dump()));
+            }
             if (method == "handshake")
             {
                 return {{"protocolVersion", 1},

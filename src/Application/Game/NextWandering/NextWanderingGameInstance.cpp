@@ -18,6 +18,7 @@
 #include "Engine/Runtime/Config/CVarSystem.hpp"
 #include "Engine/Runtime/Engine.hpp"
 #include "Engine/Runtime/Interface/AgentQueries.hpp"
+#include "Engine/Runtime/Profiling/ProfilerMacros.hpp"
 #include "Engine/Runtime/Scene/NodeUtils.hpp"
 #include "Engine/Runtime/Subsystems/NextAudio.hpp"
 #include "Engine/Runtime/Subsystems/NextPhysics.hpp"
@@ -2115,8 +2116,12 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     // While roaming, the truck in play is a physics vehicle (also when the player walks away from
     // it) and every truck they parked keeps its parking spot.
     const bool roaming = (mode_ == EMode::Foot || mode_ == EMode::Drive);
-    convoy_.Update(shotTime, ActiveTruck(), roaming);
     {
+        SCOPED_CPU_TIMER("nw convoy");
+        convoy_.Update(shotTime, ActiveTruck(), roaming);
+    }
+    {
+        SCOPED_CPU_TIMER("nw scene motion");
         // Machines keep working while the player roams; route vehicles hold back for the trucks and the suit.
         std::vector<glm::vec3> obstacles;
         if (roaming)
@@ -2132,7 +2137,10 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         }
         motion_.Update(shotTime, !roaming, dt, obstacles, GetEngine().GetPhysicsEngine());
     }
-    plume_.Update(shotClock_.DecorTime());
+    {
+        SCOPED_CPU_TIMER("nw plume");
+        plume_.Update(shotClock_.DecorTime());
+    }
     refuelingNow_ = false;
 
     NextWandering::FCameraSample desiredCam = activeCamera_;
@@ -2194,7 +2202,10 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         footWorld.BoundsMin = config_.Bounds.Min;
         footWorld.BoundsMax = config_.Bounds.Max;
         footWorld.BoundsWarningMargin = config_.Bounds.WarningMarginMeters;
-        suitPlayer_.Update(dt, footIn, footWorld);
+        {
+            SCOPED_CPU_TIMER("nw suit player");
+            suitPlayer_.Update(dt, footIn, footWorld);
+        }
         if (suitPlayer_.Position().y < config_.Bounds.FloorY)
         {
             RecoverSuitToGarage();
@@ -2242,8 +2253,11 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
 
         NextPhysics* physics = GetEngine().GetPhysicsEngine();
         const bool winchReel = keyWinchReel_ && !mapOpen;
-        vehicle_.Tick(dt, physics, levelIndex_.Terrains, driveIn, infiniteFuel_,
-                      winchReel && winch_.IsAttached());
+        {
+            SCOPED_CPU_TIMER("nw vehicle tick");
+            vehicle_.Tick(dt, physics, levelIndex_.Terrains, driveIn, infiniteFuel_,
+                          winchReel && winch_.IsAttached());
+        }
         if (GetEngine().GetOptions().AgentValidation)
         {
             // Log fixed-distance runs and braking from the first frame of pedal input.
@@ -2265,7 +2279,10 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
                 if (pedal == -1) probe.StartSpeed = 0;
             }
         }
-        winch_.Tick(dt, physics, vehicle_, winchReel);
+        {
+            SCOPED_CPU_TIMER("nw winch");
+            winch_.Tick(dt, physics, vehicle_, winchReel);
+        }
         int spinning = 0;
         for (size_t i = 0; i < vehicle_.WheelSlips().size(); ++i)
         {
@@ -2291,8 +2308,12 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
             }
         }
         const float fuelFrac = vehicle_.FuelLiters() / std::max(1.0f, vehicle_.FuelCapacity());
-        const NextWandering::FHaulTickResult haulRes = haul_.TickDrive(
-            dt, ActiveTruck(), vehicle_.GroundPosition(), bodyVel, vehicle_.ForwardSpeedMs(), fuelFrac);
+        NextWandering::FHaulTickResult haulRes;
+        {
+            SCOPED_CPU_TIMER("nw haul drive");
+            haulRes = haul_.TickDrive(
+                dt, ActiveTruck(), vehicle_.GroundPosition(), bodyVel, vehicle_.ForwardSpeedMs(), fuelFrac);
+        }
         if (haulRes.Refueling)
         {
             vehicle_.Refuel(haulRes.RefuelLiters);
@@ -2304,6 +2325,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
             SyncCargoLoad(); // a destroyed fragile item leaves the bay
         }
 
+        SCOPED_CPU_TIMER("nw vehicle camera");
         desiredCam = vehicleCamera_.Update(dt, vehicle_, cameraShake_);
         SemiCamera(desiredCam);
     }
@@ -2322,6 +2344,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
             mapIn.Rotate = (keyUp_ ? 1.0f : 0.0f) - (keyDown_ ? 1.0f : 0.0f);
             mapIn.Fast = keyFast_;
         }
+        SCOPED_CPU_TIMER("nw orbital map");
         orbitalMap_.Update(dt, mapIn);
         // The ground camera keeps following the player underneath, so closing lands on it.
         desiredCam = orbitalMap_.Compose(desiredCam);
@@ -2329,15 +2352,22 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
 
     if (workLive_)
     {
+        SCOPED_CPU_TIMER("nw station+save");
         UpdateStation();
         SaveWork(false);
     }
-    UpdateDriveAudio(dt, mode_ == EMode::Drive && !northDispatch_ && !orbitalMap_.IsOpen());
+    {
+        SCOPED_CPU_TIMER("nw drive audio");
+        UpdateDriveAudio(dt, mode_ == EMode::Drive && !northDispatch_ && !orbitalMap_.IsOpen());
+    }
     activeCamera_ = cameraHandoff_.Update(dt, desiredCam);
     // Evaluate stage visuals, sun direction, and Earth tangent limb after activeCamera_ is updated
     // for this frame so orbital objects never lag a frame behind fast camera moves.
     const uint32_t stageMaskBefore = lastStageMask_;
-    UpdateShotStageVisuals(shotTime, dt);
+    {
+        SCOPED_CPU_TIMER("nw stage visuals");
+        UpdateShotStageVisuals(shotTime, dt);
+    }
     {
         const glm::vec3 curForward = glm::normalize(activeCamera_.Rotation * glm::vec3(0.0f, 0.0f, -1.0f));
         float angularSpeed = 0.0f;
@@ -2379,26 +2409,39 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     }
     if (roaming && haul_.Book().Semi() >= 0)
     {
+        SCOPED_CPU_TIMER("nw semi");
         for (int i = 0; i < 2; ++i) TickSemi(i);
         SelectSemi();
     }
     // Run after vehicle_.Tick / UpdateTruckBounds / haul_.TickDrive so cargo props riding in
     // the truck bed follow this frame's interpolated hull transform without lagging a frame.
-    haul_.UpdateVisuals(GetEngine().GetScene(), GetEngine().GetPhysicsEngine(), !roaming,
-                        (lastStageMask_ & 1u) != 0u, lastStageMask_ != stageMaskBefore, dt);
+    {
+        SCOPED_CPU_TIMER("nw haul visuals");
+        haul_.UpdateVisuals(GetEngine().GetScene(), GetEngine().GetPhysicsEngine(), !roaming,
+                            (lastStageMask_ & 1u) != 0u, lastStageMask_ != stageMaskBefore, dt);
+    }
     if (haul_.Book().Semi() >= 0)
         for (int i = 0; i < 2; ++i)
             Assets::NodeUtils::SetVisibleRecursive(levelIndex_.Legs[i], roaming && haul_.Book().Tow(i) < 0);
     const bool truckBraking = (mode_ == EMode::Drive) && (keyBack_ || keySpace_ || orbitalMap_.IsOpen());
-    runtimeLights_.Update(GetEngine().GetScene(), levelIndex_, activeCamera_.Position,
-                          ActiveTruck(), !roaming, truckBraking, (lastStageMask_ & 1u) != 0u,
-                          shotTime, shotClock_.DecorTime(), runtimeLightsEnabled_);
-    UpdateSnowfall(shotTime, dt, warped || shotCut || (!frozen && !playingShot));
-    if (roaming)
     {
-        wheelTracks_.Record(vehicle_, config_.Vehicle.WheelWidth, config_.Vehicle.WheelRadius);
+        SCOPED_CPU_TIMER("nw runtime lights");
+        runtimeLights_.Update(GetEngine().GetScene(), levelIndex_, activeCamera_.Position,
+                              ActiveTruck(), !roaming, truckBraking, (lastStageMask_ & 1u) != 0u,
+                              shotTime, shotClock_.DecorTime(), runtimeLightsEnabled_);
     }
-    wheelTracks_.UpdateVisuals(activeCamera_.Position, wheelTrackGeometry_ && (lastStageMask_ & 1u) != 0u);
+    {
+        SCOPED_CPU_TIMER("nw snowfall");
+        UpdateSnowfall(shotTime, dt, warped || shotCut || (!frozen && !playingShot));
+    }
+    {
+        SCOPED_CPU_TIMER("nw wheel tracks");
+        if (roaming)
+        {
+            wheelTracks_.Record(vehicle_, config_.Vehicle.WheelWidth, config_.Vehicle.WheelRadius);
+        }
+        wheelTracks_.UpdateVisuals(activeCamera_.Position, wheelTrackGeometry_ && (lastStageMask_ & 1u) != 0u);
+    }
     GetEngine().GetScene().MarkTransformDirty();
 }
 
@@ -2627,6 +2670,7 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
 
     if (sceneReady_ && (mode_ == EMode::Foot || mode_ == EMode::Drive))
     {
+        SCOPED_CPU_TIMER("nw fill haul hud");
         FillHaulHud(snap.Haul);
         snap.Map.Overlay = orbitalMap_.OverlayAlpha();
         snap.Map.Transit = orbitalMap_.TransitAlpha();
@@ -2647,7 +2691,10 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
         snap.CameraFovDeg = tmpCam.FieldOfView;
     }
 
-    ApplyHudActions(hud_.Draw(snap));
+    {
+        SCOPED_CPU_TIMER("nw hud draw");
+        ApplyHudActions(hud_.Draw(snap));
+    }
     return {NextWandering::northSample ? Runtime::EUiDeveloperLayer::None : Runtime::EUiDeveloperLayer::Console};
 }
 

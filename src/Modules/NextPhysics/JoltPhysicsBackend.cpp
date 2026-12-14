@@ -2,6 +2,7 @@
 #include "Modules/NextPhysics/JoltCharacter.hpp"
 
 #include "Engine/Common/CoreMinimal.hpp"
+#include "Engine/Runtime/Profiling/ProfilerMacros.hpp"
 
 // The Jolt headers don't include Jolt.h. Always include Jolt.h before including any other Jolt header.
 // You can use Jolt.h in your precompiled header to speed up compilation.
@@ -779,7 +780,10 @@ void FJoltPhysicsBackend::CompleteTick()
         return;
     }
 
-    Tasks::TaskCoordinator::GetInstance()->WaitForNamedTask(Tasks::ENamedTaskThread::PHYSICS);
+    {
+        SCOPED_CPU_TIMER("physics wait");
+        Tasks::TaskCoordinator::GetInstance()->WaitForNamedTask(Tasks::ENamedTaskThread::PHYSICS);
+    }
     updatePending_ = false;
     updatePublished_ = true;
     ++updateCallCount_;

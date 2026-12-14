@@ -29,7 +29,8 @@ NextWandering::FConvoyPose NextWanderingGameInstance::GaragePose(int truck, bool
     if (haul_.GarageSpot(pose.Position, pose.Rotation))
     {
         // nw_garage: +X in site space is the outward normal, +Z runs across the doors.
-        const float lateral = 9.f * (1.5f - GarageLane(truck));
+        const int lane = GarageLane(truck);
+        const float lateral = lane < 0 ? 0.f : NextWandering::FRuntimeLights::garageBays[lane];
         pose.Position += pose.Rotation * glm::vec3(apron ? 14.f : -4.5f, 0, lateral);
     }
     return pose;
@@ -105,7 +106,7 @@ void NextWanderingGameInstance::OpenGarage()
         auto offset = glm::vec3(lanes[slot], 0, 0);
         if (rig->Chassis) offset -= rig->Chassis->Translation();
         root->SetTranslation(garageOrigin + offset);
-        root->SetRotation(glm::angleAxis(glm::radians(-90.f), glm::vec3(0, 1, 0)));
+        root->SetRotation(glm::angleAxis(glm::radians(90.f), glm::vec3(0, 1, 0)));
         root->RecalcTransform(true);
     }
     const auto selected = std::find_if(garagePoses_.begin(), garagePoses_.end(),
@@ -167,20 +168,23 @@ NextWandering::FCameraSample NextWanderingGameInstance::GarageCamera() const
 {
     const auto up = glm::vec3(0, 1, 0);
     const auto center = garageOrigin + glm::vec3(garageCameraX_, 1.8f, 0);
-    const float radius = garageTarget_ < 0 ? 26.f : 18.5f;
-    const float yaw = garageYaw_;
-    const auto side = glm::vec3(std::cos(yaw), 0, std::sin(yaw));
+    // The display shed uses the same +Y SCAD opening as the field garage (-Z in engine space).
+    const float distance = std::min((garageTarget_ < 0 ? 28.f : 18.5f) * garageZoom_, 29.f);
+    const auto side = glm::vec3(-std::cos(garageYaw_), 0, -std::sin(garageYaw_));
     const auto right = glm::cross(up, side);
-    NextWandering::FCameraSample camera;
-    // Keep the orbit in front of the rear gantry. Widen the view as the wall pushes
-    // the camera forward so the truck stays framed even at the end of a long slide.
-    const float distance = std::min(radius * garageZoom_, 29.0f);
-    const float flank = glm::smoothstep(0.70f, 0.96f, std::abs(side.x));
-    const float minPitch = glm::mix(0.08f, 0.34f, flank);
-    const float pitch = std::clamp(garagePitch_, minPitch, std::asin(std::min(1.f, 14.f / distance)));
+    const float flank = glm::smoothstep(0.65f, 0.95f, std::abs(side.x));
+    const float pitch = std::max(garagePitch_, glm::mix(0.08f, 0.48f, flank));
     const auto direction = side * std::cos(pitch) + up * std::sin(pitch);
     const auto offset = direction - right * 0.157f;
-    camera.FocalDistance = std::min(distance, 10.6f / std::max(0.01f, -offset.z));
+    // Keep the eye below the hoist and inside the walls when orbiting behind the cab.
+    // Widen the lens on approach to retain the same framing.
+    const float rear = 10.4f / std::max(0.01f, offset.z);
+    const float wall = (18.9f - std::copysign(1.f, offset.x) * garageCameraX_) / std::max(0.01f, std::abs(offset.x));
+    const float ceiling = 5.8f / std::max(0.01f, offset.y);
+    const float limit = std::min({distance, rear, wall, ceiling});
+    const float outside = glm::smoothstep(3.4f, 6.2f, -offset.z * limit);
+    NextWandering::FCameraSample camera;
+    camera.FocalDistance = glm::mix(limit, distance, outside);
     camera.FovDeg = glm::degrees(2.f * std::atan(std::tan(glm::radians(20.f)) * distance / camera.FocalDistance));
     camera.Position = center + offset * camera.FocalDistance;
     const auto aim = center - right * (0.157f * camera.FocalDistance);

@@ -48775,7 +48775,7 @@
           "category": "flint",
           "params": "",
           "paramList": [],
-          "line": 818,
+          "line": 822,
           "footprint": [
             36.76,
             51.76
@@ -48817,7 +48817,7 @@
           "category": "garage",
           "params": "",
           "paramList": [],
-          "line": 802,
+          "line": 806,
           "footprint": [
             9.73,
             11.17
@@ -48905,7 +48905,7 @@
           "category": "misc",
           "params": "",
           "paramList": [],
-          "line": 554,
+          "line": 625,
           "footprint": [
             81.8,
             49.86
@@ -48916,8 +48916,8 @@
             -3.5,
             2.15
           ],
-          "triangles": 21124,
-          "colors": 740,
+          "triangles": 46218,
+          "colors": 1707,
           "warnings": 0,
           "ok": true
         },
@@ -48931,7 +48931,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1175,
+          "line": 1179,
           "footprint": [
             0.55,
             2.69
@@ -48961,7 +48961,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1136,
+          "line": 1140,
           "footprint": [
             10.92,
             3.32
@@ -49016,6 +49016,31 @@
           "ok": true
         },
         {
+          "name": "nw_spares",
+          "category": "misc",
+          "params": "lane",
+          "paramList": [
+            {
+              "name": "lane"
+            }
+          ],
+          "line": 1297,
+          "footprint": [
+            7.76,
+            1.63
+          ],
+          "height": 4.45,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 2368,
+          "colors": 50,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "nw_state",
           "category": "misc",
           "params": "contract = \"\", when = \"done\"",
@@ -49037,7 +49062,7 @@
           "category": "misc",
           "params": "",
           "paramList": [],
-          "line": 962,
+          "line": 966,
           "footprint": [
             54.8,
             33.67
@@ -49063,19 +49088,44 @@
               "default": "\"none\""
             }
           ],
-          "line": 1192,
+          "line": 1196,
           "footprint": [
             50.18,
-            39.09
+            45.44
           ],
-          "height": 0.1,
-          "zMin": 0.04,
+          "height": 9.94,
+          "zMin": -0.03,
           "center": [
             0.0,
-            7.53
+            4.36
           ],
-          "triangles": 3454,
-          "colors": 106,
+          "triangles": 28584,
+          "colors": 1076,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "nw_repair_bay",
+          "category": "repair",
+          "params": "lane",
+          "paramList": [
+            {
+              "name": "lane"
+            }
+          ],
+          "line": 1233,
+          "footprint": [
+            17.35,
+            7.22
+          ],
+          "height": 2.78,
+          "zMin": -0.03,
+          "center": [
+            -0.48,
+            -0.05
+          ],
+          "triangles": 2980,
+          "colors": 149,
           "warnings": 0,
           "ok": true
         },
@@ -49093,7 +49143,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1186,
+          "line": 1190,
           "footprint": [
             1.56,
             0.57
@@ -49106,6 +49156,48 @@
           ],
           "triangles": 1016,
           "colors": 28,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "nw_service_shed",
+          "category": "service",
+          "params": "",
+          "paramList": [],
+          "line": 556,
+          "footprint": [
+            43.51,
+            19.83
+          ],
+          "height": 12.75,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            -11.3
+          ],
+          "triangles": 5014,
+          "colors": 243,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "nw_shed_equipment",
+          "category": "shed",
+          "params": "",
+          "paramList": [],
+          "line": 1328,
+          "footprint": [
+            38.0,
+            22.06
+          ],
+          "height": 9.94,
+          "zMin": -0.03,
+          "center": [
+            0.0,
+            -7.33
+          ],
+          "triangles": 25130,
+          "colors": 970,
           "warnings": 0,
           "ok": true
         },

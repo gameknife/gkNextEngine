@@ -119,10 +119,10 @@ namespace NextWandering
         size_t slot = baseLightIndex_;
         for (float x : garageBays)
         {
-            for (float dx : {-3.8f, 3.8f})
+            for (float dx : {-2.65f, 2.65f})
             {
-                lights[slot++] = MakePointLight(origin + glm::vec3(x + dx, 8, 4), headlightMatIdx_);
-                lights[slot++] = MakePointLight(origin + glm::vec3(x + dx, 6, -5), mastMatIdx_);
+                lights[slot++] = MakePointLight(origin + glm::vec3(x + dx, 7.6f, -3.5f), mastMatIdx_);
+                lights[slot++] = MakePointLight(origin + glm::vec3(x + dx, 6.5f, 6.8f), mastMatIdx_);
             }
         }
     }

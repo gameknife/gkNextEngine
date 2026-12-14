@@ -550,6 +550,77 @@ module nw_fuel_station()
     }
 }
 
+// Shared by the live garage and the isolated refit view. +Y faces the apron.
+function nw_garage_lane_x(k) = 13.5-9*k;
+
+module nw_service_shed()
+{
+    // 重卡检修车棚（朝北敞口、净高 > 8.5 m，保持内部停放区完全空旷）：
+    //    混凝土护墙脚 + 瓦楞钢三面围护 + H 型钢柱与屋架桁架 + 室内黄色桥式行车梁 + 后墙工具柜与废油桶
+    translate([0, -11, 0]) scale([1.48, 1.13, 1])
+    {
+        we_m_conc(we_CONCD(), s = 3.2)
+        {
+            translate([0, -7.5, 0]) we_slab([28.4, 1.0, 1.8]);
+            for (sx = [-13.6, 13.6]) translate([sx, 0, 0]) we_slab([1.0, 16.0, 1.8]);
+        }
+        we_m_cladding([0.24,0.27,0.31],6.4)
+        {
+            translate([0, -7.5, 1.8]) we_slab([28.0, 0.55, 8.2]);
+            for (sx = [-13.6, 13.6]) translate([sx, 0, 1.8]) we_slab([0.55, 15.6, 8.2]);
+        }
+        for (k=[0:3])
+            translate([nw_garage_lane_x(k)/1.48,8.32,9.55]) rotate([0,0,180])
+                we_service_id(str("0",k+1),2.5,1.6,[0.56,0.19,0.07]);
+        for (i=[-1,1])
+        {
+            translate([i*13.91,0,0]) rotate([0,0,i*90])
+            {
+                for (k=[-1,0,1]) translate([k*5.13,-0.06,7.23]) we_shift_windows(4.08,3,k+11,1.84);
+                translate([0,-0.08,3.8]) we_air_intake(3.6,1.8);
+            }
+            translate([i*10,-7.84,6.9]) we_shift_windows(5.32,3,i+2);
+            translate([i*8,7.95,9.74]) we_m_cladding([0.56,0.19,0.07]) we_boxc([9.44,0.51,0.4]);
+        }
+        translate([0,-8.28,0]) we_access_ladder(10.58);
+        // 外置钢结构柱、檐口包边、双坡工业屋架与屋顶排风球
+        we_m_plate(we_STEELD(), s = 2.8, rows = 2, cols = 3, chip = 0.08, frost = 0.02, seed = 347)
+        {
+            for (sx = [-13.6, -6.8, 0, 6.8, 13.6])
+                translate([sx, -7.8, 0]) we_slab([0.65, 0.65, 10.2]);
+            for (sx = [-13.6, 13.6], sy = [-7.6, -2.4, 2.8, 7.8])
+                translate([sx, sy, 0]) we_slab([0.75, 0.75, 10.2]);
+            // 门楣钢桁架与双坡屋面骨架
+            translate([0, 7.8, 9.8]) we_boxc([28.2, 0.72, 0.85]);
+            translate([0, 0, 10.25]) we_boxc([29.4, 16.8, 0.55]);
+            // 屋顶脊坡（防雪压垮）
+            hull()
+            {
+                translate([0, 0, 10.5]) we_boxc([29.2, 16.6, 0.16]);
+                translate([0, 0, 12.1]) we_boxc([29.2, 1.4, 0.16]);
+            }
+            for (sx = [-7, 7]) translate([sx, -2.0, 11.9]) cylinder(r = 0.72, h = 0.85, $fn = 10);
+        }
+        // 车棚内部顶部黄色桥式维修行车梁（z = 8.9 m，完全高于重卡 4.1 m）+ 入口黄黑防撞柱
+        we_m_plate(we_HAZARD(), s = 1.8, rows = 1, cols = 4, chip = 0.08, frost = 0.03, seed = 349)
+        {
+            translate([0, 1.5, 8.95]) we_boxc([26.4, 0.55, 0.65]);
+            translate([4.5, 1.5, 8.35]) we_boxc([1.6, 1.2, 0.72]);
+        }
+        we_m_hazard(0.6)
+            for (sx = [-13.6, 13.6]) translate([sx, 8.05, 1.35]) we_boxc([0.92, 0.92, 2.7]);
+        we_m_snow(we_SNOW(), s = 3.0)
+            hull()
+            {
+                translate([0, 0, 10.65]) we_boxc([28.6, 16.0, 0.16]);
+                translate([0, 0, 12.30]) we_boxc([28.6, 1.6, 0.16]);
+            }
+        // 车棚顶三盏带罩工业冷白吊灯 + 门楣中央警示灯
+        for (sx = [-8, 0, 8])
+            translate([sx, 4.2, 9.55]) rotate([0, 90, 0]) we_flood_lamp(w = 0.45, h = 2.1, depth = 0.22, c = we_LAMP_COLD(), e = 18.0);
+    }
+}
+
 // ---- G1 3 号升降井地表站（车库：玩家大本营，与地下城 3 号升降井直连；局部 +Y = 北） ----
 module nw_garage()
 {
@@ -650,74 +721,7 @@ module nw_garage()
             translate([0, 0, 35.1]) we_beacon_lamp(r = 0.40, c = we_LAMP_RED(), e = 22.0);
         }
 
-        // 2. 重卡检修车棚（朝北敞口、净高 > 8.5 m，保持内部停放区完全空旷）：
-        //    混凝土护墙脚 + 瓦楞钢三面围护 + H 型钢柱与屋架桁架 + 室内黄色桥式行车梁 + 后墙工具柜与废油桶
-        translate([0, -11, 0]) scale([1.48, 1.13, 1])
-        {
-            we_m_conc(we_CONCD(), s = 3.2)
-            {
-                translate([0, -7.5, 0]) we_slab([28.4, 1.0, 1.8]);
-                for (sx = [-13.6, 13.6]) translate([sx, 0, 0]) we_slab([1.0, 16.0, 1.8]);
-            }
-            we_m_cladding([0.24,0.27,0.31],6.4)
-            {
-                translate([0, -7.5, 1.8]) we_slab([28.0, 0.55, 8.2]);
-                for (sx = [-13.6, 13.6]) translate([sx, 0, 1.8]) we_slab([0.55, 15.6, 8.2]);
-            }
-            for (k=[0:3])
-                translate([(13.5-9*k)/1.48,8.32,9.55]) rotate([0,0,180])
-                    we_service_id(str("0",k+1),2.5,1.6,[0.56,0.19,0.07]);
-            for (i=[-1,1])
-            {
-                translate([i*13.91,0,0]) rotate([0,0,i*90])
-                {
-                    for (k=[-1,0,1]) translate([k*5.13,-0.06,7.23]) we_shift_windows(4.08,3,k+11,1.84);
-                    translate([0,-0.08,3.8]) we_air_intake(3.6,1.8);
-                }
-                translate([i*10,-7.84,6.9]) we_shift_windows(5.32,3,i+2);
-                translate([i*8,7.95,9.74]) we_m_cladding([0.56,0.19,0.07]) we_boxc([9.44,0.51,0.4]);
-            }
-            translate([0,-8.28,0]) we_access_ladder(10.58);
-            // 外置钢结构柱、檐口包边、双坡工业屋架与屋顶排风球
-            we_m_plate(we_STEELD(), s = 2.8, rows = 2, cols = 3, chip = 0.08, frost = 0.02, seed = 347)
-            {
-                for (sx = [-13.6, -6.8, 0, 6.8, 13.6])
-                    translate([sx, -7.8, 0]) we_slab([0.65, 0.65, 10.2]);
-                for (sx = [-13.6, 13.6], sy = [-7.6, -2.4, 2.8, 7.8])
-                    translate([sx, sy, 0]) we_slab([0.75, 0.75, 10.2]);
-                // 门楣钢桁架与双坡屋面骨架
-                translate([0, 7.8, 9.8]) we_boxc([28.2, 0.72, 0.85]);
-                translate([0, 0, 10.25]) we_boxc([29.4, 16.8, 0.55]);
-                // 屋顶脊坡（防雪压垮）
-                hull()
-                {
-                    translate([0, 0, 10.5]) we_boxc([29.2, 16.6, 0.16]);
-                    translate([0, 0, 12.1]) we_boxc([29.2, 1.4, 0.16]);
-                }
-                for (sx = [-7, 7]) translate([sx, -2.0, 11.9]) cylinder(r = 0.72, h = 0.85, $fn = 10);
-            }
-            // 车棚内部顶部黄色桥式维修行车梁（z = 8.9 m，完全高于重卡 4.1 m）+ 入口黄黑防撞柱
-            we_m_plate(we_HAZARD(), s = 1.8, rows = 1, cols = 4, chip = 0.08, frost = 0.03, seed = 349)
-            {
-                translate([0, 1.5, 8.95]) we_boxc([26.4, 0.55, 0.65]);
-                translate([4.5, 1.5, 8.35]) we_boxc([1.6, 1.2, 0.72]);
-            }
-            we_m_hazard(0.6)
-                for (sx = [-13.6, 13.6]) translate([sx, 8.05, 1.35]) we_boxc([0.92, 0.92, 2.7]);
-            // 后墙工具工作台与零件架（紧贴南内墙，绝不阻碍停车）
-            we_m_grime([0.16, 0.17, 0.19], s = 1.4)
-                for (sx = [-8, 0, 8])
-                    translate([sx, -6.5, 0.6]) we_boxc([5.2, 1.1, 1.15]);
-            we_m_snow(we_SNOW(), s = 3.0)
-                hull()
-                {
-                    translate([0, 0, 10.65]) we_boxc([28.6, 16.0, 0.16]);
-                    translate([0, 0, 12.30]) we_boxc([28.6, 1.6, 0.16]);
-                }
-            // 车棚顶三盏带罩工业冷白吊灯 + 门楣中央警示灯
-            for (sx = [-8, 0, 8])
-                translate([sx, 4.2, 9.55]) rotate([0, 90, 0]) we_flood_lamp(w = 0.45, h = 2.1, depth = 0.22, c = we_LAMP_COLD(), e = 18.0);
-        }
+        nw_service_shed();
 
         // 3. 地表站供暖锅炉房 + 外部热交换罐 + 保温蒸汽管汇 + 回火钢烟囱（shaft_heat 完成后冒汽亮灯）
         translate([-33, 4, 0])
@@ -1193,7 +1197,8 @@ module nw_parking_lines(collision="none")
 {
     gk_flatten()
     {
-        for (k=[0:3]) translate([13.5-9*k,-4.5,0])
+        nw_shed_equipment();
+        for (k=[0:3]) translate([nw_garage_lane_x(k),-4.5,0])
         {
             we_m_paint([0.98,0.68,0.13])
             {
@@ -1222,5 +1227,154 @@ module nw_parking_lines(collision="none")
                     text("TRAILER",size=1.3,halign="center",valign="center");
             }
         }
+    }
+}
+
+module nw_repair_bay(lane)
+{
+    // Recessed inspection trench, flush grating and wheel stops.
+    we_m_grime([0.052,0.068,0.081],s=1.3)
+    {
+        translate([0,0,0.009]) we_boxc([15,1.98,0.04]);
+        for (s=[-1,1]) translate([0,s*2.55,0]) we_boxc([15,0.42,0.06]);
+    }
+    we_m_metal([0.27,0.31,0.35],r=0.32)
+        for (x=[-7.4:0.24:7.4]) translate([x,0,0.039]) we_boxc([0.12,1.9,0.04]);
+    we_m_paint(we_HAZARD())
+    {
+        for (s=[-1,1])
+        {
+            translate([0,s*2.94,0]) we_boxc([16.4,0.12,0.04]);
+            for (x=[-8,8]) translate([x,s*2.31,0]) we_boxc([0.2,1.28,0.05]);
+            for (x=[-7.2:0.66:7.2]) translate([x,s*2.55,0.036]) rotate([0,0,32]) we_boxc([0.24,0.41,0.012]);
+        }
+    }
+    for (s=[-1,1]) we_m_emit([0.54,0.84,1],e=9)
+            for (x=[-6:3:6]) translate([x,s*1.04,0.014]) we_boxc([2.67,0.06,0.025]);
+
+    // Rolling drawer cabinet and a mobile task lamp, kept below the orbit sightline.
+    translate([-8.68,2.58,0]) rotate([0,0,90])
+    {
+        we_m_plate([0.58,0.09,0.035],s=0.72,chip=0.09,frost=0)
+            translate([0,0,0.79]) gk_round_box([1.8,0.84,1.13],r=0.045,segs=1);
+        we_m_metal([0.09,0.105,0.12],r=0.36)
+        {
+            translate([0,0,1.4]) we_boxc([1.96,0.95,0.11]);
+            for (x=[-0.72,0.72], y=[-0.31,0.31])
+                translate([x,y,0.14]) rotate([90,0,0]) cylinder(r=0.14,h=0.13,center=true,$fn=10);
+            for (z=[0.45:0.21:1.29]) translate([0,-0.43,z]) we_boxc([1.64,0.05,0.06]);
+            translate([-0.72,0.25,2.02]) cylinder(r=0.048,h=1.25,center=true,$fn=8);
+            translate([-0.34,0.25,2.67]) we_boxc([0.9,0.23,0.22]);
+        }
+        we_m_chrome() for (z=[0.47:0.21:1.31]) translate([0,-0.47,z]) we_boxc([1.23,0.046,0.036]);
+        we_m_emit([1,0.72,0.39],e=14) translate([-0.34,0.12,2.66]) we_boxc([0.82,0.04,0.14]);
+    }
+    // Bottle trolley and coiled air hose.
+    translate([-8.55,-2.95,0]) rotate([0,0,90])
+    {
+        we_m_metal([0.12,0.17,0.21],r=0.32)
+        {
+            translate([0,0,0.14]) we_boxc([1.42,0.85,0.2]);
+            translate([0,0.32,1.12]) we_boxc([1.36,0.09,1.92]);
+            translate([0,0,1.28]) we_boxc([1.4,0.73,0.12]);
+        }
+        for (s=[-1,1]) translate([s*0.31,0,0])
+        {
+            we_m_paint(s<0?[0.08,0.39,0.52]:[0.73,0.26,0.045])
+            {
+                translate([0,0,0.19]) cylinder(r=0.265,h=1.49,$fn=12);
+                translate([0,0,1.68]) cylinder(r1=0.265,r2=0.1,h=0.17,$fn=12);
+            }
+            we_m_chrome() translate([0,0,1.84]) cylinder(r=0.087,h=0.2,$fn=8);
+        }
+        we_m_hose() for (y=[-0.43,-0.53,-0.63])
+            translate([0,y,1.22]) rotate([90,0,0]) rotate_extrude($fn=20) translate([0.44,0]) circle(r=0.051,$fn=6);
+    }
+    we_m_paint(we_HAZARD())
+        for (n=[0:lane]) translate([-7.48+n*0.34,-2.13,0.03]) we_boxc([0.18,1.05,0.03]);
+}
+
+module nw_spares(lane)
+{
+    // Different stock at each bay: strapped supply crates and horizontal spare tyres.
+    for (s=[-1,1]) translate([s*2.04,0,0]) scale([0.94,0.84,0.83])
+    {
+        we_m_paint([0.57,0.19,0.045])
+        {
+            for (x=[-1.86,1.86],y=[-0.88,0.88]) translate([x,y,2.68]) we_boxc([0.13,0.13,5.36]);
+            for (z=[0.25,1.9,3.55,5.2]) translate([0,0,z]) we_boxc([3.91,1.94,0.15]);
+        }
+        for (k=[0:2]) translate([0,0,0.33+1.65*k])
+        {
+            if ((k+lane+s+1)%3==0)
+                we_m_grime([0.046,0.052,0.057],s=0.64)
+                    for (x=[-0.87,0.87],z=[0.32,0.97])
+                        translate([x,0,z]) rotate_extrude($fn=16) translate([0.58,0]) square([0.42,0.61],center=true);
+            else
+                for (x=[-0.86,0.86])
+                {
+                    we_m_plate(k==1?[0.43,0.25,0.095]:[0.12,0.24,0.27],s=1.2,chip=0.08,frost=0)
+                        translate([x,0,0.6]) gk_round_box([1.61,1.63,1.18],r=0.07,segs=1);
+                    we_m_metal([0.09,0.1,0.13],r=0.42)
+                        for (dx=[-0.5,0.5]) translate([x+dx,0,0.6]) we_boxc([0.092,1.67,1.22]);
+                    we_m_paint([0.8,0.79,0.65]) translate([x,-0.83,0.69]) we_boxc([0.49,0.04,0.28]);
+                }
+        }
+    }
+}
+
+// Place tools beyond the parking target. These visual fittings are part of the
+// non-colliding markings so the drive-in clearance stays unchanged.
+module nw_shed_equipment()
+{
+    for (lane=[0:3]) translate([nw_garage_lane_x(lane),-4.5,0])
+    {
+        rotate([0,0,90]) nw_repair_bay(lane);
+        translate([0,-12.8,0]) rotate([0,0,180]) nw_spares(lane);
+        translate([0,-13.74,5.84]) rotate([0,0,180])
+            we_service_id(str("0",lane+1),3.82,2.22,[0.56,0.19,0.07]);
+        we_m_paint([0.09,0.13,0.16])
+            for (s=[-1,1]) translate([s*4.24,-13.22,4.02]) we_boxc([0.29,0.45,8.04]);
+        we_m_emit([0.68,0.87,1],e=9)
+        {
+            translate([0,-11.86,4.65]) we_boxc([7.85,0.21,0.1]);
+            for (s=[-1,1]) translate([s*4.24,-12.97,4.7]) we_boxc([0.12,0.08,4.84]);
+        }
+        for (s=[-1,1])
+        {
+            we_m_metal([0.16,0.20,0.22],r=0.37)
+            {
+                translate([s*3.3,-5.7,8.04]) we_boxc([0.34,12.4,0.21]);
+                for (y=[-11,-1]) translate([s*3.3,y,9]) we_boxc([0.07,0.07,1.88]);
+            }
+            we_m_emit([0.88,0.91,1],e=7)
+                for (y=[-10,-6,-2]) translate([s*3.3,y,7.91]) we_boxc([0.22,3.74,0.09]);
+        }
+    }
+    we_m_paint([0.68,0.25,0.06])
+        for (z=[7.32,7.75]) translate([0,-18.22,z]) rotate([0,90,0]) cylinder(r=0.15,h=38,center=true,$fn=10);
+    // Shared workbenches between lanes: lipped steel top, vice, pegboard, test screen, lamp and parts bins.
+    for (x=[-9,0,9]) translate([x,-10,0]) rotate([0,0,90]) scale([0.94,0.82,0.87])
+    {
+        we_m_plate([0.14,0.22,0.27],s=1.2,chip=0.13,frost=0)
+        {
+            for (s=[-1,1]) translate([s*1.72,0,0.68]) we_boxc([1.14,1.4,1.36]);
+            translate([0,0.66,2.14]) we_boxc([4.76,0.12,1.74]);
+            translate([0,0.34,3.05]) we_boxc([4.92,0.82,0.18]);
+        }
+        we_m_metal([0.4,0.45,0.48],r=0.32)
+        {
+            translate([0,0,1.41]) we_boxc([4.94,1.65,0.14]);
+            for (s=[-1,1],z=[0.28:0.3:1.2]) translate([s*1.72,-0.74,z]) we_boxc([0.96,0.1,0.06]);
+            for (i=[0:6]) translate([-1.85+i*0.27,0.52,2.26]) we_boxc([0.09,0.09,0.54+i*0.06]);
+        }
+        we_m_paint([0.67,0.21,0.045])
+        {
+            for (i=[0:3]) translate([-0.87+i*0.52,-0.12,0.24]) we_boxc([0.47,1.16,0.48]);
+            for (dx=[-0.16,0.16]) translate([-1.82+dx,-0.53,1.69]) we_boxc([0.18,0.51,0.44]);
+        }
+        we_m_grime([0.045,0.07,0.08],s=0.7) translate([1.12,0.25,2.07]) we_boxc([1.45,0.3,1.17]);
+        we_m_emit([0.26,0.71,1],e=4) translate([1.12,0.09,2.13]) we_boxc([1.24,0.04,0.81]);
+        we_m_emit([0.92,0.82,0.54],e=13) translate([0,0,2.94]) we_boxc([4.5,0.12,0.1]);
     }
 }

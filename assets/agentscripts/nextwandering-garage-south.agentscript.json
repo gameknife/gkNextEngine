@@ -45,7 +45,7 @@
     {"type":"screenshot","out":"screenshots/nw_garage_south_fleet","ui":true},
     {"type":"assert","query":"game.garageCount","op":"eq","value":1,"fatal":true},
     {"type":"assert","query":"game.garageTarget","op":"eq","value":3,"fatal":true},
-    {"type":"assert","query":"game.garageCameraX","op":"eq","value":-33,"fatal":true},
+    {"type":"assert","query":"game.garageCameraX","op":"eq","value":13.5,"fatal":true},
     {"type":"key","code":"RETURN"},
     {"type":"assert","query":"game.garageFleet","op":"eq","value":false,"fatal":true},
     {"type":"key","code":"ESCAPE"},

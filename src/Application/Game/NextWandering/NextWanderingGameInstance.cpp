@@ -631,6 +631,8 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
                 mask = mask * 2 + (part && HasVisibleMesh(*part));
         return static_cast<int64_t>(mask);
     });
+    reg.Add("garageCount", [this]() { return static_cast<int64_t>(garagePoses_.size()); });
+    reg.Add("garageCameraX", [this]() { return static_cast<double>(garageCameraX_); });
     reg.Add("garageFleet", [this]() { return break_ == EBreak::Workshop && garageFleet_; });
     reg.Add("garageTarget", [this]() { return static_cast<int64_t>(garageTarget_); });
     reg.Add("garagePreset", [this]() { return ActiveTruck() >= 0 && ActiveTruck() < static_cast<int>(garagePresets_.size()) && garagePresets_[ActiveTruck()].Saved; });
@@ -2030,6 +2032,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         return;
     }
 
+    if (break_ == EBreak::Workshop) SlideGarageCamera(static_cast<float>(deltaSeconds));
     if (break_ != EBreak::None) return;
     if (CanPause() && (GetEngine().GetOptions().AgentValidation ? testFocusLost_ : SDL_GetKeyboardFocus() == nullptr))
     {

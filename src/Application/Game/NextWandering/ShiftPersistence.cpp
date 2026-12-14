@@ -70,8 +70,9 @@ void NextWanderingGameInstance::OpenStore()
     }
     // A manually launched trial can replay construction without resetting the player's work.
     const char* trial = SDL_getenv("NW_TRIAL");
-    const bool separate = trial && std::string_view(trial) == "1";
-    store_.Open(NextPlatform::UserPaths::GetUserDataDir("NextWandering") / (trial && std::string_view(trial) == "semi" ? "semi-trial" : separate ? "trial" : "work"));
+    const std::string_view mode = trial ? trial : "";
+    const char* slot = mode == "semi" ? "semi-trial" : mode == "garage" ? "garage-trial" : mode == "1" ? "trial" : "work";
+    store_.Open(NextPlatform::UserPaths::GetUserDataDir("NextWandering") / slot);
 }
 
 std::string NextWanderingGameInstance::SaveLabel() const

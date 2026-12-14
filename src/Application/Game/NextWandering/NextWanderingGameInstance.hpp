@@ -153,11 +153,17 @@ private:
         glm::vec3 Position;
         glm::quat Rotation;
         int Index;
+        int Bay;
     };
+    float garageCameraX_ = 0;
+    float garageSlideFrom_ = 0;
+    float garageSlideTo_ = 0;
+    float garageSlideTime_ = 1;
     std::vector<FDisplayPose> garagePoses_;
     std::function<void()> restoreGarageLighting_;
     void OpenGarage();
-    void ArrangeGarage();
+    void SelectGarageTruck(const FDisplayPose& pose, bool immediate);
+    void SlideGarageCamera(float dt);
     void CloseGarage();
     void GarageAppearance(bool preview);
     void GarageKey(SDL_Keycode key);

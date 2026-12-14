@@ -31,7 +31,7 @@ namespace NextWandering
         void ReserveSlots(std::vector<Assets::FMaterial>& materials, std::vector<Assets::LightObject>& lights);
         void Reset();
         // Four fixed repair lanes in motor_pool.scad, in hull number order.
-        static constexpr std::array<float, 4> garageBays{-27, -9, 9, 27};
+        static constexpr std::array<float, 4> garageBays{-33, -11, 11, 33};
         void LightGarage(Assets::Scene& scene, glm::vec3 origin) const;
 
         void Update(Assets::Scene& scene,

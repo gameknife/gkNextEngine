@@ -324,7 +324,7 @@ translate([SITE_GARAGE[1], SITE_GARAGE[2], SITE_GARAGE[3]]) rotate([0, 0, GARAGE
     nw_garage_heat();
 }
 for (k = [0 : 2])
-    translate(wa_at(SITE_GARAGE, GARAGE_ROT, [-11 + k * 11, 30])) rotate([0, 0, GARAGE_ROT + 90])
+    translate(wa_at(SITE_GARAGE, GARAGE_ROT, [29, -1 + k * 14])) rotate([0, 0, GARAGE_ROT + 90])
         we_veh_transport(id = str("s1_cn171_", k), slot = 10 + k, speed = 0, equipment = true);
 
 // 物资总库：库房在站点西北（站点朝向与库房正面平行），敞口朝两条来路之间；货场前排就是这张图的全部可运货物

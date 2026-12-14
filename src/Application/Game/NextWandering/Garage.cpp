@@ -14,10 +14,46 @@ namespace
     const glm::vec3 garageOrigin(0, -350, 0);
 }
 
+int NextWanderingGameInstance::GarageLane(int truck) const
+{
+    if (!IsFleetTruck(truck)) return -1;
+    int lane = 0;
+    for (int i = 0; i < truck; ++i)
+        if (IsFleetTruck(i)) ++lane;
+    return lane < static_cast<int>(NextWandering::FRuntimeLights::garageBays.size()) ? lane : -1;
+}
+
+NextWandering::FConvoyPose NextWanderingGameInstance::GaragePose(int truck, bool apron) const
+{
+    NextWandering::FConvoyPose pose{};
+    if (haul_.GarageSpot(pose.Position, pose.Rotation))
+    {
+        // nw_garage: +X in site space is the outward normal, +Z runs across the doors.
+        const float lateral = 9.f * (1.5f - GarageLane(truck));
+        pose.Position += pose.Rotation * glm::vec3(apron ? 14.f : -4.5f, 0, lateral);
+    }
+    return pose;
+}
+
+bool NextWanderingGameInstance::InGarageBay(int truck) const
+{
+    if (GarageLane(truck) < 0 || haul_.Book().Towing(truck)) return false;
+    const bool live = truck == ActiveTruck();
+    if (live && vehicle_.SpeedKmh() > 1.8f) return false;
+    const auto target = GaragePose(truck);
+    const auto parked = convoy_.CurrentPose(truck);
+    const auto pos = live ? vehicle_.GroundPosition() : parked.Position;
+    const auto rot = live ? vehicle_.BodyRotation() : parked.Rotation;
+    const auto local = glm::inverse(target.Rotation) * (pos - target.Position);
+    const auto axis = glm::inverse(target.Rotation) * (rot * glm::vec3(1, 0, 0));
+    // Allow nose-in or reverse parking. A transverse truck must not occupy two slots.
+    return std::abs(local.x) <= 4.5f && std::abs(local.z) <= 3.2f &&
+           std::abs(axis.x) >= 0.707f && (rot * glm::vec3(0, 1, 0)).y > 0.7f;
+}
+
 void NextWanderingGameInstance::OpenGarage()
 {
     const int truck = HaulTruck();
-    const auto& book = haul_.Book();
     garageTarget_ = -1;
     garageFleet_ = true;
     garageCameraX_ = 0;
@@ -55,18 +91,13 @@ void NextWanderingGameInstance::OpenGarage()
     snowfall_.Strength = 0;
     runtimeLights_.LightGarage(scene, garageOrigin);
     // Count every fleet hull before filtering. An absent truck leaves its own bay empty.
-    int bay = 0;
     const auto& lanes = NextWandering::FRuntimeLights::garageBays;
     for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
     {
         if (!IsFleetTruck(i)) continue;
-        const int slot = bay++;
-        if (slot >= static_cast<int>(lanes.size()) || i >= static_cast<int>(garagePresets_.size())) continue;
-        const bool live = i == ActiveTruck();
-        const auto position = live ? vehicle_.GroundPosition() : convoy_.CurrentPose(i).Position;
-        const auto* site = haul_.SiteAt(position);
-        if (!site || site->Id != book.GarageSite() || book.Towing(i) || (live && vehicle_.SpeedKmh() > 1.8f))
-            continue;
+        const int slot = GarageLane(i);
+        if (slot < 0 || i >= static_cast<int>(garagePresets_.size())) continue;
+        if (!InGarageBay(i)) continue;
         const auto* rig = convoy_.GetTransporter(i);
         const auto& root = rig->Root;
         if (!root) continue;
@@ -74,7 +105,7 @@ void NextWanderingGameInstance::OpenGarage()
         auto offset = glm::vec3(lanes[slot], 0, 0);
         if (rig->Chassis) offset -= rig->Chassis->Translation();
         root->SetTranslation(garageOrigin + offset);
-        root->SetRotation(glm::quat(1, 0, 0, 0));
+        root->SetRotation(glm::angleAxis(glm::radians(-90.f), glm::vec3(0, 1, 0)));
         root->RecalcTransform(true);
     }
     const auto selected = std::find_if(garagePoses_.begin(), garagePoses_.end(),
@@ -366,7 +397,7 @@ void NextWanderingGameInstance::DrawGarage()
     {
         label(EFont::Heading, x, y(205), Col::Amber, "车库暂无车辆", span);
         label(EFont::Body, x, y(296), Col::Text, "将车辆驶入" + book.SiteName(book.GarageSite()), span);
-        label(EFont::Body, x, y(345), Col::Secondary, "停车并摘挂后即可入库", span);
+        label(EFont::Body, x, y(345), Col::Secondary, fmt::format("驶入 {:02} 号车位，停稳并摘挂", GarageLane(HaulTruck()) + 1), span);
         label(EFont::Body, x, y(410), Col::Secondary, "返回关卡按 M 查看外勤车辆和挂车", span);
         button(x, y(854), span, 64 * unit, SDLK_ESCAPE, "Esc", "返回关卡", false, true);
         if (action) GarageKey(action);

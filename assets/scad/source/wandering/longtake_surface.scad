@@ -53,7 +53,7 @@ TERR = [
     [0.0, 0.0, 0.45, 80.0],
     undef,
     "polar",
-    concat([["hmap", N017_HMAP, "set", 1, 0]], N017_ROAD_FEATURES, N017_PAD_FEATURES, N017_PAINT_FEATURES)
+    concat([["hmap", N017_HMAP, "set", 1, 0]], N017_ROAD_FEATURES, N017_PAD_FEATURES, [["pad", [-182,-334], [92,76], 0, 10, "pad"]], N017_PAINT_FEATURES)
 ];
 
 gk_terrain(TERR, detail = true);
@@ -535,7 +535,7 @@ for (mx = [-100, -60, -20, 20, 60, 100])
 ter_place(TERR, -30, -268) rotate([0, 0, -20]) we_prop_stacker(boom = 46, pitch = 18, h = 11);
 ter_place(TERR, 88, -258) rotate([0, 0, 205]) we_prop_stacker(boom = 40, pitch = 14, h = 10);
 ter_place(TERR, -80, -248) rotate([0, 0, -25]) we_prop_stacker(boom = 44, pitch = 16, h = 11);
-YARD_STACKERS = [[62, -350, 150], [-58, -352, 28], [128, -296, 196], [-146, -338, -14], [8, -392, 95], [-100, -412, 60]];
+YARD_STACKERS = [[62, -350, 150], [-58, -352, 28], [128, -296, 196], [8, -392, 95], [-100, -412, 60]];
 for (p = YARD_STACKERS)
     ter_place(TERR, p[0], p[1]) rotate([0, 0, p[2]]) we_prop_stacker(boom = 44, pitch = 16, h = 11);
 
@@ -549,15 +549,16 @@ for (h = [[0, 21], [110, 22], [205, 23]])
     we_veh_ore_hauler(seed = h[1], anim_route = nw_flat(YARD_LOOP), anim_speed = 5.0, anim_phase = h[0], anim_ground = "terrain");
 function nw_in_yard_loop(x, y) = abs(x) < 76 && abs(y + 309) < 12;
 // 桅塔斜拉管贴地的一段（离地 7 m 以下）不能横穿环线
+function nw_on_apron(x,y) = abs(x+182)<47 && abs(y+334)<42;
 function nw_guys_clear(x, y, h, seed) = len([for (k = [0 : 1], s = [0, 5, 10])
     let (a = we_rnd(seed * 7 + k, 360) + k * 150, d = we_rndr(seed * 5 + k, 0.9, 1.5) * h, f = 1 - s / d)
-    if (nw_in_yard_loop(x + f * d * cos(a), y + f * d * sin(a))) 1]) == 0;
+    if (nw_in_yard_loop(x + f * d * cos(a), y + f * d * sin(a)) || nw_on_apron(x + f * d * cos(a), y + f * d * sin(a))) 1]) == 0;
 
 // 桅塔林：堆场全域的格构桅塔 + 粗白斜拉管 + 塔顶之间下垂的细缆（避开车道、镜头路线、停车列与堆取料机）
 function nw_near_stacker(x, y) = len([for (q = YARD_STACKERS) if (norm([q[0] - x, q[1] - y]) < 24) 1]) > 0;
 YARD_PYLONS = [for (j = [1 : 5]) for (i = [0 : 8])
     let (x = -168 + i * 42 + we_rndr(i * 9 + j * 31, -9, 9), y = -232 - j * 44 + we_rndr(i * 13 + j * 7, -8, 8))
-    if (!(abs(y + 292) < 14) && !(abs(x) < 24 && y > -300) && !(abs(y + 270) < 12 && x > -110 && x < 75)
+    if (!nw_on_apron(x,y) && !(abs(y + 292) < 14) && !(abs(x) < 24 && y > -300) && !(abs(y + 270) < 12 && x > -110 && x < 75)
         && !(abs(y + 316) < 10 && abs(x) > 70 && abs(x) < 125) && !nw_near_stacker(x, y)
         && !(abs(x) < 80 && abs(y + 309) < 16) && nw_guys_clear(x, y, 24 + we_rndr(i * 5 + j * 11, 0, 12), i * 9 + j))
         [x, y, 24 + we_rndr(i * 5 + j * 11, 0, 12), i * 9 + j, gk_terrain_height(TERR, x, y)]];
@@ -587,7 +588,7 @@ YARD_KEEP = concat([[30, -242, 5], [-36, -246, 5], [-30, -268, 7], [88, -258, 7]
                     [-40, -281, 2], [60, -281, 2], [20, -214, 10], [-125, -228, 4], [122, -222, 4]],
                    [for (q = YARD_STACKERS) [q[0], q[1], 7]], [for (mx = [-100 : 40 : 100]) [mx, -326, 2]],
                    [for (q = YARD_PYLONS) [q[0], q[1], 4.5]]);
-function nw_yard_clear(x, y) =
+function nw_yard_clear(x, y) = !nw_on_apron(x,y) &&
     abs(y + 292) > 7.5 && !(x > 15.5 && x < 24.5 && y > -257 && y < -205) && !(abs(x) < 74 && abs(y + 309) < 9)
     && len([for (h = YARD_HAULERS) if (abs(x - h[0]) < 8.5 && abs(y - h[1]) < 4.5) 1]) == 0
     && len([for (h = [[-112, -316], [-86, -316], [86, -316], [112, -316]]) if (abs(x - h[0]) < 8.5 && abs(y - h[1]) < 4.5) 1]) == 0
@@ -2099,7 +2100,7 @@ CARGO = [["girder", "warehouse", 0, -234, 346, 0], ["girder", "warehouse", 1, -2
          ["cable", "warehouse", 0, -213, 346, 0], ["insulator", "warehouse", 0, -210, 346, 0],
          ["cable", "warehouse", 1, -207, 346, 0], ["relay_module", "warehouse", 0, -204, 346, 0],
          ["survey_kit", "warehouse", 0, -201, 346, 0],
-         ["cell", "garage", 0, -158, -328, 0], ["supply", "garage", 0, -154, -328, 0], ["cell", "garage", 1, -150, -328, 0]];
+         ["cell", "garage", 0, -153, -335, 0], ["supply", "garage", 0, -149, -335, 0], ["cell", "garage", 1, -145, -335, 0]];
 for (c = CARGO)
     ter_place(TERR, c[3], c[4]) rotate([0, 0, c[5]]) nw_cargo(type = c[0], home = c[1], idx = c[2]);
 for (c = N017_CARGO)
@@ -2110,9 +2111,9 @@ for (c = N017_CARGO)
 // ============================================================================
 
 // 路标杆：每条路两侧每 30 m（小路 36 m）一对，路面边缘外 1.7 m，没有碰撞
-nw_marker_poles(N017_MARKS);
+nw_marker_poles([for (p=N017_MARKS) if (!nw_on_apron(p[0],p[1])) p]);
 // 主干线弯道外侧的路灯杆（兼作绞盘锚点）
-for (q = N017_LIGHTS)
+for (q = N017_LIGHTS) if (!nw_on_apron(q[0],q[1]))
     translate(q) we_prop_light_mast();
 
 // 堆场里通往装车站、车库支路的斜向车辙（与东西向车道交叉）

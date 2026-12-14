@@ -219,7 +219,7 @@ namespace
 
     bool IsNoCollisionModule(const std::string& name)
     {
-        return name == "nw_motor_pool" || name == "we_aux_lamps" || name == "we_aux_guard" ||
+        return name == "nw_parking_lines" || name == "nw_motor_pool" || name == "we_aux_lamps" || name == "we_aux_guard" ||
                name == "we_aux_rack" || name == "nw_semi" || name == "nw_semi_wheel" || name == "nw_legs" || name == "we_part_saddle" ||
                name == "we_veh_transport" || name == "we_part_chassis" || name == "we_part_flint_core" ||
                name == "we_part_ice_studs" || name == "we_part_snow_lugs" ||
@@ -631,6 +631,7 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
                 mask = mask * 2 + (part && HasVisibleMesh(*part));
         return static_cast<int64_t>(mask);
     });
+    reg.Add("inGarageBay", [this]() { return InGarageBay(ActiveTruck()); });
     reg.Add("garageCount", [this]() { return static_cast<int64_t>(garagePoses_.size()); });
     reg.Add("garageCameraX", [this]() { return static_cast<double>(garageCameraX_); });
     reg.Add("garageFleet", [this]() { return break_ == EBreak::Workshop && garageFleet_; });
@@ -1330,6 +1331,7 @@ void NextWanderingGameInstance::RecoverToGarage()
     }
     winch_.Detach();
     slippingSeconds_ = 0.0f;
+    if (haul_.Book().BedSwapEnabled()) pos = GaragePose(truck).Position;
     const int returned = haul_.Book().ReturnTruckCargo(truck);
     if (haul_.Book().Uncouple(truck) && !ResetSemi(focus_))
     {
@@ -1521,6 +1523,11 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
     const bool driving = (mode_ == EMode::Drive && vehicle_.IsActive());
     haul_.BuildHud(out, HaulTruck(), PlayerGround(), driving, driving ? vehicle_.ForwardSpeedMs() : 0.0f,
                    kHaulMaxSpeedMs);
+    if (driving && out.Workshop)
+    {
+        out.GarageLane = GarageLane(ActiveTruck()) + 1;
+        out.ParkedInBay = InGarageBay(ActiveTruck());
+    }
     if (!out.Landmark.empty())
     {
         auto& p = out.LandmarkPosition;
@@ -1665,6 +1672,8 @@ void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
     if (mode_ == EMode::Drive && vehicle_.IsActive())
     {
         glm::vec3 pos = site->Position;
+        if (siteId == haul_.Book().GarageSite() && haul_.Book().BedSwapEnabled())
+            pos = GaragePose(ActiveTruck()).Position;
         pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
         winch_.Detach();
         vehicle_.Recover(physics, pos, site->Rotation);
@@ -3037,6 +3046,8 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
                 PushToast("请前往" + haul_.Book().SiteName(haul_.Book().GarageSite()) + "改装");
             else if (std::abs(vehicle_.ForwardSpeedMs()) > 0.5f) PushToast("请停稳再改装");
             else if (semis_[focus_].Body) PushToast("请先按 Y 摘挂");
+            else if (!InGarageBay(ActiveTruck()))
+                PushToast(fmt::format("请驶入 {:02} 号车位 · 顺向或倒车均可", GarageLane(ActiveTruck()) + 1));
             else if (!haul_.Book().Bay(ActiveTruck()).empty()) PushToast("先交货或回原站按 U 退货");
             else
             {

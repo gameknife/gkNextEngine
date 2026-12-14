@@ -161,6 +161,10 @@ private:
     float garageSlideTime_ = 1;
     std::vector<FDisplayPose> garagePoses_;
     std::function<void()> restoreGarageLighting_;
+    int GarageLane(int truck) const;
+    NextWandering::FConvoyPose GaragePose(int truck, bool apron = false) const;
+    bool InGarageBay(int truck) const;
+    std::vector<bool> apronParking_;
     void OpenGarage();
     void SelectGarageTruck(const FDisplayPose& pose, bool immediate);
     void SlideGarageCamera(float dt);

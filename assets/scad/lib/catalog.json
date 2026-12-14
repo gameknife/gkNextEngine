@@ -48775,7 +48775,7 @@
           "category": "flint",
           "params": "",
           "paramList": [],
-          "line": 812,
+          "line": 818,
           "footprint": [
             36.76,
             51.76
@@ -48796,7 +48796,7 @@
           "category": "fuel",
           "params": "",
           "paramList": [],
-          "line": 457,
+          "line": 460,
           "footprint": [
             9.2,
             8.11
@@ -48817,7 +48817,7 @@
           "category": "garage",
           "params": "",
           "paramList": [],
-          "line": 796,
+          "line": 802,
           "footprint": [
             9.73,
             11.17
@@ -48825,8 +48825,8 @@
           "height": 23.47,
           "zMin": 3.08,
           "center": [
-            -25.16,
-            13.32
+            -32.16,
+            5.32
           ],
           "triangles": 3124,
           "colors": 5,
@@ -48846,7 +48846,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 444,
+          "line": 447,
           "footprint": [
             0.18,
             0.19
@@ -48884,7 +48884,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 64,
+          "line": 67,
           "footprint": [
             2.76,
             2.24
@@ -48905,19 +48905,19 @@
           "category": "misc",
           "params": "",
           "paramList": [],
-          "line": 551,
+          "line": 554,
           "footprint": [
-            74.8,
-            45.24
+            81.8,
+            49.86
           ],
           "height": 35.82,
           "zMin": -0.3,
           "center": [
-            0.0,
-            -0.42
+            -3.5,
+            2.15
           ],
-          "triangles": 16806,
-          "colors": 625,
+          "triangles": 21124,
+          "colors": 740,
           "warnings": 0,
           "ok": true
         },
@@ -48931,7 +48931,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1169,
+          "line": 1175,
           "footprint": [
             0.55,
             2.69
@@ -48961,7 +48961,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1130,
+          "line": 1136,
           "footprint": [
             10.92,
             3.32
@@ -49037,7 +49037,7 @@
           "category": "misc",
           "params": "",
           "paramList": [],
-          "line": 956,
+          "line": 962,
           "footprint": [
             54.8,
             33.67
@@ -49050,6 +49050,32 @@
           ],
           "triangles": 12310,
           "colors": 519,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "nw_parking_lines",
+          "category": "parking",
+          "params": "collision=\"none\"",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1192,
+          "footprint": [
+            50.18,
+            39.09
+          ],
+          "height": 0.1,
+          "zMin": 0.04,
+          "center": [
+            0.0,
+            7.53
+          ],
+          "triangles": 3454,
+          "colors": 106,
           "warnings": 0,
           "ok": true
         },
@@ -49067,7 +49093,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1180,
+          "line": 1186,
           "footprint": [
             1.56,
             0.57
@@ -49093,7 +49119,7 @@
               "default": "true"
             }
           ],
-          "line": 418,
+          "line": 421,
           "footprint": [
             1.55,
             1.55

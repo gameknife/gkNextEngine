@@ -24,7 +24,10 @@ module nw_site(id = "site", kind = "load", r = 18, collision = "none")
       : kind == "fuel" ? [1.00, 0.80, 0.22]
       : we_FLINT_GLW();
     n = max(10, round(r * 0.7));
-    gk_flatten()
+    // Keep the garage approach clear, including the old ring of bollards.
+    if (kind == "garage")
+        gk_flatten() we_m_emit(c, e=4) for (s=[-1,1]) translate([2,s*18.5,0.08]) we_boxc([2.4,0.16,0.03]);
+    else gk_flatten()
     {
         // 判定圈边界装甲界桩：法兰底座 + 钢桩体 + 顶部遮雪帽 + 发光环（带金属护框、不爆白）
         we_m_grime([0.16, 0.17, 0.19], s = 1.4)
@@ -553,7 +556,7 @@ module nw_garage()
     gk_flatten()
     {
         // 1. 地下城 3 号升降井井架 + 井口装甲房 + 卷扬机房（斜撑拉腿 + 双辐条天轮 + 提升钢缆）
-        translate([-22, -12, 0])
+        translate([-29, -14, 0])
         {
             // 井口装甲混凝土主房（护角壁柱 + 防爆卷帘门 + 侧控制观景窗 + 屋顶防雪檐）
             we_m_conc(we_CONC(), s = 3.2)
@@ -649,7 +652,7 @@ module nw_garage()
 
         // 2. 重卡检修车棚（朝北敞口、净高 > 8.5 m，保持内部停放区完全空旷）：
         //    混凝土护墙脚 + 瓦楞钢三面围护 + H 型钢柱与屋架桁架 + 室内黄色桥式行车梁 + 后墙工具柜与废油桶
-        translate([20, -14, 0])
+        translate([0, -11, 0]) scale([1.48, 1.13, 1])
         {
             we_m_conc(we_CONCD(), s = 3.2)
             {
@@ -661,7 +664,9 @@ module nw_garage()
                 translate([0, -7.5, 1.8]) we_slab([28.0, 0.55, 8.2]);
                 for (sx = [-13.6, 13.6]) translate([sx, 0, 1.8]) we_slab([0.55, 15.6, 8.2]);
             }
-            translate([0,8.22,9.83]) rotate([0,0,180]) we_service_id("BAY 03",6.4,1.28,[0.56,0.19,0.07]);
+            for (k=[0:3])
+                translate([(13.5-9*k)/1.48,8.32,9.55]) rotate([0,0,180])
+                    we_service_id(str("0",k+1),2.5,1.6,[0.56,0.19,0.07]);
             for (i=[-1,1])
             {
                 translate([i*13.91,0,0]) rotate([0,0,i*90])
@@ -715,7 +720,7 @@ module nw_garage()
         }
 
         // 3. 地表站供暖锅炉房 + 外部热交换罐 + 保温蒸汽管汇 + 回火钢烟囱（shaft_heat 完成后冒汽亮灯）
-        translate([-26, 12, 0])
+        translate([-33, 4, 0])
         {
             we_m_conc(we_CONCD(), s = 2.8)
             {
@@ -758,7 +763,7 @@ module nw_garage()
         }
 
         // 4. 仓储区重型工业货架（带交叉斜撑与警示托梁）+ 码放的极地物资箱（装饰）
-        translate([26, 12, 0])
+        translate([29, -11, 0])
         {
             we_m_grime([0.16, 0.18, 0.21], s = 2.0)
             {
@@ -788,9 +793,10 @@ module nw_garage()
                 translate([0, 0, 4.82]) we_boxc([10.5, 3.2, 0.12]);
         }
     }
-    for (p = [[-34, -22], [36, 2], [-34, 20]])
+    for (p = [[-37, -22], [36, -5], [-39, 15]])
         translate([p[0], p[1], 0]) we_prop_light_mast();
-    translate([-6, 16, 0]) nw_fuel_station();
+    translate([-33, 18, 0]) nw_fuel_station();
+    nw_parking_lines();
 }
 
 module nw_garage_heat()
@@ -798,11 +804,11 @@ module nw_garage_heat()
     gk_flatten()
     {
         // 烟囱顶翻涌蒸汽团（多层渐变半软云团）+ 锅炉房温暖炉火窗与暖光管道指示灯
-        translate([-29,14,17.4]) we_boiler_vent(41);
+        translate([-36,6,17.4]) we_boiler_vent(41);
         we_m_emit(we_LAMP_WARM(), e = 20.0)
         {
-            for (sx = [-3, 0, 3]) translate([-26 + sx, 7.76, 3.6]) we_boxc([1.52, 0.06, 1.05]);
-            translate([-29, 14, 17.2]) cylinder(r = 1.02, h = 0.36, $fn = 12);
+            for (sx = [-3, 0, 3]) translate([-33 + sx, -0.24, 3.6]) we_boxc([1.52, 0.06, 1.05]);
+            translate([-36, 6, 17.2]) cylinder(r = 1.02, h = 0.36, $fn = 12);
         }
     }
 }
@@ -1180,4 +1186,41 @@ module nw_legs(collision = "none")
 module nw_semi_wheel(side=1, collision="none")
 {
     gk_flatten() we_truck_wheel(r=0.78,w=0.54,side=side,n=16,fn=24);
+}
+
+// +Y faces the yard. GaragePose uses the same four centres and heading.
+module nw_parking_lines(collision="none")
+{
+    gk_flatten()
+    {
+        for (k=[0:3]) translate([13.5-9*k,-4.5,0])
+        {
+            we_m_paint([0.98,0.68,0.13])
+            {
+                for (s=[-1,1])
+                {
+                    translate([s*3.5,0,0.055]) we_boxc([0.22,15,0.038]);
+                    translate([s*2.75,7.45,0.055]) we_boxc([1.68,0.22,0.038]);
+                    translate([s*0.7,4.8,0.055]) rotate([0,0,s*44]) we_boxc([0.23,2.1,0.038]);
+                }
+                translate([0,-7.4,0.055]) we_boxc([7,0.22,0.038]);
+            }
+            we_m_emit([0.22,0.93,0.86],e=4)
+                for (s=[-1,1],y=[-6:3:6]) translate([s*3.28,y,0.07]) we_boxc([0.13,1.2,0.03]);
+            we_m_paint([0.92,0.93,0.84])
+                translate([0,9.6,0.065]) rotate([0,0,180]) linear_extrude(height=0.022)
+                    text(str("0",k+1),size=2.6,halign="center",valign="center");
+        }
+        // Two pull-through trailer strips flank a clear 36 m manoeuvring area.
+        for (s=[-1,1]) translate([s*22,17,0])
+        {
+            we_m_paint([0.85,0.91,0.92])
+            {
+                for (x=[-3,3],y=[-9:3:9]) translate([x,y,0.065]) we_boxc([0.18,1.94,0.035]);
+                for (y=[-10,10]) translate([0,y,0.065]) we_boxc([6,0.16,0.035]);
+                translate([0,0,0.075]) rotate([0,0,90]) linear_extrude(height=0.02)
+                    text("TRAILER",size=1.3,halign="center",valign="center");
+            }
+        }
+    }
 }

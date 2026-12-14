@@ -180,6 +180,8 @@ namespace NextWandering
         std::string HitchHint;
         std::array<glm::vec3, 2> SemiPos{};
         bool Workshop = false;
+        bool ParkedInBay = false;
+        int GarageLane = 0;
         std::string BedName;
         std::vector<std::string> BayItems;
         bool HasFragile = false;

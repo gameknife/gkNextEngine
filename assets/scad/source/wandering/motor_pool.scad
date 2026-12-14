@@ -158,10 +158,34 @@ module nw_motor_pool(collision = "none")
             }
         }
         // Fixed hull-number lanes, matching FRuntimeLights::garageBays.
-        for (lane=[0:3]) translate([-27+18*lane,0,0])
+        for (lane=[0:3]) translate([-33+22*lane,0,0])
         {
-            nw_repair_bay(lane);
-            translate([0,13,0]) nw_service_wall(lane);
+            rotate([0,0,-90]) nw_repair_bay(lane);
+            translate([0,13,0]) scale([1.22,1,1]) nw_service_wall(lane);
+        }
+        // Shared workbenches between lanes: lipped steel top, vice, pegboard, test screen, lamp and parts bins.
+        for (x=[-44:22:44]) translate([x,1,0]) rotate([0,0,52])
+        {
+            we_m_plate([0.14,0.22,0.27],s=1.2,chip=0.13,frost=0)
+            {
+                for (s=[-1,1]) translate([s*1.72,0,0.68]) we_boxc([1.14,1.4,1.36]);
+                translate([0,0.66,2.14]) we_boxc([4.76,0.12,1.74]);
+                translate([0,0.34,3.05]) we_boxc([4.92,0.82,0.18]);
+            }
+            we_m_metal([0.4,0.45,0.48],r=0.32)
+            {
+                translate([0,0,1.41]) we_boxc([4.94,1.65,0.14]);
+                for (s=[-1,1],z=[0.28:0.3:1.2]) translate([s*1.72,-0.74,z]) we_boxc([0.96,0.1,0.06]);
+                for (i=[0:6]) translate([-1.85+i*0.27,0.52,2.26]) we_boxc([0.09,0.09,0.54+i*0.06]);
+            }
+            we_m_paint([0.67,0.21,0.045])
+            {
+                for (i=[0:3]) translate([-0.87+i*0.52,-0.12,0.24]) we_boxc([0.47,1.16,0.48]);
+                for (dx=[-0.16,0.16]) translate([-1.82+dx,-0.53,1.69]) we_boxc([0.18,0.51,0.44]);
+            }
+            we_m_grime([0.045,0.07,0.08],s=0.7) translate([1.12,0.25,2.07]) we_boxc([1.45,0.3,1.17]);
+            we_m_emit([0.26,0.71,1],e=4) translate([1.12,0.09,2.13]) we_boxc([1.24,0.04,0.81]);
+            we_m_emit([0.92,0.82,0.54],e=13) translate([0,0,2.94]) we_boxc([4.5,0.12,0.1]);
         }
         // High-bay overhead crane and suspended linear task lights.
         we_m_plate([0.64,0.28,0.048],s=2.3,chip=0.11,frost=0)
@@ -170,12 +194,12 @@ module nw_motor_pool(collision = "none")
         {
             we_m_metal([0.12,0.15,0.19],r=0.42)
             {
-                for (x=[-36:9:36]) translate([x,s*4,19.7]) we_boxc([0.07,0.07,5]);
-                translate([0,s*4,17.32]) we_boxc([76,0.66,0.24]);
+                for (x=[-44:11:44]) translate([x,s*4,19.7]) we_boxc([0.07,0.07,5]);
+                translate([0,s*4,17.32]) we_boxc([90,0.66,0.24]);
                 translate([0,s*4,22.25]) we_boxc([120,0.48,0.58]);
             }
             we_m_emit([0.72,0.88,1],e=9)
-                for (x=[-36:3:36]) translate([x,s*4,17.17]) we_boxc([2.76,0.49,0.09]);
+                for (x=[-42:3:42]) translate([x,s*4,17.17]) we_boxc([2.76,0.49,0.09]);
         }
         for (a=[0,180]) rotate([0,0,a])
         {
@@ -193,7 +217,7 @@ module nw_motor_pool(collision = "none")
                 for (h=[3,3.46]) translate([0,35,h]) rotate([0,90,0]) cylinder(r=0.17,h=118,center=true,$fn=8);
         }
         // Tool banks, gantry posts and amber hazard bands beside the working lane.
-        for (x=[-36,-18,0,18,36]) translate([0,10,0])
+        for (x=[-44,-22,0,22,44]) translate([0,10,0])
         {
             we_m_plate([0.15,0.22,0.25],s=1.2,frost=0,chip=0.12)
             {

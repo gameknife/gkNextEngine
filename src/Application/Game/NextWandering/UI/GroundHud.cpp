@@ -612,7 +612,7 @@ namespace NextWandering::Ui
             const bool ready = haul.PromptReady;
             const ImU32 accent = ready ? Col::Nav : Col::Amber;
             const std::string header = fmt::format("{}  /  {} {}/{}{}", haul.SiteName, haul.BedName, haul.BayUsed,
-                                                  haul.BayCapacity, haul.Workshop && !haul.BayUsed ? "    K 改装" : "");
+                                                  haul.BayCapacity, haul.Workshop ? fmt::format("    {:02} 号车位{}", haul.GarageLane, haul.ParkedInBay && !haul.BayUsed ? " · K 改装" : "") : "");
             const std::string action = ready ? haul.Prompt : "先停稳 · " + haul.Prompt;
             const float actionW = ready ? KeyHintWidth("T", action) : Measure(EFont::Body, action).x;
             const ImVec2 label = Measure(EFont::Bold, header);
@@ -760,7 +760,9 @@ namespace NextWandering::Ui
             const bool extraLoad = leaving && haul.PromptAction == EHaulAction::Load && haul.PromptActionable;
             if (haul.Workshop && !haul.PromptActionable)
             {
-                DrawPrompt(dl, vp, haul.SiteName, "K", "车辆改装", !haul.BayUsed, haul.BayUsed ? "需空车" : "", aSite);
+                const auto bay = fmt::format("{:02} 号车位", haul.GarageLane);
+                DrawPrompt(dl, vp, haul.SiteName, "K", "车辆改装", haul.ParkedInBay && !haul.BayUsed,
+                           haul.BayUsed ? "需空车" : !haul.ParkedInBay ? "请停入 " + bay : "", aSite);
             }
             else if (northSample && leaving && haul.BayUsed > 0)
             {
@@ -770,7 +772,7 @@ namespace NextWandering::Ui
             {
                 DrawPrompt(dl, vp, fmt::format("{}在 {}", haul.TargetCargo, haul.TargetName), "M", "定位车辆", true, "", aSite);
             }
-            else if (extraLoad)
+            else if (extraLoad && !haul.Workshop)
             {
                 DrawPrompt(dl, vp, fmt::format("下一站 · {}", haul.TargetName), "T", "可选 · " + haul.Prompt,
                            haul.PromptReady, needsStop ? "先停稳" : "", aSite);

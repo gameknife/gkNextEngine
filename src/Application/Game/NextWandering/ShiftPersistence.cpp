@@ -110,6 +110,12 @@ void NextWanderingGameInstance::UpdateStation()
         stations_[truck] = haul_.Book().GarageSite();
         saveDirty_ = true;
     }
+    const bool apron = stations_[truck] == haul_.Book().GarageSite() && !InGarageBay(truck);
+    if (apronParking_[truck] != apron)
+    {
+        apronParking_[truck] = apron;
+        saveDirty_ = true;
+    }
     // A drive-through should not move the next spawn away from the last stop.
     if (vehicle_.SpeedKmh() > 2.0f) return;
     const auto* site = haul_.SiteAt(vehicle_.GroundPosition());
@@ -136,6 +142,7 @@ bool NextWanderingGameInstance::SaveWork(bool force)
             (truckFuel_[i] < 0 ? vehicle_.FuelCapacity() : truckFuel_[i]);
         auto& car = vehicles[fleetIds_[i]];
         car = {{"fuel", fuel}, {"station", stations_[i]}};
+        if (stations_[i] == book.GarageSite() && !InGarageBay(i)) car["apron"] = true;
         const auto& preset = garagePresets_[i];
         if (preset.Saved)
             car["preset"] = {{"heavy", preset.Setup.Heavy}, {"tires", preset.Setup.TireId()},
@@ -181,6 +188,7 @@ bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
         size_t count = 0;
         auto fuel = truckFuel_;
         auto stations = stations_;
+        auto apron = apronParking_;
         auto presets = garagePresets_;
         for (int i = 0; i < static_cast<int>(fleetIds_.size()); ++i)
         {
@@ -189,6 +197,7 @@ bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
             ++count;
             if (data.at("active") == id) active = i;
             const auto& car = cars.at(id);
+            apron[i] = car.value("apron", false);
             if (car.contains("preset"))
             {
                 const auto& saved = car.at("preset");
@@ -244,6 +253,7 @@ bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
         truckFuel_ = std::move(fuel);
         garagePresets_ = std::move(presets);
         stations_ = std::move(stations);
+        apronParking_ = std::move(apron);
         playerTruckIdx_ = active;
         return true;
     }
@@ -286,6 +296,7 @@ void NextWanderingGameInstance::StartWork()
     fleetIds_.assign(convoy_.Count(), {});
     garagePresets_.assign(convoy_.Count(), {});
     stations_.assign(convoy_.Count(), "@spawn");
+    apronParking_.assign(convoy_.Count(), false);
     resumed_ = false;
     reportSeen_ = false;
     std::set<std::string> unique;
@@ -353,7 +364,9 @@ void NextWanderingGameInstance::StartWork()
         if (fleetIds_[i].empty() || stations_[i] == "@spawn") continue;
         const auto* marker = haul_.FindSite(stations_[i]);
         if (!marker) continue;
-        auto pose = StationPose(*marker, slots[marker->Id]++, !IsAntarcticTake());
+        auto pose = marker->Id == book.GarageSite() && book.BedSwapEnabled()
+            ? GaragePose(i, apronParking_[i])
+            : StationPose(*marker, slots[marker->Id]++, !IsAntarcticTake());
         pose.Position.y = levelIndex_.SampleGroundHeight(pose.Position.x, pose.Position.z, pose.Position.y);
         convoy_.Park(i, pose);
     }

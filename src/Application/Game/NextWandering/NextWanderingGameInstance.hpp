@@ -13,6 +13,7 @@
 #include "Application/Game/NextWandering/Shot/OrbitalMap.hpp"
 #include "Application/Game/NextWandering/Shot/ShotClock.hpp"
 #include "Application/Game/NextWandering/Shot/ShiftReview.hpp"
+#include "Application/Game/NextWandering/UI/QualityPanel.hpp"
 #include "Application/Game/NextWandering/UI/WanderingHud.hpp"
 #include "Application/Game/NextWandering/Vehicle/DriveMix.hpp"
 #include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
@@ -258,6 +259,7 @@ private:
     NextWandering::FRuntimeLights runtimeLights_;
     NextWandering::FSceneMotion motion_;
     NextWandering::FWanderingHud hud_;
+    NextWandering::FQualityPanel qualityPanel_; // F5, or Settings in the pause menu
     NextWandering::FShiftReview review_;
     NextWandering::FCameraSample reviewReturnCamera_;
     bool resumePhysics_ = false;

@@ -97,6 +97,12 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
         if (key == SDLK_1) driveAudio_ = !driveAudio_;
         if (key == SDLK_2) snowEnabled_ = !snowEnabled_;
         if (key == SDLK_3) showHud_ = !showHud_;
+        if (key == SDLK_4)
+        {
+            // Back to the game with the graphics panel up: changes are judged on the moving scene.
+            SetBreak(Page::None);
+            qualityPanel_.SetOpen(GetEngine(), true);
+        }
         break;
     case Page::Areas:
         if (key == SDLK_1 || key == SDLK_2)
@@ -249,10 +255,11 @@ void NextWanderingGameInstance::DrawBreak()
         break;
     case Page::Settings:
         heading("设置");
-        line("本次运行生效");
+        line("前三项本次运行生效，画质改动会保存。");
         row(SDLK_1, "1", driveAudio_ ? "驾驶音效    开" : "驾驶音效    关");
         row(SDLK_2, "2", snowEnabled_ ? "飘雪效果    开" : "飘雪效果    关");
         row(SDLK_3, "3", showHud_ ? "驾驶界面    开" : "驾驶界面    关");
+        row(SDLK_4, "4", "画质    边玩边调 · F5");
         break;
     case Page::Areas:
         heading("选择工区");

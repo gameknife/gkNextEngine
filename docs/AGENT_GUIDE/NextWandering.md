@@ -114,7 +114,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 ## 暂停与救援
 
 - 从首页按 Enter 进入的班次和独立北风线样板都使用地面暂停菜单。地面按 Esc 或游戏失焦时暂停。全图或调度台打开时，Esc 先收图。交班回看沿用原先的跳过与返回。首页数字键进入的演示保留原有 Esc 操作说明和 B 快速救援。
-- 暂停后可鼠标点击或按键选择。Enter / Esc 继续，2 看操作，3 切换本次运行的驾驶音效、飘雪和界面。可存档班次按 4 选工区，F6 保存并继续。驾驶时按 5 查看救援说明。6 进入退出确认，Enter 退出，原版可按 1 返回首页。退出前提示续玩停车点，无法保存时保留现场，可重试或二次确认停止写档。操作系统强制终止进程不会经过这个确认页。
+- 暂停后可鼠标点击或按键选择。Enter / Esc 继续，2 看操作，3 切换本次运行的驾驶音效、飘雪和界面，设置页再按 4 回到游戏并打开画质面板。可存档班次按 4 选工区，F6 保存并继续。驾驶时按 5 查看救援说明。6 进入退出确认，Enter 退出，原版可按 1 返回首页。退出前提示续玩停车点，无法保存时保留现场，可重试或二次确认停止写档。操作系统强制终止进程不会经过这个确认页。
 - 行车中有货按 B 先确认，Enter 退货回库，Esc 取消。空车直接救援。R 原地扶正保留货物。关卡加载失败后可按 Enter 重试，Esc 返回原版首页或退出单趟样板。
 - [ShiftPause.cpp](../../src/Application/Game/NextWandering/ShiftPause.cpp) 在进入和离开时清理输入，只恢复自己暂停的物理。暂停期间跳过游戏更新、驾驶循环音效和鼠标镜头。验证命令为 `.\gnb.bat validate --script assets/agentscripts/nextwandering-pause.agentscript.json`。脚本用坡上挂绞盘 30 秒检查物理步数、车位、油量、货舱和恢复输入。仅自动验证注册 `nw.testFocusLost` 和 `nw.testSaveError`，用于模拟失焦和写盘失败。人工仍要验证实际窗口切换。
 
@@ -213,6 +213,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 | `Drive` | `B` | 呼叫救援：车上的货退回各自仓库，车送回车库停车位 |
 | `Foot` / `Drive` | `J` / `M` | 切换追踪的合同 / 镜头拉升到轨道全图或落回地面 |
 | `Foot` / `Drive` | `Esc` | 显隐操作说明面板 |
+| 场景内 | `F5` | 显隐画质面板（不暂停，鼠标左键下一档、右键上一档，见 §4 "画质"） |
 | 全图 | `WASD`·左键拖动 / `Q`/`E`·右键拖动 / 滚轮 / `Shift` / `M`·`Esc` | 平移 / 旋转与俯仰 / 缩放 / 加速 / 返回地面（车拉手刹、人原地站立，其余车和人的按键无效） |
 | 全图 | 左键点选 / `1`/`2`/`3` / `Enter` / `N` | 选中站点、合同或车辆（点空白处取消）/ 切换合同、车队、站点页签 / 详情卡主操作（追踪合同、驾驶这台、把站点的合同设为目标）/ 开关 N-017 保障进度卡 |
 
@@ -239,6 +240,21 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
   - 曝光、景深与体积雾：`r.exposure.auto = true`（`r.exposure.target = 0.18`，配合 `FAtmosphere::ComputeExposureDirector` 分段 EV 护栏，深空限制 `MaxEV <= 0.12`）、`r.dof.enable = true`（`r.dof.anamorphicSqueeze = 1.8`，Post-Upscale 半分辨率 CoC + 32-tap Vogel 椭圆散景）、`r.atmosphere.volumetricShadow = true`（16 步动态 PCG 抖动 4 级 CSM 体积阴影与地表 `0–8 m` 平流吹雪密度场；`PathTracing` 在高度雾 + 太阳 + 体积阴影激活时按需触发 `DispatchSunShadow`）；
   - 护栏契约：所有新增电影后期在 `GOption->ReferenceMode`、`offlineProgressivePathTracing`、`ShowHeatmap`、`GTAODebugMode != 0` 与 `Studio` 环境下自动旁路；不污染 `RT_SINGLE_DIFFUSE` / `RT_SINGLE_SPECULAR`；`Process.NextWanderingPlasma` 同步抬高 `RT_UPSCALER_REACTIVE` 保护地球 300 根细微发动机光针；`BSDF.slang` 中 `Material::Reserved2 < 0` 启用极地雪面冰青色包裹与近场微晶高光（`10–40 m` 衰减归零），正值暖肤色 SSS 保持兼容；`ConfigureEarthSurface` 运行时在内存中由 `nextwandering_earth.jpg` 派生平滑海洋/冰盖/陆地 MRA 粗糙度贴图并叠加球壳瑞利大气边缘层。
   - 另默认启用 `r.camera.farPlane = 2000000`。
+- **画质（`F5`）**：帧耗几乎全在路径追踪（RTX 4070、1080p 输出、内部约 1129×635，行驶中 SHARC query 约占六成，CPU 侧整帧只有约 1.3 ms），
+  所以默认值和面板都围绕它的成本旋钮。
+  - 默认 `r.samples = 1`、`r.lowHistorySampleScale = 2`（引擎默认 2 / 4）：DLSS-RR 从每像素一条路径重建，刚露出的像素补到 2 条。
+    同一路线实测 GPU：行驶 33 → 21.4 ms、静止 22.7 → 15.6 ms。再加上 SHARC update 按 8×4 像素块（一个 wave）选像素
+    （[Sharc.slang](../../assets/shaders/common/Sharc.slang) `ShouldShadePixel`），行驶时比改动前的 35.3 ms 少约四成。
+  - 面板（[QualityPanel.cpp](../../src/Application/Game/NextWandering/UI/QualityPanel.cpp)）贴左侧中部，游戏不暂停。
+    顶部是平滑 0.5 s 的帧率、整帧 GPU 时间和实际渲染分辨率。预设 流畅 / 均衡 / 高 / 极致 一起改补采倍率、反弹、
+    SHARC 更新比例和超分档位，都保持 1 spp。"高" 就是默认值，行驶时"流畅"约 12.6 ms。其余各行直接对应 cvar：
+    渲染器（路径追踪 / 轻量路径追踪，后者约 7 ms，但用不了 DLSS-RR，切过去时临时换成 DLSS，切回来再恢复）、
+    超分类型与档位、spp、补采、反弹、SHARC 更新比例、ReSTIR、体积光阴影、景深、运动模糊、泛光。
+  - ReSTIR 关掉能省约 6 ms，但近处局部光（车灯的地面光晕）会整个消失，不只是变噪，所以预设不动它。
+  - 改动走 cvar 系统，关面板时写入用户 cvar 文件（`%APPDATA%/gkNext/NextWandering/assets/configs/cvar_user.json`），退出时引擎也会再存一次；
+    `gnb validate` 不读写这个文件。
+  - 验证：`.\gnb.bat validate --script assets/agentscripts/nextwandering-graphics.agentscript.json`（从暂停菜单打开、F5 开关、预设、单行左右键、切轻量路径追踪再切回）。
+    脚本按 1080p 布局点击，改了面板尺寸要同步脚本里的坐标。
 - **动态模糊**：播放长镜头时默认开启 `r.motionBlur`，`r.motionBlur.shutterMs` 按标准 180° 电影快门校准为 `20.8 ms`，空间站收尾从 49.8 秒起平滑收至 `14 ms`；`Drive` 模式采用随转向角速度衰减的克制快门（经 `RenderView::SetMotionBlurMaxPixelsScale` 抑制镜头急转眩晕）。`r.motionBlur.maxPixels` 默认将拖影全长限制在 1080p 下 96 px，并按输出高度缩放。暂停、锁定时间轴与切换首帧会跳过运动模糊。
 - **雪、车轮卷雪与雾**：雪花以世界坐标生成，在升采样、景深与场景动态模糊之后、Bloom 之前绘入 HDR，按场景深度遮挡并随镜头运动拉出拖影；活跃移动或打滑的 CN171 运载车额外在 8 轮后方喷出受暴风雪切变与前照灯/刹车尾灯染色的软体积卷雪尾流（`nw.wheelSpray`）。开场和坑底雪势最强，贴塔爬升时逐渐退出。`Tab` 切换玩法时，雾从当前密度过渡到 `gameplayFogDensity`，`gameplayFogStartDistance` 给路面近处留出视距。`game.snowIntensity` / `game.fogDensity` 可用于验证。
 - **动态车辙**由玩家车逐轮的物理接触写入场景分块，浅雪、深雪和压实雪路分别留痕。浅雪和深雪在近处用共享网格摆出隆起的雪脊，远处保留地表材质压痕。后轴沿旧辙行驶时复用已摆好的雪脊，横切旧雪脊会局部压低，桥面和裸冰跳过。车辙保留到场景重建，整套效果只参与渲染。`nw.wheelTrackGeometry=false` 可查看纯材质效果，`game.wheelTrackTiles`、`game.wheelTrackStrokes`、`game.wheelTrackRidges` 与 `game.wheelTrackCutRidges` 可用于验证。为后续泥地准备的 `track_surface="mud"` 模块元数据可让该模块下的 `gk_terrain` 使用泥槽材质和泥脊。
@@ -248,6 +264,8 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
   （权重最大的 clip）、`footOnGround`、`footJump`（`none` / `up` / `air` / `down`）、`footSurface`（脚下路况码）、
   `cameraArm`（相机臂当前长度，被挡时变短）、`suitColor`。
 - **货运查询**：`contractsDone` / `contractsTotal`、`completed`（已完成合同 id，逗号分隔）、`tracked`（追踪中的合同）、`nextStop`（追踪合同的下一站，由 `FHaulWorld::Destination` 统一提供。北区班次优先在本站补齐，出圈后导航至交付点。货源耗尽且余货在别车时返回 `truck:<索引>`，与 `mapSelected` 对齐）、`activeTruck`、`bayUsed`、`bayCargo`（货物 id 列表）、`nearSite`（所在判定圈）、`fuelOpen`（已开放的加油站点）、`mapOpen`、`mapProgress`（0 = 地面相机，1 = 已到全图机位）、`mapSettled`、`flintIntegrity`（易碎货物完好度）、`relayDelivered`（`first_flint` 是否完成）。
+- **画质查询**：`graphicsPanel`（`F5` 面板是否打开）、`frameMs` / `gpuMs`（平滑约 0.5 s 的帧时间和整帧 GPU 时间，面板关着也更新，
+  可在验证脚本里用 `assert ... gt 0` 把各阶段的耗时记进报告）。
 - **界面查询**：`controlsOpen`（`Esc` 操作说明面板）、`cinemaUi`（长镜头的时间轴与关键帧条是否显示，暂停或拖动时出现）；
   管理主界面有 `mapTab`（`contracts` / `fleet` / `sites`）、`mapSelected`（`site:<id>` / `contract:<id>` /
   `truck:<n>` / `n017`，空 = 未选）、`mapHover`（光标下的地图标记，同样的键）、`mapFocusX` / `mapFocusZ`

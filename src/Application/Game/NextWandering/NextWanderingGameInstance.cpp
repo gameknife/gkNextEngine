@@ -340,6 +340,12 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
 #endif
     cvars.SetDefaultFromString("r.upscaler.type", std::to_string(static_cast<int32_t>(defaultUpscaler)), &error);
     cvars.SetDefaultFromString("r.upscaler.qualityMode", "1", &error);
+    // One path per pixel: Ray Reconstruction denoises it fully, and the path tracer is the whole
+    // frame cost (r.samples 2 cost ~7 ms more on an RTX 4070 while driving). Pixels whose history
+    // was just disoccluded still get twice that, not the engine's 4x (another ~5 ms while driving).
+    // The in-game graphics panel (F5) changes both; see NextWandering.md.
+    cvars.SetDefaultFromString("r.samples", "1", &error);
+    cvars.SetDefaultFromString("r.lowHistorySampleScale", "2", &error);
 
     // The pull-out ends ~165 km from the Earth with the sun and star shell up to ~880 km away;
     // reverse-Z float depth keeps that range precise.
@@ -699,6 +705,10 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("n017Progress", areaProgress);
     reg.Add("areaCode", [this]() -> std::string { return haul_.Book().Area().Code; });
     reg.Add("groundY", [this]() { return static_cast<double>(PlayerGround().y); });
+    reg.Add("graphicsPanel", [this]() { return qualityPanel_.IsOpen() ? 1.0 : 0.0; });
+    // Frame and whole-frame GPU time, smoothed over ~0.5 s (the graphics panel's header).
+    reg.Add("frameMs", [this]() { return static_cast<double>(qualityPanel_.FrameMs()); });
+    reg.Add("gpuMs", [this]() { return static_cast<double>(qualityPanel_.GpuMs()); });
     reg.Add("cameraView", [this]() -> std::string
             { return vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab ? "cab" : "orbit"; });
     reg.Add("playerX", [this]()
@@ -2569,6 +2579,7 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
 
 Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::FUiFrameContext&)
 {
+    qualityPanel_.Sample(GetEngine());
     if (break_ != EBreak::None)
     {
         if (break_ == EBreak::Workshop) DrawGarage();
@@ -2695,6 +2706,7 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
         SCOPED_CPU_TIMER("nw hud draw");
         ApplyHudActions(hud_.Draw(snap));
     }
+    qualityPanel_.Draw(GetEngine());
     return {NextWandering::northSample ? Runtime::EUiDeveloperLayer::None : Runtime::EUiDeveloperLayer::Console};
 }
 
@@ -2874,6 +2886,11 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             }
         }
         return false;
+    }
+    if (down && !repeat && key == SDLK_F5 && !review_.Open())
+    {
+        qualityPanel_.Toggle(GetEngine());
+        return true;
     }
     if (workLive_ && down && !repeat && key == SDLK_F6)
     {
@@ -3259,6 +3276,12 @@ bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
     if (!sceneReady_)
     {
         return false;
+    }
+    if (qualityPanel_.Hovered())
+    {
+        // The panel reads both buttons; neither may start a camera orbit or a map pan under it.
+        rmbDown_ = lmbDown_ = false;
+        return true;
     }
     if (mode_ == EMode::Shot)
     {

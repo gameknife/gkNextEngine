@@ -18,8 +18,17 @@ void main(uint3 DTid : SV_DispatchThreadID)
     // correlated and would corrupt SHARC temporal accumulation (and reservoirs may not exist).
     dIlluminator.RestirPrimary = false;
 
-    FPathTracingRenderer renderer;
     SharcRuntimeParameters params = SharcGetRuntimeParameters();
+    FSharcUpdateCache cache;
+    cache.UpdateSampleRatio = params.UpdateSampleRatio;
+    // Skip unselected pixels before the visibility-buffer decode, not after it: Render() would
+    // drop them anyway, but only once their primary hit had been reconstructed.
+    if (!cache.ShouldShadePixel(int2(pixel), Bindless.GetGpuscene().Camera[0]))
+    {
+        return;
+    }
+
+    FPathTracingRenderer renderer;
     renderer.ExitProbability = 0.01f;
     renderer.ExitAfterFirst = false;
     renderer.HitNormalOffset = 0.001f * Bindless.GetGpuscene().Camera->SceneEpsilonScale;
@@ -36,7 +45,5 @@ void main(uint3 DTid : SV_DispatchThreadID)
         return;
     }
 
-    FSharcUpdateCache cache;
-    cache.UpdateSampleRatio = params.UpdateSampleRatio;
     renderer.Render(tracer, dIlluminator, cache, 1);
 }

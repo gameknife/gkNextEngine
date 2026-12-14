@@ -171,7 +171,9 @@ NRC 需要 SHARC 不需要的信息：每个顶点的入射方向和材质，以
 
 ## 7. 训练数据
 
-- **像素选择**：沿用 SHARC 的 5×5 旋转 tile（`ShouldShadePixel`）。比例 `r.nrc.trainSampleRatio` 默认 3%。
+- **像素选择**：沿用 SHARC 的 5×5 旋转 tile（`ShouldShadePixel`）。SHARC 的 tile 单位是 8×4 像素块，也就是
+  一个 32 lane 的 wave，不是单个像素：逐像素挑选时几乎每个 wave 都有零星活跃 lane 跑完整路径，比例降到 25%
+  耗时只降约四分之一。NRC 改 tile 时也要按 wave 大小的块挑。比例 `r.nrc.trainSampleRatio` 默认 3%。
 - **记录上限**：`r.nrc.maxTrainRecords` 默认 65536。超出上限的记录丢弃，并计入统计。
 - **路径状态**：每条训练路径最多记录 `kNrcMaxTrainVertices`（6）个顶点。
   - 命中时立即用原子计数申请记录槽，写入特征。

@@ -247,10 +247,16 @@ public struct FSharcUpdateCache : IRadianceCache
             return true;
         }
 
+        // Select whole 8x4 pixel blocks, not scattered pixels. The update dispatch runs 8x8 groups,
+        // so an 8x4 block is one 32-lane wave: a wave is either fully idle or fully busy. Picking
+        // single pixels left nearly every wave with a few live lanes that each walked a full path,
+        // so a quarter of the samples cost about as much as all of them. The 5x5 rotation over
+        // blocks still spreads the sampled area across the screen over 25 frames.
+        const int2 block = pixel / int2(8, 4);
         const uint tileSize = 5u;
         const uint tileSampleCount = tileSize * tileSize;
         uint activeSlots = clamp(uint(ceil(UpdateSampleRatio * float(tileSampleCount))), 1u, tileSampleCount);
-        uint tileIndex = uint(pixel.x % int(tileSize)) + uint(pixel.y % int(tileSize)) * tileSize;
+        uint tileIndex = uint(block.x % int(tileSize)) + uint(block.y % int(tileSize)) * tileSize;
         uint frameOffset = (camera.TotalFrames * 7u) % tileSampleCount;
         uint rotatedTileIndex = (tileIndex + frameOffset) % tileSampleCount;
         return rotatedTileIndex < activeSlots;

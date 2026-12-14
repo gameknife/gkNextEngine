@@ -14,6 +14,7 @@
   ],
   "waitReady": false,
   "steps": [
+    {"type":"cvar","name":"nw.classicFleet","set":true},
     {"type":"wait-frames","n":10,"readyQuery":"scene.ready","timeoutMs":120000},
     {"type":"assert","query":"game.mode","op":"eq","value":"menu","fatal":true},
     {"type":"cvar","name":"nw.seedReadTest","set":true},

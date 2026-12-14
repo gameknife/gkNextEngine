@@ -39,6 +39,7 @@ namespace NextWandering
             return fail(fmt::format("contracts json parse error: {}", e.what()));
         }
 
+        scout_ = light_ = heavy_ = -1;
         semi_ = -1;
         bedSwap_ = false;
         bayCapacity_ = std::max(1, root.value("bayCapacity", 4));
@@ -75,6 +76,8 @@ namespace NextWandering
             def.Slots = std::max(1, c.value("slots", 1));
             def.Fragile = c.value("fragile", false);
             def.Bulk = c.value("bulk", false);
+            def.MassKg = c.value("massKg", def.Slots * 1200.f);
+            if (!(def.MassKg > 0 && def.MassKg <= 25000)) return fail("invalid cargo mass: " + def.Id);
             cargoTypes_.push_back(std::move(def));
         }
 
@@ -222,8 +225,16 @@ namespace NextWandering
         tow_.fill(-1);
         beds_.clear();
         setups_.clear();
+        damage_.clear();
+        stock_.clear();
         siteDrops_.assign(sites_.size(), 0);
         RefreshStates(nullptr);
+        if (Expedition())
+        {
+            LoadBulk(scout_, "survey", garageSite_);
+            Hit(light_, 100);
+            Hit(heavy_, 100);
+        }
         tracked_ = -1;
         RecommendNext();
         ++revision_;
@@ -352,6 +363,85 @@ namespace NextWandering
         }));
     }
 
+    void FHaulBook::BeginExpedition(int scout, int light, int heavy)
+    {
+        if (Expedition() || scout < 0 || light < 0 || heavy < 0 || required_.empty() ||
+            FindContract("first_flint") < 0) return;
+        scout_ = scout;
+        light_ = light;
+        heavy_ = heavy;
+        cargoTypes_.push_back({"survey", "巡线检测仪", 1, false, true, 45.f});
+        cargoTypes_.push_back({"spares", "便携维修件", 1, false, true, 125.f});
+        cargoTypes_.push_back({"rebuild", "大修组件", 1, false, true, 480.f});
+        sites_.push_back({"breakdown", "南堆场失联轻卡", "wreck", "LT-06"});
+        for (auto& contract : contracts_)
+        {
+            if (contract.Id == "first_flint")
+            {
+                contract.Requires.push_back("recover_light");
+                contract.Brief = "按 M 接管 LT-06，去装车站装火石，送往中继台。";
+            }
+            else contract.Requires.push_back("recover_heavy");
+        }
+        const int first = static_cast<int>(contracts_.size());
+        contracts_.push_back({"patrol", "雪线失联", "沿南堆场道路巡查失联信号，停靠轻卡按 T 检测。",
+                              "定位轻卡故障", "", {}, {{"survey", 1, "garage", "breakdown"}}});
+        contracts_.push_back({"recover_light", "让六轮车重新上路", "返回升降井按 T 领取维修件，送回失联轻卡。",
+                              "LT-06 加入车队", "", {"patrol"}, {{"spares", 1, "garage", "breakdown"}}});
+        contracts_.push_back({"recover_heavy", "东谷重载救援", "轻卡停入 02 车位，K 换维修斗，T 装大修组件，送至东谷。",
+                              "CN171-07 加入车队", "", {"first_flint"}, {{"rebuild", 1, "garage", "stranded"}}});
+        required_.insert(required_.begin(), {first, first + 1});
+        required_.insert(required_.begin() + 3, first + 2);
+        ResetProgress();
+    }
+
+    bool FHaulBook::Available(int truck) const
+    {
+        if (!Expedition()) return true;
+        return truck == scout_ || (truck == light_ && IsDone("recover_light")) ||
+               (truck == heavy_ && IsDone("recover_heavy")) || IsSemi(truck);
+    }
+
+    float FHaulBook::Damage(int truck) const
+    {
+        return truck >= 0 && truck < static_cast<int>(damage_.size()) ? damage_[truck] : 0.f;
+    }
+
+    int FHaulBook::Stock(int truck) const
+    {
+        return truck >= 0 && truck < static_cast<int>(stock_.size()) ? stock_[truck] : 0;
+    }
+
+    void FHaulBook::Hit(int truck, float amount)
+    {
+        if (truck < 0 || !bedSwap_ || amount <= 0.f) return;
+        if (truck >= static_cast<int>(damage_.size())) damage_.resize(truck + 1);
+        damage_[truck] = std::min(100.f, damage_[truck] + amount);
+        ++revision_;
+    }
+
+    void FHaulBook::Restock(int truck)
+    {
+        if (truck < 0) return;
+        if (truck >= static_cast<int>(stock_.size())) stock_.resize(truck + 1);
+        stock_[truck] = Setup(truck).Repair() ? 100 : Setup(truck).Service() ? 600 : 0;
+        ++revision_;
+    }
+
+    int FHaulBook::Supply(int source, int target, int liters)
+    {
+        if (source < 0 || target < 0 || !Available(source) || !Available(target) || !Setup(source).Service()) return 0;
+        const bool repair = Setup(source).Repair();
+        const int reserve = repair && !Bay(source).empty() ? 60 : 0;
+        const int need = repair ? static_cast<int>(std::ceil(Damage(target))) : liters;
+        const int used = std::min(Stock(source) - reserve, need);
+        if (used <= 0) return 0;
+        stock_[source] -= used;
+        if (repair) damage_[target] = std::max(0.f, Damage(target) - used);
+        ++revision_;
+        return used;
+    }
+
     bool FHaulBook::BeginShift()
     {
         shiftActive_ = !required_.empty();
@@ -433,6 +523,16 @@ namespace NextWandering
             return {};
         }
         const auto& tasks = contracts_[static_cast<size_t>(tracked_)].Tasks;
+        if (Expedition() && truck == scout_ && IsDone("recover_light") && !IsDone("recover_heavy"))
+            return {"", light_, false, tasks.front().Cargo};
+        if (Setup(truck).Service() && tasks.front().Cargo != "rebuild")
+        {
+            if (Expedition() && truck != heavy_ && Available(heavy_) && !Setup(heavy_).Service())
+                return {"", heavy_, false, tasks.front().Cargo};
+            return {garageSite_, -1, false, {}, true};
+        }
+        if (Setup(truck).Scout() && tasks.front().Cargo != "survey_kit" && Available(heavy_))
+            return {"", heavy_, false, tasks.front().Cargo};
         FHaulDestination pickup;
         for (size_t i = 0; i < tasks.size(); ++i)
         {
@@ -528,17 +628,25 @@ namespace NextWandering
 
     FTruckSetup FHaulBook::Setup(int truck) const
     {
-        return truck >= 0 && static_cast<size_t>(truck) < setups_.size() ? setups_[truck] : FTruckSetup{};
+        auto setup = truck >= 0 && static_cast<size_t>(truck) < setups_.size() ? setups_[truck] : FTruckSetup{};
+        if (truck >= 0 && truck == scout_) setup.Chassis = EChassis::Scout;
+        if (truck >= 0 && truck == light_) setup.Chassis = EChassis::Light;
+        return setup;
     }
 
     bool FHaulBook::FitSetup(int truck, bool flat, FTruckSetup setup, bool saddle)
     {
+        setup.Chassis = Setup(truck).Chassis;
+        if (!Available(truck) || (setup.Scout() && (flat || saddle || setup.Bare || setup.Service()))) return false;
+        if (setup.Service() && (flat || saddle || setup.Bare)) return false;
         if (setup.Bare && (flat || saddle)) return false;
         if (IsSemi(truck) || Towing(truck) || (saddle && (semi_ < 0 || flat))) return false;
         if (!bedSwap_ || truck < 0 || !Bay(truck).empty()) return false;
         if (static_cast<size_t>(truck) >= beds_.size()) beds_.resize(truck + 1);
         if (static_cast<size_t>(truck) >= setups_.size()) setups_.resize(truck + 1);
+        const bool changed = setups_[truck].Module != setup.Module;
         setups_[truck] = setup;
+        if (changed) Restock(truck);
         beds_[truck] = saddle ? EBed::Saddle : flat ? EBed::Flat : EBed::Framed;
         ++revision_;
         return true;
@@ -551,7 +659,12 @@ namespace NextWandering
 
     bool FHaulBook::Fits(int truck, const FCargoTypeDef& cargo) const
     {
-        return !Setup(truck).Bare && !LegacyLoad(truck) && !(cargo.Bulk && (Flatbed(truck) || Saddle(truck) || IsSemi(truck))) &&
+        const auto setup = Setup(truck);
+        if (!Available(truck)) return false;
+        if (cargo.Id == "rebuild") return setup.Repair() && Stock(truck) >= 60 && Bay(truck).empty();
+        if (setup.Service() || (setup.Scout() && cargo.Id != "survey" && cargo.Id != "spares" && cargo.Id != "survey_kit"))
+            return false;
+        return !setup.Bare && !LegacyLoad(truck) && !(cargo.Bulk && (Flatbed(truck) || Saddle(truck) || IsSemi(truck))) &&
                BayUsedSlots(truck) + CargoSlots(truck, cargo) <= BayCapacity(truck);
     }
 
@@ -566,6 +679,41 @@ namespace NextWandering
         return used;
     }
 
+    float FHaulBook::SlotCenter(int carrier, int slot, int slots) const
+    {
+        if (Setup(carrier).Scout()) return -2.f;
+        const bool trailer = IsSemi(carrier);
+        const float pitch = trailer ? 2.7f : 5.48f / std::max(1, BayCapacity(carrier));
+        const float front = trailer ? 7.45f + 2.7f * (carrier - Semi()) : 0.62f;
+        return front - pitch * (slot + 0.5f * slots);
+    }
+
+    FPayload FHaulBook::Payload(int carrier) const
+    {
+        FPayload load;
+        // A hitched tractor carries the pin reaction through the joint, never a second copy of the cargo.
+        if (carrier < 0 || Towing(carrier)) return load;
+        const auto setup = Setup(carrier);
+        if (setup.Service())
+        {
+            // Reserved rebuild parts are already counted in the service inventory.
+            load.Add(setup.Repair() ? 1480.f + Stock(carrier) * 8.f : 970.f + Stock(carrier) * 0.84f, -1.94f, 1.04f);
+            return load;
+        }
+        int slot = 0;
+        for (const auto& item : Bay(carrier))
+        {
+            const auto* cargo = CargoType(item.Type);
+            if (!cargo) continue;
+            const int span = CargoSlots(carrier, *cargo);
+            const float offset = IsSemi(carrier) ? (carrier - Semi()) * 1.35f : 0.f;
+            load.Add(cargo->MassKg, SlotCenter(carrier, slot, span) - offset,
+                     cargo->Bulk && !setup.Scout() ? 1.28f : span > 1 ? 0.78f : 0.97f);
+            slot += span;
+        }
+        return load;
+    }
+
     float FHaulBook::BayLoadFactor(int truck) const
     {
         // Original four-slot truck is the payload reference, independent of fitted deck.
@@ -573,7 +721,7 @@ namespace NextWandering
         for (const auto& item : Bay(truck))
         {
             if (const auto* cargo = CargoType(item.Type))
-                load += cargo->Bulk ? 1.0f : static_cast<float>(cargo->Slots) / bayCapacity_;
+                load += Setup(truck).Scout() ? 0.12f : cargo->Bulk ? 1.0f : static_cast<float>(cargo->Slots) / bayCapacity_;
         }
         return std::clamp(load, -0.10f, 1.0f);
     }
@@ -693,6 +841,7 @@ namespace NextWandering
 
     FHaulResult FHaulBook::Interact(int truck, const std::string& siteId, bool dryRun)
     {
+        if (!Available(truck)) return {};
         if (Setup(truck).Bare)
         {
             FHaulResult result{};
@@ -794,9 +943,15 @@ namespace NextWandering
         res.Message = fmt::format("卸货：{}，交付{}{}", list, SiteName(siteId), partial);
         if (!dryRun)
         {
+            if (Setup(truck).Repair() && Stock(truck) >= 60) stock_[truck] -= 60;
             progress_ = std::move(progress);
             MutableBay(truck) = std::move(keep);
             RefreshStates(&res.Completed);
+            for (const auto& id : res.Completed)
+            {
+                if (Expedition() && id == "recover_light") damage_[light_] = 0.f;
+                if (Expedition() && id == "recover_heavy") damage_[heavy_] = 0.f;
+            }
             if (State(tracked_) != EContractState::Active)
             {
                 RecommendNext();
@@ -875,6 +1030,11 @@ namespace NextWandering
                 {
                     wrongBed = true;
                     continue;
+                }
+                if (task.Cargo == "rebuild" && !Fits(truck, *type))
+                {
+                    res.Message = "轻卡驶入 02 车位 · K 改装维修斗 · O 补满零件";
+                    return res;
                 }
                 if (!Fits(truck, *type))
                 {

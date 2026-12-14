@@ -12,14 +12,14 @@
     "finale": "全部系统就位后，S-1 竖井转入连续衬砌，向地心发动机仓室掘进。"
   },
   "cargo": [
-    { "id": "muck_bulk", "name": "散装掘进渣土", "slots": 4, "bulk": true },
-    { "id": "lining", "name": "井壁环片", "slots": 2 },
-    { "id": "transformer", "name": "箱式变压器", "slots": 2 },
-    { "id": "cable", "name": "高压电缆盘", "slots": 1 },
-    { "id": "pipe", "name": "保温管段", "slots": 2 },
-    { "id": "flint_core", "name": "火石点火芯", "slots": 1, "fragile": true },
-    { "id": "survey_kit", "name": "形变监测仪箱", "slots": 1, "fragile": true },
-    { "id": "relay_module", "name": "数传中继模块", "slots": 1 }
+    { "id": "muck_bulk", "name": "散装掘进渣土", "slots": 4, "massKg": 4750, "bulk": true },
+    { "id": "lining", "name": "井壁环片", "slots": 2, "massKg": 3550 },
+    { "id": "transformer", "name": "箱式变压器", "slots": 2, "massKg": 3800 },
+    { "id": "cable", "name": "高压电缆盘", "slots": 1, "massKg": 1160 },
+    { "id": "pipe", "name": "保温管段", "slots": 2, "massKg": 1630 },
+    { "id": "flint_core", "name": "火石点火芯", "slots": 1, "massKg": 840, "fragile": true },
+    { "id": "survey_kit", "name": "形变监测仪箱", "slots": 1, "massKg": 185, "fragile": true },
+    { "id": "relay_module", "name": "数传中继模块", "slots": 1, "massKg": 920 }
   ],
   "sites": [
     { "id": "garage", "name": "S-1 南工区调度站", "kind": "shaft", "code": "S1-DISPATCH", "fuel": true },

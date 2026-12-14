@@ -35,7 +35,10 @@ namespace NextWandering
         std::shared_ptr<Assets::Node> Root;
         std::shared_ptr<Assets::Node> Chassis;
         std::shared_ptr<Assets::Node> FlintCore;
+        std::shared_ptr<Assets::Node> RescueMarker;
         std::shared_ptr<Assets::Node> BedFrame;
+        std::array<std::shared_ptr<Assets::Node>, 2> Modules{};
+        std::array<std::shared_ptr<Assets::Node>, 2> Weathering{};
         std::shared_ptr<Assets::Node> Saddle;
         std::array<std::shared_ptr<Assets::Node>, 3> Accessories{};
         // Hopper ore + flint glow (child of FlintCore): shown while the bay carries bulk flint.

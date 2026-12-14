@@ -14,6 +14,7 @@
   ],
   "waitReady": false,
   "steps": [
+    {"type":"cvar","name":"nw.classicFleet","set":true},
     {"type":"wait-frames","n":18,"readyQuery":"scene.ready"},
     {"type":"assert","query":"game.mode","op":"eq","value":"menu"},
     {"type":"screenshot","out":"screenshots/nw_shift_menu","ui":true},

@@ -37,6 +37,10 @@ namespace
         {
             offset = {3, 0, 2};
         }
+        else if (site.Id == "breakdown")
+        {
+            offset = {0, 0, 6};
+        }
         else if (site.Id == "stranded")
         {
             offset = {0, 0, 12};
@@ -71,7 +75,7 @@ void NextWanderingGameInstance::OpenStore()
     // A manually launched trial can replay construction without resetting the player's work.
     const char* trial = SDL_getenv("NW_TRIAL");
     const std::string_view mode = trial ? trial : "";
-    const char* slot = mode == "semi" ? "semi-trial" : mode == "garage" ? "garage-trial" : mode == "1" ? "trial" : "work";
+    const char* slot = mode == "load" ? "load-trial" : mode == "fleet" ? "fleet-trial" : mode == "semi" ? "semi-trial" : mode == "garage" ? "garage-trial" : mode == "1" ? "trial" : "work";
     store_.Open(NextPlatform::UserPaths::GetUserDataDir("NextWandering") / slot);
 }
 
@@ -88,7 +92,10 @@ std::string NextWanderingGameInstance::SaveLabel() const
     if (!sceneReady_)
     {
         if (store_.Status == ESaveStatus::Empty)
-            return "交付矿料，架起钢桥，把补给送上西脊。按站自动保存，PgDn 切换工区。";
+            return "驾驶吉普巡线，救援轻卡和重卡，重建车队。按站保存，PgDn 切换工区。";
+        if (const auto* north = store_.Find("surface"); north && north->contains("vehicles") &&
+            !north->at("vehicles").contains("scout_04"))
+            return "Enter 继续原班次 · N 进入独立的北区救援存档";
         return store_.LastTake() == "antarctic" ? "S-1 南工区  /  按站恢复车辆和货物，PgUp 返回北区"
                                                 : "N-017 北区  /  按站恢复车辆和货物，PgDn 切换工区";
     }
@@ -146,7 +153,7 @@ bool NextWanderingGameInstance::SaveWork(bool force)
         const auto& preset = garagePresets_[i];
         if (preset.Saved)
             car["preset"] = {{"heavy", preset.Setup.Heavy}, {"tires", preset.Setup.TireId()},
-                             {"lamps", preset.Setup.Lamps}, {"guard", preset.Setup.Guard}, {"rack", preset.Setup.Rack},
+                             {"module", preset.Setup.ModuleId()}, {"lamps", preset.Setup.Lamps}, {"guard", preset.Setup.Guard}, {"rack", preset.Setup.Rack},
                              {"bed", preset.Setup.Bare ? "bare" : preset.Saddle ? "saddle" : preset.Flat ? "flat" : "framed"}};
     }
     nlohmann::json state = {{"book", book.Snapshot(fleetIds_)}, {"vehicles", vehicles},
@@ -209,6 +216,13 @@ bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
                 presets[i] = {{saved.at("heavy").get<bool>(), tires == "snow" ? Tire::Snow :
                                tires == "studded" ? Tire::Studded : Tire::Road, bed == "bare",
                                saved.value("lamps", false), saved.value("guard", false), saved.value("rack", false)}, bed == "flat", bed == "saddle", true};
+                auto& setup = presets[i].Setup;
+                setup.Chassis = haul_.Book().Setup(i).Chassis;
+                const auto module = saved.value("module", "none");
+                if (module == "repair") setup.Module = NextWandering::EModule::Repair;
+                else if (module == "tank") setup.Module = NextWandering::EModule::Tank;
+                else if (module != "none") return false;
+                if ((setup.Scout() && setup.Service()) || ((setup.Service() || setup.Scout()) && bed != "framed")) return false;
             }
             fuel[i] = car.at("fuel").get<float>();
             if (!(fuel[i] >= 0 && fuel[i] <= std::max(50.0f, config_.Vehicle.FuelCapacityL))) return false;
@@ -220,7 +234,7 @@ bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
         const bool seen = data.at("reportSeen").get<bool>();
         auto restored = haul_.Book();
         auto trailers = semis_;
-        if (active < 0 || count != cars.size() || !restored.Restore(data.at("book"), fleetIds_)) return false;
+        if (active < 0 || count != cars.size() || !restored.Restore(data.at("book"), fleetIds_) || !restored.Available(active)) return false;
         for (int i = 0; i < 2; ++i)
         {
             const char* id = i ? "S05" : "S04";
@@ -263,6 +277,32 @@ bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
     }
 }
 
+void NextWanderingGameInstance::SelectFleet()
+{
+    expedition_ = false;
+    if (IsAntarcticTake() || NextWandering::northSample) return;
+    if (startShift_)
+    {
+        const auto* saved = store_.Find(config_.TakeId());
+        expedition_ = saved ? saved->contains("vehicles") && saved->at("vehicles").contains("scout_04") : !classicFleet_;
+    }
+    if (!expedition_) std::erase_if(levelIndex_.Sites, [](const auto& site) { return site.Id == "breakdown"; });
+    auto& rigs = levelIndex_.Transporters;
+    std::erase_if(rigs, [this](const auto& rig)
+    {
+        const bool extra = rig.Id == "scout_04" || rig.Id == "light_06";
+        if (expedition_ ? extra || rig.Id == "cn171_stranded" : !extra) return false;
+        rig.Root->SetTranslation({0, -900, 0});
+        rig.Root->RecalcTransform(true);
+        return true;
+    });
+    if (expedition_)
+    {
+        for (auto& rig : rigs) rig.ConvoyIndex = rig.Id == "scout_04" ? 0 : rig.Id == "light_06" ? 1 : 2;
+        std::sort(rigs.begin(), rigs.end(), [](const auto& a, const auto& b) { return a.ConvoyIndex < b.ConvoyIndex; });
+    }
+}
+
 void NextWanderingGameInstance::StartWork()
 {
     auto& book = haul_.Book();
@@ -292,6 +332,11 @@ void NextWanderingGameInstance::StartWork()
         semi.Facing = semi.Rot = rig.Root->WorldRotation();
     }
     if (ready) book.EnableSemi(static_cast<int>(convoy_.Count()));
+    if (expedition_)
+    {
+        if (convoy_.Count() != 3) throw std::runtime_error("Missing N-017 rescue vehicle");
+        book.BeginExpedition(0, 1, 2);
+    }
     book.BeginShift();
     fleetIds_.assign(convoy_.Count(), {});
     garagePresets_.assign(convoy_.Count(), {});
@@ -303,7 +348,7 @@ void NextWanderingGameInstance::StartWork()
     int first = -1;
     for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
     {
-        if (!IsFleetTruck(i)) continue;
+        if (!convoy_.GetTransporter(i)->Fleet) continue;
         const auto* rig = convoy_.GetTransporter(i);
         if (!rig->ExplicitId || !unique.insert(rig->Id).second)
         {
@@ -352,7 +397,12 @@ void NextWanderingGameInstance::StartWork()
     if (!resumed_)
     {
         playerTruckIdx_ = first;
-        if (!IsAntarcticTake()) stations_[first] = book.ConvoyCargoFrom();
+        if (expedition_)
+        {
+            stations_[first] = book.GarageSite();
+            apronParking_[first] = true;
+        }
+        else if (!IsAntarcticTake()) stations_[first] = book.ConvoyCargoFrom();
     }
 
     // Rebuild construction and collision before creating the live truck.
@@ -388,6 +438,8 @@ void NextWanderingGameInstance::StartWork()
     else if (resumed_)
         PushToast("已恢复班次 · " + (stations_[playerTruckIdx_] == "@spawn" ?
             TruckCode(playerTruckIdx_) : book.SiteName(stations_[playerTruckIdx_])), 4.0f);
+    else if (expedition_)
+        hud_.Notify(NextWandering::Ui::ENoticeKind::Info, "南堆场失联 · 侦察车出发", "沿路找到轻卡，停车按 T 检测故障", 8.f);
     else if (IsAntarcticTake())
         PushToast("两翼接力 · 去西翼总库分两趟运环片，按 M 查看路线", 5.0f);
     else

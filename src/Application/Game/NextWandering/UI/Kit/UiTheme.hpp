@@ -15,6 +15,7 @@ namespace NextWandering::Ui
         constexpr ImU32 PlateRaised = IM_COL32(24, 32, 42, 242);
         constexpr ImU32 Hairline = IM_COL32(255, 255, 255, 36);
         constexpr ImU32 Text = IM_COL32(233, 238, 242, 255);
+        constexpr ImU32 Secondary = IM_COL32(192, 207, 220, 255); // secondary text over terrain
         constexpr ImU32 TextDim = IM_COL32(142, 154, 166, 255);
         constexpr ImU32 Amber = IM_COL32(255, 156, 26, 255);
         constexpr ImU32 Danger = IM_COL32(232, 68, 47, 255);

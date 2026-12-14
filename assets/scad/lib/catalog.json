@@ -2789,7 +2789,7 @@
               "default": "0"
             }
           ],
-          "line": 716,
+          "line": 760,
           "footprint": [
             6.4,
             1.33
@@ -2819,7 +2819,7 @@
               "default": "0"
             }
           ],
-          "line": 825,
+          "line": 869,
           "footprint": [
             4.6,
             0.39
@@ -2849,7 +2849,7 @@
               "default": "6"
             }
           ],
-          "line": 812,
+          "line": 856,
           "footprint": [
             7.0,
             0.95
@@ -2875,7 +2875,7 @@
               "default": "2.6"
             }
           ],
-          "line": 606,
+          "line": 639,
           "footprint": [
             9.45,
             8.4
@@ -2909,7 +2909,7 @@
               "default": "4.5"
             }
           ],
-          "line": 785,
+          "line": 829,
           "footprint": [
             6.2,
             5.7
@@ -2943,7 +2943,7 @@
               "default": "ab_GREENL()"
             }
           ],
-          "line": 751,
+          "line": 795,
           "footprint": [
             6.0,
             3.36
@@ -2977,7 +2977,7 @@
               "default": "ab_GREENL()"
             }
           ],
-          "line": 769,
+          "line": 813,
           "footprint": [
             2.7,
             2.7
@@ -3003,7 +3003,7 @@
               "default": "0"
             }
           ],
-          "line": 638,
+          "line": 682,
           "footprint": [
             6.11,
             6.22
@@ -3029,7 +3029,7 @@
               "default": "3.5"
             }
           ],
-          "line": 622,
+          "line": 655,
           "footprint": [
             7.0,
             7.0
@@ -3040,8 +3040,8 @@
             0.0,
             0.0
           ],
-          "triangles": 704,
-          "colors": 13,
+          "triangles": 4384,
+          "colors": 126,
           "warnings": 0,
           "ok": true
         },
@@ -3063,7 +3063,7 @@
               "default": "0"
             }
           ],
-          "line": 668,
+          "line": 712,
           "footprint": [
             3.8,
             3.8
@@ -3097,7 +3097,7 @@
               "default": "0"
             }
           ],
-          "line": 731,
+          "line": 775,
           "footprint": [
             3.95,
             0.64
@@ -3131,7 +3131,7 @@
               "default": "26"
             }
           ],
-          "line": 689,
+          "line": 733,
           "footprint": [
             6.44,
             4.9
@@ -3161,7 +3161,7 @@
               "default": "1"
             }
           ],
-          "line": 1007,
+          "line": 1051,
           "footprint": [
             0.57,
             0.54
@@ -3199,7 +3199,7 @@
               "default": "-1"
             }
           ],
-          "line": 1560,
+          "line": 1608,
           "footprint": [
             1.0,
             0.79
@@ -3229,7 +3229,7 @@
               "default": "0"
             }
           ],
-          "line": 1610,
+          "line": 1658,
           "footprint": [
             1.9,
             1.9
@@ -3259,7 +3259,7 @@
               "default": "2.0"
             }
           ],
-          "line": 1653,
+          "line": 1722,
           "footprint": [
             1.11,
             1.08
@@ -3270,8 +3270,8 @@
             0.04,
             0.0
           ],
-          "triangles": 636,
-          "colors": 10,
+          "triangles": 672,
+          "colors": 13,
           "warnings": 0,
           "ok": true
         },
@@ -3285,7 +3285,7 @@
               "default": "0"
             }
           ],
-          "line": 1669,
+          "line": 1739,
           "footprint": [
             0.84,
             1.83
@@ -3311,9 +3311,9 @@
               "default": "0"
             }
           ],
-          "line": 1636,
+          "line": 1705,
           "footprint": [
-            1.2,
+            1.22,
             0.92
           ],
           "height": 1.42,
@@ -3322,7 +3322,7 @@
             0.0,
             -0.03
           ],
-          "triangles": 992,
+          "triangles": 1136,
           "colors": 13,
           "warnings": 0,
           "ok": true
@@ -3345,7 +3345,7 @@
               "default": "0"
             }
           ],
-          "line": 239,
+          "line": 272,
           "footprint": [
             6.0,
             6.0
@@ -3383,7 +3383,7 @@
               "default": "0"
             }
           ],
-          "line": 182,
+          "line": 215,
           "footprint": [
             20.0,
             16.0
@@ -3417,7 +3417,7 @@
               "default": "0"
             }
           ],
-          "line": 209,
+          "line": 242,
           "footprint": [
             16.0,
             16.0
@@ -3451,7 +3451,7 @@
               "default": "0"
             }
           ],
-          "line": 271,
+          "line": 304,
           "footprint": [
             8.0,
             6.0
@@ -3485,7 +3485,7 @@
               "default": "0"
             }
           ],
-          "line": 286,
+          "line": 319,
           "footprint": [
             7.45,
             1.42
@@ -3519,7 +3519,7 @@
               "default": "0.6"
             }
           ],
-          "line": 259,
+          "line": 292,
           "footprint": [
             8.0,
             6.0
@@ -3553,7 +3553,7 @@
               "default": "0"
             }
           ],
-          "line": 249,
+          "line": 282,
           "footprint": [
             6.0,
             6.0
@@ -3587,7 +3587,7 @@
               "default": "1.0"
             }
           ],
-          "line": 226,
+          "line": 259,
           "footprint": [
             8.0,
             8.0
@@ -3617,19 +3617,19 @@
               "default": "0.35"
             }
           ],
-          "line": 1477,
+          "line": 1521,
           "footprint": [
             0.7,
-            0.1
+            0.13
           ],
-          "height": 1.49,
-          "zMin": 0.81,
+          "height": 1.5,
+          "zMin": 0.8,
           "center": [
             0.0,
             0.0
           ],
-          "triangles": 168,
-          "colors": 2,
+          "triangles": 248,
+          "colors": 4,
           "warnings": 0,
           "ok": true
         },
@@ -3655,19 +3655,19 @@
               "default": "0.8"
             }
           ],
-          "line": 1495,
+          "line": 1543,
           "footprint": [
             6.7,
-            0.1
+            0.13
           ],
-          "height": 3.99,
-          "zMin": 0.81,
+          "height": 4.0,
+          "zMin": 0.8,
           "center": [
             0.0,
             0.0
           ],
-          "triangles": 1176,
-          "colors": 14,
+          "triangles": 1736,
+          "colors": 28,
           "warnings": 0,
           "ok": true
         },
@@ -3689,19 +3689,19 @@
               "default": "1.0"
             }
           ],
-          "line": 1505,
+          "line": 1553,
           "footprint": [
-            4.1,
-            4.1
+            4.13,
+            4.13
           ],
-          "height": 1.69,
-          "zMin": 1.01,
+          "height": 1.7,
+          "zMin": 1.0,
           "center": [
             0.0,
             0.0
           ],
-          "triangles": 1344,
-          "colors": 16,
+          "triangles": 1984,
+          "colors": 32,
           "warnings": 0,
           "ok": true
         },
@@ -3723,19 +3723,19 @@
               "default": "0.8"
             }
           ],
-          "line": 1489,
+          "line": 1537,
           "footprint": [
             5.5,
-            0.1
+            0.13
           ],
-          "height": 1.49,
-          "zMin": 0.81,
+          "height": 1.5,
+          "zMin": 0.8,
           "center": [
             0.0,
             0.0
           ],
-          "triangles": 840,
-          "colors": 10,
+          "triangles": 1240,
+          "colors": 20,
           "warnings": 0,
           "ok": true
         },
@@ -3753,7 +3753,7 @@
               "default": "0"
             }
           ],
-          "line": 1527,
+          "line": 1575,
           "footprint": [
             0.6,
             0.52
@@ -3779,7 +3779,7 @@
               "default": "0.8"
             }
           ],
-          "line": 1538,
+          "line": 1586,
           "footprint": [
             0.85,
             0.1
@@ -3809,7 +3809,7 @@
               "default": "0.9"
             }
           ],
-          "line": 1511,
+          "line": 1559,
           "footprint": [
             1.08,
             0.16
@@ -3839,7 +3839,7 @@
               "default": "1.0"
             }
           ],
-          "line": 1550,
+          "line": 1598,
           "footprint": [
             0.95,
             0.16
@@ -4039,6 +4039,18 @@
           "ok": false
         },
         {
+          "name": "ab_led",
+          "category": "misc",
+          "params": "c",
+          "paramList": [
+            {
+              "name": "c"
+            }
+          ],
+          "line": 209,
+          "ok": false
+        },
+        {
           "name": "ab_matte",
           "category": "misc",
           "params": "c",
@@ -4223,6 +4235,21 @@
           "ok": true
         },
         {
+          "name": "ab_surface",
+          "category": "misc",
+          "params": "top, c",
+          "paramList": [
+            {
+              "name": "top"
+            },
+            {
+              "name": "c"
+            }
+          ],
+          "line": 203,
+          "ok": false
+        },
+        {
           "name": "ab_torus",
           "category": "misc",
           "params": "R = 1, r = 0.1, angle = 360",
@@ -4282,7 +4309,7 @@
               "default": "0"
             }
           ],
-          "line": 885,
+          "line": 929,
           "footprint": [
             1.85,
             1.45
@@ -4312,7 +4339,7 @@
               "default": "0"
             }
           ],
-          "line": 991,
+          "line": 1035,
           "footprint": [
             1.94,
             0.58
@@ -4342,7 +4369,7 @@
               "default": "0"
             }
           ],
-          "line": 946,
+          "line": 990,
           "footprint": [
             3.67,
             2.32
@@ -4372,7 +4399,7 @@
               "default": "0"
             }
           ],
-          "line": 1017,
+          "line": 1061,
           "footprint": [
             1.45,
             1.55
@@ -4402,7 +4429,7 @@
               "default": "0"
             }
           ],
-          "line": 897,
+          "line": 941,
           "footprint": [
             1.28,
             1.13
@@ -4432,7 +4459,7 @@
               "default": "1.0"
             }
           ],
-          "line": 959,
+          "line": 1003,
           "footprint": [
             1.8,
             1.8
@@ -4458,7 +4485,7 @@
               "default": "0"
             }
           ],
-          "line": 912,
+          "line": 956,
           "footprint": [
             0.65,
             0.74
@@ -4488,7 +4515,7 @@
               "default": "0"
             }
           ],
-          "line": 1030,
+          "line": 1074,
           "footprint": [
             1.8,
             1.8
@@ -4518,7 +4545,7 @@
               "default": "0"
             }
           ],
-          "line": 932,
+          "line": 976,
           "footprint": [
             2.3,
             2.3
@@ -4548,7 +4575,7 @@
               "default": "0"
             }
           ],
-          "line": 867,
+          "line": 911,
           "footprint": [
             5.27,
             5.32
@@ -4578,7 +4605,7 @@
               "default": "0"
             }
           ],
-          "line": 921,
+          "line": 965,
           "footprint": [
             1.69,
             1.8
@@ -4608,7 +4635,7 @@
               "default": "0"
             }
           ],
-          "line": 838,
+          "line": 882,
           "footprint": [
             3.3,
             2.71
@@ -4638,7 +4665,7 @@
               "default": "0"
             }
           ],
-          "line": 853,
+          "line": 897,
           "footprint": [
             3.0,
             3.0
@@ -4664,7 +4691,7 @@
               "default": "1.0"
             }
           ],
-          "line": 1211,
+          "line": 1255,
           "footprint": [
             2.0,
             2.0
@@ -4690,7 +4717,7 @@
               "default": "1.1"
             }
           ],
-          "line": 1061,
+          "line": 1105,
           "footprint": [
             2.32,
             2.32
@@ -4711,7 +4738,7 @@
           "category": "part",
           "params": "",
           "paramList": [],
-          "line": 1421,
+          "line": 1465,
           "footprint": [
             1.1,
             0.03
@@ -4732,7 +4759,7 @@
           "category": "part",
           "params": "",
           "paramList": [],
-          "line": 1307,
+          "line": 1351,
           "footprint": [
             1.34,
             0.94
@@ -4766,7 +4793,7 @@
               "default": "0"
             }
           ],
-          "line": 396,
+          "line": 429,
           "footprint": [
             2.0,
             2.0
@@ -4783,6 +4810,102 @@
           "ok": true
         },
         {
+          "name": "ab_part_enemy_airframe",
+          "category": "part",
+          "params": "c",
+          "paramList": [
+            {
+              "name": "c"
+            }
+          ],
+          "line": 1727,
+          "footprint": [
+            1.11,
+            1.08
+          ],
+          "height": 0.99,
+          "zMin": -0.04,
+          "center": [
+            0.04,
+            0.0
+          ],
+          "triangles": 672,
+          "colors": 13,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "ab_part_enemy_foot",
+          "category": "part",
+          "params": "r",
+          "paramList": [
+            {
+              "name": "r"
+            }
+          ],
+          "line": 1684,
+          "footprint": [
+            2.0,
+            2.0
+          ],
+          "height": 1.0,
+          "zMin": -1.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 120,
+          "colors": 1,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "ab_part_enemy_hand",
+          "category": "part",
+          "params": "c",
+          "paramList": [
+            {
+              "name": "c"
+            }
+          ],
+          "line": 1689,
+          "footprint": [
+            0.22,
+            0.22
+          ],
+          "height": 0.11,
+          "zMin": -0.11,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 120,
+          "colors": 1,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "ab_part_enemy_rotor",
+          "category": "part",
+          "params": "",
+          "paramList": [],
+          "line": 1694,
+          "footprint": [
+            0.94,
+            1.08
+          ],
+          "height": 0.01,
+          "zMin": -0.01,
+          "center": [
+            0.13,
+            0.0
+          ],
+          "triangles": 72,
+          "colors": 6,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "ab_part_fan_blades",
           "category": "part",
           "params": "s = 1.0",
@@ -4792,7 +4915,7 @@
               "default": "1.0"
             }
           ],
-          "line": 1184,
+          "line": 1228,
           "footprint": [
             1.75,
             0.3
@@ -4822,7 +4945,7 @@
               "default": "0.45"
             }
           ],
-          "line": 1358,
+          "line": 1402,
           "footprint": [
             1.62,
             1.67
@@ -4852,7 +4975,7 @@
               "default": "3"
             }
           ],
-          "line": 1251,
+          "line": 1295,
           "footprint": [
             3.6,
             0.07
@@ -4908,7 +5031,7 @@
               "default": "6"
             }
           ],
-          "line": 1337,
+          "line": 1381,
           "footprint": [
             5.4,
             0.09
@@ -4929,7 +5052,7 @@
           "category": "part",
           "params": "",
           "paramList": [],
-          "line": 1229,
+          "line": 1273,
           "footprint": [
             0.2,
             0.2
@@ -4963,7 +5086,7 @@
               "default": "ab_ORANGE()"
             }
           ],
-          "line": 325,
+          "line": 358,
           "footprint": [
             3.0,
             2.04
@@ -4993,7 +5116,7 @@
               "default": "2.2"
             }
           ],
-          "line": 481,
+          "line": 514,
           "footprint": [
             2.4,
             2.2
@@ -5023,7 +5146,7 @@
               "default": "1.0"
             }
           ],
-          "line": 453,
+          "line": 486,
           "footprint": [
             5.0,
             1.95
@@ -5095,7 +5218,7 @@
               "default": "2"
             }
           ],
-          "line": 372,
+          "line": 405,
           "footprint": [
             6.0,
             2.04
@@ -5125,7 +5248,7 @@
               "default": "0.7"
             }
           ],
-          "line": 1163,
+          "line": 1207,
           "footprint": [
             2.1,
             2.1
@@ -5151,7 +5274,7 @@
               "default": "0.8"
             }
           ],
-          "line": 431,
+          "line": 464,
           "footprint": [
             1.9,
             1.85
@@ -5172,7 +5295,7 @@
           "category": "part",
           "params": "",
           "paramList": [],
-          "line": 701,
+          "line": 745,
           "footprint": [
             6.44,
             0.4
@@ -5193,7 +5316,7 @@
           "category": "part",
           "params": "",
           "paramList": [],
-          "line": 555,
+          "line": 588,
           "footprint": [
             0.7,
             0.2
@@ -5231,7 +5354,7 @@
               "default": "ab_YELLOW()"
             }
           ],
-          "line": 298,
+          "line": 331,
           "footprint": [
             2.0,
             2.0
@@ -5261,7 +5384,7 @@
               "default": "6"
             }
           ],
-          "line": 421,
+          "line": 454,
           "footprint": [
             2.76,
             2.76
@@ -5295,7 +5418,7 @@
               "default": "0.35"
             }
           ],
-          "line": 508,
+          "line": 541,
           "footprint": [
             8.48,
             2.14
@@ -5329,7 +5452,7 @@
               "default": "2"
             }
           ],
-          "line": 527,
+          "line": 560,
           "footprint": [
             6.4,
             2.3
@@ -5371,7 +5494,7 @@
               "default": "4"
             }
           ],
-          "line": 414,
+          "line": 447,
           "footprint": [
             2.0,
             2.0
@@ -5401,7 +5524,7 @@
               "default": "ab_TEAL()"
             }
           ],
-          "line": 313,
+          "line": 346,
           "footprint": [
             4.0,
             4.0
@@ -5451,7 +5574,7 @@
               "default": "0"
             }
           ],
-          "line": 339,
+          "line": 372,
           "footprint": [
             10.0,
             2.04
@@ -5497,7 +5620,7 @@
               "default": "0"
             }
           ],
-          "line": 493,
+          "line": 526,
           "footprint": [
             3.76,
             5.55
@@ -5531,7 +5654,7 @@
               "default": "ab_TEAL()"
             }
           ],
-          "line": 540,
+          "line": 573,
           "footprint": [
             2.4,
             2.34
@@ -5565,7 +5688,7 @@
               "default": "2.5"
             }
           ],
-          "line": 464,
+          "line": 497,
           "footprint": [
             5.9,
             1.95
@@ -5607,7 +5730,7 @@
               "default": "25"
             }
           ],
-          "line": 385,
+          "line": 418,
           "footprint": [
             5.97,
             2.04
@@ -5637,7 +5760,7 @@
               "default": "30"
             }
           ],
-          "line": 358,
+          "line": 391,
           "footprint": [
             6.1,
             6.1
@@ -5671,7 +5794,7 @@
               "default": "8"
             }
           ],
-          "line": 441,
+          "line": 474,
           "footprint": [
             2.0,
             1.95
@@ -5713,7 +5836,7 @@
               "default": "0"
             }
           ],
-          "line": 305,
+          "line": 338,
           "footprint": [
             3.6,
             3.0
@@ -5743,7 +5866,7 @@
               "default": "ab_RED()"
             }
           ],
-          "line": 587,
+          "line": 620,
           "footprint": [
             1.53,
             1.53
@@ -5773,7 +5896,7 @@
               "default": "1.5"
             }
           ],
-          "line": 596,
+          "line": 629,
           "footprint": [
             2.23,
             2.08
@@ -5811,7 +5934,7 @@
               "default": "8"
             }
           ],
-          "line": 567,
+          "line": 600,
           "footprint": [
             14.9,
             0.9
@@ -5841,7 +5964,7 @@
               "default": "3"
             }
           ],
-          "line": 1277,
+          "line": 1321,
           "footprint": [
             1.56,
             1.67
@@ -5867,7 +5990,7 @@
               "default": "0"
             }
           ],
-          "line": 1466,
+          "line": 1510,
           "footprint": [
             0.67,
             0.67
@@ -5888,7 +6011,7 @@
           "category": "prop",
           "params": "",
           "paramList": [],
-          "line": 1441,
+          "line": 1485,
           "footprint": [
             1.8,
             0.53
@@ -5914,7 +6037,7 @@
               "default": "0.9"
             }
           ],
-          "line": 1413,
+          "line": 1457,
           "footprint": [
             1.75,
             1.71
@@ -5940,7 +6063,7 @@
               "default": "0.7"
             }
           ],
-          "line": 1297,
+          "line": 1341,
           "footprint": [
             1.6,
             1.56
@@ -5970,7 +6093,7 @@
               "default": "0"
             }
           ],
-          "line": 1218,
+          "line": 1262,
           "footprint": [
             2.4,
             2.4
@@ -6004,7 +6127,7 @@
               "default": "2.3"
             }
           ],
-          "line": 1077,
+          "line": 1121,
           "footprint": [
             2.5,
             2.5
@@ -6034,7 +6157,7 @@
               "default": "0.5"
             }
           ],
-          "line": 1391,
+          "line": 1435,
           "footprint": [
             1.04,
             1.04
@@ -6064,7 +6187,7 @@
               "default": "0"
             }
           ],
-          "line": 1428,
+          "line": 1472,
           "footprint": [
             2.15,
             2.0
@@ -6090,7 +6213,7 @@
               "default": "0"
             }
           ],
-          "line": 1321,
+          "line": 1365,
           "footprint": [
             1.34,
             0.96
@@ -6111,7 +6234,7 @@
           "category": "prop",
           "params": "",
           "paramList": [],
-          "line": 1458,
+          "line": 1502,
           "footprint": [
             0.5,
             0.5
@@ -6141,7 +6264,7 @@
               "default": "0"
             }
           ],
-          "line": 1043,
+          "line": 1087,
           "footprint": [
             1.04,
             1.04
@@ -6179,7 +6302,7 @@
               "default": "7"
             }
           ],
-          "line": 1199,
+          "line": 1243,
           "footprint": [
             2.0,
             1.2
@@ -6209,7 +6332,7 @@
               "default": "ab_CREAM()"
             }
           ],
-          "line": 1119,
+          "line": 1163,
           "footprint": [
             4.18,
             0.18
@@ -6239,7 +6362,7 @@
               "default": "0"
             }
           ],
-          "line": 1110,
+          "line": 1154,
           "footprint": [
             1.43,
             0.14
@@ -6281,7 +6404,7 @@
               "default": "6"
             }
           ],
-          "line": 1371,
+          "line": 1415,
           "footprint": [
             1.63,
             1.67
@@ -6319,7 +6442,7 @@
               "default": "false"
             }
           ],
-          "line": 1264,
+          "line": 1308,
           "footprint": [
             4.4,
             0.52
@@ -6345,7 +6468,7 @@
               "default": "1.4"
             }
           ],
-          "line": 1403,
+          "line": 1447,
           "footprint": [
             3.0,
             0.95
@@ -6371,7 +6494,7 @@
               "default": "3"
             }
           ],
-          "line": 1449,
+          "line": 1493,
           "footprint": [
             0.7,
             0.09
@@ -6397,7 +6520,7 @@
               "default": "3.2"
             }
           ],
-          "line": 1132,
+          "line": 1176,
           "footprint": [
             1.24,
             0.68
@@ -6435,7 +6558,7 @@
               "default": "0"
             }
           ],
-          "line": 1344,
+          "line": 1388,
           "footprint": [
             6.6,
             0.6
@@ -6461,7 +6584,7 @@
               "default": "0"
             }
           ],
-          "line": 1240,
+          "line": 1284,
           "footprint": [
             0.86,
             0.5
@@ -6487,7 +6610,7 @@
               "default": "0"
             }
           ],
-          "line": 1382,
+          "line": 1426,
           "footprint": [
             0.8,
             0.76
@@ -6517,7 +6640,7 @@
               "default": "0"
             }
           ],
-          "line": 1090,
+          "line": 1134,
           "footprint": [
             1.68,
             0.14
@@ -6543,7 +6666,7 @@
               "default": "0"
             }
           ],
-          "line": 1100,
+          "line": 1144,
           "footprint": [
             1.6,
             0.23
@@ -6569,7 +6692,7 @@
               "default": "0.7"
             }
           ],
-          "line": 1150,
+          "line": 1194,
           "footprint": [
             2.1,
             2.1
@@ -6611,7 +6734,7 @@
               "default": "0"
             }
           ],
-          "line": 1177,
+          "line": 1221,
           "footprint": [
             2.1,
             2.1
@@ -6641,7 +6764,7 @@
               "default": "1.0"
             }
           ],
-          "line": 1141,
+          "line": 1185,
           "footprint": [
             3.0,
             1.0
@@ -6654,6 +6777,35 @@
           ],
           "triangles": 404,
           "colors": 13,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "ab_sky_satellite",
+          "category": "sky",
+          "params": "c, tilt = 18",
+          "paramList": [
+            {
+              "name": "c"
+            },
+            {
+              "name": "tilt",
+              "default": "18"
+            }
+          ],
+          "line": 180,
+          "footprint": [
+            3.2,
+            2.61
+          ],
+          "height": 1.25,
+          "zMin": -1.25,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 4208,
+          "colors": 14,
           "warnings": 0,
           "ok": true
         }
@@ -9432,6 +9584,68 @@
       "scaleClass": "mid",
       "modules": [
         {
+          "name": "bz_axle",
+          "category": "misc",
+          "params": "z,r,w",
+          "paramList": [
+            {
+              "name": "z"
+            },
+            {
+              "name": "r"
+            },
+            {
+              "name": "w"
+            }
+          ],
+          "line": 15,
+          "footprint": [
+            1.0,
+            2.0
+          ],
+          "height": 1.0,
+          "zMin": -1.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 32,
+          "colors": 1,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "bz_box",
+          "category": "misc",
+          "params": "c,p,s",
+          "paramList": [
+            {
+              "name": "c"
+            },
+            {
+              "name": "p"
+            },
+            {
+              "name": "s"
+            }
+          ],
+          "line": 10,
+          "footprint": [
+            1.0,
+            1.0
+          ],
+          "height": 0.5,
+          "zMin": -0.5,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 12,
+          "colors": 1,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "bz_part_calf",
           "category": "part",
           "params": "v, torn = false",
@@ -9444,19 +9658,19 @@
               "default": "false"
             }
           ],
-          "line": 389,
+          "line": 93,
           "footprint": [
-            0.12,
-            0.15
+            0.17,
+            0.17
           ],
-          "height": 0.05,
-          "zMin": -0.41,
+          "height": 0.09,
+          "zMin": -0.43,
           "center": [
             0.0,
-            0.01
+            0.0
           ],
-          "triangles": 96,
-          "colors": 1,
+          "triangles": 56,
+          "colors": 3,
           "warnings": 0,
           "ok": true
         },
@@ -9473,19 +9687,19 @@
               "default": "false"
             }
           ],
-          "line": 404,
+          "line": 99,
           "footprint": [
-            0.16,
-            0.3
+            0.15,
+            0.28
           ],
-          "height": 0.12,
-          "zMin": 0.0,
+          "height": 0.03,
+          "zMin": -0.09,
           "center": [
             0.0,
-            -0.06
+            -0.05
           ],
-          "triangles": 112,
-          "colors": 2,
+          "triangles": 12,
+          "colors": 1,
           "warnings": 0,
           "ok": true
         },
@@ -9502,19 +9716,19 @@
               "default": "false"
             }
           ],
-          "line": 353,
+          "line": 81,
           "footprint": [
             0.13,
-            0.11
+            0.15
           ],
-          "height": 0.04,
-          "zMin": -0.47,
+          "height": 0.07,
+          "zMin": -0.45,
           "center": [
-            0.01,
-            -0.0
+            0.0,
+            0.0
           ],
-          "triangles": 200,
-          "colors": 3,
+          "triangles": 68,
+          "colors": 4,
           "warnings": 0,
           "ok": true
         },
@@ -9527,19 +9741,19 @@
               "name": "v"
             }
           ],
-          "line": 245,
+          "line": 62,
           "footprint": [
-            0.21,
-            0.26
+            0.28,
+            0.32
           ],
-          "height": 0.28,
-          "zMin": -0.04,
+          "height": 0.24,
+          "zMin": 0.02,
           "center": [
-            -0.0,
-            -0.01
+            0.0,
+            -0.05
           ],
-          "triangles": 368,
-          "colors": 10,
+          "triangles": 48,
+          "colors": 4,
           "warnings": 0,
           "ok": true
         },
@@ -9552,19 +9766,19 @@
               "name": "v"
             }
           ],
-          "line": 324,
+          "line": 69,
           "footprint": [
-            0.16,
-            0.14
+            0.14,
+            0.13
           ],
-          "height": 0.02,
-          "zMin": -0.05,
+          "height": 0.0,
+          "zMin": -0.07,
           "center": [
             0.0,
-            -0.08
+            -0.15
           ],
-          "triangles": 68,
-          "colors": 3,
+          "triangles": 12,
+          "colors": 1,
           "warnings": 0,
           "ok": true
         },
@@ -9577,19 +9791,19 @@
               "name": "v"
             }
           ],
-          "line": 146,
+          "line": 23,
           "footprint": [
             0.34,
-            0.22
+            0.19
           ],
-          "height": 0.12,
-          "zMin": -0.16,
+          "height": 0.13,
+          "zMin": -0.06,
           "center": [
             0.0,
             0.0
           ],
-          "triangles": 260,
-          "colors": 8,
+          "triangles": 44,
+          "colors": 2,
           "warnings": 0,
           "ok": true
         },
@@ -9607,19 +9821,19 @@
               "default": "[0, 0, -1]"
             }
           ],
-          "line": 74,
+          "line": 19,
           "footprint": [
-            0.09,
-            0.08
+            0.1,
+            0.09
           ],
-          "height": 0.04,
-          "zMin": -0.05,
+          "height": 0.02,
+          "zMin": -0.02,
           "center": [
             0.0,
             0.0
           ],
-          "triangles": 60,
-          "colors": 3,
+          "triangles": 24,
+          "colors": 1,
           "warnings": 0,
           "ok": true
         },
@@ -9636,19 +9850,19 @@
               "default": "false"
             }
           ],
-          "line": 375,
+          "line": 88,
           "footprint": [
-            0.17,
-            0.18
+            0.15,
+            0.17
           ],
-          "height": 0.06,
-          "zMin": -0.48,
+          "height": 0.01,
+          "zMin": -0.4,
           "center": [
             0.0,
-            -0.0
+            0.0
           ],
-          "triangles": 172,
-          "colors": 4,
+          "triangles": 24,
+          "colors": 2,
           "warnings": 0,
           "ok": true
         },
@@ -9661,19 +9875,19 @@
               "name": "v"
             }
           ],
-          "line": 157,
+          "line": 28,
           "footprint": [
-            0.53,
-            0.24
+            0.37,
+            0.4
           ],
-          "height": 0.61,
-          "zMin": -0.03,
+          "height": 0.54,
+          "zMin": -0.02,
           "center": [
             0.0,
-            -0.0
+            0.03
           ],
-          "triangles": 424,
-          "colors": 14,
+          "triangles": 108,
+          "colors": 9,
           "warnings": 0,
           "ok": true
         },
@@ -9690,18 +9904,18 @@
               "default": "false"
             }
           ],
-          "line": 335,
+          "line": 73,
           "footprint": [
-            0.15,
-            0.16
+            0.14,
+            0.2
           ],
-          "height": 0.08,
-          "zMin": -0.36,
+          "height": 0.1,
+          "zMin": -0.33,
           "center": [
-            0.01,
+            0.0,
             0.0
           ],
-          "triangles": 172,
+          "triangles": 68,
           "colors": 4,
           "warnings": 0,
           "ok": true
@@ -42770,7 +42984,7 @@
               "default": "9"
             }
           ],
-          "line": 5861,
+          "line": 6424,
           "footprint": [
             1.04,
             1.2
@@ -42804,7 +43018,7 @@
               "default": "6"
             }
           ],
-          "line": 5774,
+          "line": 6337,
           "footprint": [
             2.6,
             0.36
@@ -42830,7 +43044,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 5961,
+          "line": 6524,
           "footprint": [
             0.81,
             3.7
@@ -42856,7 +43070,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 5942,
+          "line": 6505,
           "footprint": [
             0.32,
             3.02
@@ -42882,7 +43096,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 5981,
+          "line": 6544,
           "footprint": [
             1.42,
             3.12
@@ -42958,7 +43172,7 @@
               "default": "2.5"
             }
           ],
-          "line": 4196,
+          "line": 4759,
           "footprint": [
             5.17,
             114.27
@@ -43004,7 +43218,7 @@
               "default": "32"
             }
           ],
-          "line": 2696,
+          "line": 3259,
           "footprint": [
             18.55,
             236.3
@@ -43034,7 +43248,7 @@
               "default": "9.5"
             }
           ],
-          "line": 5102,
+          "line": 5665,
           "footprint": [
             20.6,
             20.6
@@ -43060,7 +43274,7 @@
               "default": "14"
             }
           ],
-          "line": 5450,
+          "line": 6013,
           "footprint": [
             30.3,
             35.78
@@ -43094,7 +43308,7 @@
               "default": "1"
             }
           ],
-          "line": 1880,
+          "line": 2443,
           "footprint": [
             53.2,
             24.85
@@ -43120,7 +43334,7 @@
               "default": "1"
             }
           ],
-          "line": 5550,
+          "line": 6113,
           "footprint": [
             71.7,
             36.38
@@ -43141,7 +43355,7 @@
           "category": "bldg",
           "params": "",
           "paramList": [],
-          "line": 1584,
+          "line": 2147,
           "footprint": [
             32.58,
             35.23
@@ -43162,7 +43376,7 @@
           "category": "bldg",
           "params": "",
           "paramList": [],
-          "line": 1695,
+          "line": 2258,
           "footprint": [
             35.6,
             35.6
@@ -43188,7 +43402,7 @@
               "default": "1"
             }
           ],
-          "line": 4975,
+          "line": 5538,
           "footprint": [
             21.91,
             18.26
@@ -43214,7 +43428,7 @@
               "default": "1"
             }
           ],
-          "line": 5166,
+          "line": 5729,
           "footprint": [
             22.0,
             15.0
@@ -43240,7 +43454,7 @@
               "default": "1"
             }
           ],
-          "line": 5047,
+          "line": 5610,
           "footprint": [
             15.8,
             14.0
@@ -43266,7 +43480,7 @@
               "default": "1"
             }
           ],
-          "line": 5235,
+          "line": 5798,
           "footprint": [
             18.12,
             16.14
@@ -43292,7 +43506,7 @@
               "default": "1"
             }
           ],
-          "line": 5908,
+          "line": 6471,
           "footprint": [
             9.73,
             5.15
@@ -43313,7 +43527,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 836,
+          "line": 999,
           "footprint": [
             10.04,
             4.42
@@ -43324,7 +43538,7 @@
             0.71,
             0.0
           ],
-          "triangles": 4992,
+          "triangles": 4944,
           "colors": 91,
           "warnings": 0,
           "ok": true
@@ -43334,7 +43548,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 1088,
+          "line": 1367,
           "footprint": [
             11.97,
             3.4
@@ -43345,8 +43559,8 @@
             0.18,
             0.0
           ],
-          "triangles": 1544,
-          "colors": 24,
+          "triangles": 13192,
+          "colors": 41,
           "warnings": 0,
           "ok": true
         },
@@ -43355,7 +43569,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 1001,
+          "line": 1163,
           "footprint": [
             10.86,
             3.84
@@ -43376,7 +43590,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 1152,
+          "line": 1447,
           "footprint": [
             2.44,
             2.75
@@ -43397,7 +43611,7 @@
           "category": "cn",
           "params": "",
           "paramList": [],
-          "line": 1183,
+          "line": 1478,
           "footprint": [
             11.75,
             3.48
@@ -43414,11 +43628,84 @@
           "ok": true
         },
         {
+          "name": "we_cn_polar_cab",
+          "category": "cn",
+          "params": "code = \"CN171-11\"",
+          "paramList": [
+            {
+              "name": "code",
+              "default": "\"CN171-11\""
+            }
+          ],
+          "line": 897,
+          "footprint": [
+            4.43,
+            4.39
+          ],
+          "height": 4.11,
+          "zMin": 1.96,
+          "center": [
+            2.93,
+            0.0
+          ],
+          "triangles": 7628,
+          "colors": 79,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_cn_recovery",
+          "category": "cn",
+          "params": "",
+          "paramList": [],
+          "line": 1250,
+          "footprint": [
+            6.8,
+            3.76
+          ],
+          "height": 2.58,
+          "zMin": 0.63,
+          "center": [
+            2.82,
+            0.0
+          ],
+          "triangles": 4390,
+          "colors": 40,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_cn_tailgate",
+          "category": "cn",
+          "params": "code = \"CN171-11\"",
+          "paramList": [
+            {
+              "name": "code",
+              "default": "\"CN171-11\""
+            }
+          ],
+          "line": 1302,
+          "footprint": [
+            5.84,
+            3.84
+          ],
+          "height": 3.28,
+          "zMin": 1.65,
+          "center": [
+            -2.44,
+            0.0
+          ],
+          "triangles": 4536,
+          "colors": 81,
+          "warnings": 0,
+          "ok": true
+        },
+        {
           "name": "we_dr_house",
           "category": "dr",
           "params": "",
           "paramList": [],
-          "line": 4571,
+          "line": 5134,
           "footprint": [
             5.27,
             4.66
@@ -43444,7 +43731,7 @@
               "default": "8"
             }
           ],
-          "line": 4702,
+          "line": 5265,
           "footprint": [
             3.31,
             1.56
@@ -43470,7 +43757,7 @@
               "default": "8"
             }
           ],
-          "line": 4648,
+          "line": 5211,
           "footprint": [
             2.48,
             1.05
@@ -43491,7 +43778,7 @@
           "category": "dr",
           "params": "",
           "paramList": [],
-          "line": 4526,
+          "line": 5089,
           "footprint": [
             6.03,
             3.55
@@ -43529,7 +43816,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 5710,
+          "line": 6273,
           "footprint": [
             1221.01,
             871.06
@@ -43639,7 +43926,7 @@
               "default": "we_HAZARD()"
             }
           ],
-          "line": 5814,
+          "line": 6377,
           "footprint": [
             0.87,
             0.9
@@ -43660,7 +43947,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 3796,
+          "line": 4359,
           "footprint": [
             13.8,
             4.2
@@ -43685,7 +43972,7 @@
               "name": "c"
             }
           ],
-          "line": 3827,
+          "line": 4390,
           "footprint": [
             3.07,
             4.34
@@ -43706,7 +43993,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 3742,
+          "line": 4305,
           "footprint": [
             15.11,
             3.82
@@ -43727,7 +44014,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 3888,
+          "line": 4451,
           "footprint": [
             15.18,
             4.1
@@ -43753,7 +44040,7 @@
               "default": "1"
             }
           ],
-          "line": 3922,
+          "line": 4485,
           "footprint": [
             11.3,
             3.53
@@ -43774,7 +44061,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 3974,
+          "line": 4537,
           "footprint": [
             1.98,
             3.72
@@ -43787,6 +44074,36 @@
           ],
           "triangles": 1760,
           "colors": 53,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_light_body",
+          "category": "light",
+          "params": "collision = \"none\", winch = true",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            },
+            {
+              "name": "winch",
+              "default": "true"
+            }
+          ],
+          "line": 1669,
+          "footprint": [
+            12.1,
+            4.27
+          ],
+          "height": 4.76,
+          "zMin": 0.46,
+          "center": [
+            0.09,
+            0.0
+          ],
+          "triangles": 2836,
+          "colors": 104,
           "warnings": 0,
           "ok": true
         },
@@ -43883,7 +44200,7 @@
               "default": "5.4"
             }
           ],
-          "line": 5744,
+          "line": 6307,
           "ok": false
         },
         {
@@ -44376,7 +44693,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2395,
+          "line": 2958,
           "footprint": [
             122.57,
             31.4
@@ -44456,7 +44773,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 5642,
+          "line": 6205,
           "footprint": [
             1318.86,
             526.84
@@ -44550,7 +44867,7 @@
               "default": "true"
             }
           ],
-          "line": 2823,
+          "line": 3386,
           "footprint": [
             1416.31,
             1479.21
@@ -44600,7 +44917,7 @@
               "default": "56"
             }
           ],
-          "line": 4256,
+          "line": 4819,
           "footprint": [
             351.02,
             351.02
@@ -44626,7 +44943,7 @@
               "default": "we_ARMOR()"
             }
           ],
-          "line": 5835,
+          "line": 6398,
           "footprint": [
             3.2,
             1.78
@@ -44700,7 +45017,7 @@
               "default": "1.4"
             }
           ],
-          "line": 5896,
+          "line": 6459,
           "footprint": [
             0.49,
             0.49
@@ -44744,26 +45061,30 @@
         {
           "name": "we_part_bed_frame",
           "category": "part",
-          "params": "collision = \"none\"",
+          "params": "collision = \"none\", code = \"CN171-11\"",
           "paramList": [
             {
               "name": "collision",
               "default": "\"none\""
+            },
+            {
+              "name": "code",
+              "default": "\"CN171-11\""
             }
           ],
-          "line": 749,
+          "line": 787,
           "footprint": [
-            6.27,
+            6.47,
             3.85
           ],
           "height": 3.7,
           "zMin": 1.42,
           "center": [
-            -2.03,
+            -2.13,
             0.0
           ],
-          "triangles": 676,
-          "colors": 30,
+          "triangles": 5212,
+          "colors": 111,
           "warnings": 0,
           "ok": true
         },
@@ -44797,7 +45118,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2503,
+          "line": 3066,
           "footprint": [
             122.57,
             17.73
@@ -44831,7 +45152,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2634,
+          "line": 3197,
           "footprint": [
             31.3,
             6.08
@@ -44850,26 +45171,30 @@
         {
           "name": "we_part_chassis",
           "category": "part",
-          "params": "collision = \"none\"",
+          "params": "collision = \"none\", code = \"CN171-11\"",
           "paramList": [
             {
               "name": "collision",
               "default": "\"none\""
+            },
+            {
+              "name": "code",
+              "default": "\"CN171-11\""
             }
           ],
-          "line": 1243,
+          "line": 1538,
           "footprint": [
-            11.98,
+            12.23,
             4.42
           ],
           "height": 5.37,
           "zMin": 0.44,
           "center": [
-            0.17,
+            0.14,
             0.0
           ],
-          "triangles": 11408,
-          "colors": 209,
+          "triangles": 36242,
+          "colors": 353,
           "warnings": 0,
           "ok": true
         },
@@ -44907,7 +45232,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2286,
+          "line": 2849,
           "footprint": [
             51.79,
             4.45
@@ -44926,26 +45251,30 @@
         {
           "name": "we_part_flint_core",
           "category": "part",
-          "params": "collision = \"none\"",
+          "params": "collision = \"none\", code = \"CN171-11\"",
           "paramList": [
             {
               "name": "collision",
               "default": "\"none\""
+            },
+            {
+              "name": "code",
+              "default": "\"CN171-11\""
             }
           ],
-          "line": 727,
+          "line": 765,
           "footprint": [
-            6.45,
+            6.63,
             3.85
           ],
-          "height": 3.87,
+          "height": 3.89,
           "zMin": 1.36,
           "center": [
-            -1.95,
+            -2.04,
             0.0
           ],
-          "triangles": 1932,
-          "colors": 50,
+          "triangles": 10360,
+          "colors": 151,
           "warnings": 0,
           "ok": true
         },
@@ -44963,7 +45292,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3983,
+          "line": 4546,
           "footprint": [
             1.98,
             3.72
@@ -44989,7 +45318,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 662,
+          "line": 700,
           "footprint": [
             1.73,
             0.5
@@ -45015,19 +45344,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 795,
+          "line": 834,
           "footprint": [
             5.34,
             2.75
           ],
-          "height": 3.87,
+          "height": 3.89,
           "zMin": 2.06,
           "center": [
             -2.0,
             0.0
           ],
-          "triangles": 1088,
-          "colors": 6,
+          "triangles": 4980,
+          "colors": 26,
           "warnings": 0,
           "ok": true
         },
@@ -45065,7 +45394,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2776,
+          "line": 3339,
           "footprint": [
             1.64,
             84.22
@@ -45121,7 +45450,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1553,
+          "line": 2116,
           "footprint": [
             14.3,
             1.68
@@ -45147,7 +45476,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1676,
+          "line": 2239,
           "footprint": [
             3.34,
             3.29
@@ -45173,7 +45502,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 5923,
+          "line": 6486,
           "footprint": [
             4.6,
             1.85
@@ -45199,7 +45528,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 673,
+          "line": 711,
           "footprint": [
             1.68,
             0.74
@@ -45236,16 +45565,16 @@
           "line": 603,
           "footprint": [
             1.7,
-            0.66
+            0.72
           ],
           "height": 0.85,
           "zMin": -0.85,
           "center": [
             0.0,
-            0.04
+            0.03
           ],
-          "triangles": 2680,
-          "colors": 46,
+          "triangles": 6488,
+          "colors": 169,
           "warnings": 0,
           "ok": true
         },
@@ -45287,7 +45616,7 @@
               "default": "2.6"
             }
           ],
-          "line": 4371,
+          "line": 4934,
           "footprint": [
             140.54,
             136.87
@@ -45323,7 +45652,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 4729,
+          "line": 5292,
           "footprint": [
             10.18,
             0.18
@@ -45353,7 +45682,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 4894,
+          "line": 5457,
           "footprint": [
             4.24,
             3.33
@@ -45383,7 +45712,7 @@
               "default": "true"
             }
           ],
-          "line": 2147,
+          "line": 2710,
           "footprint": [
             4.11,
             3.68
@@ -45417,7 +45746,7 @@
               "default": "true"
             }
           ],
-          "line": 4748,
+          "line": 5311,
           "footprint": [
             6.47,
             3.79
@@ -45467,7 +45796,7 @@
               "default": "0"
             }
           ],
-          "line": 2225,
+          "line": 2788,
           "footprint": [
             51.79,
             5.45
@@ -45497,7 +45826,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 4959,
+          "line": 5522,
           "footprint": [
             11.34,
             9.12
@@ -45527,7 +45856,7 @@
               "default": "true"
             }
           ],
-          "line": 4803,
+          "line": 5366,
           "footprint": [
             7.72,
             5.91
@@ -45553,7 +45882,7 @@
               "default": "true"
             }
           ],
-          "line": 2103,
+          "line": 2666,
           "footprint": [
             2.8,
             1.55
@@ -45583,7 +45912,7 @@
               "default": "true"
             }
           ],
-          "line": 4436,
+          "line": 4999,
           "footprint": [
             5.34,
             2.86
@@ -45617,7 +45946,7 @@
               "default": "1"
             }
           ],
-          "line": 4164,
+          "line": 4727,
           "footprint": [
             23.67,
             21.46
@@ -45647,7 +45976,7 @@
               "default": "true"
             }
           ],
-          "line": 1984,
+          "line": 2547,
           "footprint": [
             10.61,
             8.26
@@ -45677,7 +46006,7 @@
               "default": "true"
             }
           ],
-          "line": 3989,
+          "line": 4552,
           "footprint": [
             1.15,
             1.19
@@ -45711,7 +46040,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 4935,
+          "line": 5498,
           "footprint": [
             19.8,
             5.39
@@ -45749,7 +46078,7 @@
               "default": "true"
             }
           ],
-          "line": 4035,
+          "line": 4598,
           "footprint": [
             65.12,
             10.2
@@ -45775,7 +46104,7 @@
               "default": "40"
             }
           ],
-          "line": 5349,
+          "line": 5912,
           "footprint": [
             40.43,
             0.86
@@ -45805,7 +46134,7 @@
               "default": "4"
             }
           ],
-          "line": 5377,
+          "line": 5940,
           "footprint": [
             120.28,
             8.89
@@ -45818,6 +46147,32 @@
           ],
           "triangles": 5164,
           "colors": 238,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_rescue_marker",
+          "category": "rescue",
+          "params": "collision = \"none\"",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1654,
+          "footprint": [
+            0.62,
+            5.52
+          ],
+          "height": 1.56,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 232,
+          "colors": 10,
           "warnings": 0,
           "ok": true
         },
@@ -45839,7 +46194,7 @@
               "default": "true"
             }
           ],
-          "line": 1957,
+          "line": 2520,
           "footprint": [
             48.0,
             12.25
@@ -45886,7 +46241,7 @@
               "default": "0"
             }
           ],
-          "line": 4351,
+          "line": 4914,
           "footprint": [
             0.0,
             0.05
@@ -45899,6 +46254,166 @@
           ],
           "triangles": 4,
           "colors": 1,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_scout_body",
+          "category": "scout",
+          "params": "collision = \"none\"",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1754,
+          "footprint": [
+            5.64,
+            2.72
+          ],
+          "height": 3.96,
+          "zMin": 0.42,
+          "center": [
+            0.05,
+            0.0
+          ],
+          "triangles": 2128,
+          "colors": 67,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_scout_box",
+          "category": "scout",
+          "params": "collision = \"none\"",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1813,
+          "footprint": [
+            1.26,
+            2.12
+          ],
+          "height": 2.0,
+          "zMin": 1.55,
+          "center": [
+            -2.04,
+            0.0
+          ],
+          "triangles": 72,
+          "colors": 6,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_scout_guard",
+          "category": "scout",
+          "params": "collision = \"none\"",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1834,
+          "footprint": [
+            0.14,
+            2.23
+          ],
+          "height": 1.53,
+          "zMin": 0.72,
+          "center": [
+            2.81,
+            0.0
+          ],
+          "triangles": 36,
+          "colors": 3,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_scout_lamps",
+          "category": "scout",
+          "params": "collision = \"none\"",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1826,
+          "footprint": [
+            0.23,
+            1.89
+          ],
+          "height": 2.8,
+          "zMin": 2.62,
+          "center": [
+            0.95,
+            0.0
+          ],
+          "triangles": 120,
+          "colors": 10,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_scout_rack",
+          "category": "scout",
+          "params": "collision = \"none\"",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1842,
+          "footprint": [
+            1.9,
+            1.96
+          ],
+          "height": 3.17,
+          "zMin": 2.65,
+          "center": [
+            -0.34,
+            0.0
+          ],
+          "triangles": 60,
+          "colors": 5,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_scout_wheel",
+          "category": "scout",
+          "params": "side = 1, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "side",
+              "default": "1"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1740,
+          "footprint": [
+            1.17,
+            0.51
+          ],
+          "height": 0.59,
+          "zMin": -0.59,
+          "center": [
+            0.0,
+            0.01
+          ],
+          "triangles": 3888,
+          "colors": 73,
           "warnings": 0,
           "ok": true
         },
@@ -45924,7 +46439,7 @@
               "default": "we_ARMOR()"
             }
           ],
-          "line": 5762,
+          "line": 6325,
           "footprint": [
             3.8,
             0.19
@@ -45937,6 +46452,58 @@
           ],
           "triangles": 598,
           "colors": 3,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_service_repair",
+          "category": "service",
+          "params": "collision = \"none\"",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1707,
+          "footprint": [
+            6.71,
+            3.48
+          ],
+          "height": 4.15,
+          "zMin": 1.37,
+          "center": [
+            -1.95,
+            0.0
+          ],
+          "triangles": 1476,
+          "colors": 92,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_service_tank",
+          "category": "service",
+          "params": "collision = \"none\"",
+          "paramList": [
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1697,
+          "footprint": [
+            6.17,
+            2.81
+          ],
+          "height": 5.03,
+          "zMin": 1.14,
+          "center": [
+            -1.9,
+            0.0
+          ],
+          "triangles": 3220,
+          "colors": 43,
           "warnings": 0,
           "ok": true
         },
@@ -45966,7 +46533,7 @@
               "default": "true"
             }
           ],
-          "line": 5784,
+          "line": 6347,
           "footprint": [
             6.38,
             0.6
@@ -45992,7 +46559,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2803,
+          "line": 3366,
           "footprint": [
             1381.56,
             1436.64
@@ -46046,7 +46613,7 @@
               "default": "true"
             }
           ],
-          "line": 3035,
+          "line": 3598,
           "footprint": [
             9200.0,
             9200.0
@@ -46088,7 +46655,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3117,
+          "line": 3680,
           "ok": false
         },
         {
@@ -46117,7 +46684,7 @@
               "default": "40"
             }
           ],
-          "line": 3107,
+          "line": 3670,
           "footprint": [
             8366.98,
             8367.62
@@ -46151,7 +46718,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3149,
+          "line": 3712,
           "footprint": [
             9402.4,
             7858.68
@@ -46181,7 +46748,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3065,
+          "line": 3628,
           "footprint": [
             9200.0,
             9200.0
@@ -46231,7 +46798,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3073,
+          "line": 3636,
           "ok": false
         },
         {
@@ -46244,7 +46811,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2172,
+          "line": 2735,
           "footprint": [
             2960.0,
             2960.0
@@ -46270,7 +46837,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2965,
+          "line": 3528,
           "footprint": [
             1416.31,
             1479.21
@@ -46304,7 +46871,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3189,
+          "line": 3752,
           "footprint": [
             100586.86,
             99878.82
@@ -46330,7 +46897,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2188,
+          "line": 2751,
           "footprint": [
             274.0,
             196.0
@@ -46364,7 +46931,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3410,
+          "line": 3973,
           "footprint": [
             602.4,
             512.1
@@ -46402,7 +46969,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3531,
+          "line": 4094,
           "footprint": [
             602.4,
             602.4
@@ -46432,7 +46999,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3174,
+          "line": 3737,
           "footprint": [
             4590.0,
             4590.0
@@ -46457,7 +47024,7 @@
               "name": "seed"
             }
           ],
-          "line": 3342,
+          "line": 3905,
           "footprint": [
             52.0,
             52.0
@@ -46497,7 +47064,7 @@
               "name": "finishes"
             }
           ],
-          "line": 3392,
+          "line": 3955,
           "footprint": [
             74.8,
             74.8
@@ -46522,7 +47089,7 @@
               "name": "positions"
             }
           ],
-          "line": 3384,
+          "line": 3947,
           "footprint": [
             76.0,
             76.0
@@ -46543,7 +47110,7 @@
           "category": "sta",
           "params": "",
           "paramList": [],
-          "line": 3371,
+          "line": 3934,
           "footprint": [
             24.0,
             24.0
@@ -46569,7 +47136,7 @@
               "default": "1"
             }
           ],
-          "line": 3316,
+          "line": 3879,
           "footprint": [
             15.8,
             23.4
@@ -46615,7 +47182,7 @@
               "name": "surface"
             }
           ],
-          "line": 3270,
+          "line": 3833,
           "ok": false
         },
         {
@@ -46628,7 +47195,7 @@
               "default": "96"
             }
           ],
-          "line": 3300,
+          "line": 3863,
           "footprint": [
             97.8,
             2.4
@@ -46686,7 +47253,7 @@
               "default": "2.0"
             }
           ],
-          "line": 3240,
+          "line": 3803,
           "footprint": [
             1.1,
             1.05
@@ -46722,7 +47289,7 @@
               "default": "4"
             }
           ],
-          "line": 3287,
+          "line": 3850,
           "footprint": [
             16.0,
             1.4
@@ -46760,7 +47327,7 @@
               "default": "\"T01\""
             }
           ],
-          "line": 5879,
+          "line": 6442,
           "footprint": [
             6.08,
             6.53
@@ -46781,7 +47348,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1365,
+          "line": 1928,
           "footprint": [
             2.48,
             3.36
@@ -46802,7 +47369,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1307,
+          "line": 1869,
           "footprint": [
             8.83,
             3.22
@@ -46813,8 +47380,8 @@
             -0.02,
             -0.0
           ],
-          "triangles": 1208,
-          "colors": 27,
+          "triangles": 1304,
+          "colors": 35,
           "warnings": 0,
           "ok": true
         },
@@ -46823,19 +47390,19 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1499,
+          "line": 2062,
           "footprint": [
             8.32,
             2.42
           ],
-          "height": 3.64,
+          "height": 3.18,
           "zMin": 0.49,
           "center": [
             -0.32,
             0.0
           ],
-          "triangles": 332,
-          "colors": 17,
+          "triangles": 252,
+          "colors": 16,
           "warnings": 0,
           "ok": true
         },
@@ -46844,7 +47411,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1432,
+          "line": 1995,
           "footprint": [
             6.17,
             2.23
@@ -46865,7 +47432,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1531,
+          "line": 2094,
           "footprint": [
             0.52,
             1.02
@@ -46907,7 +47474,7 @@
               "default": "16"
             }
           ],
-          "line": 686,
+          "line": 724,
           "footprint": [
             1.98,
             0.72
@@ -46937,7 +47504,7 @@
               "default": "true"
             }
           ],
-          "line": 4514,
+          "line": 5077,
           "footprint": [
             6.48,
             4.66
@@ -46963,19 +47530,19 @@
               "default": "true"
             }
           ],
-          "line": 1290,
+          "line": 1856,
           "footprint": [
-            9.12,
-            3.36
+            12.1,
+            4.27
           ],
-          "height": 4.05,
+          "height": 5.03,
           "zMin": 0.0,
           "center": [
-            0.06,
+            0.09,
             0.0
           ],
-          "triangles": 10772,
-          "colors": 263,
+          "triangles": 44984,
+          "colors": 1161,
           "warnings": 0,
           "ok": true
         },
@@ -47013,7 +47580,7 @@
               "default": "\"\""
             }
           ],
-          "line": 3720,
+          "line": 4283,
           "footprint": [
             15.22,
             4.34
@@ -47032,7 +47599,7 @@
         {
           "name": "we_veh_transport",
           "category": "veh",
-          "params": "id = \"cn171_373\", slot = 0, speed = 6.2, fleet = true, collision = \"none\", equipment = false",
+          "params": "id = \"cn171_373\", slot = 0, speed = 6.2, fleet = true, collision = \"none\", equipment = false, model = \"heavy\"",
           "paramList": [
             {
               "name": "id",
@@ -47057,21 +47624,85 @@
             {
               "name": "equipment",
               "default": "false"
+            },
+            {
+              "name": "model",
+              "default": "\"heavy\""
             }
           ],
-          "line": 1267,
+          "line": 1614,
           "footprint": [
-            11.98,
+            12.23,
             4.42
           ],
           "height": 5.37,
-          "zMin": -0.0,
+          "zMin": 0.0,
           "center": [
-            0.17,
+            0.14,
             0.0
           ],
-          "triangles": 34780,
-          "colors": 627,
+          "triangles": 98506,
+          "colors": 1856,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_weather_dirt",
+          "category": "weather",
+          "params": "model = \"heavy\", collision = \"none\"",
+          "paramList": [
+            {
+              "name": "model",
+              "default": "\"heavy\""
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1597,
+          "footprint": [
+            7.13,
+            3.16
+          ],
+          "height": 1.19,
+          "zMin": 0.87,
+          "center": [
+            -2.11,
+            0.0
+          ],
+          "triangles": 600,
+          "colors": 50,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_weather_snow",
+          "category": "weather",
+          "params": "model = \"heavy\", collision = \"none\"",
+          "paramList": [
+            {
+              "name": "model",
+              "default": "\"heavy\""
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1576,
+          "footprint": [
+            10.35,
+            3.5
+          ],
+          "height": 3.88,
+          "zMin": 1.38,
+          "center": [
+            -0.5,
+            0.0
+          ],
+          "triangles": 468,
+          "colors": 39,
           "warnings": 0,
           "ok": true
         },

@@ -202,25 +202,21 @@ namespace NextWandering::Ui
             const ImVec2 ts = Measure(EFont::Body, text, 0.86f);
             const ImVec2 min(right - ts.x - Px(14.0f), top);
             const ImVec2 max(right, top + ts.y + Px(4.0f));
-            dl->AddRectFilled(min, max, Alpha(col, a * 0.16f));
-            dl->AddRect(min, max, Alpha(col, a * 0.8f), 0.0f, 0, std::max(1.0f, Px(1.0f)));
-            Text(dl, EFont::Body, ImVec2(min.x + Px(7.0f), top + Px(2.0f)), col, text, a, false, 0.86f);
+            dl->AddCircleFilled(ImVec2(min.x + Px(2.0f), (min.y + max.y) * 0.5f), Px(2.5f), Alpha(col, a));
+            Text(dl, EFont::Body, ImVec2(min.x + Px(10.0f), top + Px(2.0f)), col, text, a, false, 0.86f);
             return max.x - min.x;
         }
 
         void ConsoleRowBack(ImDrawList* dl, ImVec2 min, ImVec2 max, bool selected, bool hovered, float a)
         {
-            if (selected)
+            if (selected || hovered)
             {
-                Plate(dl, min, max, a, FPlateStyle{.Fill = Col::PlateRaised, .Outline = Col::Amber, .Chamfer = 6.0f});
-            }
-            else if (hovered)
-            {
-                Plate(dl, min, max, a, FPlateStyle{.Fill = Col::PlateRaised, .Chamfer = 6.0f});
-            }
-            else
-            {
-                dl->AddLine(ImVec2(min.x + Px(8.0f), max.y), ImVec2(max.x - Px(8.0f), max.y), Alpha(Col::Hairline, a));
+                const ImU32 tint = selected ? Col::Amber : Col::Nav;
+                const ImU32 start = Alpha(tint, a * (selected ? 0.24f : 0.14f));
+                const ImU32 end = Alpha(tint, 0.0f);
+                dl->AddRectFilledMultiColor(min, max, start, end, end, start);
+                dl->AddRectFilled(ImVec2(min.x + Px(12.0f), max.y - Px(2.0f)),
+                                  ImVec2(min.x + Px(58.0f), max.y), Alpha(tint, a));
             }
         }
 
@@ -726,7 +722,6 @@ namespace NextWandering::Ui
             if (ConsoleBeginWindow("##nw_console_top", min, max))
             {
                 ImDrawList* dl = ImGui::GetWindowDrawList();
-                Plate(dl, min, max, a);
                 const float midY = (min.y + max.y) * 0.5f;
 
                 // Title: the same red bar as the film's station title card.
@@ -739,7 +734,7 @@ namespace NextWandering::Ui
                 const float ty = midY - blockH * 0.5f;
                 dl->AddRectFilled(ImVec2(tx, ty + Px(2.0f)), ImVec2(tx + Px(5.0f), ty + blockH), Alpha(Col::Danger, a));
                 Text(dl, EFont::Heading, ImVec2(tx + Px(16.0f), ty - Px(2.0f)), Col::Text, title, a, false, titleScale);
-                Caption(dl, ImVec2(tx + Px(17.0f), ty + titleH + Px(2.0f)), Col::TextDim, "NAVIGATION PLATFORM / SURFACE OPS", a);
+                Caption(dl, ImVec2(tx + Px(17.0f), ty + titleH + Px(2.0f)), Col::Secondary, "NAVIGATION PLATFORM / SURFACE OPS", a);
 
                 // Tabs, centred.
                 struct FTab
@@ -768,17 +763,17 @@ namespace NextWandering::Ui
                     }
                     if (active || hot)
                     {
-                        dl->AddRectFilled(t0, t1, Alpha(Col::PlateRaised, a * (active ? 1.0f : 0.7f)));
+                        dl->AddRectFilled(t0, t1, Alpha(Col::Amber, a * (active ? 0.11f : 0.06f)));
                     }
                     if (active)
                     {
-                        dl->AddRectFilled(ImVec2(t0.x, t1.y - Px(3.0f)), t1, Alpha(Col::Amber, a));
+                        dl->AddRectFilled(ImVec2(t0.x + Px(32.0f), t1.y - Px(3.0f)), ImVec2(t1.x - Px(32.0f), t1.y), Alpha(Col::Amber, a));
                     }
                     const float kw = KeycapWidth(tab.Key);
                     const ImVec2 ls = Measure(EFont::Bold, tab.Label);
                     const float cx = (t0.x + t1.x) * 0.5f - (kw + Px(10.0f) + ls.x) * 0.5f;
                     Keycap(dl, ImVec2(cx, midY - Px(12.0f)), tab.Key, a, active);
-                    Text(dl, EFont::Bold, ImVec2(cx + kw + Px(10.0f), midY - ls.y * 0.5f), active || hot ? Col::Text : Col::TextDim,
+                    Text(dl, EFont::Bold, ImVec2(cx + kw + Px(10.0f), midY - ls.y * 0.5f), active || hot ? Col::Text : Col::Secondary,
                          tab.Label, a);
                     x += tabW;
                 }
@@ -809,7 +804,7 @@ namespace NextWandering::Ui
                     }
                     if (open || hot)
                     {
-                        dl->AddRectFilled(b0, b1, Alpha(Col::PlateRaised, a * (open ? 1.0f : 0.7f)));
+                        dl->AddRectFilled(b0, b1, Alpha(Col::Amber, a * (open ? 0.11f : 0.06f)));
                     }
                     if (open)
                     {
@@ -826,8 +821,8 @@ namespace NextWandering::Ui
                 Icon(dl, rc, ICON_FA_FIRE_FLAME_CURVED, Col::Amber, a, 0.66f);
                 const float py = midY - (ps.y + Px(2.0f) + capH) * 0.5f;
                 Text(dl, EFont::Bold, ImVec2(px - ps.x, py), Col::Text, pct, a);
-                Text(dl, EFont::Bold, ImVec2(px - ps.x - Px(10.0f) - ls.x, py), Col::TextDim, s.Haul.Area.Label, a);
-                Caption(dl, ImVec2(px - CaptionWidth(done), py + ps.y + Px(2.0f)), Col::TextDim, done, a);
+                Text(dl, EFont::Bold, ImVec2(px - ps.x - Px(10.0f) - ls.x, py), Col::Secondary, s.Haul.Area.Label, a);
+                Caption(dl, ImVec2(px - CaptionWidth(done), py + ps.y + Px(2.0f)), Col::Secondary, done, a);
 
                 // Telemetry left of it.
                 const float sep = px - blockW - Px(24.0f);
@@ -836,8 +831,8 @@ namespace NextWandering::Ui
                 const std::string tele2 = fmt::format("FOCUS E{:+04.0f} N{:+04.0f}", s.Map.Focus.x, -s.Map.Focus.z);
                 const float teleW = std::max(CaptionWidth(tele1), CaptionWidth(tele2));
                 const float tlx = sep - Px(20.0f) - teleW;
-                Caption(dl, ImVec2(tlx, midY - capH - Px(3.0f)), Col::TextDim, tele1, a);
-                Caption(dl, ImVec2(tlx, midY + Px(3.0f)), Col::TextDim, tele2, a);
+                Caption(dl, ImVec2(tlx, midY - capH - Px(3.0f)), Col::Secondary, tele1, a);
+                Caption(dl, ImVec2(tlx, midY + Px(3.0f)), Col::Secondary, tele2, a);
                 // Uplink bars.
                 const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 4.0f);
                 const float bx0 = tlx - Px(46.0f);
@@ -875,10 +870,10 @@ namespace NextWandering::Ui
                 const bool locked = c.State == EContractState::Locked;
                 const bool doneState = c.State == EContractState::Done;
                 const char* badge = doneState ? "已完成" : (locked ? "未解锁" : (c.Tracked ? "追踪中" : "进行中"));
-                const ImU32 badgeCol = doneState ? Col::Ok : (locked ? Col::TextDim : (c.Tracked ? Col::Amber : Col::Text));
+                const ImU32 badgeCol = doneState ? Col::Ok : (locked ? Col::Secondary : (c.Tracked ? Col::Amber : Col::Text));
                 const float bw = ConsoleBadge(dl, rmax.x - Px(12.0f), y + Px(9.0f), badge, badgeCol, a);
                 dl->PushClipRect(rmin, ImVec2(rmax.x - Px(16.0f) - bw, rmax.y), true);
-                Text(dl, EFont::Bold, ImVec2(x0 + Px(16.0f), y + Px(8.0f)), locked ? Col::TextDim : Col::Text, c.Title, a);
+                Text(dl, EFont::Bold, ImVec2(x0 + Px(16.0f), y + Px(8.0f)), locked ? Col::Secondary : Col::Text, c.Title, a);
                 dl->PopClipRect();
                 std::string line;
                 if (locked)
@@ -902,7 +897,7 @@ namespace NextWandering::Ui
                     }
                 }
                 dl->PushClipRect(rmin, ImVec2(rmax.x - Px(12.0f), rmax.y), true);
-                Text(dl, EFont::Body, ImVec2(x0 + Px(16.0f), y + Px(35.0f)), Col::TextDim, line, a);
+                Text(dl, EFont::Body, ImVec2(x0 + Px(16.0f), y + Px(35.0f)), Col::Secondary, line, a);
                 dl->PopClipRect();
                 y += h + Px(4.0f);
             }
@@ -925,26 +920,26 @@ namespace NextWandering::Ui
                     out.FocusTruck = t.Index;
                 }
                 ConsoleRowBack(dl, rmin, rmax, key == selected, hot, a);
-                const ImU32 iconCol = t.Player ? Col::Amber : Col::TextDim;
+                const ImU32 iconCol = t.Player ? Col::Amber : Col::Secondary;
                 Icon(dl, ImVec2(x0 + Px(26.0f), y + Px(21.0f)), ICON_FA_TRUCK, iconCol, a, 0.8f);
                 Text(dl, EFont::Bold, ImVec2(x0 + Px(50.0f), y + Px(9.0f)), Col::Text, t.Code, a);
                 const char* status = t.Active ? "驾驶中" : (t.Player ? "本车 · 停放" : "待命");
-                ConsoleBadge(dl, rmax.x - Px(12.0f), y + Px(10.0f), status, t.Active ? Col::Amber : (t.Player ? Col::Text : Col::TextDim), a);
+                ConsoleBadge(dl, rmax.x - Px(12.0f), y + Px(10.0f), status, t.Active ? Col::Amber : (t.Player ? Col::Text : Col::Secondary), a);
 
                 const float ly = y + Px(40.0f);
                 const float capH = Measure(EFont::Caption, "A").y;
-                const float fw = Caption(dl, ImVec2(x0 + Px(50.0f), ly + Px(2.0f)), Col::TextDim, "FUEL", a);
+                const float fw = Caption(dl, ImVec2(x0 + Px(50.0f), ly + Px(2.0f)), Col::Secondary, "FUEL", a);
                 const float mx = x0 + Px(50.0f) + fw + Px(8.0f);
                 SegmentMeter(dl, ImVec2(mx, ly + Px(2.0f) + capH * 0.5f - Px(4.0f)), ImVec2(mx + Px(80.0f), ly + Px(2.0f) + capH * 0.5f + Px(4.0f)),
                              t.FuelFraction, 10, t.FuelFraction < 0.2f ? Col::Danger : Col::Text, a);
                 const std::string bay = fmt::format("{} {}/{}", t.BedName, t.BayUsed, t.BayCapacity);
                 const float bodyH = Measure(EFont::Body, bay).y;
-                Text(dl, EFont::Body, ImVec2(mx + Px(96.0f), ly + Px(2.0f) + capH * 0.5f - bodyH * 0.5f), Col::TextDim, bay, a);
+                Text(dl, EFont::Body, ImVec2(mx + Px(96.0f), ly + Px(2.0f) + capH * 0.5f - bodyH * 0.5f), Col::Secondary, bay, a);
                 if (!t.Active)
                 {
                     const std::string dist = ConsoleDistance(ConsoleFlatDistance(t.Position, haul.PlayerPosition));
                     const ImVec2 ds = Measure(EFont::Body, dist);
-                    Text(dl, EFont::Body, ImVec2(rmax.x - Px(12.0f) - ds.x, ly + Px(2.0f) + capH * 0.5f - ds.y * 0.5f), Col::TextDim, dist, a);
+                    Text(dl, EFont::Body, ImVec2(rmax.x - Px(12.0f) - ds.x, ly + Px(2.0f) + capH * 0.5f - ds.y * 0.5f), Col::Secondary, dist, a);
                 }
                 y += h + Px(4.0f);
             }
@@ -984,12 +979,12 @@ namespace NextWandering::Ui
                     ConsoleSiteBadge(dl, ImVec2(x0 + Px(24.0f), y + h * 0.5f), Px(14.0f), ConsoleRoleColour(site.Kind),
                                      ConsoleCategoryIcon(site.Category), a, false, 0.0f);
                     Text(dl, EFont::Bold, ImVec2(x0 + Px(48.0f), y + Px(5.0f)), Col::Text, site.Name, a);
-                    Caption(dl, ImVec2(x0 + Px(49.0f), y + Px(30.0f)), Col::TextDim, site.Code, a);
+                    Caption(dl, ImVec2(x0 + Px(49.0f), y + Px(30.0f)), Col::Secondary, site.Code, a);
 
                     const std::string dist = ConsoleDistance(ConsoleFlatDistance(site.Position, haul.PlayerPosition));
                     const ImVec2 ds = Measure(EFont::Body, dist);
                     float rx = rmax.x - Px(12.0f) - ds.x;
-                    Text(dl, EFont::Body, ImVec2(rx, y + (h - ds.y) * 0.5f), Col::TextDim, dist, a);
+                    Text(dl, EFont::Body, ImVec2(rx, y + (h - ds.y) * 0.5f), Col::Secondary, dist, a);
                     if (site.FuelOpen)
                     {
                         rx -= Px(22.0f);
@@ -1011,7 +1006,6 @@ namespace NextWandering::Ui
             if (ConsoleBeginWindow("##nw_console_left", min, max))
             {
                 ImDrawList* dl = ImGui::GetWindowDrawList();
-                Plate(dl, min, max, a);
                 const FHaulHud& haul = s.Haul;
                 const char* title = "合同板";
                 const char* code = "CONTRACTS";
@@ -1033,7 +1027,7 @@ namespace NextWandering::Ui
                 dl->AddRectFilled(ImVec2(min.x, hy + Px(2.0f)), ImVec2(min.x + Px(3.0f), hy + Px(24.0f)), Alpha(Col::Amber, a));
                 SectionTitle(dl, ImVec2(hx, hy), title, code, a);
                 const ImVec2 ss = Measure(EFont::Body, summary);
-                Text(dl, EFont::Body, ImVec2(max.x - Px(18.0f) - ss.x, hy + Px(3.0f)), Col::TextDim, summary, a);
+                Text(dl, EFont::Body, ImVec2(max.x - Px(18.0f) - ss.x, hy + Px(3.0f)), Col::Secondary, summary, a);
                 const float listTop = min.y + Px(52.0f);
                 dl->AddLine(ImVec2(min.x + Px(12.0f), listTop - Px(2.0f)), ImVec2(max.x - Px(12.0f), listTop - Px(2.0f)), Alpha(Col::Hairline, a));
 
@@ -1069,7 +1063,6 @@ namespace NextWandering::Ui
             if (ConsoleBeginWindow("##nw_console_chart", min, max))
             {
                 ImDrawList* dl = ImGui::GetWindowDrawList();
-                Plate(dl, min, max, a);
                 SectionTitle(dl, ImVec2(min.x + Px(18.0f), min.y + Px(12.0f)), "路况图", "SURFACE / N UP", a);
                 const float size = Px(kConsoleChart);
                 const ImVec2 m0(min.x + Px(16.0f), min.y + Px(46.0f));
@@ -1144,7 +1137,7 @@ namespace NextWandering::Ui
                     const float th = Measure(EFont::Body, name).y;
                     dl->AddRectFilled(ImVec2(lx, ly + th * 0.5f - Px(6.0f)), ImVec2(lx + Px(12.0f), ly + th * 0.5f + Px(6.0f)),
                                       Alpha(ConsoleSurfaceColour(cell), a));
-                    Text(dl, EFont::Body, ImVec2(lx + Px(20.0f), ly), Col::TextDim, name, a);
+                    Text(dl, EFont::Body, ImVec2(lx + Px(20.0f), ly), Col::Secondary, name, a);
                     ly += th + Px(10.0f);
                 }
             }
@@ -1176,7 +1169,7 @@ namespace NextWandering::Ui
                 dl->PushClipRect(ImVec2(x, y - Px(4.0f)), ImVec2(x + headW, y + Px(60.0f)), true);
                 Text(dl, EFont::Bold, ImVec2(x + Px(56.0f), y - Px(1.0f)), Col::Text, site->Name, a, false, 1.15f);
                 dl->PopClipRect();
-                Caption(dl, ImVec2(x + Px(57.0f), y + Px(30.0f)), Col::TextDim, site->Code, a);
+                Caption(dl, ImVec2(x + Px(57.0f), y + Px(30.0f)), Col::Secondary, site->Code, a);
                 y += Px(58.0f);
                 const std::string kind = fmt::format("{} · {}", ConsoleCategoryName(site->Category), ConsoleRoleName(site->Kind));
                 Text(dl, EFont::Body, ImVec2(x, y), col, kind, a);
@@ -1184,11 +1177,11 @@ namespace NextWandering::Ui
                 dl->AddLine(ImVec2(x, y), ImVec2(x + w, y), Alpha(Col::Hairline, a));
                 y = ConsoleInfoRow(dl, x, w, y, "距离", ConsoleDistance(ConsoleFlatDistance(site->Position, haul.PlayerPosition)), Col::Text, a);
                 std::string fuel = "无";
-                ImU32 fuelCol = Col::TextDim;
+                ImU32 fuelCol = Col::Secondary;
                 if (site->HasFuel)
                 {
                     fuel = site->FuelOpen ? "开放" : (site->FuelRequires.empty() ? "尚未开放" : "完成「" + site->FuelRequires + "」后开放");
-                    fuelCol = site->FuelOpen ? Col::Ok : Col::TextDim;
+                    fuelCol = site->FuelOpen ? Col::Ok : Col::Secondary;
                 }
                 y = ConsoleInfoRow(dl, x, w, y, "加油", fuel, fuelCol, a);
 
@@ -1207,7 +1200,7 @@ namespace NextWandering::Ui
                                                 : sup.Stock == 0 ? std::string("已运空")
                                                                  : fmt::format("库存 {}", sup.Stock);
                         const ImVec2 ss = Measure(EFont::Body, stock);
-                        Text(dl, EFont::Body, ImVec2(x + w - ss.x, y), sup.Stock == 0 ? Col::TextDim : Col::Text, stock, a);
+                        Text(dl, EFont::Body, ImVec2(x + w - ss.x, y), sup.Stock == 0 ? Col::Secondary : Col::Text, stock, a);
                         y += lineH + Px(8.0f);
                     }
                 }
@@ -1219,11 +1212,11 @@ namespace NextWandering::Ui
                         const bool done = d.Delivered >= d.Count;
                         const bool locked = d.State == EContractState::Locked;
                         Icon(dl, ImVec2(x + Px(8.0f), y + lineH * 0.5f), done ? ICON_FA_SQUARE_CHECK : ICON_FA_SQUARE,
-                             done ? Col::Ok : Col::TextDim, a, 0.7f);
-                        Text(dl, EFont::Body, ImVec2(x + Px(24.0f), y), locked ? Col::TextDim : Col::Text, d.CargoName, a);
+                             done ? Col::Ok : Col::Secondary, a, 0.7f);
+                        Text(dl, EFont::Body, ImVec2(x + Px(24.0f), y), locked ? Col::Secondary : Col::Text, d.CargoName, a);
                         const std::string count = fmt::format("{}/{}", d.Delivered, d.Count);
                         const ImVec2 cs = Measure(EFont::Bold, count);
-                        Text(dl, EFont::Bold, ImVec2(x + w - cs.x, y - Px(1.0f)), done ? Col::Ok : (locked ? Col::TextDim : Col::Text), count, a);
+                        Text(dl, EFont::Bold, ImVec2(x + w - cs.x, y - Px(1.0f)), done ? Col::Ok : (locked ? Col::Secondary : Col::Text), count, a);
                         y += lineH + Px(2.0f);
                         const std::string from = locked ? d.ContractTitle + " · 未解锁" : d.ContractTitle;
                         Text(dl, EFont::Body, ImVec2(x + Px(24.0f), y), IM_COL32(110, 120, 132, 255), from, a, false, 0.86f);
@@ -1237,7 +1230,7 @@ namespace NextWandering::Ui
                     {
                         Icon(dl, ImVec2(x + Px(8.0f), y + lineH * 0.5f), c.Done ? ICON_FA_CIRCLE_CHECK : ICON_FA_CARET_RIGHT,
                              c.Done ? Col::Ok : Col::Nav, a, 0.7f);
-                        y += TextWrapped(dl, EFont::Body, ImVec2(x + Px(24.0f), y), c.Done ? Col::TextDim : Col::Nav, c.Text, w - Px(24.0f), a) +
+                        y += TextWrapped(dl, EFont::Body, ImVec2(x + Px(24.0f), y), c.Done ? Col::Secondary : Col::Nav, c.Text, w - Px(24.0f), a) +
                              Px(6.0f);
                     }
                 }
@@ -1262,7 +1255,7 @@ namespace NextWandering::Ui
             if (key == "n017")
             {
                 const float capH = Measure(EFont::Caption, "A").y;
-                Caption(dl, ImVec2(x, y), Col::TextDim, haul.Area.Caption, a);
+                Caption(dl, ImVec2(x, y), Col::Secondary, haul.Area.Caption, a);
                 y += capH + Px(6.0f);
                 y += TextWrapped(dl, EFont::Bold, ImVec2(x, y), Col::Text, haul.Area.Title, headW, a) + Px(10.0f);
                 const float frac = haul.ContractsTotal > 0 ? static_cast<float>(haul.ContractsDone) / static_cast<float>(haul.ContractsTotal) : 0.0f;
@@ -1271,7 +1264,7 @@ namespace NextWandering::Ui
                 Text(dl, EFont::Heading, ImVec2(x, y), Col::Amber, pct, a);
                 const std::string sub = fmt::format("已完成合同 {} / {}", haul.ContractsDone, haul.ContractsTotal);
                 const ImVec2 ss = Measure(EFont::Body, sub);
-                Text(dl, EFont::Body, ImVec2(x + ps.x + Px(14.0f), y + (ps.y - ss.y) * 0.5f), Col::TextDim, sub, a);
+                Text(dl, EFont::Body, ImVec2(x + ps.x + Px(14.0f), y + (ps.y - ss.y) * 0.5f), Col::Secondary, sub, a);
                 y += ps.y + Px(6.0f);
                 SegmentMeter(dl, ImVec2(x, y), ImVec2(x + w, y + Px(10.0f)), frac, std::max(1, haul.ContractsTotal), Col::Amber, a);
                 y += Px(12.0f);
@@ -1289,11 +1282,11 @@ namespace NextWandering::Ui
                 for (const FHaulHudSystem& sys : haul.Systems)
                 {
                     const bool restored = sys.Total > 0 && sys.Done >= sys.Total;
-                    const float nw = Text(dl, EFont::Bold, ImVec2(x, y), sys.Started ? Col::Text : Col::TextDim, sys.Name, a);
+                    const float nw = Text(dl, EFont::Bold, ImVec2(x, y), sys.Started ? Col::Text : Col::Secondary, sys.Name, a);
                     const float nh = Measure(EFont::Bold, sys.Name).y;
                     Caption(dl, ImVec2(x + nw + Px(8.0f), y + nh - capH - Px(3.0f)), IM_COL32(110, 120, 132, 255), sys.Code, a);
                     const char* state = restored ? "已恢复" : (sys.Started ? "抢修中" : "待启动");
-                    ConsoleBadge(dl, x + w, y + Px(1.0f), state, restored ? Col::Ok : (sys.Started ? Col::Text : Col::TextDim), a);
+                    ConsoleBadge(dl, x + w, y + Px(1.0f), state, restored ? Col::Ok : (sys.Started ? Col::Text : Col::Secondary), a);
                     y += nh + Px(6.0f);
                     SegmentMeter(dl, ImVec2(x, y), ImVec2(x + w, y + Px(6.0f)),
                                  sys.Total > 0 ? static_cast<float>(sys.Done) / static_cast<float>(sys.Total) : 0.0f,
@@ -1304,7 +1297,7 @@ namespace NextWandering::Ui
                 const auto& finale = haul.RequiredCount > 0
                     ? (haul.RequiredDone == haul.RequiredCount ? "已交班，可继续接单。" : "完成关键合同即可交班，其余委托可选做。")
                     : haul.Area.Finale;
-                y += TextWrapped(dl, EFont::Body, ImVec2(x, y), Col::TextDim, finale, w, a);
+                y += TextWrapped(dl, EFont::Body, ImVec2(x, y), Col::Secondary, finale, w, a);
                 return y + Px(18.0f) - min.y;
             }
 
@@ -1317,25 +1310,25 @@ namespace NextWandering::Ui
                 }
                 const bool locked = c->State == EContractState::Locked;
                 const bool doneState = c->State == EContractState::Done;
-                Caption(dl, ImVec2(x, y), Col::TextDim, "CONTRACT", a);
+                Caption(dl, ImVec2(x, y), Col::Secondary, "CONTRACT", a);
                 y += Measure(EFont::Caption, "A").y + Px(6.0f);
                 y += TextWrapped(dl, EFont::Bold, ImVec2(x, y), Col::Text, c->Title, headW, a) + Px(8.0f);
                 const char* badge = doneState ? "已完成" : (locked ? "未解锁" : (c->Tracked ? "追踪中" : "进行中"));
-                const ImU32 badgeCol = doneState ? Col::Ok : (locked ? Col::TextDim : (c->Tracked ? Col::Amber : Col::Text));
+                const ImU32 badgeCol = doneState ? Col::Ok : (locked ? Col::Secondary : (c->Tracked ? Col::Amber : Col::Text));
                 ConsoleBadge(dl, x + Measure(EFont::Body, badge, 0.86f).x + Px(14.0f), y, badge, badgeCol, a); // right-aligned
                 y +=Measure(EFont::Body, badge, 0.86f).y + Px(14.0f);
                 if (!c->Brief.empty())
                 {
                     y += TextWrapped(dl, EFont::Body, ImVec2(x, y), IM_COL32(206, 214, 222, 255), c->Brief, w, a) + Px(14.0f);
                 }
-                Caption(dl, ImVec2(x, y), Col::TextDim, "TASKS", a);
+                Caption(dl, ImVec2(x, y), Col::Secondary, "TASKS", a);
                 y += Measure(EFont::Caption, "A").y + Px(8.0f);
                 for (const FHaulHudTask& t : c->Tasks)
                 {
                     const float lineH = Measure(EFont::Body, "国").y;
                     Icon(dl, ImVec2(x + Px(8.0f), y + lineH * 0.5f), t.Done ? ICON_FA_SQUARE_CHECK : ICON_FA_SQUARE,
-                         t.Done ? Col::Ok : Col::TextDim, a, 0.7f);
-                    y += TextWrapped(dl, EFont::Body, ImVec2(x + Px(24.0f), y), t.Done ? Col::TextDim : Col::Text, t.Text, w - Px(24.0f), a) +
+                         t.Done ? Col::Ok : Col::Secondary, a, 0.7f);
+                    y += TextWrapped(dl, EFont::Body, ImVec2(x + Px(24.0f), y), t.Done ? Col::Secondary : Col::Text, t.Text, w - Px(24.0f), a) +
                          Px(6.0f);
                 }
                 y += Px(8.0f);
@@ -1369,7 +1362,7 @@ namespace NextWandering::Ui
                 }
                 Icon(dl, ImVec2(x + Px(18.0f), y + Px(16.0f)), ICON_FA_TRUCK, t->Player ? Col::Amber : Col::Text, a, 1.0f);
                 Text(dl, EFont::Bold, ImVec2(x + Px(48.0f), y), Col::Text, t->Code, a, false, 1.15f);
-                Caption(dl, ImVec2(x + Px(49.0f), y + Px(30.0f)), Col::TextDim, "CN171 8X8 TRANSPORTER", a);
+                Caption(dl, ImVec2(x + Px(49.0f), y + Px(30.0f)), Col::Secondary, "CN171 8X8 TRANSPORTER", a);
                 y += Px(58.0f);
                 dl->AddLine(ImVec2(x, y), ImVec2(x + w, y), Alpha(Col::Hairline, a));
                 const char* status = t->Active ? "驾驶中" : (t->Player ? "本车 · 停放" : "车队待命");
@@ -1381,7 +1374,7 @@ namespace NextWandering::Ui
                     y = ConsoleInfoRow(dl, x, w, y, "配置", t->Equipment, Col::Text, a);
                 if (!t->RelayStation.empty())
                     y = ConsoleInfoRow(dl, x, w, y, "接力推荐", t->RelayStation, Col::Nav, a);
-                if (t->Index == haul.TargetTruck)
+                if (t->Index == haul.TargetTruck && !haul.TargetCargo.empty())
                 {
                     y = ConsoleInfoRow(dl, x, w, y, "任务货物", haul.TargetCargo, Col::Nav, a);
                 }
@@ -1474,6 +1467,7 @@ namespace NextWandering::Ui
         const float slide = (1.0f - FUiAnim::EaseOut(a)) * Px(10.0f);
         const ImVec2 top0(o.x + m, o.y + m - slide);
         const ImVec2 top1(o.x + W - m, top0.y + Px(kConsoleTopBarH));
+        Scrim(bg, o, ImVec2(o.x + W, top1.y - Px(36.0f)), Px(110.0f), a * 0.78f);
         ConsoleTopBar(top0, top1, s, a, out);
 
         const float leftW = Px(kConsoleLeftW);
@@ -1481,6 +1475,8 @@ namespace NextWandering::Ui
         const ImVec2 chart1(chart0.x + leftW, o.y + H - m);
         const ImVec2 left0(o.x + m - slide, top1.y + gap);
         const ImVec2 left1(left0.x + leftW, chart0.y - gap);
+        // One continuous left edge behind the list and road chart.
+        Scrim(bg, ImVec2(o.x, left0.y), ImVec2(chart1.x - Px(62.0f), o.y + H), Px(146.0f), a * 0.76f);
         ConsoleLeftPanel(left0, left1, s, a, out);
         ConsoleSurfaceChart(chart0, chart1, s.Haul, s.Map, a);
 
@@ -1501,8 +1497,6 @@ namespace NextWandering::Ui
             if (ConsoleBeginWindow("##nw_console_card", c0, ImVec2(c0.x + cw, c0.y + h)))
             {
                 ImDrawList* dl = ImGui::GetWindowDrawList();
-                dl->ChannelsSplit(2);
-                dl->ChannelsSetCurrent(1);
                 const float bodyH = ConsoleCardBody(dl, c0, cw, s, cardKey_, ca, out);
                 bool hot = false;
                 const ImVec2 x0(c0.x + cw - Px(44.0f), c0.y + Px(10.0f));
@@ -1516,13 +1510,14 @@ namespace NextWandering::Ui
                     dl->AddRectFilled(x0, x1, Alpha(Col::PlateRaised, ca));
                 }
                 Icon(dl, ImVec2((x0.x + x1.x) * 0.5f, (x0.y + x1.y) * 0.5f), ICON_FA_XMARK, hot ? Col::Text : Col::TextDim, ca, 0.8f);
-                dl->ChannelsSetCurrent(0);
                 const float shown = std::min(bodyH, maxH);
                 if (shown > 0.0f)
                 {
-                    Plate(dl, c0, ImVec2(c0.x + cw, c0.y + shown), ca, FPlateStyle{.AccentBar = Col::Amber});
+                    Scrim(bg, ImVec2(c0.x + Px(42.0f), c0.y), ImVec2(o.x + W + cslide, c0.y + shown - Px(24.0f)),
+                          Px(112.0f), ca * 0.82f);
+                    dl->AddRectFilled(ImVec2(c0.x, c0.y + Px(16.0f)), ImVec2(c0.x + Px(3.0f), c0.y + Px(42.0f)),
+                                      Alpha(Col::Amber, ca));
                 }
-                dl->ChannelsMerge();
                 cardHeight_ = bodyH;
             }
             ImGui::End();
@@ -1538,6 +1533,6 @@ namespace NextWandering::Ui
         static constexpr FKeyHintItem kMapKeys[] = {
             {"WASD", "平移"}, {"Q / E", "旋转"}, {"右键拖动", "俯仰"}, {"滚轮", "缩放"}, {"左键", "选择"}, {"N", "保障进度"}, {"M", "返回地面"},
         };
-        KeyStrip(fg, o.x + W * 0.5f, o.y + H - Px(52.0f), kMapKeys, std::clamp((a - 0.3f) / 0.7f, 0.0f, 1.0f));
+        KeyStrip(fg, o.x + W * 0.5f, o.y + H - Px(52.0f), kMapKeys, std::clamp((a - 0.3f) / 0.7f, 0.0f, 1.0f), false);
     }
 }

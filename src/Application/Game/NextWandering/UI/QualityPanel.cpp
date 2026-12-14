@@ -28,8 +28,6 @@ namespace NextWandering
         constexpr float kRowHeight = 27.0f;
         constexpr float kRowGap = 2.0f;
         constexpr float kGroupGap = 10.0f;
-        // Labels and readouts: dimmer than values, brighter than disabled rows.
-        constexpr ImU32 kLabel = IM_COL32(192, 207, 220, 255);
 
         struct FOption
         {
@@ -229,13 +227,13 @@ namespace NextWandering
         Text(dl, EFont::Heading, {left, top + Px(36.0f)}, Col::Text, "画质", 1.0f);
         const std::string fps = frameMs > 0.0f ? fmt::format("{:.0f} FPS", 1000.0f / frameMs) : std::string("-- FPS");
         Text(dl, EFont::Heading, {right - Measure(EFont::Heading, fps).x, top + Px(36.0f)}, Col::Text, fps, 1.0f);
-        Caption(dl, {left, top + Px(74.0f)}, kLabel,
+        Caption(dl, {left, top + Px(74.0f)}, Col::Secondary,
                 fmt::format("{} x {}   /   {}", extent.width, extent.height,
                             renderer.ActiveUpscalerType() == EUpscalerType::None ? "NATIVE" : UpscalerName(renderer.ActiveUpscalerType())),
                 1.0f);
         const std::string timing = gpuMs_ > 0.0f ? fmt::format("FRAME {:.1f}   GPU {:.1f} MS", frameMs, gpuMs_)
                                                  : fmt::format("FRAME {:.1f} MS", frameMs);
-        Caption(dl, {right - CaptionWidth(timing), top + Px(74.0f)}, kLabel, timing, 1.0f);
+        Caption(dl, {right - CaptionWidth(timing), top + Px(74.0f)}, Col::Secondary, timing, 1.0f);
         dl->AddLine(ImVec2(left, top + Px(97.0f)), ImVec2(right, top + Px(97.0f)), Col::Hairline, Px(1.0f));
 
         const bool leftClick = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
@@ -281,7 +279,7 @@ namespace NextWandering
             dl->AddRectFilled(a, b, hover ? Col::PlateRaised : IM_COL32(120, 150, 180, 12), Px(3.0f));
             const float textY = y + (Px(kRowHeight) - bodyHeight) * 0.5f;
             const float alpha = row.Enabled ? 1.0f : 0.45f;
-            Text(dl, EFont::Body, {left + Px(4.0f), textY}, row.Enabled ? kLabel : Col::TextDim, row.Label, alpha);
+            Text(dl, EFont::Body, {left + Px(4.0f), textY}, row.Enabled ? Col::Secondary : Col::TextDim, row.Label, alpha);
 
             const int index = IndexOf(row);
             const char* value = index >= 0 ? row.Options[static_cast<size_t>(index)].Label : row.Unlisted;

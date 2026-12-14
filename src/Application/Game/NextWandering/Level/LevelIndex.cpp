@@ -27,17 +27,22 @@ namespace NextWandering
                 return;
             }
             const std::string& name = node->GetName();
-            if ((name == "we_part_chassis" || name == "fr_body") && !out.Chassis)
+            if ((name == "we_scout_body" || name == "we_light_body" || name == "we_part_chassis" || name == "fr_body") && !out.Chassis)
             {
                 out.Chassis = node;
             }
-            else if (name == "we_part_flint_core" && !out.FlintCore)
+            else if ((name == "we_scout_box" || name == "we_part_flint_core") && !out.FlintCore)
             {
                 out.FlintCore = node;
             }
-            else if (name == "we_aux_lamps") out.Accessories[0] = node;
-            else if (name == "we_aux_guard") out.Accessories[1] = node;
-            else if (name == "we_aux_rack") out.Accessories[2] = node;
+            else if (name == "we_rescue_marker") out.RescueMarker = node;
+            else if (name == "we_weather_snow") out.Weathering[0] = node;
+            else if (name == "we_weather_dirt") out.Weathering[1] = node;
+            else if (name == "we_service_repair") out.Modules[0] = node;
+            else if (name == "we_service_tank") out.Modules[1] = node;
+            else if (name == "we_scout_lamps" || name == "we_aux_lamps") out.Accessories[0] = node;
+            else if (name == "we_scout_guard" || name == "we_aux_guard") out.Accessories[1] = node;
+            else if (name == "we_scout_rack" || name == "we_aux_rack") out.Accessories[2] = node;
             else if (name == "we_part_saddle") out.Saddle = node;
             else if (name == "we_part_bed_frame")
             {
@@ -55,7 +60,7 @@ namespace NextWandering
             {
                 out.SnowLugs.push_back(node);
             }
-            else if (name == "we_part_wheel" || name == "fr_tyre")
+            else if (name == "we_scout_wheel" || name == "we_part_wheel" || name == "fr_tyre")
             {
                 out.Wheels.push_back(node);
             }

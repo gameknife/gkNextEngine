@@ -25,8 +25,11 @@ namespace NextWandering::Ui
     // Chamfered plate (screen-space rect, already scaled).
     void Plate(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, const FPlateStyle& style = {});
 
+    // Fade out beyond the content bounds, in screen pixels.
+    void Scrim(ImDrawList* dl, ImVec2 min, ImVec2 max, float feather, float alpha);
+
     ImVec2 Measure(EFont role, std::string_view text, float sizeScale = 1.0f);
-    // Text in a font role; returns the advance width. `shadow` adds a soft 1 px drop shadow.
+    // Text in a font role; returns the advance width. `shadow` adds a thin dark contour for text over scenery.
     float Text(ImDrawList* dl, EFont role, ImVec2 pos, ImU32 colour, std::string_view text, float alpha,
                bool shadow = false, float sizeScale = 1.0f);
     // Wrapped text; returns its height.

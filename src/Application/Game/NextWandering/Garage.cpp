@@ -169,7 +169,7 @@ NextWandering::FCameraSample NextWanderingGameInstance::GarageCamera() const
     const auto up = glm::vec3(0, 1, 0);
     const auto center = garageOrigin + glm::vec3(garageCameraX_, 1.8f, 0);
     // The display shed uses the same +Y SCAD opening as the field garage (-Z in engine space).
-    const float distance = std::min((garageTarget_ < 0 ? 28.f : 18.5f) * garageZoom_, 29.f);
+    const float distance = std::min((garageTarget_ < 0 ? 28.f : haul_.Book().Setup(garageTarget_).Scout() ? 11.f : 18.5f) * garageZoom_, 29.f);
     const auto side = glm::vec3(-std::cos(garageYaw_), 0, -std::sin(garageYaw_));
     const auto right = glm::cross(up, side);
     const float flank = glm::smoothstep(0.65f, 0.95f, std::abs(side.x));
@@ -258,7 +258,20 @@ void NextWanderingGameInstance::GarageKey(SDL_Keycode key)
             garageNotice_ = "已收藏当前方案 · 尚未安装";
         return;
     }
-    if (key == SDLK_L)
+    const bool bedKey = key == SDLK_0 || key == SDLK_1 || key == SDLK_2 || key == SDLK_5 ||
+                        key == SDLK_9 || key == SDLK_F || key == SDLK_LEFT || key == SDLK_RIGHT;
+    if (bedKey && previewSetup_.Scout())
+    {
+        garageNotice_ = "侦察车使用专用单格装备箱";
+        return;
+    }
+    if (bedKey) previewSetup_.Module = NextWandering::EModule::None;
+    if (key == SDLK_9 || key == SDLK_F)
+    {
+        previewSetup_.Bare = previewFlat_ = previewSaddle_ = false;
+        previewSetup_.Module = key == SDLK_9 ? NextWandering::EModule::Repair : NextWandering::EModule::Tank;
+    }
+    else if (key == SDLK_L)
     {
         if (!preset.Saved)
         {
@@ -415,6 +428,8 @@ void NextWanderingGameInstance::DrawGarage()
     const float right = left + vp->Size.x;
     const auto code = TruckCode(garageTarget_);
     const auto detail = garageFleet_ ? book.BedName(garageTarget_)
+        : previewSetup_.Scout()      ? "侦察箱"
+        : previewSetup_.Service()    ? (previewSetup_.Repair() ? "维修斗" : "油罐斗")
         : previewSetup_.Bare         ? "裸车架"
         : previewSaddle_             ? "牵引座"
         : previewFlat_               ? "平板斗"
@@ -464,19 +479,28 @@ void NextWanderingGameInstance::DrawGarage()
     {
         const float half = (span - Px(10)) * 0.5f;
         const float col = edge - half;
-        label(EFont::Body, x, y(191), Col::TextDim, "货台    /    选择一种", span);
-        button(x, y(222), half, 49 * unit, SDLK_1, "1", "带框斗  2 格", !previewFlat_ && !previewSaddle_ && !previewSetup_.Bare);
-        button(col, y(222), half, 49 * unit, SDLK_2, "2", "平板斗  2 格", previewFlat_);
-        if (book.Semi() >= 0)
-            button(x, y(279), half, 49 * unit, SDLK_5, "5", "牵引座", previewSaddle_);
-        button(col, y(279), half, 49 * unit, SDLK_0, "0", "裸车架", previewSetup_.Bare);
+        if (previewSetup_.Scout())
+        {
+            label(EFont::Body, x, y(196), Col::Amber, "SC-04   /   四轮侦察车", span);
+            label(EFont::Body, x, y(250), Col::Text, "单格装备箱 · 巡线与便携抢修", span);
+            label(EFont::Body, x, y(306), Col::Secondary, "专用动力、轮胎与车身附件", span);
+        }
+        else
+        {
+            button(x, y(188), half, 44 * unit, SDLK_1, "1", "带框斗  2 格", !previewFlat_ && !previewSaddle_ && !previewSetup_.Bare && !previewSetup_.Service());
+            button(col, y(188), half, 44 * unit, SDLK_2, "2", "平板斗  2 格", previewFlat_);
+            if (book.Semi() >= 0) button(x, y(239), half, 44 * unit, SDLK_5, "5", "牵引座", previewSaddle_);
+            button(col, y(239), half, 44 * unit, SDLK_0, "0", "裸车架", previewSetup_.Bare);
+            button(x, y(290), half, 44 * unit, SDLK_9, "9", "维修斗", previewSetup_.Repair());
+            button(col, y(290), half, 44 * unit, SDLK_F, "F", "油罐斗", previewSetup_.Module == NextWandering::EModule::Tank);
+        }
         label(EFont::Body, x, y(352), Col::TextDim, "动力与轮胎", span);
         button(x, y(384), half, 50 * unit, SDLK_3, "3", previewSetup_.EngineName(), current.Heavy != previewSetup_.Heavy);
         button(col, y(384), half, 50 * unit, SDLK_4, "4", previewSetup_.TireName(), current.Tire != previewSetup_.Tire);
         label(EFont::Body, x, y(457), Col::TextDim, "外部装备    /    点击装卸", span);
-        button(x, y(489), half, 49 * unit, SDLK_6, "6", "雾灯组", previewSetup_.Lamps);
-        button(col, y(489), half, 49 * unit, SDLK_7, "7", "防撞梁", previewSetup_.Guard);
-        button(x, y(546), span, 49 * unit, SDLK_8, "8", "车顶救援装备架", previewSetup_.Rack);
+        button(x, y(489), half, 49 * unit, SDLK_6, "6", previewSetup_.Scout() ? "探照灯" : "雾灯组", previewSetup_.Lamps);
+        button(col, y(489), half, 49 * unit, SDLK_7, "7", previewSetup_.Scout() ? "护杠" : "防撞梁", previewSetup_.Guard);
+        button(x, y(546), span, 49 * unit, SDLK_8, "8", previewSetup_.Scout() ? "巡线器材架" : "车顶救援装备架", previewSetup_.Rack);
         label(EFont::Body, x, y(628), Col::TextDim, "性能对比       已装   /   预览", span);
         auto meter = [&](float v, const char* name, float from, float to, bool lower = false)
         {
@@ -517,6 +541,10 @@ void NextWanderingGameInstance::DrawGarage()
     Plate(dl, {hx, foot}, {hx + hw, foot + 62 * unit}, 1);
     label(EFont::Body, hx + Px(18), foot + 31 * unit - Size(EFont::Body) / 2, Col::Secondary, help, hw - Px(36));
     std::string note = garageNotice_;
+    if (!garageFleet_ && note.empty() && previewSetup_.Scout())
+        note = "侦察箱 · 巡线检测仪、便携维修件或测绘仪器";
+    if (!garageFleet_ && note.empty() && previewSetup_.Service())
+        note = previewSetup_.Repair() ? "100 件 · O 维修 · 车库补给" : "600 L · O 加油 · 车库补给";
     if (!garageFleet_ && note.empty() && book.Tracked() >= 0)
     {
         const auto& contract = book.Contracts()[book.Tracked()];
@@ -535,7 +563,8 @@ void NextWanderingGameInstance::DrawGarage()
         const auto trips = previewSetup_.Bare ? std::string("裸车架不能装货或牵引") : bulk && (previewSaddle_ || previewFlat_) ? std::string("散料需要带框斗")
             : previewSaddle_ ? fmt::format("短挂 {} 趟    长挂 {} 趟", (slots + 3) / 4, (slots + 4) / 5)
                              : fmt::format("至少 {} 趟", (slots + 1) / 2);
-        note = fmt::format("{}    /    剩余 {} 格    ·    {}", contract.Title, slots, trips);
+        note = contract.Id == "recover_heavy" ? "按 9 选维修斗 · 安装后按 T 装大修组件" :
+            fmt::format("{}    /    剩余 {} 格    ·    {}", contract.Title, slots, trips);
     }
     if (!note.empty())
     {

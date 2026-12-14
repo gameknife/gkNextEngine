@@ -83,6 +83,7 @@ namespace NextWandering
         float FuelBurnLPerMin = 0.0f;
         std::string SurfaceName = "压实冻土路";
         std::string CameraViewName = "重卡越野视角";
+        int Axles = 4;
         std::array<float, 8> WheelSlips{};
         std::array<float, 8> WheelSinks{};
         std::array<ESurfaceType, 8> WheelSurfaces{};

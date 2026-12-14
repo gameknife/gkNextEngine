@@ -22,6 +22,9 @@ namespace NextWandering
         BlackIce = 1,
         ShallowSnow = 2,
         DeepSnow = 3,
+        Gravel,
+        BareIce,
+        Count,
     };
 
     struct FArcticSurfaceSpec

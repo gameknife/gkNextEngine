@@ -20,6 +20,7 @@ namespace NextWandering
         bool Fragile = false;
         // Bulk cargo has no scene prop: unlimited at its source, shown as the hopper ore load.
         bool Bulk = false;
+        float MassKg = 0.f;
     };
 
     struct FSiteDef
@@ -148,6 +149,17 @@ namespace NextWandering
 
         // ---- definitions ----
         void EnableBedSwap() { bedSwap_ = true; }
+        void BeginExpedition(int scout, int light, int heavy);
+        bool Expedition() const { return scout_ >= 0; }
+        bool Available(int truck) const;
+        int Scout() const { return scout_; }
+        int Light() const { return light_; }
+        int Heavy() const { return heavy_; }
+        float Damage(int truck) const;
+        int Stock(int truck) const;
+        void Hit(int truck, float amount);
+        int Supply(int source, int target, int liters);
+        void Restock(int truck);
         bool BedSwapEnabled() const { return bedSwap_; }
         void EnableSemi(int index) { semi_ = index; }
         int Semi(int i = 0) const { return semi_ < 0 ? -1 : semi_ + i; }
@@ -168,6 +180,8 @@ namespace NextWandering
         {
             if (!bedSwap_) return "货舱";
             if (Towing(truck) || IsSemi(truck)) return "半挂";
+            if (Setup(truck).Scout()) return "侦察箱";
+            if (Setup(truck).Service()) return Setup(truck).Repair() ? "维修斗" : "油罐斗";
             if (Setup(truck).Bare) return "裸车架";
             if (Saddle(truck)) return "牵引";
             return LegacyLoad(truck) ? "旧斗" : Flatbed(truck) ? "平板" : "带框";
@@ -179,9 +193,12 @@ namespace NextWandering
         int BayCapacity(int truck) const
         {
             if (IsSemi(Carrier(truck))) return 4 + Carrier(truck) - semi_;
-            if (Setup(truck).Bare || Saddle(truck)) return 0;
+            if (Setup(truck).Scout() || Setup(truck).Repair()) return 1;
+            if (Setup(truck).Service() || Setup(truck).Bare || Saddle(truck)) return 0;
             return bedSwap_ && !LegacyLoad(truck) ? 2 : bayCapacity_;
         }
+        FPayload Payload(int carrier) const;
+        float SlotCenter(int carrier, int slot, int slots) const;
         int CargoSlots(int truck, const FCargoTypeDef& cargo) const;
         bool Fits(int truck, const FCargoTypeDef& cargo) const;
         FHaulResult ReturnAt(int truck, const std::string& siteId);
@@ -280,6 +297,9 @@ namespace NextWandering
         std::vector<int> siteDrops_; // delivered-prop count per site (parallel to sites_)
         int tracked_ = -1;
         std::vector<int> required_;
+        int scout_ = -1, light_ = -1, heavy_ = -1;
+        std::vector<float> damage_;
+        std::vector<int> stock_;
         bool bedSwap_ = false;
         int semi_ = -1;
         std::array<int, 2> tow_{-1, -1};

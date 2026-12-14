@@ -141,6 +141,10 @@ namespace NextWandering
         }
         for (const auto& part : entry.Nodes.Accessories)
             if (part) part->SetTranslation(glm::vec3(0));
+        for (const auto& part : entry.Nodes.Weathering)
+            if (part) part->SetTranslation(glm::vec3(0));
+        for (const auto& part : entry.Nodes.Modules)
+            if (part) part->SetTranslation(glm::vec3(0));
         if (entry.Nodes.Saddle) entry.Nodes.Saddle->SetTranslation(glm::vec3(0));
         if (entry.Nodes.FlintCore)
         {

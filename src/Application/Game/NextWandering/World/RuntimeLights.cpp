@@ -251,12 +251,16 @@ namespace NextWandering
             const glm::vec3 right = glm::normalize(rot * glm::vec3(0.0f, 0.0f, 1.0f));
             const glm::vec3 beamDir = glm::normalize(fwd - up * 0.08f);
 
-            const glm::vec3 leftLamp = pos + rot * glm::vec3(6.08f, 1.44f, -1.08f);
-            const glm::vec3 rightLamp = pos + rot * glm::vec3(6.08f, 1.44f, 1.08f);
+            const bool scout = truck.Id == "scout_04";
+            const auto ground = truck.Chassis ? truck.Chassis->WorldTranslation() : pos;
+            const auto lamp = scout ? glm::vec3(2.8f, 1.26f, 0.81f) : truck.Id == "light_06" ?
+                glm::vec3(5.7f, 1.94f, 1.16f) : glm::vec3(6.08f, 1.44f, 1.08f);
+            const glm::vec3 leftLamp = ground + rot * (lamp * glm::vec3(1, 1, -1));
+            const glm::vec3 rightLamp = ground + rot * lamp;
             lights[slot++] = MakeAreaQuad(leftLamp, right, up, beamDir, 0.65f, 0.40f, headlightMatIdx_);
             lights[slot++] = MakeAreaQuad(rightLamp, right, up, beamDir, 0.65f, 0.40f, headlightMatIdx_);
 
-            const glm::vec3 tailPos = pos + rot * glm::vec3(-6.15f, 1.55f, 0.0f);
+            const glm::vec3 tailPos = ground + rot * (scout ? glm::vec3(-2.7f, 1.26f, 0) : glm::vec3(-6.15f, 1.55f, 0.0f));
             lights[slot++] = MakeAreaQuad(tailPos, -right, up, glm::normalize(-fwd - up * 0.18f),
                                           1.25f, 0.35f, tailMatIdx_);
 

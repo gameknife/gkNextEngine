@@ -13,7 +13,7 @@
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "drive" },
 
     { "type": "cvar", "name": "nw.debugWarp", "set": "@-555,-581,0" },
-    { "type": "wait-until", "query": "game.surface", "op": "eq", "value": "black_ice" },
+    { "type": "wait-until", "query": "game.surface", "op": "eq", "value": "bare_ice" },
     { "type": "key", "code": "w", "action": "down" },
     { "type": "wait-until", "query": "game.playerX", "op": "ge", "value": -548.0 },
     { "type": "key", "code": "w", "action": "up" },

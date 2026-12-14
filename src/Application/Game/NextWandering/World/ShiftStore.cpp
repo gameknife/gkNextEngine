@@ -186,6 +186,7 @@ namespace NextWandering
             {
                 const auto setup = Setup(truck);
                 setups[fleet[i]] = {{"engine", setup.Heavy ? "heavy" : "stock"}, {"tires", setup.TireId()},
+                                    {"module", setup.ModuleId()}, {"stock", Stock(truck)}, {"damage", Damage(truck)},
                                     {"lamps", setup.Lamps}, {"guard", setup.Guard}, {"rack", setup.Rack}};
             }
             auto& bay = bays[fleet[i]] = SaveJson::array();
@@ -213,6 +214,8 @@ namespace NextWandering
         {
             FHaulBook next = *this;
             next.ResetProgress();
+            // Restore cargo exclusively from the snapshot, including the patrol starter kit.
+            next.bays_.clear();
             auto fleet = trucks;
             if (data.contains("semiTow"))
             {
@@ -266,6 +269,8 @@ namespace NextWandering
                 const auto& setups = data.at("setups");
                 if (oldSave || !setups.is_object() || setups.size() != bays.size()) return false;
                 next.setups_.resize(fleet.size());
+                next.stock_.resize(fleet.size());
+                next.damage_.resize(fleet.size());
                 for (size_t i = 0; i < fleet.size(); ++i)
                 {
                     if (fleet[i].empty()) continue;
@@ -273,6 +278,15 @@ namespace NextWandering
                     auto& setup = next.setups_[i];
                     if (parts.at("engine") == "heavy") setup.Heavy = true;
                     else if (parts.at("engine") != "stock") return false;
+                    const auto module = parts.value("module", "none");
+                    if (module == "repair") setup.Module = EModule::Repair;
+                    else if (module == "tank") setup.Module = EModule::Tank;
+                    else if (module != "none") return false;
+                    next.damage_[i] = parts.value("damage", 0.f);
+                    next.stock_[i] = parts.value("stock", 0);
+                    if (!(next.damage_[i] >= 0 && next.damage_[i] <= 100) || next.stock_[i] < 0 ||
+                        next.stock_[i] > (setup.Repair() ? 100 : setup.Service() ? 600 : 0)) return false;
+                    if (setup.Service() && (IsSemi(static_cast<int>(i)) || next.Setup(static_cast<int>(i)).Scout())) return false;
                     setup.Lamps = parts.value("lamps", false);
                     setup.Guard = parts.value("guard", false);
                     setup.Rack = parts.value("rack", false);
@@ -321,7 +335,15 @@ namespace NextWandering
                     const int used = next.BayUsedSlots(truck);
                     const auto bed = oldSave ? std::string(used > 2 ? "legacy" : "framed")
                                              : data.at("beds").at(id).get<std::string>();
-                    if (IsSemi(truck) && bed != "framed") return false;
+                    const auto setup = next.Setup(truck);
+                    if ((IsSemi(truck) || setup.Service() || setup.Scout()) && bed != "framed") return false;
+                    if (!next.Available(truck) && !bay.empty()) return false;
+                    for (const auto& item : next.Bay(truck))
+                    {
+                        if (item.Type == "rebuild" && (!setup.Repair() || next.Stock(truck) < 60)) return false;
+                        if (setup.Service() && item.Type != "rebuild") return false;
+                        if (setup.Scout() && item.Instance < 0 && item.Type != "survey" && item.Type != "spares") return false;
+                    }
                     if (bed == "bare" && bay.empty() && data.contains("setups"))
                         next.setups_.at(truck).Bare = true;
                     else if (bed == "saddle" && !IsSemi(truck) && data.contains("semiTow") && bay.empty())

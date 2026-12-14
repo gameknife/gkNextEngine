@@ -42,7 +42,9 @@ namespace NextWandering
         {
             return ESurfaceType::DeepSnow;
         }
-        if (biomeId == kBiomeDryGrass || biomeId == kBiomeRock)
+        if (biomeId == kBiomeDryGrass) return ESurfaceType::BareIce;
+        if (biomeId == 3) return ESurfaceType::Gravel; // polar sand: moraine
+        if (biomeId == kBiomeRock)
         {
             return ESurfaceType::BlackIce;
         }
@@ -57,6 +59,10 @@ namespace NextWandering
             return {ESurfaceType::PackedRoad, "packed_road", "压实冻土路", 1.20f, 1.25f, 35.0f, 0.0f, 1.0f};
         case ESurfaceType::BlackIce:
             return {ESurfaceType::BlackIce, "black_ice", "冻结黑冰", 0.30f, 0.22f, 30.0f, 0.0f, 1.25f};
+        case ESurfaceType::Gravel:
+            return {surface, "gravel", "冰碛砾石", 0.92f, 0.81f, 345.f, 0.022f, 1.14f};
+        case ESurfaceType::BareIce:
+            return {surface, "bare_ice", "风蚀裸冰", 0.44f, 0.35f, 44.f, 0.f, 1.20f};
         case ESurfaceType::DeepSnow:
             return {ESurfaceType::DeepSnow, "deep_snow", "厚积深雪", 0.46f, 0.54f, 2800.0f, 0.22f, 1.55f};
         case ESurfaceType::ShallowSnow:

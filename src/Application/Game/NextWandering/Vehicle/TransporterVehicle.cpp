@@ -187,6 +187,16 @@ namespace NextWandering
             break;
         }
         }
+        if (outEffectiveReverse && input.HitchAngle >= 0.f)
+        {
+            // Creeping backwards leaves enough time to correct a long trailer. Forward
+            // drive stays unrestricted so the driver can pull a folded rig straight.
+            const float risk = glm::smoothstep(48.f, 62.f, input.HitchAngle);
+            const float limit = glm::mix(2.4f, 1.1f, glm::smoothstep(10.f, 48.f, input.HitchAngle));
+            const float overspeed = -forwardSpeed - limit;
+            out.throttle *= (1.f - risk) * (1.f - glm::smoothstep(-0.7f, 0.f, overspeed));
+            out.brake = std::max({out.brake, risk * 0.8f, std::clamp(overspeed, 0.f, 0.5f)});
+        }
         return out;
     }
 
@@ -221,6 +231,33 @@ namespace NextWandering
         return std::clamp(MoveTowards(clampedCurrent, effectiveTarget, rate * dt), -1.0f, 1.0f);
     }
 
+    void FLoadTransfer::Tick(NextPhysics& physics, NextVehicleID id, float dt, float tare, glm::vec3 empty,
+                             FPayload payload, glm::vec3 pos, glm::quat rotation)
+    {
+        const auto bodyId = physics.GetVehicleBodyID(id);
+        const auto* body = physics.GetBody(bodyId);
+        if (!body) return;
+        const auto velocity = body->velocity;
+        dt = std::clamp(dt, 0.001f, 0.08f);
+        const auto a = Sampled ? (velocity - LastVelocity) / dt : glm::vec3(0);
+        LastVelocity = velocity;
+        Sampled = true;
+        Accel = glm::mix(Accel, glm::clamp(a, glm::vec3(-14.f), glm::vec3(14.f)), 1.f - std::exp(-9.f * dt));
+        if (payload.Kg != AppliedKg)
+        {
+            if (AppliedKg >= 0 || payload.Kg > 0) physics.SetVehicleMass(id, tare + payload.Kg);
+            AppliedKg = payload.Kg;
+        }
+        if (payload.Kg <= 0) return;
+        // Jolt scales mass and inertia around the original body centre. Transfer the gravity
+        // and inertial moment to the loaded centre with a zero-net-force couple. This keeps
+        // wheel mounts, parked poses and the fifth-wheel anchors in their original frame.
+        const auto center = payload.Center(tare, empty);
+        const auto force = (tare + payload.Kg) * (glm::vec3(0, -9.81f, 0) - Accel);
+        physics.AddForceAtPosition(bodyId, force, pos + rotation * center);
+        physics.AddForceAtPosition(bodyId, -force, pos + rotation * empty);
+    }
+
     FNextVehicleSettings FTransporterVehicle::BuildVehicleSettings(const glm::vec3& bodyPos, const glm::quat& bodyRot,
                                                                    const FVehicleConfig& cfg, FTruckSetup setup)
     {
@@ -228,18 +265,22 @@ namespace NextWandering
         settings.initialPosition = bodyPos;
         settings.initialRotation = glm::normalize(bodyRot);
         settings.chassisHalfExtent = {5.20f, 0.72f, 1.42f};
-        const float torqueNm = std::max(cfg.MaxTorqueNm, 1200.0f) * setup.TorqueScale();
-        settings.mass = std::max(cfg.MassKg, 4000.0f);
+        if (setup.Scout()) settings.chassisHalfExtent = {2.55f, 0.67f, 1.05f};
+        const float torqueNm = std::max(cfg.MaxTorqueNm, 1200.0f) * setup.TorqueScale() *
+                               (setup.Scout() ? 0.29f : setup.Light() ? 0.78f : 1.f);
+        settings.mass = setup.Tare(cfg.MassKg);
         settings.maxEngineTorque = torqueNm;
-        settings.maxSteerAngleDeg = cfg.MaxSteerAngleDeg;
+        settings.maxSteerAngleDeg = setup.Scout() ? 37.f : cfg.MaxSteerAngleDeg;
         settings.centerOfMassOffset = cfg.CenterOfMassOffset;
-        settings.frontAntiRollStiffness = cfg.FrontAntiRoll;
-        settings.rearAntiRollStiffness = cfg.RearAntiRoll;
+        const float rollScale = setup.Scout() ? 0.36f : setup.Light() ? 0.82f : 1.f;
+        settings.frontAntiRollStiffness = cfg.FrontAntiRoll * rollScale;
+        settings.rearAntiRollStiffness = cfg.RearAntiRoll * rollScale;
 
         settings.engine.maxTorque = torqueNm;
         settings.engine.minRPM = 650.0f;
         settings.engine.maxRPM = 2600.0f;
-        settings.engine.inertia = 2.4f;
+        settings.engine.inertia = setup.Scout() ? 0.75f : setup.Light() ? 1.8f : 2.4f;
+        if (setup.Scout()) settings.engine.maxRPM = 4200.f;
         settings.engine.angularDamping = 2.2f;
         settings.engine.normalizedTorque = {{0.0f, 0.82f}, {0.22f, 0.96f}, {0.48f, 1.0f},
                                             {0.78f, 0.90f}, {1.0f, 0.55f}};
@@ -280,21 +321,25 @@ namespace NextWandering
 
         for (int axle = 0; axle < 4; ++axle)
         {
+            if ((setup.Light() && axle == 1) || (setup.Scout() && axle != 0 && axle != 3)) continue;
             for (int side = 0; side < 2; ++side)
             {
                 FNextWheelSettings w{};
                 w.position = {kAxleX[axle], cfg.WheelMountY, side == 0 ? -kHalfTrackZ : kHalfTrackZ};
-                w.radius = wheelRadius;
-                w.width = wheelWidth;
+                if (setup.Scout())
+                    w.position = {axle == 0 ? 1.76f : -1.76f, cfg.WheelMountY - 0.27f, side == 0 ? -1.04f : 1.04f};
+                w.radius = setup.Scout() ? 0.578f : wheelRadius;
+                w.width = setup.Scout() ? 0.394f : wheelWidth;
                 w.suspensionMin = cfg.SuspensionMin;
                 w.suspensionMax = cfg.SuspensionMax;
                 w.suspensionPreload = 0.0f;
                 w.suspensionFrequency = axle < 2 ? cfg.FrontSuspensionFrequency : cfg.RearSuspensionFrequency;
+                w.suspensionFrequency *= setup.Scout() ? 1.34f : setup.Light() && axle == 0 ? 1.15f : 1.f;
                 w.suspensionDamping = cfg.SuspensionDamping;
                 w.steered = (axle == 0 || axle == 1);
                 w.steerAngleScale = (axle == 1) ? secondSteerScale : 1.0f;
                 w.driven = (axle >= 2); // Rear 4 wheels driven by default; AWD enables all 8
-                w.inertia = wheelInertia;
+                w.inertia = setup.Scout() ? 5.5f : wheelInertia;
                 w.angularDamping = wheelDamping;
                 w.maxBrakeTorque = brakeTorque;
                 // Heavy 8x8 air-spring parking brakes clamp all 8 wheels so AWD idle never spins front axles.
@@ -316,13 +361,16 @@ namespace NextWandering
         mapping.fill(-1);
         std::vector<bool> used(localPositions.size(), false);
 
+        // Shorter rigs omit inner axles. Match in front-to-back order.
         for (int axle = 0; axle < 4; ++axle)
         {
             for (int side = 0; side < 2; ++side)
             {
                 const int slot = axle * 2 + side;
                 // Engine vehicle space: +X forward, -Z left, +Z right.
-                const glm::vec3 expected(kAxleX[axle], 0.85f, side == 0 ? -kHalfTrackZ : kHalfTrackZ);
+                const float x = localPositions.size() == 4 ? (axle == 0 ? 1.76f : -1.76f)
+                              : kAxleX[localPositions.size() == 6 && axle > 0 ? std::min(axle + 1, 3) : axle];
+                const glm::vec3 expected(x, 0.85f, side == 0 ? -kHalfTrackZ : kHalfTrackZ);
                 float bestDist = std::numeric_limits<float>::max();
                 int bestIdx = -1;
                 for (size_t i = 0; i < localPositions.size(); ++i)
@@ -353,8 +401,15 @@ namespace NextWandering
                                     const std::unordered_set<uint32_t>& iceBridgeBodies,
                                     const std::unordered_set<uint32_t>& deckBodies, FTruckSetup setup)
     {
+        if (rig.Wheels.size() != static_cast<size_t>(setup.Wheels()))
+        {
+            SPDLOG_ERROR("[NextWandering] {} has {} wheel nodes; expected {}", rig.Id, rig.Wheels.size(), setup.Wheels());
+            return false;
+        }
         Exit(physics);
         setup_ = setup;
+        transfer_ = {};
+        payload_ = {};
         deckBodies_ = deckBodies;
         if (!physics || !rig.Root)
         {
@@ -372,7 +427,7 @@ namespace NextWandering
             fuelLiters_ = fuelCapacity_;
         }
 
-        // Spatial nearest-neighbor pairing of the 8 we_part_wheel nodes (independent of scene order).
+        // Match the authored wheels to physics slots independently of scene order.
         orderedWheels_.fill(nullptr);
         std::vector<glm::vec3> localWheelPos;
         localWheelPos.reserve(rig.Wheels.size());
@@ -381,7 +436,7 @@ namespace NextWandering
             localWheelPos.push_back(w ? w->Translation() : glm::vec3(1e5f));
         }
         const std::array<int, kWheelCount> map = MapWheelNodesToSlots(localWheelPos);
-        for (int i = 0; i < kWheelCount; ++i)
+        for (int i = 0; i < setup_.Wheels(); ++i)
         {
             if (map[i] >= 0 && static_cast<size_t>(map[i]) < rig.Wheels.size())
             {
@@ -417,11 +472,11 @@ namespace NextWandering
         wheelSurfaces_.fill(ESurfaceType::PackedRoad);
         wheelSlips_.fill(0.0f);
         wheelSinks_.fill(0.0f);
-        wheelContacts_.fill(true);
+        wheelContacts_.fill(false);
         active_ = true;
         ApplyVisuals(physics);
 
-        SPDLOG_INFO("[NextWandering] entered 8x8 transporter '{}' (id={})", rig.Id, vehicleId_);
+        SPDLOG_INFO("[NextWandering] entered transporter '{}' (id={})", rig.Id, vehicleId_);
         return true;
     }
 
@@ -436,6 +491,7 @@ namespace NextWandering
             if (replacement == invalidNextVehicleId) return false;
             physics->RemoveVehicle(vehicleId_);
             vehicleId_ = replacement;
+            transfer_ = {};
             physics->SetVehicleAllWheelDrive(vehicleId_, drivetrain_.Awd);
             physics->SetVehicleDiffLock(vehicleId_, drivetrain_.DiffLock);
             telemetry_ = {};
@@ -508,6 +564,8 @@ namespace NextWandering
         {
             return;
         }
+        transfer_.Sampled = false;
+        transfer_.Accel = {};
         const glm::vec3 lifted = groundPos + glm::vec3(0.0f, kChassisOriginHeight + 0.45f, 0.0f);
         physics->SetVehicleBodyTransform(vehicleId_, lifted, glm::normalize(rot));
         if (const NextBodyID bid = physics->GetVehicleBodyID(vehicleId_); !bid.IsInvalid())
@@ -549,6 +607,8 @@ namespace NextWandering
         renderBodyPos_ = bodyPos_;
         renderBodyRot_ = bodyRot_;
         physics->GetVehicleInterpolatedBodyTransform(vehicleId_, renderBodyPos_, renderBodyRot_);
+        transfer_.Tick(*physics, vehicleId_, dt, setup_.Tare(config_.MassKg), config_.CenterOfMassOffset,
+                       payload_, bodyPos_, bodyRot_);
         forwardSpeed_ = telemetry_.forwardSpeed;
         handbrakeActive_ = input.Handbrake;
 
@@ -579,7 +639,7 @@ namespace NextWandering
         const bool hasFuel = infiniteFuel || fuelLiters_ > 0.01f;
         FNextVehicleInput physInput =
             drivetrain_.BuildPhysicsInput(input, forwardSpeed_, hasFuel, effectiveReverse, brakeHoldUntilRelease_);
-        (void)effectiveReverse;
+
         physInput.steer = currentSteer_;
 
         // Smooth diesel throttle ramp on press, immediate cut on release or brake.
@@ -595,11 +655,11 @@ namespace NextWandering
             }
             currentThrottle_ = MoveTowards(currentThrottle_, physInput.throttle, 3.5f * dt);
         }
-        physInput.throttle = currentThrottle_;
+        physInput.throttle = currentThrottle_ * (1.f - damage_ * 0.0065f);
 
         // Gentle stationary auto-hold once coasted to a stop with no throttle (not on black ice, not while winching).
         if (std::abs(physInput.throttle) < 1.0e-3f && physInput.brake < 0.05f && physInput.handbrake < 0.05f &&
-            !winchReeling && std::abs(forwardSpeed_) < 0.25f && dominantSurface_ != ESurfaceType::BlackIce)
+            !winchReeling && std::abs(forwardSpeed_) < 0.25f && dominantSurface_ != ESurfaceType::BlackIce && dominantSurface_ != ESurfaceType::BareIce)
         {
             physInput.brake = 0.35f;
         }
@@ -607,15 +667,15 @@ namespace NextWandering
         brake_ = physInput.brake;
         physics->SetVehicleInput(vehicleId_, physInput);
 
-        // Per-wheel 4-state arctic surface sampling, friction scaling, snow drag & visual wheel sink.
-        std::array<int, 4> surfaceCounts{0, 0, 0, 0};
+        // Per-wheel arctic surface sampling, friction scaling, snow drag & visual wheel sink.
+        std::array<int, static_cast<size_t>(ESurfaceType::Count)> surfaceCounts{};
         float totalDragForce = 0.0f;
         float avgSlip = 0.0f;
         float maxFuelPenalty = 1.0f;
         int deepSnowWheelCount = 0;
         int touchingWheels = 0;
 
-        for (int i = 0; i < kWheelCount; ++i)
+        for (int i = 0; i < setup_.Wheels(); ++i)
         {
             glm::vec3 wLocalPos(kAxleX[i / 2], -0.60f, (i % 2 == 0) ? -kHalfTrackZ : kHalfTrackZ);
             glm::quat wLocalRot(1.0f, 0.0f, 0.0f, 0.0f);
@@ -647,7 +707,7 @@ namespace NextWandering
             if (i < static_cast<int>(telemetry_.wheelAngularVelocity.size()))
             {
                 const float wheelRadius = config_.WheelRadius > 0.2f ? config_.WheelRadius : 0.85f;
-                const float rimSpeed = telemetry_.wheelAngularVelocity[static_cast<size_t>(i)] * wheelRadius;
+                const float rimSpeed = telemetry_.wheelAngularVelocity[static_cast<size_t>(i)] * (setup_.Scout() ? 0.578f : wheelRadius);
                 const float speedDiff = std::abs(rimSpeed - forwardSpeed_);
                 if (speedDiff < 0.45f)
                 {
@@ -662,9 +722,14 @@ namespace NextWandering
             // Low gear + DiffLock bites into deep snow much more effectively than spinning open diffs in Auto.
             float longScale = params.LongitudinalFriction;
             float latScale = params.LateralFriction;
+            const float pressure = std::min(1.f, payload_.Kg / (0.42f * setup_.Tare(config_.MassKg)));
+            const float loose = surface == ESurfaceType::DeepSnow ? 1.f : surface == ESurfaceType::Gravel ? 0.54f : 0.f;
+            // Tyre load sensitivity also limits braking on firm surfaces.
+            longScale *= 1.f - pressure * (0.07f + loose * 0.09f);
+            latScale *= 1.f - pressure * (0.05f + loose * 0.11f);
             if (surface == ESurfaceType::DeepSnow)
             {
-                ++deepSnowWheelCount;
+                if (touching) ++deepSnowWheelCount;
                 if (drivetrain_.DiffLock && drivetrain_.Gear == EGearMode::Low)
                 {
                     longScale *= 1.48f;
@@ -676,7 +741,7 @@ namespace NextWandering
             }
             physics->SetVehicleWheelFrictionScale(vehicleId_, i, longScale, latScale);
 
-            const float targetSink = inContact ? params.VisualSinkMeters : 0.0f;
+            const float targetSink = inContact ? params.VisualSinkMeters * (1.f + 0.32f * pressure) : 0.f;
             wheelSinks_[i] = glm::mix(wheelSinks_[i], targetSink, std::min(1.0f, dt * 6.0f));
 
             if (inContact)
@@ -684,7 +749,7 @@ namespace NextWandering
                 totalDragForce += params.ViscousDragPerWheel;
             }
         }
-        avgSlip /= static_cast<float>(kWheelCount);
+        avgSlip /= static_cast<float>(setup_.Wheels());
 
         // Dominant surface priority: DeepSnow > BlackIce > ShallowSnow > PackedRoad when >=2 wheels are in it.
         // Fully airborne keeps the last one.
@@ -698,7 +763,15 @@ namespace NextWandering
             {
                 dominantSurface_ = ESurfaceType::BlackIce;
             }
-            else if (surfaceCounts[static_cast<size_t>(ESurfaceType::ShallowSnow)] >= 3)
+            else if (surfaceCounts[static_cast<size_t>(ESurfaceType::BareIce)] >= 2)
+            {
+                dominantSurface_ = ESurfaceType::BareIce;
+            }
+            else if (surfaceCounts[static_cast<size_t>(ESurfaceType::Gravel)] >= 2)
+            {
+                dominantSurface_ = ESurfaceType::Gravel;
+            }
+            else if (surfaceCounts[static_cast<size_t>(ESurfaceType::ShallowSnow)] >= 2)
             {
                 dominantSurface_ = ESurfaceType::ShallowSnow;
             }
@@ -733,7 +806,7 @@ namespace NextWandering
                     const float speedFactor = std::clamp(speed / 4.5f, 0.0f, 2.2f);
                     const float loadFactor = 1.0f + 0.3f * std::clamp(cargoLoad_, -0.10f, 1.0f);
                     const glm::vec3 drag =
-                        -glm::normalize(horizVel) * (totalDragForce * gearRelief * speedFactor * loadFactor);
+                        -glm::normalize(horizVel) * (totalDragForce * gearRelief * speedFactor * loadFactor * (setup_.Scout() ? 0.45f : 1.f));
                     physics->AddForceToBody(bid, drag);
                 }
             }
@@ -746,7 +819,7 @@ namespace NextWandering
         const float slipMult = 1.0f + std::clamp(avgSlip, 0.0f, 2.0f) * 0.45f * maxFuelPenalty;
         const float loadMult = 1.0f + 0.35f * std::clamp(cargoLoad_, -0.10f, 1.0f);
         const float burnPerSec =
-            (0.035f + 0.18f * throttleMag) * awdMult * diffMult * slipMult * loadMult * setup_.FuelScale(std::min(1.0f, throttleMag * (1.0f + 0.5f * std::max(cargoLoad_, 0.0f)))); // ~2..32 L/min
+            (setup_.Scout() ? 0.38f : setup_.Light() ? 0.77f : 1.f) * (0.035f + 0.18f * throttleMag) * awdMult * diffMult * slipMult * loadMult * setup_.FuelScale(std::min(1.0f, throttleMag * (1.0f + 0.5f * std::max(cargoLoad_, 0.0f)))); // ~2..32 L/min
         fuelBurnLPerMin_ = hasFuel ? burnPerSec * 60.0f : 0.0f;
         if (!infiniteFuel)
         {
@@ -776,6 +849,10 @@ namespace NextWandering
         }
         for (const auto& part : nodes_.Accessories)
             if (part) part->SetTranslation(hullOffset);
+        for (const auto& part : nodes_.Weathering)
+            if (part) part->SetTranslation(hullOffset);
+        for (const auto& part : nodes_.Modules)
+            if (part) part->SetTranslation(hullOffset);
         if (nodes_.Saddle) nodes_.Saddle->SetTranslation(hullOffset);
         if (nodes_.FlintCore)
         {
@@ -783,7 +860,7 @@ namespace NextWandering
             nodes_.FlintCore->SetRotation(identity);
         }
 
-        for (int i = 0; i < kWheelCount; ++i)
+        for (int i = 0; i < setup_.Wheels(); ++i)
         {
             const std::shared_ptr<Assets::Node>& wheel = orderedWheels_[i];
             if (!wheel)
@@ -811,7 +888,7 @@ namespace NextWandering
             {0.20f, 1.48f - kChassisOriginHeight, 1.72f},  // 3: Right rail (engine +Z)
         };
         const int idx = ((hookIndex % kWinchHookCount) + kWinchHookCount) % kWinchHookCount;
-        return bodyPos_ + bodyRot_ * kHooks[idx];
+        return bodyPos_ + bodyRot_ * (kHooks[idx] * (setup_.Scout() ? glm::vec3(0.47f, 1.f, 0.65f) : glm::vec3(1.f)));
     }
 
     glm::vec3 FTransporterVehicle::RenderWinchHookWorldPos(int hookIndex) const
@@ -823,7 +900,7 @@ namespace NextWandering
             {0.20f, 1.48f - kChassisOriginHeight, 1.72f},
         };
         const int idx = ((hookIndex % kWinchHookCount) + kWinchHookCount) % kWinchHookCount;
-        return renderBodyPos_ + renderBodyRot_ * kHooks[idx];
+        return renderBodyPos_ + renderBodyRot_ * (kHooks[idx] * (setup_.Scout() ? glm::vec3(0.47f, 1.f, 0.65f) : glm::vec3(1.f)));
     }
 
     const char* FTransporterVehicle::WinchHookName(int hookIndex)

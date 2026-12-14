@@ -53,6 +53,33 @@ namespace NextWandering
         distance_ = std::clamp(distance_ - wheelDelta * 0.9f, 8.5f, 24.0f);
     }
 
+    void FVehicleCamera::ApplyAutoFocus(FCameraSample& camera, const FTransporterVehicle& vehicle) const
+    {
+        if (mode_ == EViewMode::InCab)
+        {
+            // Keep both the controls at arm's length and the road ahead readable.
+            camera.Aperture = 0.0f;
+            return;
+        }
+
+        // Project the visible truck (including bumpers, wheels and cab) onto the view axis.
+        const glm::vec3 forward = camera.Rotation * glm::vec3(0.0f, 0.0f, -1.0f);
+        const glm::vec3 localForward = glm::conjugate(vehicle.RenderBodyRotation()) * forward;
+        const float center = glm::dot(vehicle.RenderBodyPosition() - camera.Position, forward) + 0.5f * localForward.y;
+        const float extent = glm::dot(glm::abs(localForward), vehicle.Setup().Scout() ? glm::vec3(2.85f, 1.55f, 1.25f) : glm::vec3(6.0f, 2.0f, 2.0f));
+        if (center <= extent)
+        {
+            camera.Aperture = 0.0f;
+            return;
+        }
+
+        // CoC is linear in inverse depth. The harmonic mean balances blur at both ends.
+        // Limit the worst blur to about one pixel at 1080p / 54 degrees, retaining the wide shot aperture.
+        const float depthProduct = (center - extent) * (center + extent);
+        camera.FocalDistance = depthProduct / center;
+        camera.Aperture = std::min(0.12f, 0.002f * depthProduct / extent);
+    }
+
     FCameraSample FVehicleCamera::Update(float deltaSeconds, const FTransporterVehicle& vehicle, float shakeScale)
     {
         const float dt = std::clamp(deltaSeconds, 1.0e-4f, 0.08f);
@@ -97,8 +124,12 @@ namespace NextWandering
 
             // Driver seat inside the open-glazed CN171-11 cab looking directly over the glowing
             // spherical steering wheel (SCAD [3.68, 0.55, 2.94] -> engine [+3.68, 2.94-1.45, -0.55]).
-            const glm::vec3 eyeLocal(2.55f, 3.22f - FTransporterVehicle::kChassisOriginHeight + headBobY_, -0.55f);
-            const glm::vec3 lookLocal(18.0f, 2.65f - FTransporterVehicle::kChassisOriginHeight, -0.35f);
+            // The two sealed utility cabs use an exterior windscreen camera.
+            const auto setup = vehicle.Setup();
+            const float eyeX = setup.Scout() ? 1.24f : setup.Light() ? 5.65f : 2.55f;
+            const float eyeY = setup.Scout() ? 2.18f : setup.Light() ? 3.09f : 3.22f;
+            const glm::vec3 eyeLocal(eyeX, eyeY - FTransporterVehicle::kChassisOriginHeight + headBobY_, -0.55f);
+            const glm::vec3 lookLocal(18.0f, eyeY - 0.57f - FTransporterVehicle::kChassisOriginHeight, -0.35f);
             const glm::vec3 eye = bodyPos + bodyRot * eyeLocal;
             const glm::vec3 target = bodyPos + bodyRot * lookLocal;
             const glm::vec3 up = bodyRot * glm::vec3(0.0f, 1.0f, 0.0f);
@@ -139,8 +170,9 @@ namespace NextWandering
 
         // Off-center lateral offset + low anchor keeps all 4 articulated side tires & snow sink clearly framed.
         const glm::vec3 target = bodyPos + camFwd * 1.4f + camRight * 0.9f + glm::vec3(0.0f, 0.35f, 0.0f);
-        const float horiz = std::cos(pitch_) * distance_;
-        const float vert = std::sin(pitch_) * distance_;
+        const float range = distance_ * (vehicle.Setup().Scout() ? 0.74f : 1.f);
+        const float horiz = std::cos(pitch_) * range;
+        const float vert = std::sin(pitch_) * range;
         const glm::vec3 eye = target - camFwd * horiz + glm::vec3(0.0f, vert, 0.0f);
 
         const glm::mat4 view = glm::lookAtRH(eye, target, glm::vec3(0.0f, 1.0f, 0.0f));
@@ -148,7 +180,7 @@ namespace NextWandering
         out.Position = eye;
         out.Rotation = glm::normalize(glm::quat_cast(glm::inverse(view)));
         out.FovDeg = 54.0f;
-        out.FocalDistance = distance_;
+        out.FocalDistance = range;
         out.Aperture = 0.0f;
         return out;
     }

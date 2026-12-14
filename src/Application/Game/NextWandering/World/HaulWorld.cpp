@@ -18,8 +18,6 @@ namespace NextWandering
     namespace
     {
         // CN171 hopper in hull space (SCAD local: x forward, z up): 4 slots from the cab backwards.
-        constexpr float kBedFrontX = 0.62f;
-        constexpr float kSlotLength = 1.37f;
         constexpr float kBedFloorZ = 1.79f;
         // Structures that are not there yet are parked this far below the map (colliders included).
         constexpr float kHiddenDepth = 400.0f;
@@ -148,6 +146,32 @@ namespace NextWandering
                 {
                     road = climb;
                     hud.RouteHint = "黑冰前减速 · 满载爬升 79 米";
+                }
+            }
+            else if (contract == "patrol" || contract == "recover_light")
+            {
+                static constexpr FTurn outbound[] = {{-182,-334},{-170,-293,"堆场路 · 向东"},{-45,-292}};
+                static constexpr FTurn inbound[] = {{-45,-292},{-170,-293,"升降井入口 · 向南"},{-182,-334}};
+                road = stop == "garage" ? std::span<const FTurn>(inbound) : std::span<const FTurn>(outbound);
+                hud.RouteHint = stop == "garage" ? "回升降井按 T 领取零件" : "靠近失联轻卡停稳按 T";
+            }
+            else if (contract == "recover_heavy")
+            {
+                static constexpr FTurn rescue[] = {{-182,-334},{-140,-315},{96,-315},{168,-300},
+                    {222,-284},{268,-266,"东谷入口 · 向东北"},{296,-240},{312,-206},
+                    {336,-182},{372,-178},{398,-166,"谷口 · 右转进抢修点"},{452,-146}};
+                if (stop == "stranded")
+                {
+                    road = rescue;
+                    hud.RouteHint = "沿东谷送大修组件 · 靠近重卡按 T";
+                }
+                else
+                {
+                    static constexpr FTurn backToBase[] = {{200,336},{246,300},{300,240},{372,214},{430,168},
+                        {444,128},{430,46},{398,-34},{392,-72},{410,-138},{398,-166},{336,-182},{312,-206},
+                        {268,-266},{168,-300},{96,-315},{-140,-315},{-182,-334}};
+                    road = backToBase;
+                    hud.RouteHint = "回 02 车位按 K · 9 安装维修斗";
                 }
             }
             else if (contract == "first_flint")
@@ -323,6 +347,8 @@ namespace NextWandering
         states_.clear();
         semiRoot_ = {};
         trucks_.clear();
+        wear_.clear();
+        ResetShockTracking();
         terrains_.clear();
         relayBeacon_.reset();
         appliedRevision_ = 0;
@@ -338,6 +364,7 @@ namespace NextWandering
         }
         sites_ = index.Sites;
         trucks_ = index.Transporters;
+        wear_.resize(trucks_.size());
         for (int i = 0; i < 2; ++i) semiRoot_[i] = index.Semi[i].Root;
         terrains_ = index.Terrains;
         relayBeacon_ = index.RelayBeaconNode;
@@ -445,10 +472,15 @@ namespace NextWandering
         FHaulTickResult res{};
         const float dt = std::clamp(deltaSeconds, 1.0e-4f, 0.1f);
 
-        if (hasPrevVel_ && book_.HasFragile(truck))
+        if (hasPrevVel_)
         {
             const float damage = FHaulBook::ShockDamage(glm::length(velocity - prevVel_), dt);
             if (damage >= 0.8f)
+            {
+                book_.Hit(truck, damage);
+                if (book_.BedSwapEnabled()) res.Toast = fmt::format("撞击 · 车辆损坏 {:.0f}%", book_.Damage(truck));
+            }
+            if (damage >= 0.8f && book_.HasFragile(truck))
             {
                 const FHaulResult hit = book_.ApplyShock(truck, damage);
                 res.Toast = !hit.Message.empty()
@@ -473,6 +505,43 @@ namespace NextWandering
     bool FHaulWorld::StateActive(const FStateBinding& binding) const
     {
         return book_.IsDone(binding.State.Contract) == binding.State.WhenDone;
+    }
+
+    bool FHaulWorld::Transferring() const
+    {
+        return std::any_of(cargo_.begin(), cargo_.end(), [](const auto& c) { return c.Progress < 1.f; });
+    }
+
+    void FHaulWorld::UpdateRide(int truck, glm::vec3 acceleration, float speed, ESurfaceType surface, float dt)
+    {
+        if (truck < 0 || truck >= static_cast<int>(wear_.size())) return;
+        movingCarrier_ = book_.Carrier(truck);
+        auto& wear = wear_[truck];
+        const bool snowy = wear.Snow >= 0.25f;
+        const bool dirty = wear.Dirt >= 0.25f;
+        dt = std::clamp(dt, 0.f, 0.08f);
+        const float distance = dt * std::abs(speed);
+        const bool powder = surface == ESurfaceType::DeepSnow;
+        const bool crust = surface == ESurfaceType::ShallowSnow;
+        const bool dirt = surface == ESurfaceType::Gravel;
+        wear.Snow = std::clamp(wear.Snow + distance * (powder ? 0.024f : crust ? 0.009f : -0.0028f), 0.f, 1.f);
+        wear.Dirt = std::clamp(wear.Dirt + distance * (dirt ? 0.029f : powder ? -0.007f : -0.001f), 0.f, 1.f);
+        if (snowy != (wear.Snow >= 0.25f) || dirty != (wear.Dirt >= 0.25f))
+            appliedRevision_ = ~uint64_t(0);
+        roadPhase_ = std::fmod(roadPhase_ + distance * 1.9f, 628.3185f);
+        const float roughness = (dirt ? 0.027f : powder ? 0.019f : crust ? 0.012f : 0.004f) *
+                                glm::smoothstep(0.2f, 6.f, std::abs(speed));
+        const float restraint = book_.Flatbed(truck) || book_.Towing(truck) ? 1.f : 0.65f;
+        const glm::vec3 target = restraint * glm::vec3(-0.004f * acceleration.x,
+            roughness * (1.f + std::sin(roadPhase_)) + 0.003f * std::abs(acceleration.y), -0.004f * acceleration.z);
+        // Damped strap motion, bounded independently of frame rate and cargo ownership.
+        while (dt > 0.f)
+        {
+            const float step = std::min(dt, 0.01f);
+            cargoSpeed_ += ((target - cargoOffset_) * 430.f - cargoSpeed_ * 23.f) * step;
+            cargoOffset_ = glm::clamp(cargoOffset_ + cargoSpeed_ * step, glm::vec3(-0.06f,0,-0.06f), glm::vec3(0.08f));
+            dt -= step;
+        }
     }
 
     void FHaulWorld::PlaceCargo(FCargoBinding& binding, bool film)
@@ -533,10 +602,11 @@ namespace NextWandering
                 }
                 slot += n;
             }
-            const float pitch = trailer ? 2.7f : kSlotLength * 4.0f / book_.BayCapacity(inst.Truck);
-            const float centreX = (trailer ? 7.45f + 2.7f * (inst.Truck - book_.Semi()) : kBedFrontX) - pitch * (static_cast<float>(slot) + 0.5f * static_cast<float>(slots));
+            const float centreX = book_.SlotCenter(inst.Truck, slot, slots);
             const glm::quat hullRot = hull->WorldRotation();
-            SetWorldPose(node, hull->WorldTranslation() + hullRot * ScadOffset(centreX, 0.0f, trailer ? 0.27f : kBedFloorZ), hullRot);
+            const float floor = trailer ? 0.27f : book_.Setup(inst.Truck).Scout() ? 1.98f : kBedFloorZ;
+            const auto shift = inst.Truck == movingCarrier_ ? cargoOffset_ : glm::vec3(0);
+            SetWorldPose(node, hull->WorldTranslation() + hullRot * (ScadOffset(centreX, 0.f, floor) + shift), hullRot);
             break;
         }
         }
@@ -546,13 +616,19 @@ namespace NextWandering
     {
         if (truck < 0 || truck >= static_cast<int>(trucks_.size())) return;
         auto& rig = trucks_[truck];
+        if (rig.Weathering[0]) Assets::NodeUtils::SetVisibleRecursive(rig.Weathering[0], groundVisible && wear_[truck].Snow >= 0.25f);
+        if (rig.Weathering[1]) Assets::NodeUtils::SetVisibleRecursive(rig.Weathering[1], groundVisible && wear_[truck].Dirt >= 0.25f);
+        if (rig.RescueMarker) Assets::NodeUtils::SetVisibleRecursive(rig.RescueMarker, groundVisible && !book_.Available(truck));
+        for (size_t i = 0; i < rig.Modules.size(); ++i)
+            if (rig.Modules[i]) Assets::NodeUtils::SetVisibleRecursive(rig.Modules[i],
+                groundVisible && setup.Service() && (i == 0) == setup.Repair());
         const bool show[] = {setup.Lamps, setup.Guard, setup.Rack};
         for (size_t i = 0; i < rig.Accessories.size(); ++i)
             if (rig.Accessories[i]) Assets::NodeUtils::SetVisibleRecursive(rig.Accessories[i], groundVisible && show[i]);
         if (rig.Saddle)
         {
             Assets::NodeUtils::SetVisibleRecursive(rig.Saddle, groundVisible && saddle);
-            Assets::NodeUtils::SetVisibleRecursive(rig.FlintCore, groundVisible && !saddle && !setup.Bare);
+            Assets::NodeUtils::SetVisibleRecursive(rig.FlintCore, groundVisible && !saddle && !setup.Bare && !setup.Service());
         }
         for (const auto& node : rig.IceStuds)
             Assets::NodeUtils::SetVisibleRecursive(node, groundVisible && setup.Tire == ETire::Studded);
@@ -563,11 +639,11 @@ namespace NextWandering
             const float width = setup.WidthScale();
             for (const auto& wheel : rig.Wheels)
             {
-                if (wheel) wheel->SetScale({1.0f, 1.0f, width});
+                if (wheel) wheel->SetScale(glm::vec3(1.0f, 1.0f, width));
             }
         }
         if (rig.BedFrame)
-            Assets::NodeUtils::SetVisibleRecursive(rig.BedFrame, groundVisible && !saddle && !setup.Bare && !flat);
+            Assets::NodeUtils::SetVisibleRecursive(rig.BedFrame, groundVisible && !saddle && !setup.Bare && !setup.Service() && !flat);
         if (rig.OreLoad && book_.Bay(truck).empty()) Assets::NodeUtils::SetVisibleRecursive(rig.OreLoad, false);
         if (rig.Root) rig.Root->RecalcTransform(true);
     }
@@ -582,9 +658,32 @@ namespace NextWandering
         for (FCargoBinding& binding : cargo_)
         {
             const FCargoInstance& inst = book_.Instances()[static_cast<size_t>(binding.Instance)];
-            if (changed || inst.Where == ECargoLocation::Truck)
+            const auto& node = binding.Node.Node;
+            if (binding.Placed && binding.Previous != inst.Where && !film && !forceVisibility && deltaSeconds > 0.f)
             {
+                binding.Start = node->WorldTranslation();
+                binding.Facing = node->WorldRotation();
+                binding.Progress = 0.f;
+            }
+            binding.Previous = inst.Where;
+            binding.Placed = true;
+            if (changed || inst.Where == ECargoLocation::Truck || binding.Progress < 1.f)
                 PlaceCargo(binding, film);
+            if (binding.Progress < 1.f)
+            {
+                const auto end = node->WorldTranslation();
+                const auto facing = node->WorldRotation();
+                // Never fly returned cargo across the map on recovery, restore or teleport.
+                if (film || forceVisibility || glm::distance(binding.Start, end) > 42.f)
+                    binding.Progress = 1.f;
+                binding.Progress = std::min(1.f, binding.Progress + deltaSeconds / 1.25f);
+                const float t = binding.Progress;
+                const float slide = glm::smoothstep(0.22f, 0.78f, t);
+                auto pos = glm::mix(binding.Start, end, slide);
+                const float lift = std::max(binding.Start.y, end.y) + 3.6f;
+                pos.y = glm::mix(binding.Start.y, lift, glm::smoothstep(0.f, 0.27f, t))
+                      + (end.y - lift) * glm::smoothstep(0.73f, 1.f, t);
+                SetWorldPose(node, pos, glm::slerp(binding.Facing, facing, slide));
             }
         }
 
@@ -608,9 +707,11 @@ namespace NextWandering
                     const bool loaded = film || std::any_of(bay.begin(), bay.end(), [this](const FBayItem& item)
                     {
                         const auto* type = book_.CargoType(item.Type);
-                        return type && type->Bulk;
+                        return type && type->Bulk && type->Id != "rebuild";
                     });
-                    Assets::NodeUtils::SetVisibleRecursive(trucks_[t].OreLoad, groundVisible && loaded);
+                    wear_[t].Filled = loaded;
+                    if (wear_[t].Ore < 0.f || forceVisibility || film) wear_[t].Ore = loaded ? 1.f : 0.f;
+                    Assets::NodeUtils::SetVisibleRecursive(trucks_[t].OreLoad, groundVisible && (loaded || wear_[t].Ore > 0.f));
                 }
             }
             for (FStateBinding& binding : states_)
@@ -634,6 +735,22 @@ namespace NextWandering
         }
 
         // Relay beacon: surges once per beacon contract delivered.
+        for (int i = 0; i < static_cast<int>(trucks_.size()); ++i)
+        {
+            auto& wear = wear_[i];
+            const auto& ore = trucks_[i].OreLoad;
+            if (!ore || !trucks_[i].Saddle) continue;
+            const float level = std::clamp(wear.Ore + deltaSeconds * (wear.Filled ? 1.1f : -1.35f), 0.f, 1.f);
+            if (!changed && level == wear.Ore) continue;
+            wear.Ore = level;
+            const float scale = std::max(0.01f, level);
+            ore->SetScale({1.f, scale, 1.f});
+            ore->SetTranslation({0.f, 1.79f * (1.f - scale), 0.f});
+            ore->RecalcTransform(true);
+            const auto setup = book_.Setup(i);
+            Assets::NodeUtils::SetVisibleRecursive(ore, groundVisible && level > 0.f &&
+                !book_.Saddle(i) && !setup.Bare && !setup.Service());
+        }
         if (relayBeacon_)
         {
             int level = 0;
@@ -743,6 +860,12 @@ namespace NextWandering
         out.BedName = book_.BedName(truck);
         const auto setup = book_.Setup(truck);
         out.Equipment = book_.BedSwapEnabled() ? fmt::format("{} · {}", setup.EngineName(), setup.TireName()) : "重型 8×8 运载车";
+        if (setup.Service())
+            out.Equipment = fmt::format("{} {}{} · O 支援", book_.BedName(truck), book_.Stock(truck), setup.Repair() ? " 件" : " L");
+        if (book_.Damage(truck) > 0)
+            out.Equipment = fmt::format("损坏 {:.0f}% · {}", book_.Damage(truck), setup.Service() ? "O 支援" : "靠近维修斗按 O");
+        out.ServiceStock = setup.Service() ? book_.Stock(truck) : -1;
+        out.RepairBody = setup.Repair();
         out.Workshop = false;
         out.BayUsed = book_.BayUsedSlots(truck);
         out.BayItems.clear();
@@ -784,7 +907,8 @@ namespace NextWandering
         const auto& stop = destination.Site;
         out.NeedsFrame = destination.NeedsFrame;
         out.TargetTruck = destination.Carrier;
-        out.TargetCargo = destination.Carrier >= 0 ? book_.CargoName(destination.Cargo) : std::string{};
+        out.TargetCargo = destination.Carrier >= 0 && book_.BayHas(destination.Carrier, destination.Cargo)
+            ? book_.CargoName(destination.Cargo) : std::string{};
         if (const FSiteMarker* target = stop.empty() ? nullptr : FindSite(stop))
         {
             out.HasTarget = true;
@@ -802,8 +926,10 @@ namespace NextWandering
         {
             if (destination.NeedsFrame)
             {
-                out.RouteHint = "散料需带框斗 · 回站按 K 改装";
+                out.RouteHint = "回站按 K 改装带框斗";
             }
+            else if (book_.Expedition() && destination.Carrier >= 0 && !book_.IsSemi(destination.Carrier))
+                out.RouteHint = "按 M 再按 Enter 接管任务车辆";
             else if (destination.TopUp)
             {
                 out.RouteHint = "按 T 再装一件，可一趟送齐";
@@ -822,6 +948,7 @@ namespace NextWandering
         out.Sites.clear();
         for (const FSiteMarker& s : sites_)
         {
+            if (s.Id == "breakdown" && !book_.Expedition()) continue;
             FHaulHudSite hs{};
             hs.Id = s.Id;
             hs.Name = book_.SiteName(s.Id);

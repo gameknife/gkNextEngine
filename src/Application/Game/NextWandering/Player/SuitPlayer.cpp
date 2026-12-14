@@ -105,6 +105,8 @@ namespace NextWandering
             switch (surface)
             {
             case ESurfaceType::PackedRoad: return {1.0f, 1.0f, 1.0f, 0.0f};
+            case ESurfaceType::Gravel: return {0.91f, 0.86f, 0.85f, 0.01f};
+            case ESurfaceType::BareIce: return {0.96f, 0.48f, 0.34f, 0.0f};
             case ESurfaceType::BlackIce: return {0.95f, 0.30f, 0.18f, 0.0f};
             case ESurfaceType::DeepSnow: return {0.72f, 0.70f, 1.20f, 0.08f};
             case ESurfaceType::ShallowSnow:

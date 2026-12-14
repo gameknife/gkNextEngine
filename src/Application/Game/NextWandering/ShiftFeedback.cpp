@@ -51,7 +51,7 @@ void NextWanderingGameInstance::UpdateDriveAudio(float dt, bool driving)
     {
         if (vehicle_.WheelContacts()[i])
         {
-            mix.AddContact(vehicle_.WheelSurfaces()[i], vehicle_.WheelSlips()[i]);
+            mix.AddContact(vehicle_.WheelSurfaces()[i], vehicle_.WheelSlips()[i], vehicle_.Setup().Wheels());
         }
     }
     for (size_t i = 0; i < Mix::Count; ++i)

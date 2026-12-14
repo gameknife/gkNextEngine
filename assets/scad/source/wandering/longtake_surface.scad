@@ -56,23 +56,16 @@ TERR = [
     concat([["hmap", N017_HMAP, "set", 1, 0]], N017_ROAD_FEATURES, N017_PAD_FEATURES, [["pad", [-182,-334], [92,76], 0, 10, "pad"]], N017_PAINT_FEATURES)
 ];
 
-gk_terrain(TERR, detail = true);
+gk_terrain(TERR, detail = true, snow_cover = true);
 
-// 外圈地形：群山延续到可玩区之外，再落到远处的冰原上（可玩区内整体沉在下面 30 m，不与内圈地形重叠）。
-// 底色与内圈一样铺风壳雪：雪线以上自动转白、陡坡露岩，两圈地形在接缝处不出现色差
-TERR_OUTER = [
-    "gkterr1",
-    [N017_OUTER_SIZE, N017_OUTER_SIZE],
-    [N017_OUTER_CELLS, N017_OUTER_CELLS],
-    2076,
-    [0.0, 0.0, 0.45, 80.0],
-    undef,
-    "polar",
-    [["hmap", N017_OUTER_HMAP, "set", 1, 0],
-     ["paint", [[-N017_OUTER_SIZE / 2, -N017_OUTER_SIZE / 2], [N017_OUTER_SIZE / 2, -N017_OUTER_SIZE / 2],
-                [N017_OUTER_SIZE / 2, N017_OUTER_SIZE / 2], [-N017_OUTER_SIZE / 2, N017_OUTER_SIZE / 2]], "grass"]]
-];
-gk_terrain(TERR_OUTER, detail = true);
+// 中景支脊和远景雪峰共用南极竖井的坡面积雪。两圈在 ±2.4 km 处对齐，内侧下沉。
+module nw_range(size, cells, path, seed)
+{
+    gk_terrain(["gkterr1", [size, size], [cells, cells], seed, [0, 0, 0.45, 80], undef, "polar",
+                [["hmap", path, "set", 1, 0]]], detail = true, snow_cover = true);
+}
+nw_range(N017_OUTER_SIZE, N017_OUTER_CELLS, N017_OUTER_HMAP, 2076);
+nw_range(N017_FAR_SIZE, N017_FAR_CELLS, "assets/scad/source/wandering/n017_far.hmap", 2077);
 
 // 道路中线（2D）与到折线的距离
 function n2(P) = [for (q = P) [q[0], q[1]]];
@@ -2005,7 +1998,6 @@ module nw_prop(kind = "", seed = 1, site = "")
     if (kind == "container") we_prop_container(seed = seed);
     if (kind == "boulder") we_prop_boulder(seed = seed);
     if (kind == "fuel_tanker") we_veh_fuel_tanker();
-    if (kind == "stranded") we_veh_transport(id = "cn171_stranded", slot = 3, speed = 0, equipment = true);
     if (kind == "ne_tower")
     {
         nw_ne_tower(h = 42);
@@ -2052,7 +2044,12 @@ ter_place(TERR, 214, 318) nw_state(contract = "first_flint", when = "done") nw_f
 
 // 新地点的建筑与摆件、抛锚车、补给油罐车、湖上钻机
 for (p = N017_PROPS)
-    translate([p[1], p[2], p[3]]) rotate([0, 0, p[4]]) nw_prop(kind = p[0], seed = p[5], site = p[6]);
+    translate([p[1], p[2], p[3]]) rotate([0, 0, p[4]])
+    {
+        // The live vehicle takes world poses. A transformed nw_prop parent would apply the site pose twice.
+        if (p[0] == "stranded") we_veh_transport(id = "cn171_stranded", slot = 3, speed = 0, equipment = true);
+        else nw_prop(kind = p[0], seed = p[5], site = p[6]);
+    }
 
 // 西线断桥：道路在冰蚀沟两岸断开（各自按坡度压平），桥按两头路面高度带一个小纵坡，两端各搭上路面 3 m
 BR_S = N017_BRIDGE[0];
@@ -2159,11 +2156,6 @@ translate([0, 1120, 520]) we_sky_cloud_ring();
 translate([0, 1120, 710]) we_mega_nozzle(clouds = false, plasma_meshes = false);
 translate([0, 1120, 710]) we_sky_nozzle_clouds();
 
-// 雾中远山：外圈地形（±2.4 km）的群山之外，冰原尽头的更远一重山
-for (p = [[-2300, 3500, 820, 1200, 1], [2500, 3700, 900, 1300, 2], [-3900, 4300, 1150, 1800, 3],
-          [3900, 4600, 1050, 1700, 4], [0, 5800, 1300, 2400, 5], [-4200, -1300, 760, 1200, 6], [4300, -1000, 780, 1200, 7]])
-    translate([p[0], p[1], 0]) we_far_mountain(h = p[2], r = p[3], seed = p[4]);
-
 // ============================================================================
 // Layer 2-3: 地球、太阳、星海、领航员空间站（Beat 7-10，白屏中与地面层切换）
 // ============================================================================
@@ -2243,4 +2235,8 @@ gk_camera_lookat_key(eye = [-1011.0, -79161.7, 118652.3], target = [-779.0, -785
 gk_camera_lookat_key(eye = [-1553.0, -79138.7, 119206.5], target = [-1232.0, -78632.9, 118405.9], path = "longtake", t = 52.30, fov = 40, ease = "linear");
 gk_camera_lookat_key(eye = [-1946.0, -78828.7, 119650.7], target = [-1582.0, -78440.4, 118804.8], path = "longtake", t = 54.00, fov = 40, ease = "linear");
 
+// The patrol starts on the garage apron. The disabled LT sits beside the dispatch road.
+ter_place(TERR,-182,-320) we_veh_transport(id="scout_04",slot=4,speed=0,equipment=true,model="scout");
+ter_place(TERR,-45,-292) we_veh_transport(id="light_06",slot=5,speed=0,equipment=true,model="light");
+ter_place(TERR,-45,-292) nw_site(id="breakdown",kind="load",r=16);
 include <motor_pool.scad>

@@ -5,17 +5,17 @@
   "convoyCargo": { "type": "flint_bulk", "from": "loader" },
   "beaconContracts": ["first_flint", "stranded_core"],
   "cargo": [
-    { "id": "flint_bulk", "name": "散装火石矿", "slots": 4, "bulk": true },
-    { "id": "flint_core", "name": "火石点火芯", "slots": 1, "fragile": true },
-    { "id": "girder", "name": "钢桁梁段", "slots": 2 },
-    { "id": "pipe", "name": "保温管段", "slots": 2 },
-    { "id": "cable", "name": "高压电缆盘", "slots": 1 },
-    { "id": "insulator", "name": "绝缘子组", "slots": 1 },
-    { "id": "cell", "name": "聚变电池组", "slots": 1 },
-    { "id": "supply", "name": "防寒给养", "slots": 1 },
-    { "id": "drill_pipe", "name": "钻杆束", "slots": 2 },
-    { "id": "survey_kit", "name": "测绘仪器箱", "slots": 1, "fragile": true },
-    { "id": "relay_module", "name": "中继模块", "slots": 1 }
+    { "id": "flint_bulk", "name": "散装火石矿", "slots": 4, "massKg": 4150, "bulk": true },
+    { "id": "flint_core", "name": "火石点火芯", "slots": 1, "massKg": 840, "fragile": true },
+    { "id": "girder", "name": "钢桁梁段", "slots": 2, "massKg": 3250 },
+    { "id": "pipe", "name": "保温管段", "slots": 2, "massKg": 1630 },
+    { "id": "cable", "name": "高压电缆盘", "slots": 1, "massKg": 1160 },
+    { "id": "insulator", "name": "绝缘子组", "slots": 1, "massKg": 480 },
+    { "id": "cell", "name": "聚变电池组", "slots": 1, "massKg": 1250 },
+    { "id": "supply", "name": "防寒给养", "slots": 1, "massKg": 530 },
+    { "id": "drill_pipe", "name": "钻杆束", "slots": 2, "massKg": 2200 },
+    { "id": "survey_kit", "name": "测绘仪器箱", "slots": 1, "massKg": 185, "fragile": true },
+    { "id": "relay_module", "name": "中继模块", "slots": 1, "massKg": 920 }
   ],
   "sites": [
     { "id": "garage", "name": "3号升降井地表站", "kind": "shaft", "code": "SHAFT-3", "fuel": true },

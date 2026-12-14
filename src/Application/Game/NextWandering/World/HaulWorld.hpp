@@ -180,6 +180,8 @@ namespace NextWandering
         std::string HitchHint;
         std::array<glm::vec3, 2> SemiPos{};
         bool Workshop = false;
+        int ServiceStock = -1;
+        bool RepairBody = false;
         bool ParkedInBay = false;
         int GarageLane = 0;
         std::string BedName;
@@ -243,7 +245,18 @@ namespace NextWandering
         // Driving tick for the active truck: fuel points and fragile-cargo shocks.
         FHaulTickResult TickDrive(float deltaSeconds, int truck, const glm::vec3& groundPos,
                                   const glm::vec3& velocity, float speedMs, float fuelFraction);
-        void ResetShockTracking() { hasPrevVel_ = false; }
+        void ResetShockTracking()
+        {
+            hasPrevVel_ = false;
+            movingCarrier_ = -1;
+            cargoOffset_ = cargoSpeed_ = glm::vec3(0);
+        }
+        void UpdateRide(int truck, glm::vec3 acceleration, float speed, ESurfaceType surface, float dt);
+        bool Transferring() const;
+        float SnowWear(int truck) const
+        {
+            return truck >= 0 && truck < static_cast<int>(wear_.size()) ? wear_[truck].Snow : 0.f;
+        }
 
         // Place props and toggle structures. film = the long take is playing (every hopper full, props
         // on trucks hidden); groundVisible = the ground layer is shown; forceVisibility after anything
@@ -271,13 +284,28 @@ namespace NextWandering
         {
             FCargoNode Node;
             int Instance = -1;
-            float BaseHeight = 0.0f; // prop height for stacking on the bed
+            ECargoLocation Previous = ECargoLocation::Depot;
+            glm::vec3 Start{0.f};
+            glm::quat Facing{1,0,0,0};
+            float Progress = 1.f;
+            bool Placed = false;
         };
 
         bool StateActive(const FStateBinding& binding) const;
         void PlaceCargo(FCargoBinding& binding, bool film);
         void BuildMinimap();
 
+        struct FRoadWear
+        {
+            float Snow = 0.f;
+            float Dirt = 0.f;
+            float Ore = -1.f;
+            bool Filled = false;
+        };
+        std::vector<FRoadWear> wear_;
+        glm::vec3 cargoOffset_{0.f}, cargoSpeed_{0.f};
+        int movingCarrier_ = -1;
+        float roadPhase_ = 0.f;
         FHaulBook book_;
         std::string contractsJson_;
         std::vector<FSiteMarker> sites_;

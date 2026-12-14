@@ -473,6 +473,26 @@ TEST_CASE("FDrivetrainState holds service brake to a stop in Auto before allowin
     CHECK(brakeFromRev.brake == Catch::Approx(1.0f));
 }
 
+TEST_CASE("A loaded articulated rig can creep backwards and pull out of a fold", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FDrivetrainState dt{};
+    dt.SetGear(EGearMode::Reverse);
+    bool rev = false;
+    FDriveInput input{1.f, 0.f, 0.f, false, 0.f};
+    CHECK(dt.BuildPhysicsInput(input, 0.f, true, rev).throttle < 0.f);
+    CHECK(dt.BuildPhysicsInput(input, -3.f, true, rev).brake > 0.f);
+    input.HitchAngle = 62.f;
+    auto folded = dt.BuildPhysicsInput(input, -0.5f, true, rev);
+    CHECK(folded.throttle == 0.f);
+    CHECK(folded.brake > 0.5f);
+    dt.SetGear(EGearMode::Auto);
+    CHECK(dt.BuildPhysicsInput(input, 0.f, true, rev).throttle > 0.f);
+    input.Throttle = 0.f;
+    input.Brake = 1.f;
+    CHECK(dt.BuildPhysicsInput(input, 0.f, true, rev).throttle == 0.f);
+}
+
 TEST_CASE("FTransporterVehicle::StepSteering ramps progressively and centers smoothly", "[Unit][NextWandering]")
 {
     using namespace NextWandering;
@@ -533,9 +553,9 @@ TEST_CASE("FSurfaceQuery classifies 4 arctic surface states and physical paramet
     // deep-powder fields bog down, bare lake / glacier ice is slick.
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 6, false) == ESurfaceType::ShallowSnow);
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 0, false) == ESurfaceType::ShallowSnow);
-    CHECK(FSurfaceQuery::ClassifyTerrain(0, 3, false) == ESurfaceType::ShallowSnow);
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 3, false) == ESurfaceType::Gravel);
     CHECK(FSurfaceQuery::ClassifyTerrain(0, 1, false) == ESurfaceType::DeepSnow);
-    CHECK(FSurfaceQuery::ClassifyTerrain(0, 2, false) == ESurfaceType::BlackIce);
+    CHECK(FSurfaceQuery::ClassifyTerrain(0, 2, false) == ESurfaceType::BareIce);
     // A road across deep powder or ice is still packed road.
     CHECK(FSurfaceQuery::ClassifyTerrain(Runtime::TerrainComponent::kFlagRoad, 1, false) == ESurfaceType::PackedRoad);
     // River beds (wind-filled troughs and wet channels) are always deep snow.
@@ -661,7 +681,7 @@ namespace
       "cargo": [
         { "id": "flint_bulk", "name": "Flint", "slots": 4, "bulk": true },
         { "id": "flint_core", "name": "Core", "slots": 1, "fragile": true },
-        { "id": "girder", "name": "Girder", "slots": 2 },
+        { "id": "girder", "name": "Girder", "slots": 2, "massKg": 3250 },
         { "id": "cable", "name": "Cable", "slots": 1 },
         { "id": "insulator", "name": "Insulator", "slots": 1 }
       ],
@@ -1474,6 +1494,25 @@ TEST_CASE("Work beds retain cargo identity across fitting, partial deliveries an
     auto restored = book;
     const int bridge = book.FindContract("bridge");
 
+    SECTION("Trailer bears its own mass and the first beam loads the front of the deck")
+    {
+        book.EnableSemi(2);
+        book.SetTracked(bridge);
+        REQUIRE(book.FitSetup(0, false, {}, true));
+        REQUIRE(book.Couple(0, 1));
+        REQUIRE(book.Interact(0, "warehouse").Ok);
+        const auto first = book.Payload(book.Semi(1));
+        CHECK(first.Kg == 3250.f);
+        CHECK(book.Payload(0).Kg == 0.f);
+        REQUIRE(book.Interact(0, "warehouse").Ok);
+        const auto both = book.Payload(book.Semi(1));
+        CHECK(both.Kg == 6500.f);
+        CHECK(both.X < first.X);
+        CHECK(both.Center(5000.f, {}).y > first.Center(5000.f, {}).y);
+        REQUIRE(book.Uncouple(0));
+        CHECK(book.Payload(book.Semi(1)).Kg == both.Kg);
+        CHECK(book.Payload(0).Kg == 0.f);
+    }
     SECTION("All five individual prop IDs survive the four-slot legacy format")
     {
         auto data = nlohmann::json::parse(kHaulJson);
@@ -1731,4 +1770,91 @@ TEST_CASE("Shift store protects incompatible saves and preserves separate work a
         REQUIRE(fs::remove(root / "shift.tmp"));
         CHECK(store.Commit("surface", north));
     }
+}
+
+TEST_CASE("N-017 scout patrol recovers two disabled rigs and persists field support", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FHaulBook book;
+    std::vector<uint8_t> bytes;
+    Utilities::Package::FPackageFileSystem pakSys(Utilities::Package::EPM_OsFile);
+    REQUIRE(pakSys.LoadFile("assets/configs/nextwandering/contracts.json", bytes));
+    REQUIRE(book.LoadJson(std::string(bytes.begin(), bytes.end())));
+    book.EnableBedSwap();
+    book.EnableSemi(3);
+    book.BeginExpedition(0, 1, 2);
+    REQUIRE(book.BeginShift());
+    const std::vector<std::string> ids{"scout_04", "light_06", "cn171_stranded"};
+    auto reload = [&]()
+    {
+        auto copy = book;
+        REQUIRE(copy.Restore(book.Snapshot(ids), ids));
+        book = std::move(copy);
+    };
+    REQUIRE(book.RequiredCount() == 6);
+    REQUIRE(book.Available(0));
+    REQUIRE_FALSE(book.Available(1));
+    REQUIRE_FALSE(book.Available(2));
+    CHECK(book.Damage(1) == 100);
+    CHECK_FALSE(book.FitSetup(0, false, {}, true));
+    CHECK_FALSE(book.FitSetup(0, true, {}));
+    CHECK_FALSE(book.Interact(1, "loader").Ok);
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto settings = FTransporterVehicle::BuildVehicleSettings({}, glm::quat(1,0,0,0), {}, book.Setup(i));
+        REQUIRE(settings.wheels.size() == 4 + i * 2);
+        CHECK(settings.wheels.front().steered);
+        CHECK(settings.wheels.back().driven);
+    }
+    reload();
+    CHECK(book.Destination(0).Site == "breakdown");
+    REQUIRE(book.Interact(0, "breakdown").Ok);
+    REQUIRE_FALSE(book.Available(1));
+    REQUIRE(book.Interact(0, "garage").Ok);
+    reload();
+    REQUIRE(book.Interact(0, "breakdown").Ok);
+    REQUIRE(book.Available(1));
+    CHECK(book.Damage(1) == 0);
+    CHECK(book.Destination(0).Carrier == 1);
+    CHECK_FALSE(book.Interact(0, "loader").Ok);
+    REQUIRE(book.Interact(1, "loader").Ok);
+    REQUIRE(book.Interact(1, "relay3").Ok);
+    CHECK_FALSE(book.Interact(1, "garage").Ok);
+    FTruckSetup service{};
+    service.Module = EModule::Repair;
+    CHECK_FALSE(book.FitSetup(0, false, service));
+    REQUIRE(book.FitSetup(1, false, service));
+    REQUIRE(book.Interact(1, "garage").Ok);
+    book.Hit(0, 52);
+    CHECK(book.Supply(1, 0, 0) == 40);
+    CHECK(book.Damage(0) == 12);
+    CHECK(book.Supply(1, 2, 0) == 0);
+    reload();
+    CHECK(book.Stock(1) == 60);
+    CHECK(book.Setup(1).Repair());
+    CHECK(book.Interact(1, "stranded", true).Ok);
+    CHECK_FALSE(book.Available(2));
+    REQUIRE(book.Interact(1, "stranded").Ok);
+    REQUIRE(book.Available(2));
+    CHECK(book.Stock(1) == 0);
+    CHECK(book.Damage(2) == 0);
+    CHECK(book.Destination(1).Carrier == 2);
+    CHECK(book.Tracked() == book.FindContract("west_bridge"));
+    book.Restock(1);
+    CHECK(book.Supply(1, 0, 0) == 12);
+    service.Module = EModule::Tank;
+    REQUIRE(book.FitSetup(2, false, service));
+    CHECK(book.BayCapacity(2) == 0);
+    CHECK(book.Supply(2, 1, 136) == 136);
+    reload();
+    CHECK(book.Stock(2) == 464);
+    CHECK(book.Stock(1) == 88);
+    CHECK(book.Damage(0) == 0);
+    book.ResetProgress();
+    CHECK(book.Damage(1) == 100);
+    CHECK_FALSE(book.Available(2));
+    CHECK(book.BayHas(0, "survey"));
+    CHECK(book.LoadJson(std::string(bytes.begin(), bytes.end())));
+    CHECK_FALSE(book.Expedition());
+    CHECK(book.Setup(0).Wheels() == 8);
 }

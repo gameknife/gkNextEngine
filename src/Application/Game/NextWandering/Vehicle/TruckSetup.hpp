@@ -1,10 +1,36 @@
 #pragma once
 
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
+#include <glm/common.hpp>
 
 namespace NextWandering
 {
     enum class ETire { Road, Snow, Studded };
+
+    enum class EChassis { Heavy, Light, Scout };
+    enum class EModule { None, Repair, Tank };
+
+    // Position relative to the physics body origin, +X towards the cab, +Y up.
+    struct FPayload
+    {
+        float Kg = 0.f;
+        float X = 0.f;
+        float Height = 0.f;
+
+        void Add(float kg, float x, float height)
+        {
+            if (kg <= 0) return;
+            const float ratio = kg / (Kg + kg);
+            X += (x - X) * ratio;
+            Height += (height - Height) * ratio;
+            Kg += kg;
+        }
+
+        glm::vec3 Center(float tare, glm::vec3 empty) const
+        {
+            return glm::mix(empty, glm::vec3(X, Height, 0.f), Kg / std::max(1.f, tare + Kg));
+        }
+    };
 
     struct FTruckSetup
     {
@@ -15,15 +41,38 @@ namespace NextWandering
         bool Guard = false;
         bool Rack = false;
 
-        const char* EngineName() const { return Heavy ? "重载低转" : "原厂"; }
-        const char* TireName() const { return Tire == ETire::Snow ? "深雪胎" : Tire == ETire::Studded ? "冰钉胎" : "公路胎"; }
+        EChassis Chassis = EChassis::Heavy;
+        EModule Module = EModule::None;
+
+        bool Scout() const { return Chassis == EChassis::Scout; }
+        bool Light() const { return Chassis == EChassis::Light; }
+        bool Service() const { return Module != EModule::None; }
+        bool Repair() const { return Module == EModule::Repair; }
+        float Tare(float heavyKg) const { return Scout() ? 3600.f : Light() ? 10800.f : std::max(4000.f, heavyKg); }
+        int Wheels() const { return Scout() ? 4 : Light() ? 6 : 8; }
+        const char* ModuleId() const { return Repair() ? "repair" : Service() ? "tank" : "none"; }
+        const char* EngineName() const
+        {
+            if (Scout()) return Heavy ? "S2 涡轮" : "S1 巡航";
+            if (Light()) return Heavy ? "L6 增压" : "L4 柴油";
+            return Heavy ? "重载低转" : "原厂";
+        }
+        const char* TireName() const
+        {
+            if (Scout()) return Tire == ETire::Snow ? "宽雪胎" : Tire == ETire::Studded ? "短钉胎" : "越野胎";
+            return Tire == ETire::Snow ? "深雪胎" : Tire == ETire::Studded ? "冰钉胎" : "公路胎";
+        }
         const char* TireId() const { return Tire == ETire::Snow ? "snow" : Tire == ETire::Studded ? "studded" : "road"; }
         float WidthScale() const { return Tire == ETire::Snow ? 1.20f : Tire == ETire::Studded ? 0.92f : 1.0f; }
-        float TorqueScale() const { return Heavy ? 1.32f : 1.0f; }
+        float TorqueScale() const { return Heavy ? (Scout() ? 1.18f : Light() ? 1.25f : 1.32f) : 1.0f; }
         float FuelScale(float throttle) const { return Heavy ? 1.0f + 0.40f * throttle : 1.0f; }
 
         float Grip(ESurfaceType surface) const
         {
+            if (surface == ESurfaceType::Gravel)
+                return Tire == ETire::Snow ? 1.09f : Tire == ETire::Studded ? 0.95f : 1.f;
+            if (surface == ESurfaceType::BareIce)
+                return Tire == ETire::Studded ? 1.78f : Tire == ETire::Snow ? 0.9f : 1.f;
             if (Tire == ETire::Snow)
             {
                 if (surface == ESurfaceType::DeepSnow) return 1.55f;

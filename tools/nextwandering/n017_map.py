@@ -10,8 +10,9 @@ graded into that terrain (cut and fill, grade limits, hairpins), not straight li
 This script is the single source of truth for that layout. It writes:
 
   assets/scad/source/wandering/n017_terrain.hmap  heightfield (GKHM v1) the scene's TERR reads
-  assets/scad/source/wandering/n017_outer.hmap    the 4.8 km backdrop range (TERR_OUTER), sunk under the play
+  assets/scad/source/wandering/n017_outer.hmap    the 4.8 km backdrop range, sunk under the play
                                                   square and stitched to its edge (see outer_grid)
+  assets/scad/source/wandering/n017_far.hmap      the 12.8 km alpine skyline, stitched to the backdrop
   assets/scad/source/wandering/n017_layout.scad   generated include: roads, pads, surface paints,
                                                   site positions and prop scatter for the scene
   out/nextwandering/n017_preview.png              shaded relief with roads, surfaces and sites
@@ -32,6 +33,8 @@ from pathlib import Path
 
 import numpy as np
 
+from polar_terrain import _h2, alpine, fbm, ridged, sink_under, smax, smoothstep, stitch_ring, vnoise
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT_HMAP = ROOT / "assets/scad/source/wandering/n017_terrain.hmap"
 OUT_SCAD = ROOT / "assets/scad/source/wandering/n017_layout.scad"
@@ -47,10 +50,12 @@ HALF = 800.0          # terrain spans [-HALF, HALF] on both axes (SCAD x east, y
 CELLS = 256
 CELL = 2 * HALF / CELLS
 N = CELLS + 1         # hmap samples sit on the terrain vertices
-# Backdrop terrain: 4.8 km at 25 m. The ranges carry on past the play area and settle onto the
-# ice plain far out, so no edge of the play terrain is ever seen against the sky. Its vertices on
+# Backdrop terrain: 4.8 km at 25 m. The base relief feeds the play area before build_ranges adds
+# the alpine ridges and stitches the 50 m skyline grid. Backdrop vertices on
 # the play terrain's border take the play terrain's heights; inside it sinks out of sight.
 OUT_HALF = 2400.0
+FAR_HALF = 6400.0
+FAR_CELL = 50.0
 OCELLS = 192
 OCELL = 2 * OUT_HALF / OCELLS
 ON = OCELLS + 1
@@ -128,66 +133,6 @@ def old_core_height(x, y):
     r = np.hypot(x, y)
     pit = -52.0 * np.clip((200.0 - r) / 120.0, 0.0, 1.0)
     return base + pit
-
-
-# ---------------------------------------------------------------------------------------------
-# Our own noise for the new terrain (value noise with a cheap integer hash, vectorised)
-# ---------------------------------------------------------------------------------------------
-def _h2(seed: int, ix, iy):
-    h = (ix.astype(np.int64) * 374761393 + iy.astype(np.int64) * 668265263 + seed * 2246822519) & 0xFFFFFFFF
-    h = (h ^ (h >> 13)) * 1274126177 & 0xFFFFFFFF
-    h = h ^ (h >> 16)
-    return (h & 0xFFFFFF).astype(np.float64) / float(0xFFFFFF)
-
-
-def vnoise(seed: int, x, y):
-    fx = np.floor(x)
-    fy = np.floor(y)
-    ix = fx.astype(np.int64)
-    iy = fy.astype(np.int64)
-    tx = x - fx
-    ty = y - fy
-    tx = tx * tx * tx * (tx * (tx * 6 - 15) + 10)
-    ty = ty * ty * ty * (ty * (ty * 6 - 15) + 10)
-    a = _h2(seed, ix, iy) + (_h2(seed, ix + 1, iy) - _h2(seed, ix, iy)) * tx
-    b = _h2(seed, ix, iy + 1) + (_h2(seed, ix + 1, iy + 1) - _h2(seed, ix, iy + 1)) * tx
-    return (a + (b - a) * ty) * 2.0 - 1.0
-
-
-def fbm(seed: int, x, y, octaves=4, lac=2.0, gain=0.5):
-    acc = np.zeros_like(x)
-    amp, f, tot = 1.0, 1.0, 0.0
-    for i in range(octaves):
-        acc += amp * vnoise(seed + i * 101, x * f, y * f)
-        tot += amp
-        amp *= gain
-        f *= lac
-    return acc / tot
-
-
-def ridged(seed: int, x, y, octaves=5):
-    """Ridged multifractal in [0, 1]: sharp crests, soft valleys (spurs and gullies)."""
-    acc = np.zeros_like(x)
-    amp, f, tot, weight = 1.0, 1.0, 0.0, np.ones_like(x)
-    for i in range(octaves):
-        n = 1.0 - np.abs(vnoise(seed + i * 37, x * f, y * f))
-        n = n * n * weight
-        weight = np.clip(n * 1.6, 0.0, 1.0)
-        acc += amp * n
-        tot += amp
-        amp *= 0.5
-        f *= 2.03
-    return acc / tot
-
-
-def smoothstep(e0, e1, x):
-    t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
-    return t * t * (3.0 - 2.0 * t)
-
-
-def smax(a, b, k):
-    h = np.clip(0.5 + 0.5 * (b - a) / k, 0.0, 1.0)
-    return a + (b - a) * h + k * h * (1.0 - h)
 
 
 def smin(a, b, k):
@@ -1182,6 +1127,31 @@ def preview(h, roads, paints, path, scale=1.0):
     print(f"preview -> {path.relative_to(ROOT)}")
 
 
+def ranges(X, Y, base):
+    """Blend foothills into the shaft's alpine relief, leaving the basin and engine city intact."""
+    radius = np.hypot(X, Y)
+    warp = 245 * fbm(311, X / 940, Y / 940, 3)
+    rise = smoothstep(1120, 2300, radius + warp)
+    rise *= smoothstep(HALF + 50, HALF + 350, np.maximum(abs(X), abs(Y)))
+    rise *= smoothstep(CITY_KEEP_R, CITY_KEEP_R + 610, city_dist(X, Y))
+    # Short spurs near the passes, longer ridges on the skyline.
+    high = smoothstep(1750, 4400, radius + warp)
+    spurs = 0.44 * (alpine(X * 2.4, Y * 2.4) - 560)
+    peaks = alpine(X, Y) - 270
+    return base + rise * (np.maximum(0, spurs) * (1 - high) + peaks * high)
+
+
+def build_ranges(outer, h):
+    X, Y, ho = outer
+    sub = int(FAR_CELL / OCELL)
+    offset = int((FAR_HALF - OUT_HALF) / FAR_CELL)
+    mid = stitch_ring(ranges(X, Y, outer_grid(ho, h)), sub)
+    axis = np.arange(-FAR_HALF, FAR_HALF + FAR_CELL, FAR_CELL)
+    x, y = np.meshgrid(axis, axis)
+    far = sink_under(ranges(x, y, -3.0), mid, offset, offset, sub)
+    return mid, far
+
+
 def preview_outer(ho, path):
     from PIL import Image, ImageDraw
 
@@ -1635,6 +1605,8 @@ def write_layout(path, h, roads, paints, sc, rs):
     w(f"N017_CELLS = {CELLS};")
     w(f"N017_OUTER_SIZE = {_f(2 * OUT_HALF)};")
     w(f"N017_OUTER_CELLS = {OCELLS};")
+    w(f"N017_FAR_SIZE = {_f(2 * FAR_HALF)};")
+    w(f"N017_FAR_CELLS = {int(2 * FAR_HALF / FAR_CELL)};")
     w("")
     w("// TERR features: paved road runs (fords and the broken bridge left out), pads, land cover")
     feats = []
@@ -1722,8 +1694,9 @@ def main():
     sc = scatter(X, Y, h, roads, feat)
     rs = roadside(roads, h)
     write_hmap(OUT_HMAP, h, HALF, CELL, 0.01)
-    og = outer_grid(outer[2], h)
-    write_hmap(OUT_HMAP_OUTER, og, OUT_HALF, OCELL, 0.02)
+    og, far = build_ranges(outer, h)
+    write_hmap(OUT_HMAP.with_name("n017_far.hmap"), far, FAR_HALF, FAR_CELL, 0.05)
+    write_hmap(OUT_HMAP_OUTER, og, OUT_HALF, OCELL, 0.05)
     preview_outer(og, OUT_PREVIEW_OUTER)
     write_layout(OUT_SCAD, h, roads, paints, sc, rs)
 

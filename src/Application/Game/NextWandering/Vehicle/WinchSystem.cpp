@@ -316,7 +316,7 @@ namespace NextWandering
                 }
                 const glm::vec3 force = ComputeWinchForce(
                     lastHookWorld_, attachedAnchorPos_, vel, lockedLength_, reeling_,
-                    16500.0f, config_.MaxForceNewtons, config_.HoldDamping);
+                    vehicle.MassKg(), config_.MaxForceNewtons, config_.HoldDamping);
                 if (glm::length(force) > 1.0f)
                 {
                     physics->AddForceAtPosition(bid, force, lastHookWorld_);

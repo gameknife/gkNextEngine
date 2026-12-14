@@ -7,6 +7,8 @@ N017_SIZE = 1600;
 N017_CELLS = 256;
 N017_OUTER_SIZE = 4800;
 N017_OUTER_CELLS = 192;
+N017_FAR_SIZE = 12800;
+N017_FAR_CELLS = 256;
 
 // TERR features: paved road runs (fords and the broken bridge left out), pads, land cover
 N017_ROAD_FEATURES = [

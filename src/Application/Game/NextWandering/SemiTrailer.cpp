@@ -4,6 +4,9 @@
 #include "Engine/Runtime/Engine.hpp"
 #include "Engine/Runtime/Scene/NodeUtils.hpp"
 
+#include "Application/Game/NextWandering/UI/Kit/UiDraw.hpp"
+#include "Modules/RenderViews/OffscreenRenderViewController.hpp"
+#include "Modules/NextUI/Theme.hpp"
 #include <glm/gtc/matrix_transform.hpp>
 
 namespace
@@ -53,7 +56,7 @@ void NextWanderingGameInstance::StopSemi(int index)
     if (physics && !semis_[index].Parked.IsInvalid() && physics->GetBody(semis_[index].Parked)) physics->RemoveBody(semis_[index].Parked);
     semis_[index].Body = invalidNextVehicleId;
     semis_[index].Parked = {};
-    semis_[index].Slots = -1;
+    semis_[index].Load = {};
 }
 
 void NextWanderingGameInstance::ParkSemi(int index)
@@ -204,39 +207,103 @@ void NextWanderingGameInstance::ToggleSemi()
     Checkpoint();
 }
 
+void NextWanderingGameInstance::RecoverUpright()
+{
+    if (!vehicle_.Overturned() && std::abs(vehicle_.ForwardSpeedMs()) > 2.f)
+    {
+        PushToast("请停稳再扶正");
+        return;
+    }
+    auto* physics = GetEngine().GetPhysicsEngine();
+    const auto rot = Heading(vehicle_.BodyRotation());
+    const auto origin = vehicle_.BodyPosition();
+    const auto& semi = semis_[focus_];
+    const auto own = vehicle_.BodyId(physics);
+    const auto trailer = semi.Body ? physics->GetVehicleBodyID(semi.Body) : NextBodyID{};
+    const auto clear = [&](glm::vec3 center, glm::vec3 half)
+    {
+        if (physics->OverlapsBox(center, rot, half, own, trailer)) return false;
+        for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
+        {
+            if (i == ActiveTruck() || !IsFleetTruck(i)) continue;
+            const auto d = glm::inverse(rot) * (convoy_.CurrentPose(i).Position - center);
+            if (std::abs(d.x) < half.x + 4.f && std::abs(d.z) < half.z + 1.6f) return false;
+        }
+        return true;
+    };
+    for (const auto offset : {glm::vec3(0), glm::vec3(3,0,0), glm::vec3(-3,0,0),
+                              glm::vec3(0,0,4), glm::vec3(0,0,-4)})
+    {
+        auto pos = origin + rot * offset;
+        pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, -9999.f);
+        if (std::abs(pos.y - origin.y) > 5.f) continue;
+        const auto half = vehicle_.Setup().Scout() ? glm::vec3(2.65f,0.88f,1.1f) : glm::vec3(5.5f,1.22f,1.65f);
+        if (!clear(pos + glm::vec3(0, half.y + 0.65f, 0), half)) continue;
+        if (semi.Body)
+        {
+            const auto rear = pos + rot * (glm::vec3(hitch.x, deckHeight, 0) - Pin(focus_));
+            const float ground = levelIndex_.SampleGroundHeight(rear.x, rear.z, -9999.f);
+            if (std::abs(ground - pos.y) > 0.85f || !clear(rear + rot * BodyOffset(focus_), HalfSize(focus_))) continue;
+        }
+        winch_.Detach();
+        vehicle_.Recover(physics, pos, rot);
+        MoveSemi();
+        haul_.ResetShockTracking();
+        slippingSeconds_ = 0.f;
+        saveDirty_ = true;
+        Checkpoint();
+        vehicleCamera_.Reset(vehicle_);
+        cameraHandoff_.Cancel();
+        ++uprightCount_;
+        PushToast("已扶正 · 保留货物");
+        return;
+    }
+    PushToast("附近无安全落点 · 请用绞盘或按 B 回库");
+}
+
 void NextWanderingGameInstance::MoveSemi()
 {
     if (!semis_[focus_].Body) return;
     semis_[focus_].Rot = vehicle_.BodyRotation();
     semis_[focus_].Pos = vehicle_.BodyPosition() + vehicle_.BodyRotation() * hitch - semis_[focus_].Rot * Pin(focus_);
     auto* physics = GetEngine().GetPhysicsEngine();
-    const auto& rig = semis_[focus_];
+    auto& rig = semis_[focus_];
+    rig.Load.Sampled = false;
+    rig.Load.Accel = {};
     physics->SetVehicleBodyTransform(rig.Body, rig.Pos + rig.Rot * BodyOffset(focus_), rig.Rot);
     physics->SetBodyVelocity(physics->GetVehicleBodyID(semis_[focus_].Body), {}, {});
 }
 
-void NextWanderingGameInstance::TickSemi(int index)
+void NextWanderingGameInstance::TickSemi(int index, float dt)
 {
     const auto& book = haul_.Book();
     const auto& rig = levelIndex_.Semi[index];
     if (book.Semi() < 0 || !rig.Root) return;
     auto* physics = GetEngine().GetPhysicsEngine();
+    if (const auto& legs = levelIndex_.Legs[index])
+    {
+        auto& extension = semis_[index].LegExtension;
+        const float target = book.Tow(index) < 0 ? 1.f : 0.f;
+        if (extension != target)
+        {
+            const float step = std::max(0.f, dt) * 1.25f;
+            extension = extension < 0.f ? target : extension + std::clamp(target - extension, -step, step);
+            legs->SetScale({1.f, std::max(0.01f, extension), 1.f});
+            legs->RecalcTransform(true);
+        }
+    }
     auto pos = semis_[index].Pos;
     auto rot = semis_[index].Rot;
     if (semis_[index].Body)
     {
-        const int used = book.BayUsedSlots(book.Semi(index));
-        if (used != semis_[index].Slots)
-        {
-            physics->SetVehicleMass(semis_[index].Body, 5200.0f + 900 * index + 1450.0f * used);
-            semis_[index].Slots = used;
-        }
         FNextVehicleInput in{};
         in.brake = vehicle_.Brake();
         in.handbrake = vehicle_.HandbrakeActive() || mode_ != EMode::Drive || orbitalMap_.IsOpen() ? 1.0f : 0.0f;
         physics->SetVehicleInput(semis_[index].Body, in);
         physics->GetVehicleBodyTransform(semis_[index].Body, semis_[index].Pos, semis_[index].Rot);
         physics->GetVehicleInterpolatedBodyTransform(semis_[index].Body, pos, rot);
+        semis_[index].Load.Tick(*physics, semis_[index].Body, dt, 5200.f + 900.f * index, {0.8f, -0.2f, 0},
+                                 book.Payload(book.Semi(index)), semis_[index].Pos, semis_[index].Rot);
         semis_[index].Pos -= semis_[index].Rot * BodyOffset(index);
         pos -= rot * BodyOffset(index);
     }
@@ -374,4 +441,93 @@ void NextWanderingGameInstance::RestoreSemiPose(int index)
     }
     if (tow >= 0) convoy_.Park(tow, {tractor, semis_[index].Tractor});
     ParkSemi(index);
+}
+
+bool NextWanderingGameInstance::ReverseView() const
+{
+    return vehicle_.Drivetrain().Gear == NextWandering::EGearMode::Reverse || vehicle_.ForwardSpeedMs() < -0.6f;
+}
+
+void NextWanderingGameInstance::DrawMirror()
+{
+    using namespace NextWandering::Ui;
+    mirrorReady_ = false;
+    if (!mirrorPinned_ && !ReverseView()) return;
+    auto* ui = GetEngine().GetUiHost();
+    if (!ui) return;
+    const bool towing = semis_[focus_].Body != invalidNextVehicleId;
+    const bool scout = vehicle_.Setup().Scout();
+    const auto rotation = towing ? semis_[focus_].Rot : vehicle_.RenderBodyRotation();
+    const auto origin = towing ? semis_[focus_].Pos : vehicle_.RenderGroundPosition();
+    const auto forward = rotation * glm::vec3(1, 0, 0);
+    const auto up = rotation * glm::vec3(0, 1, 0);
+    const auto right = rotation * glm::vec3(0, 0, 1);
+    const auto eye = origin - forward * (towing ? 3.52f : scout ? 2.82f : 6.15f)
+                   + up * (towing ? 0.66f : scout ? 1.92f : 2.75f);
+    Assets::Camera camera{};
+    camera.ModelView = glm::lookAtRH(eye, eye - forward - 0.43f * up, up);
+    camera.FieldOfView = 54.f;
+    camera.FocalDistance = 9.f;
+    camera.Aperture = 0.f;
+    camera.NearPlane = 0.08f;
+    camera.FarPlane = 1500.f;
+    auto& views = RenderViews::OffscreenViews(GetEngine().GetRenderer());
+    constexpr uint32_t slot = 2;
+    views.SetRenderExtent(slot, {448, 168});
+    views.SetCameraOverride(slot, camera);
+    views.RequestThisFrame(slot);
+    if (!views.IsReady(slot)) return;
+    const auto tex = NextUI::ToImTextureId(ui->ResolveRawSlotId(views.SampleSlot(slot), true));
+    if (!tex) return;
+    mirrorReady_ = true;
+    const auto* vp = ImGui::GetMainViewport();
+    const float w = std::min(vp->Size.x * 0.26f, vp->Size.y * 0.435f);
+    const float h = w * 0.375f;
+    const ImVec2 a(vp->Pos.x + vp->Size.x * 0.979f - w, vp->Pos.y + vp->Size.y * 0.072f);
+    const ImVec2 b(a.x + w, a.y + h);
+    const float angle = towing ? PinAngle() : 0.f;
+    const auto ink = angle >= 53.f ? IM_COL32(255,92,65,255) : Col::Amber;
+    auto* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilled({a.x-3,a.y-3},{b.x+3,b.y+Px(33)},IM_COL32(10,16,23,235),4.f);
+    // Average neighbouring taps on the same frame. The secondary view has no temporal denoiser.
+    for (int i = 0; i < 4; ++i)
+    {
+        const float u = (i & 1 ? 1.f : -1.f) * (0.65f / 448.f);
+        const float v = (i & 2 ? 1.f : -1.f) * (0.65f / 168.f);
+        dl->AddImage(tex, a, b, {0.998f + u,0.004f + v}, {0.002f + u,0.996f + v},
+                     IM_COL32(117,115,106,255 / (i + 1)));
+    }
+    // Project a short swept track onto the local road tangent. Left/right follow the
+    // driver, so the sampled texture and projected X coordinates are both mirrored.
+    if (ReverseView())
+    {
+        const auto view = glm::normalize(-forward - 0.43f * up);
+        const auto vertical = glm::normalize(glm::cross(view, right));
+        const float focal = 0.5f * h / std::tan(glm::radians(camera.FieldOfView * 0.5f));
+        const float articulation = glm::dot(Heading(vehicle_.RenderBodyRotation()) * glm::vec3(1,0,0), right);
+        const float curvature = towing ? -articulation / (Pin(focus_).x + 1.35f)
+            : std::tan(vehicle_.CurrentSteer() * glm::radians(scout ? 37.f : config_.Vehicle.MaxSteerAngleDeg)) / (scout ? 3.52f : 6.5f);
+        const float height = towing ? 2.50f : scout ? 1.92f : 2.75f;
+        auto project = [&](float d, float side)
+        {
+            const float offset = side * (scout ? 1.26f : 1.89f) + 0.5f * curvature * d * d;
+            const auto v = right * offset - forward * d - up * height;
+            const float k = focal / std::max(0.1f, glm::dot(v, view));
+            return ImVec2(a.x + w * 0.5f + k * offset, a.y + h * 0.5f - k * glm::dot(v, vertical));
+        };
+        dl->PushClipRect(a, b, true);
+        for (float side : {-1.f, 1.f})
+            for (int i = 1; i < 22; ++i)
+            {
+                const float d = i * 0.5f;
+                const auto color = d <= 3.f ? IM_COL32(255,95,55,230) : IM_COL32(255,215,95,210);
+                dl->AddLine(project(d,side), project(d+0.5f,side), IM_COL32(8,14,21,215), 5.f);
+                dl->AddLine(project(d,side), project(d+0.5f,side), color, 2.5f);
+                if (i == 6 || i == 12) dl->AddLine(project(d,side),project(d,side*0.68f),color,2.f);
+            }
+        dl->PopClipRect();
+    }
+    const auto hint = towing ? fmt::format("挂车后视   {:.0f}°   {}", angle, angle >= 53.f ? "折叠风险 · 前进回正" : "I 俯视")
+                             : std::string("车尾后视    Z 常开");
+    Text(dl, EFont::Body, {a.x + Px(10), b.y + Px(4)}, ink, hint, 1.f);
 }

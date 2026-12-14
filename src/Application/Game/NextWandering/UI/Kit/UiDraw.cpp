@@ -27,6 +27,42 @@ namespace NextWandering::Ui
         }
     }
 
+    void Scrim(ImDrawList* dl, ImVec2 min, ImVec2 max, float feather, float alpha)
+    {
+        // Sample a smooth falloff on both axes. Four corner colours alone give
+        // diagonal seams where ImGui splits each gradient quad into triangles.
+        constexpr int steps = 5;
+        constexpr int count = steps * 2 + 2;
+        float offsets[count];
+        float weights[count];
+        for (int i = 0; i <= steps; ++i)
+        {
+            const float t = static_cast<float>(i) / steps;
+            offsets[i] = -(1.0f - t) * feather;
+            offsets[count - i - 1] = -offsets[i];
+            weights[i] = weights[count - i - 1] = t * t * (3.0f - 2.0f * t);
+        }
+        auto point = [&](int x, int y)
+        {
+            return ImVec2((x <= steps ? min.x : max.x) + offsets[x], (y <= steps ? min.y : max.y) + offsets[y]);
+        };
+        auto colour = [&](int x, int y) { return Alpha(Col::Plate, alpha * weights[x] * weights[y]); };
+        const ImVec2 lo = dl->GetClipRectMin();
+        const ImVec2 hi = dl->GetClipRectMax();
+        for (int y = 0; y < count - 1; ++y)
+        {
+            for (int x = 0; x < count - 1; ++x)
+            {
+                const ImVec2 p = point(x, y);
+                const ImVec2 q = point(x + 1, y + 1);
+                if (q.x > lo.x && q.y > lo.y && p.x < hi.x && p.y < hi.y)
+                {
+                    dl->AddRectFilledMultiColor(p, q, colour(x, y), colour(x + 1, y), colour(x + 1, y + 1), colour(x, y + 1));
+                }
+            }
+        }
+    }
+
     ImVec2 Measure(EFont role, std::string_view text, float sizeScale)
     {
         ImFont* font = Font(role);
@@ -44,9 +80,13 @@ namespace NextWandering::Ui
         const float size = Size(role) * sizeScale;
         if (shadow)
         {
-            const float o = std::max(1.0f, Px(1.2f));
-            dl->AddText(font, size, ImVec2(pos.x + o, pos.y + o), Alpha(Col::Shadow, alpha), text.data(),
-                        text.data() + text.size());
+            const float o = std::max(1.0f, std::round(Px(1.0f)));
+            const ImVec2 offsets[] = {{-o, 0}, {o, 0}, {0, -o}, {0, o}};
+            for (ImVec2 offset : offsets)
+            {
+                dl->AddText(font, size, ImVec2(pos.x + offset.x, pos.y + offset.y), Alpha(Col::Ink, alpha),
+                            text.data(), text.data() + text.size());
+            }
         }
         dl->AddText(font, size, pos, Alpha(colour, alpha), text.data(), text.data() + text.size());
         return font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.data(), text.data() + text.size()).x;
@@ -173,7 +213,7 @@ namespace NextWandering::Ui
         }
         for (const FKeyHintItem& item : items)
         {
-            x += KeyHint(dl, ImVec2(x, top), item.Key, item.Action, alpha, Col::TextDim) + Px(kKeyStripGap);
+            x += KeyHint(dl, ImVec2(x, top), item.Key, item.Action, alpha, backing ? Col::TextDim : Col::Secondary) + Px(kKeyStripGap);
         }
     }
 

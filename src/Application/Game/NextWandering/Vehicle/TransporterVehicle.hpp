@@ -35,6 +35,7 @@ namespace NextWandering
         float Brake = 0.0f;    // 0..1
         float Steer = 0.0f;    // -1 (left) .. +1 (right)
         bool Handbrake = false;
+        float HitchAngle = -1.f; // degrees, negative when uncoupled
     };
 
     // Pure transfer-case state machine (tested directly in Catch2 unit tests).
@@ -56,6 +57,18 @@ namespace NextWandering
         FNextVehicleInput BuildPhysicsInput(const FDriveInput& input, float forwardSpeed,
                                             bool hasFuel, bool& outEffectiveReverse,
                                             bool holdBrakeToStop = false) const;
+    };
+
+    // Variable payload on an existing body. Do not rebuild a live articulated joint.
+    struct FLoadTransfer
+    {
+        float AppliedKg = -1.f;
+        glm::vec3 LastVelocity{0.f};
+        glm::vec3 Accel{0.f};
+        bool Sampled = false;
+
+        void Tick(NextPhysics& physics, NextVehicleID id, float dt, float tare, glm::vec3 empty,
+                  FPayload payload, glm::vec3 pos, glm::quat rotation);
     };
 
     class FTransporterVehicle final
@@ -90,8 +103,18 @@ namespace NextWandering
         void Recover(NextPhysics* physics, const glm::vec3& groundPos, const glm::quat& rot);
         void Refuel(float liters);
         void SetFuel(float liters);
+        void SetDamage(float damage) { damage_ = damage; }
         // Bay occupancy 0..1: a loaded truck burns more fuel and ploughs deeper snow.
-        void SetCargoLoad(float load) { cargoLoad_ = load; }
+        void SetCargoLoad(float load, FPayload payload)
+        {
+            cargoLoad_ = load;
+            payload_ = payload;
+        }
+        float PayloadKg() const { return payload_.Kg; }
+        float MassKg() const { return setup_.Tare(config_.MassKg) + payload_.Kg; }
+        glm::vec3 LoadCenter() const { return payload_.Center(setup_.Tare(config_.MassKg), config_.CenterOfMassOffset); }
+        glm::vec3 BodyAcceleration() const { return glm::conjugate(bodyRot_) * transfer_.Accel; }
+        bool Overturned() const { return (bodyRot_ * glm::vec3(0, 1, 0)).y < 0.38f; }
         float CargoLoad() const { return cargoLoad_; }
 
         void SetGear(EGearMode gear);
@@ -143,7 +166,10 @@ namespace NextWandering
     private:
         void ApplyVisuals(NextPhysics* physics) const;
 
+        FPayload payload_;
+        FLoadTransfer transfer_;
         FTruckSetup setup_;
+        float damage_ = 0.f;
         bool active_ = false;
         uint32_t poseRevision_ = 0;
         int transporterIndex_ = -1;

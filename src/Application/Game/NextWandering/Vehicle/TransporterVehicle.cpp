@@ -774,6 +774,8 @@ namespace NextWandering
             nodes_.Chassis->SetTranslation(hullOffset);
             nodes_.Chassis->SetRotation(identity);
         }
+        for (const auto& part : nodes_.Accessories)
+            if (part) part->SetTranslation(hullOffset);
         if (nodes_.Saddle) nodes_.Saddle->SetTranslation(hullOffset);
         if (nodes_.FlintCore)
         {

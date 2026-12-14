@@ -35,6 +35,9 @@ namespace NextWandering
             {
                 out.FlintCore = node;
             }
+            else if (name == "we_aux_lamps") out.Accessories[0] = node;
+            else if (name == "we_aux_guard") out.Accessories[1] = node;
+            else if (name == "we_aux_rack") out.Accessories[2] = node;
             else if (name == "we_part_saddle") out.Saddle = node;
             else if (name == "we_part_bed_frame")
             {

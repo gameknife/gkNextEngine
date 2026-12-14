@@ -138,7 +138,8 @@ bool NextWanderingGameInstance::SaveWork(bool force)
         const auto& preset = garagePresets_[i];
         if (preset.Saved)
             car["preset"] = {{"heavy", preset.Setup.Heavy}, {"tires", preset.Setup.TireId()},
-                             {"bed", preset.Saddle ? "saddle" : preset.Flat ? "flat" : "framed"}};
+                             {"lamps", preset.Setup.Lamps}, {"guard", preset.Setup.Guard}, {"rack", preset.Setup.Rack},
+                             {"bed", preset.Setup.Bare ? "bare" : preset.Saddle ? "saddle" : preset.Flat ? "flat" : "framed"}};
     }
     nlohmann::json state = {{"book", book.Snapshot(fleetIds_)}, {"vehicles", vehicles},
                             {"active", fleetIds_.at(playerTruckIdx_)}, {"reportSeen", reportSeen_}};
@@ -193,10 +194,11 @@ bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
                 const auto& tires = saved.at("tires");
                 const auto& bed = saved.at("bed");
                 if (tires != "snow" && tires != "road" && tires != "studded") return false;
-                if (bed != "flat" && bed != "framed" && bed != "saddle") return false;
+                if (bed != "bare" && bed != "flat" && bed != "framed" && bed != "saddle") return false;
                 using Tire = NextWandering::ETire;
                 presets[i] = {{saved.at("heavy").get<bool>(), tires == "snow" ? Tire::Snow :
-                               tires == "studded" ? Tire::Studded : Tire::Road}, bed == "flat", bed == "saddle", true};
+                               tires == "studded" ? Tire::Studded : Tire::Road, bed == "bare",
+                               saved.value("lamps", false), saved.value("guard", false), saved.value("rack", false)}, bed == "flat", bed == "saddle", true};
             }
             fuel[i] = car.at("fuel").get<float>();
             if (!(fuel[i] >= 0 && fuel[i] <= std::max(50.0f, config_.Vehicle.FuelCapacityL))) return false;

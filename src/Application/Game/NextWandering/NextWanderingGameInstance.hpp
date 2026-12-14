@@ -147,6 +147,18 @@ private:
     float garagePitch_ = 0.34f;
     float garageZoom_ = 1.0f;
     std::string garageNotice_;
+    struct FDisplayPose
+    {
+        std::shared_ptr<Assets::Node> Root;
+        glm::vec3 Position;
+        glm::quat Rotation;
+        int Index;
+    };
+    std::vector<FDisplayPose> garagePoses_;
+    std::function<void()> restoreGarageLighting_;
+    void OpenGarage();
+    void ArrangeGarage();
+    void CloseGarage();
     void GarageAppearance(bool preview);
     void GarageKey(SDL_Keycode key);
     void DrawGarage();

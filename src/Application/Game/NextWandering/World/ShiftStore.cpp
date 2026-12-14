@@ -181,11 +181,12 @@ namespace NextWandering
         {
             if (fleet[i].empty()) continue;
             const int truck = static_cast<int>(i);
-            if (bedSwap_) beds[fleet[i]] = Saddle(truck) ? "saddle" : LegacyLoad(truck) ? "legacy" : Flatbed(truck) ? "flat" : "framed";
+            if (bedSwap_) beds[fleet[i]] = Setup(truck).Bare ? "bare" : Saddle(truck) ? "saddle" : LegacyLoad(truck) ? "legacy" : Flatbed(truck) ? "flat" : "framed";
             if (bedSwap_)
             {
                 const auto setup = Setup(truck);
-                setups[fleet[i]] = {{"engine", setup.Heavy ? "heavy" : "stock"}, {"tires", setup.TireId()}};
+                setups[fleet[i]] = {{"engine", setup.Heavy ? "heavy" : "stock"}, {"tires", setup.TireId()},
+                                    {"lamps", setup.Lamps}, {"guard", setup.Guard}, {"rack", setup.Rack}};
             }
             auto& bay = bays[fleet[i]] = SaveJson::array();
             if (Towing(truck)) continue; // the trailer owns these props
@@ -272,6 +273,9 @@ namespace NextWandering
                     auto& setup = next.setups_[i];
                     if (parts.at("engine") == "heavy") setup.Heavy = true;
                     else if (parts.at("engine") != "stock") return false;
+                    setup.Lamps = parts.value("lamps", false);
+                    setup.Guard = parts.value("guard", false);
+                    setup.Rack = parts.value("rack", false);
                     if (parts.at("tires") == "snow") setup.Tire = ETire::Snow;
                     else if (parts.at("tires") == "studded") setup.Tire = ETire::Studded;
                     else if (parts.at("tires") != "road") return false;
@@ -318,7 +322,9 @@ namespace NextWandering
                     const auto bed = oldSave ? std::string(used > 2 ? "legacy" : "framed")
                                              : data.at("beds").at(id).get<std::string>();
                     if (IsSemi(truck) && bed != "framed") return false;
-                    if (bed == "saddle" && !IsSemi(truck) && data.contains("semiTow") && bay.empty())
+                    if (bed == "bare" && bay.empty() && data.contains("setups"))
+                        next.setups_.at(truck).Bare = true;
+                    else if (bed == "saddle" && !IsSemi(truck) && data.contains("semiTow") && bay.empty())
                         next.beds_[truck] = EBed::Saddle;
                     else if (bed == "legacy" && !bay.empty()) next.beds_[truck] = EBed::Legacy;
                     else if (bed == "flat") next.beds_[truck] = EBed::Flat;

@@ -469,7 +469,7 @@ namespace NextWandering
             }
             if (pickup.Carrier < 0)
             {
-                pickup.NeedsFrame = (Flatbed(truck) || Saddle(truck)) && CargoType(task.Cargo)->Bulk;
+                pickup.NeedsFrame = (Setup(truck).Bare || Flatbed(truck) || Saddle(truck)) && CargoType(task.Cargo)->Bulk;
                 pickup.Site = pickup.NeedsFrame ? garageSite_ : task.From;
             }
         }
@@ -533,6 +533,7 @@ namespace NextWandering
 
     bool FHaulBook::FitSetup(int truck, bool flat, FTruckSetup setup, bool saddle)
     {
+        if (setup.Bare && (flat || saddle)) return false;
         if (IsSemi(truck) || Towing(truck) || (saddle && (semi_ < 0 || flat))) return false;
         if (!bedSwap_ || truck < 0 || !Bay(truck).empty()) return false;
         if (static_cast<size_t>(truck) >= beds_.size()) beds_.resize(truck + 1);
@@ -550,7 +551,7 @@ namespace NextWandering
 
     bool FHaulBook::Fits(int truck, const FCargoTypeDef& cargo) const
     {
-        return !LegacyLoad(truck) && !(cargo.Bulk && (Flatbed(truck) || Saddle(truck) || IsSemi(truck))) &&
+        return !Setup(truck).Bare && !LegacyLoad(truck) && !(cargo.Bulk && (Flatbed(truck) || Saddle(truck) || IsSemi(truck))) &&
                BayUsedSlots(truck) + CargoSlots(truck, cargo) <= BayCapacity(truck);
     }
 
@@ -692,6 +693,12 @@ namespace NextWandering
 
     FHaulResult FHaulBook::Interact(int truck, const std::string& siteId, bool dryRun)
     {
+        if (Setup(truck).Bare)
+        {
+            FHaulResult result{};
+            result.Message = "裸车架没有货位 · 请先安装货斗或牵引座";
+            return result;
+        }
         if (semi_ >= 0 && (IsSemi(truck) || (Saddle(truck) && !Towing(truck))))
         {
             FHaulResult result{};

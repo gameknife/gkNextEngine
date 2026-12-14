@@ -59,7 +59,7 @@ def verify(slot):
     assert [n for key, n in area["book"]["tasks"] if key[0] == "west_bridge"] == [1]
     assert area["book"]["bays"][area["active"]][0][1] == "girder"
     assert area["book"]["beds"][area["active"]] == "flat"
-    assert area["book"]["setups"][area["active"]] == {"engine": "heavy", "tires": "snow"}
+    assert area["book"]["setups"][area["active"]] == {"engine": "heavy", "tires": "snow", "lamps": False, "guard": False, "rack": False}
 
     run(slot, SCRIPTS / "nextwandering-save-read.agentscript.json")
     probe(slot, "nw-checkpoint-complete", [
@@ -103,7 +103,10 @@ def verify(slot):
 def verify_garage(slot):
     # Save a favorite without fitting it, then resume through the regular menu.
     writer = json.loads((SCRIPTS / "nextwandering-garage.agentscript.json").read_bytes())
-    end = next(i for i, step in enumerate(writer["steps"]) if step.get("code") == "ESCAPE")
+    favorite = next(i for i, step in enumerate(writer["steps"]) if step.get("code") == "p")
+    end = next(i for i, step in enumerate(writer["steps"]) if i > favorite and step.get("code") == "ESCAPE")
+    writer["steps"][favorite:favorite] = [dict(type="key", code=k) for k in ("6", "7", "8")]
+    end += 3
     writer["steps"] = writer["steps"][:end+1]
     writer["name"] = "nw-garage-write"
     path = slot / "nw-garage-write.agentscript.json"
@@ -113,13 +116,13 @@ def verify_garage(slot):
     file = slot / "shift.json"
     area = json.loads(file.read_bytes())["data"]["areas"]["surface"]
     lead = area["active"]
-    assert area["vehicles"][lead]["preset"] == {"heavy": True, "tires": "snow", "bed": "flat"}
+    assert area["vehicles"][lead]["preset"] == {"heavy": True, "tires": "snow", "bed": "flat", "lamps": True, "guard": True, "rack": True}
     assert area["book"]["beds"][lead] == "framed"
     assert all("preset" not in car for k, car in area["vehicles"].items() if k != lead)
     probe(slot, "nw-garage-read", [
         check("garagePreset", True), check("flatbed", False), check("heavyEngine", False),
         dict(type="key", code="k"), check("workshop", True), dict(type="key", code="l"),
-        check("frameVisible", False), check("tires", "road"), dict(type="key", code="RETURN"),
+        check("garageParts", 7), check("frameVisible", False), check("tires", "road"), dict(type="key", code="RETURN"),
         check("flatbed", True), check("heavyEngine", True), check("tires", "snow"),
     ])
     print("Verified garage preset identity and independent preview, cancellation and installation.")

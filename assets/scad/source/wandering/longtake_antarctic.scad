@@ -576,3 +576,5 @@ for (e = EARTH_PULL)
     ak(e[0], ep(e[1], e[2], e[3]), EARTH_C + e[4], fov = e[5], roll = e[6]);
 
 ak(78.0, ep(2.0, 90, 35400), EARTH_C + [-700, -650, 0], fov = 40, roll = -90, ease = "out");
+
+include <motor_pool.scad>

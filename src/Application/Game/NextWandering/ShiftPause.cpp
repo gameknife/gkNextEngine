@@ -15,7 +15,7 @@ bool NextWanderingGameInstance::CanPause() const
 void NextWanderingGameInstance::SetBreak(EBreak page)
 {
     if (break_ == page) return;
-    if (break_ == EBreak::Workshop) GarageAppearance(false);
+    if (break_ == EBreak::Workshop) CloseGarage();
     rescueSemi_ = -1;
     ClearInputState();
     auto* physics = GetEngine().GetPhysicsEngine();
@@ -81,6 +81,7 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
     {
     case Page::Menu:
         if (enter || key == SDLK_1) SetBreak(Page::None);
+        else if (key == SDLK_K && haul_.Book().BedSwapEnabled() && IsFleetTruck(HaulTruck())) OpenGarage();
         else if (key == SDLK_2) SetBreak(Page::Controls);
         else if (key == SDLK_3) SetBreak(Page::Settings);
         else if (key == SDLK_4 && workLive_) SetBreak(Page::Areas);
@@ -201,7 +202,7 @@ void NextWanderingGameInstance::DrawBreak()
         dl->AddRectFilled(a, b, hover ? Col::PlateRaised : IM_COL32(120, 150, 180, 19), Px(4));
         Keycap(dl, {left + Px(6), y + Px(13)}, key, 1, hover);
         Text(dl, EFont::Body, {left + Px(104), y + Px(13)}, hover ? accent : Col::Text, label, 1);
-        y += Px(60);
+        y += Px(break_ == Page::Menu ? 55 : 60);
     };
     const auto status = [&]() -> std::string
     {
@@ -224,6 +225,7 @@ void NextWanderingGameInstance::DrawBreak()
         heading("作业暂停");
         line(status());
         row(SDLK_RETURN, "Enter", "继续作业    /    Esc");
+        if (haul_.Book().BedSwapEnabled() && IsFleetTruck(HaulTruck())) row(SDLK_K, "K", "车库    /    改装与车队");
         row(SDLK_2, "2", "操作说明");
         row(SDLK_3, "3", "设置");
         if (workLive_) row(SDLK_4, "4", "选择工区");

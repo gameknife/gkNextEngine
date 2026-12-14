@@ -1443,6 +1443,29 @@ TEST_CASE("Truck equipment has surface tradeoffs and survives fleet reordering",
     CHECK(book.Flatbed(1));
 }
 
+TEST_CASE("Bare rails reject cargo and retain accessories by vehicle ID", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    auto book = MakeHaulBook();
+    book.EnableBedSwap();
+    FTruckSetup bare;
+    bare.Bare = bare.Lamps = bare.Guard = bare.Rack = true;
+    CHECK_FALSE(book.FitSetup(0, true, bare));
+    REQUIRE(book.FitSetup(0, false, bare));
+    CHECK(book.BayCapacity(0) == 0);
+    book.LoadBulk(0, "flint_bulk", "loader");
+    CHECK(book.Bay(0).empty());
+    CHECK_FALSE(book.Interact(0, "loader").Ok);
+    const auto saved = book.Snapshot({"lead", "spare"});
+    REQUIRE(book.Restore(saved, {"spare", "lead"}));
+    CHECK_FALSE(book.Setup(0).Bare);
+    const auto parts = book.Setup(1);
+    CHECK((parts.Bare && parts.Lamps && parts.Guard && parts.Rack));
+    REQUIRE(book.FitBed(1, false));
+    CHECK(book.BayCapacity(1) == 2);
+    CHECK(book.Setup(1).Rack);
+}
+
 TEST_CASE("Work beds retain cargo identity across fitting, partial deliveries and migration", "[Unit][NextWandering]")
 {
     const std::vector<std::string> ids{"lead", "spare"};

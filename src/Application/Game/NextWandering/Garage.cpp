@@ -2,14 +2,113 @@
 #include "Application/Game/NextWandering/NextWanderingGameInstance.hpp"
 #include "Application/Game/NextWandering/UI/Kit/UiDraw.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
+#include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Runtime/Engine.hpp"
 
 #include <SDL3/SDL.h>
 #include <glm/gtc/matrix_transform.hpp>
 
+namespace
+{
+    // Matches the isolated hangar in motor_pool.scad. Only render nodes enter this space.
+    const glm::vec3 garageOrigin(0, -350, 0);
+}
+
+void NextWanderingGameInstance::OpenGarage()
+{
+    const int truck = HaulTruck();
+    const auto& book = haul_.Book();
+    if (!IsFleetTruck(truck) || truck >= static_cast<int>(garagePresets_.size())) return;
+    garageTarget_ = truck;
+    garageFleet_ = false;
+    garageYaw_ = 0.96f;
+    garagePitch_ = 0.34f;
+    garageZoom_ = 1;
+    garageNotice_.clear();
+    previewFlat_ = book.Flatbed(truck);
+    previewSaddle_ = book.Saddle(truck);
+    previewSetup_ = book.Setup(truck);
+    SetBreak(EBreak::Workshop);
+
+    auto& scene = GetEngine().GetScene();
+    auto& air = scene.GetEnvSettings().Atmosphere;
+    // Dim outdoor headlamps for the indoor exposure without changing the work lights.
+    std::vector<std::pair<size_t, glm::vec4>> emission;
+    auto& materials = scene.Materials();
+    for (size_t i = 0; i < materials.size(); ++i)
+    {
+        auto& m = materials[i].gpuMaterial_;
+        if (m.MaterialModel != Assets::Material::Enum::DiffuseLight || materials[i].name_.starts_with("NW Runtime")) continue;
+        emission.emplace_back(i, m.Diffuse);
+        m.Diffuse = glm::vec4(glm::vec3(m.Diffuse) * 0.29f, m.Diffuse.w);
+    }
+    scene.MarkMaterialsDirty();
+    restoreGarageLighting_ = [this, lights = scene.Lights(), fog = air.FogDensity, snow = snowfall_.Strength,
+                              emission = std::move(emission)]()
+    {
+        auto& world = GetEngine().GetScene();
+        world.Lights() = lights;
+        for (const auto& [index, value] : emission) world.Materials()[index].gpuMaterial_.Diffuse = value;
+        world.MarkMaterialsDirty();
+        world.GetEnvSettings().Atmosphere.FogDensity = fog;
+        snowfall_.Strength = snow;
+    };
+    air.FogDensity = 0;
+    snowfall_.Strength = 0;
+    runtimeLights_.LightGarage(scene, garageOrigin);
+    for (int i = 0; i < static_cast<int>(convoy_.Count()) + (book.Semi() >= 0 ? 2 : 0); ++i)
+    {
+        if (!book.IsSemi(i) && !IsFleetTruck(i)) continue;
+        const auto& root = book.IsSemi(i) ? levelIndex_.Semi[i - book.Semi()].Root : convoy_.GetTransporter(i)->Root;
+        if (root) garagePoses_.push_back({root, root->Translation(), root->Rotation(), i});
+    }
+    ArrangeGarage();
+}
+
+void NextWanderingGameInstance::ArrangeGarage()
+{
+    const auto& book = haul_.Book();
+    int slot = 0;
+    for (const auto& pose : garagePoses_)
+    {
+        const int i = pose.Index;
+        const bool semi = book.IsSemi(i);
+        glm::vec3 bay(0);
+        if (i != garageTarget_)
+        {
+            if (semi) bay = glm::vec3(11 * (i == book.Semi() ? -1 : 1), 0, -24);
+            else
+            {
+                bay = glm::vec3((slot % 2 ? 1 : -1) * (8 + 15 * (slot / 2)), 0, -15);
+                ++slot;
+            }
+        }
+        if (semi) bay += glm::vec3(-2.05f - 1.35f * (i - book.Semi()), 1.84f, 0);
+        else if (const auto& hull = convoy_.GetTransporter(i)->Chassis) bay -= hull->Translation();
+        pose.Root->SetTranslation(garageOrigin + bay);
+        pose.Root->SetRotation(glm::quat(1, 0, 0, 0));
+        pose.Root->RecalcTransform(true);
+    }
+    GetEngine().GetScene().MarkDirty();
+}
+
+void NextWanderingGameInstance::CloseGarage()
+{
+    for (const auto& pose : garagePoses_)
+    {
+        pose.Root->SetTranslation(pose.Position);
+        pose.Root->SetRotation(pose.Rotation);
+        pose.Root->RecalcTransform(true);
+    }
+    garagePoses_.clear();
+    if (restoreGarageLighting_) restoreGarageLighting_();
+    restoreGarageLighting_ = {};
+    GarageAppearance(false);
+}
+
 void NextWanderingGameInstance::GarageAppearance(bool preview)
 {
-    const int truck = ActiveTruck();
+    const int truck = HaulTruck();
     const auto& book = haul_.Book();
     haul_.SetTruckAppearance(truck, preview ? previewFlat_ : book.Flatbed(truck),
                              preview ? previewSaddle_ : book.Saddle(truck), preview ? previewSetup_ : book.Setup(truck),
@@ -22,32 +121,18 @@ NextWandering::FCameraSample NextWanderingGameInstance::GarageCamera() const
     const int target = garageTarget_;
     const auto& book = haul_.Book();
     const auto up = glm::vec3(0, 1, 0);
-    auto center = vehicle_.RenderBodyPosition() + up * 0.20f;
-    auto rot = vehicle_.RenderBodyRotation();
-    float radius = 17.8f;
-    if (book.IsSemi(target))
-    {
-        const int i = target - book.Semi();
-        const auto& semi = semis_[i];
-        center = semi.Pos + semi.Rot * glm::vec3(2.05f + 1.35f * i, 0.2f, 0);
-        rot = semi.Rot;
-        radius = 17 + 3 * i;
-    }
-    else if (target != ActiveTruck())
-    {
-        const auto pose = convoy_.CurrentPose(target);
-        center = pose.Position + up * 1.65f;
-        rot = pose.Rotation;
-    }
-    const auto axis = rot * glm::vec3(1, 0, 0);
-    const float yaw = std::atan2(axis.z, axis.x) + garageYaw_;
+    const auto center = garageOrigin + up * 1.8f;
+    const float radius = book.IsSemi(target) ? 18.f + 3.f * (target - book.Semi()) : 18.5f;
+    const float yaw = garageYaw_;
     const auto side = glm::vec3(std::cos(yaw), 0, std::sin(yaw));
     const auto right = glm::cross(up, side);
     NextWandering::FCameraSample camera;
     camera.FovDeg = 40;
-    camera.FocalDistance = radius * garageZoom_;
+    // Keep the camera inside the hangar and below the overhead hoist.
+    camera.FocalDistance = std::min(radius * garageZoom_, 29.0f);
+    const float pitch = std::min(side.z < -0.4f ? std::max(garagePitch_, 0.27f) : garagePitch_, std::asin(std::min(1.f, 14.f / camera.FocalDistance)));
     const auto aim = center - right * (0.157f * camera.FocalDistance);
-    camera.Position = aim + camera.FocalDistance * (side * std::cos(garagePitch_) + up * std::sin(garagePitch_));
+    camera.Position = aim + camera.FocalDistance * (side * std::cos(pitch) + up * std::sin(pitch));
     camera.Rotation = glm::normalize(glm::quat_cast(glm::inverse(glm::lookAtRH(camera.Position, aim, up))));
     return camera;
 }
@@ -56,7 +141,7 @@ void NextWanderingGameInstance::GarageKey(SDL_Keycode key)
 {
     using Page = EBreak;
     const bool enter = key == SDLK_RETURN || key == SDLK_KP_ENTER;
-    const int active = ActiveTruck();
+    const int active = HaulTruck();
     auto& ledger = haul_.Book();
     garageNotice_.clear();
     if (key == SDLK_ESCAPE)
@@ -68,6 +153,7 @@ void NextWanderingGameInstance::GarageKey(SDL_Keycode key)
     {
         garageFleet_ = !garageFleet_;
         garageTarget_ = active;
+        ArrangeGarage();
         GarageAppearance(!garageFleet_);
         return;
     }
@@ -93,6 +179,7 @@ void NextWanderingGameInstance::GarageKey(SDL_Keycode key)
                 garageTarget_ = (garageTarget_ + count + (key == SDLK_UP ? -1 : 1)) % count;
             }
             while (!ledger.IsSemi(garageTarget_) && !IsFleetTruck(garageTarget_));
+            ArrangeGarage();
         }
         if (!enter)
             return;
@@ -110,7 +197,7 @@ void NextWanderingGameInstance::GarageKey(SDL_Keycode key)
         else
         {
             DriveTruckFromMap(garageTarget_);
-            if (ActiveTruck() == garageTarget_)
+            if (HaulTruck() == garageTarget_)
                 Checkpoint();
         }
         return;
@@ -143,19 +230,30 @@ void NextWanderingGameInstance::GarageKey(SDL_Keycode key)
     }
     else if (key == SDLK_1 || key == SDLK_LEFT)
     {
+        previewSetup_.Bare = false;
         previewFlat_ = false;
         previewSaddle_ = false;
     }
     else if (key == SDLK_2 || key == SDLK_RIGHT)
     {
+        previewSetup_.Bare = false;
         previewFlat_ = true;
         previewSaddle_ = false;
     }
     else if (key == SDLK_5 && haul_.Book().Semi() >= 0)
     {
+        previewSetup_.Bare = false;
         previewFlat_ = false;
         previewSaddle_ = true;
     }
+    else if (key == SDLK_0)
+    {
+        previewFlat_ = previewSaddle_ = false;
+        previewSetup_.Bare = true;
+    }
+    else if (key == SDLK_6) previewSetup_.Lamps = !previewSetup_.Lamps;
+    else if (key == SDLK_7) previewSetup_.Guard = !previewSetup_.Guard;
+    else if (key == SDLK_8) previewSetup_.Rack = !previewSetup_.Rack;
     else if (key == SDLK_3)
         previewSetup_.Heavy = !previewSetup_.Heavy;
     else if (key == SDLK_4)
@@ -169,10 +267,18 @@ void NextWanderingGameInstance::GarageKey(SDL_Keycode key)
     {
         const int truck = active;
         auto& book = ledger;
+        if (ActiveTruck() == truck && std::abs(vehicle_.ForwardSpeedMs()) > 0.5f)
+        {
+            garageNotice_ = "请先停车再安装";
+            return;
+        }
         if (!book.BedSwapEnabled() || truck < 0 || !book.Bay(truck).empty() || book.Towing(truck) ||
             (previewSaddle_ && book.Semi() < 0))
+        {
+            garageNotice_ = "请先卸货并摘挂再安装";
             return;
-        if (!vehicle_.Refit(GetEngine().GetPhysicsEngine(), previewSetup_))
+        }
+        if (ActiveTruck() == truck && !vehicle_.Refit(GetEngine().GetPhysicsEngine(), previewSetup_))
         {
             SetBreak(Page::None);
             PushToast("改装失败 · 保留原配置");
@@ -180,7 +286,7 @@ void NextWanderingGameInstance::GarageKey(SDL_Keycode key)
         }
         if (!book.FitSetup(truck, previewFlat_, previewSetup_, previewSaddle_))
         {
-            vehicle_.Refit(GetEngine().GetPhysicsEngine(), book.Setup(truck));
+            if (ActiveTruck() == truck) vehicle_.Refit(GetEngine().GetPhysicsEngine(), book.Setup(truck));
             garageNotice_ = "当前车辆无法安装此方案";
             return;
         }
@@ -209,7 +315,7 @@ void NextWanderingGameInstance::DrawGarage()
     BeginFrame(vp);
     auto* dl = ImGui::GetForegroundDrawList();
     const auto& book = haul_.Book();
-    const int truck = ActiveTruck();
+    const int truck = HaulTruck();
     const auto current = book.Setup(truck);
     const auto& preset = garagePresets_[truck];
     const float left = vp->Pos.x;
@@ -258,6 +364,7 @@ void NextWanderingGameInstance::DrawGarage()
     const bool trailer = book.IsSemi(garageTarget_);
     const auto code = TruckCode(garageTarget_);
     const auto detail = garageFleet_ ? (trailer ? "半挂" : book.BedName(garageTarget_))
+        : previewSetup_.Bare         ? "裸车架"
         : previewSaddle_             ? "牵引座"
         : previewFlat_               ? "平板斗"
                                      : "带框斗";
@@ -279,7 +386,10 @@ void NextWanderingGameInstance::DrawGarage()
             const ImVec2 a{x, pos}, b{edge, pos + 52 * unit};
             const bool hover = ImGui::IsMouseHoveringRect(a, b, false);
             if (hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            {
                 garageTarget_ = i;
+                ArrangeGarage();
+            }
             Plate(dl, a, b, 1,
                   FPlateStyle{.Fill = hover || selected ? Col::PlateRaised : Col::Plate,
                               .Outline = selected ? Col::Amber : Col::Hairline,
@@ -295,7 +405,7 @@ void NextWanderingGameInstance::DrawGarage()
         }
         const int id = garageTarget_;
         const auto pos = trailer ? semis_[id - book.Semi()].Pos
-            : id == truck        ? vehicle_.GroundPosition()
+            : id == ActiveTruck() ? vehicle_.GroundPosition()
                                  : convoy_.CurrentPose(id).Position;
         const auto* site = haul_.SiteAt(pos);
         const auto where = site ? book.SiteName(site->Id) : fmt::format("工区坐标  {:.0f}, {:.0f}", pos.x, -pos.z);
@@ -304,7 +414,7 @@ void NextWanderingGameInstance::DrawGarage()
         label(EFont::Body, x, y(761), Col::Nav,
               trailer ? "地图定位后，驾驶牵引车到场接挂"
                       : fmt::format("{}   /   {}    ·    {:.0f} L", setup.EngineName(), setup.TireName(),
-                                    id == truck              ? vehicle_.FuelLiters()
+                                    id == ActiveTruck()      ? vehicle_.FuelLiters()
                                         : truckFuel_[id] < 0 ? vehicle_.FuelCapacity()
                                                              : truckFuel_[id]),
               span);
@@ -315,17 +425,21 @@ void NextWanderingGameInstance::DrawGarage()
     }
     else
     {
-        label(EFont::Body, x, y(198), Col::TextDim, "货台    /    三选一", span);
-        button(x, y(234), span, 55 * unit, SDLK_1, "1", "带框斗     2 格    可装散料",
-               !previewFlat_ && !previewSaddle_);
-        button(x, y(296), span, 55 * unit, SDLK_2, "2", "平板斗     2 格    轻量", previewFlat_);
+        const float half = (span - Px(10)) * 0.5f;
+        const float col = edge - half;
+        label(EFont::Body, x, y(191), Col::TextDim, "货台    /    选择一种", span);
+        button(x, y(222), half, 49 * unit, SDLK_1, "1", "带框斗  2 格", !previewFlat_ && !previewSaddle_ && !previewSetup_.Bare);
+        button(col, y(222), half, 49 * unit, SDLK_2, "2", "平板斗  2 格", previewFlat_);
         if (book.Semi() >= 0)
-            button(x, y(358), span, 55 * unit, SDLK_5, "5", "牵引座     接挂后 4 / 5 格", previewSaddle_);
-        label(EFont::Body, x, y(444), Col::TextDim, "动力与轮胎    /    点击切换", span);
-        button(x, y(480), span, 55 * unit, SDLK_3, "3", fmt::format("引擎     {}", previewSetup_.EngineName()),
-               current.Heavy != previewSetup_.Heavy);
-        button(x, y(542), span, 55 * unit, SDLK_4, "4", fmt::format("轮胎     {}", previewSetup_.TireName()),
-               current.Tire != previewSetup_.Tire);
+            button(x, y(279), half, 49 * unit, SDLK_5, "5", "牵引座", previewSaddle_);
+        button(col, y(279), half, 49 * unit, SDLK_0, "0", "裸车架", previewSetup_.Bare);
+        label(EFont::Body, x, y(352), Col::TextDim, "动力与轮胎", span);
+        button(x, y(384), half, 50 * unit, SDLK_3, "3", previewSetup_.EngineName(), current.Heavy != previewSetup_.Heavy);
+        button(col, y(384), half, 50 * unit, SDLK_4, "4", previewSetup_.TireName(), current.Tire != previewSetup_.Tire);
+        label(EFont::Body, x, y(457), Col::TextDim, "外部装备    /    点击装卸", span);
+        button(x, y(489), half, 49 * unit, SDLK_6, "6", "雾灯组", previewSetup_.Lamps);
+        button(col, y(489), half, 49 * unit, SDLK_7, "7", "防撞梁", previewSetup_.Guard);
+        button(x, y(546), span, 49 * unit, SDLK_8, "8", "车顶救援装备架", previewSetup_.Rack);
         label(EFont::Body, x, y(628), Col::TextDim, "性能对比       已装   /   预览", span);
         auto meter = [&](float v, const char* name, float from, float to, bool lower = false)
         {
@@ -382,7 +496,7 @@ void NextWanderingGameInstance::DrawGarage()
             slots += (cargo->Bulk ? 2 : cargo->Slots) * remaining;
             bulk |= cargo->Bulk;
         }
-        const auto trips = bulk && (previewSaddle_ || previewFlat_) ? std::string("散料需要带框斗")
+        const auto trips = previewSetup_.Bare ? std::string("裸车架不能装货或牵引") : bulk && (previewSaddle_ || previewFlat_) ? std::string("散料需要带框斗")
             : previewSaddle_ ? fmt::format("短挂 {} 趟    长挂 {} 趟", (slots + 3) / 4, (slots + 4) / 5)
                              : fmt::format("至少 {} 趟", (slots + 1) / 2);
         note = fmt::format("{}    /    剩余 {} 格    ·    {}", contract.Title, slots, trips);
@@ -398,8 +512,8 @@ void NextWanderingGameInstance::DrawGarage()
     if (io.MousePos.x > left + width && io.MousePos.y < foot - 80 * unit &&
         (ImGui::IsMouseDragging(ImGuiMouseButton_Left) || ImGui::IsMouseDragging(ImGuiMouseButton_Right)))
     {
-        garageYaw_ -= io.MouseDelta.x * 0.008f;
-        garagePitch_ = std::clamp(garagePitch_ + io.MouseDelta.y * 0.005f, 0.08f, 1.34f);
+        garageYaw_ += io.MouseDelta.x * 0.008f;
+        garagePitch_ = std::clamp(garagePitch_ - io.MouseDelta.y * 0.005f, 0.08f, 1.34f);
     }
     if (action)
         GarageKey(action);

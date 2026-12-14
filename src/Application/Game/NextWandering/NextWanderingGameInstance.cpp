@@ -219,7 +219,8 @@ namespace
 
     bool IsNoCollisionModule(const std::string& name)
     {
-        return name == "nw_semi" || name == "nw_semi_wheel" || name == "nw_legs" || name == "we_part_saddle" ||
+        return name == "nw_motor_pool" || name == "we_aux_lamps" || name == "we_aux_guard" ||
+               name == "we_aux_rack" || name == "nw_semi" || name == "nw_semi_wheel" || name == "nw_legs" || name == "we_part_saddle" ||
                name == "we_veh_transport" || name == "we_part_chassis" || name == "we_part_flint_core" ||
                name == "we_part_ice_studs" || name == "we_part_snow_lugs" ||
                name == "we_part_bed_frame" || name == "we_part_wheel" || name == "we_part_plume" || name == "we_mega_engine" ||
@@ -619,6 +620,16 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     {
         const auto* rig = convoy_.GetTransporter(HaulTruck());
         return rig && rig->Saddle && HasVisibleMesh(*rig->Saddle);
+    });
+    reg.Add("bareFrame", [this]() { return haul_.Book().Setup(HaulTruck()).Bare; });
+    reg.Add("garageParts", [this]()
+    {
+        const auto* rig = convoy_.GetTransporter(HaulTruck());
+        int mask = 0;
+        if (rig)
+            for (const auto& part : rig->Accessories)
+                mask = mask * 2 + (part && HasVisibleMesh(*part));
+        return static_cast<int64_t>(mask);
     });
     reg.Add("garageFleet", [this]() { return break_ == EBreak::Workshop && garageFleet_; });
     reg.Add("garageTarget", [this]() { return static_cast<int64_t>(garageTarget_); });
@@ -3026,16 +3037,7 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             else if (!haul_.Book().Bay(ActiveTruck()).empty()) PushToast("先交货或回原站按 U 退货");
             else
             {
-                garageTarget_ = ActiveTruck();
-                garageFleet_ = false;
-                garageYaw_ = 0.96f;
-                garagePitch_ = 0.34f;
-                garageZoom_ = 1.0f;
-                garageNotice_.clear();
-                previewFlat_ = haul_.Book().Flatbed(ActiveTruck());
-                previewSaddle_ = haul_.Book().Saddle(ActiveTruck());
-                previewSetup_ = haul_.Book().Setup(ActiveTruck());
-                SetBreak(EBreak::Workshop);
+                OpenGarage();
             }
             return true;
         }

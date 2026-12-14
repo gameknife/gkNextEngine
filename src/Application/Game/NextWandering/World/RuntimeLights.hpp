@@ -30,6 +30,7 @@ namespace NextWandering
 
         void ReserveSlots(std::vector<Assets::FMaterial>& materials, std::vector<Assets::LightObject>& lights);
         void Reset();
+        void LightGarage(Assets::Scene& scene, glm::vec3 origin) const;
 
         void Update(Assets::Scene& scene,
                     const FLevelIndex& levelIndex,

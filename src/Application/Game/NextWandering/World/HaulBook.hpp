@@ -168,17 +168,18 @@ namespace NextWandering
         {
             if (!bedSwap_) return "货舱";
             if (Towing(truck) || IsSemi(truck)) return "半挂";
+            if (Setup(truck).Bare) return "裸车架";
             if (Saddle(truck)) return "牵引";
             return LegacyLoad(truck) ? "旧斗" : Flatbed(truck) ? "平板" : "带框";
         }
         bool LegacyLoad(int truck) const;
         FTruckSetup Setup(int truck) const;
         bool FitSetup(int truck, bool flat, FTruckSetup setup, bool saddle = false);
-        bool FitBed(int truck, bool flat) { return FitSetup(truck, flat, Setup(truck)); }
+        bool FitBed(int truck, bool flat) { auto setup = Setup(truck); setup.Bare = false; return FitSetup(truck, flat, setup); }
         int BayCapacity(int truck) const
         {
             if (IsSemi(Carrier(truck))) return 4 + Carrier(truck) - semi_;
-            if (Saddle(truck)) return 0;
+            if (Setup(truck).Bare || Saddle(truck)) return 0;
             return bedSwap_ && !LegacyLoad(truck) ? 2 : bayCapacity_;
         }
         int CargoSlots(int truck, const FCargoTypeDef& cargo) const;

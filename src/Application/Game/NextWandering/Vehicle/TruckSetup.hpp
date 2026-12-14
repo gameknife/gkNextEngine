@@ -10,6 +10,10 @@ namespace NextWandering
     {
         bool Heavy = false;
         ETire Tire = ETire::Road;
+        bool Bare = false;
+        bool Lamps = false;
+        bool Guard = false;
+        bool Rack = false;
 
         const char* EngineName() const { return Heavy ? "重载低转" : "原厂"; }
         const char* TireName() const { return Tire == ETire::Snow ? "深雪胎" : Tire == ETire::Studded ? "冰钉胎" : "公路胎"; }

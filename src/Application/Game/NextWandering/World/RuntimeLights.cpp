@@ -110,6 +110,21 @@ namespace NextWandering
         reserved_ = true;
     }
 
+    void FRuntimeLights::LightGarage(Assets::Scene& scene, glm::vec3 origin) const
+    {
+        auto& lights = scene.Lights();
+        if (!reserved_ || lights.size() < baseLightIndex_ + kTotalSlots) return;
+        // Borrow the outdoor slots while simulation is paused. Warm key, cool fill and rear service bays.
+        size_t slot = baseLightIndex_;
+        for (float x : {-6.f, 0.f, 6.f})
+        {
+            lights[slot++] = MakePointLight(origin + glm::vec3(x, 9, 4), headlightMatIdx_);
+            lights[slot++] = MakePointLight(origin + glm::vec3(x, 7, -4), mastMatIdx_);
+        }
+        for (float x : {-18.f, -9.f, 0.f, 9.f, 18.f})
+            lights[slot++] = MakePointLight(origin + glm::vec3(x, 7, -12), mastMatIdx_);
+    }
+
     void FRuntimeLights::Update(Assets::Scene& scene,
                                 const FLevelIndex& levelIndex,
                                 const glm::vec3& cameraWorldPos,

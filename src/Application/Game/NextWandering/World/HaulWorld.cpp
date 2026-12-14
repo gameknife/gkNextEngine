@@ -546,10 +546,13 @@ namespace NextWandering
     {
         if (truck < 0 || truck >= static_cast<int>(trucks_.size())) return;
         auto& rig = trucks_[truck];
+        const bool show[] = {setup.Lamps, setup.Guard, setup.Rack};
+        for (size_t i = 0; i < rig.Accessories.size(); ++i)
+            if (rig.Accessories[i]) Assets::NodeUtils::SetVisibleRecursive(rig.Accessories[i], groundVisible && show[i]);
         if (rig.Saddle)
         {
             Assets::NodeUtils::SetVisibleRecursive(rig.Saddle, groundVisible && saddle);
-            Assets::NodeUtils::SetVisibleRecursive(rig.FlintCore, groundVisible && !saddle);
+            Assets::NodeUtils::SetVisibleRecursive(rig.FlintCore, groundVisible && !saddle && !setup.Bare);
         }
         for (const auto& node : rig.IceStuds)
             Assets::NodeUtils::SetVisibleRecursive(node, groundVisible && setup.Tire == ETire::Studded);
@@ -564,7 +567,7 @@ namespace NextWandering
             }
         }
         if (rig.BedFrame)
-            Assets::NodeUtils::SetVisibleRecursive(rig.BedFrame, groundVisible && !saddle && !flat);
+            Assets::NodeUtils::SetVisibleRecursive(rig.BedFrame, groundVisible && !saddle && !setup.Bare && !flat);
         if (rig.OreLoad && book_.Bay(truck).empty()) Assets::NodeUtils::SetVisibleRecursive(rig.OreLoad, false);
         if (rig.Root) rig.Root->RecalcTransform(true);
     }

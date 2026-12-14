@@ -729,6 +729,8 @@ module we_part_flint_core(collision = "none")
     // 共用承载板和两侧系固轨，围板与散料独立显隐。
     gk_flatten()
     {
+        we_m_plate(we_ARMORD(), s = 2.6, chip = 0.08, frost = 0.08, seed = 61)
+            translate([-1.95, 0, 1.48]) we_boxc([6.45, 3.30, 0.24]);
         we_m_plate([0.21, 0.22, 0.23], s = 2.2, rows = 3, cols = 2, chip = 0.07, frost = 0.12, seed = 31)
             translate([-2.05, 0, 1.62]) we_boxc([5.60, 2.75, 0.34]);
         for (sy = [-1, 1])
@@ -998,11 +1000,23 @@ module we_cn_cab()
 // 大梁、悬挂、桥壳、油箱、管线、挡泥板（底盘铁件：油污、锈皮）
 module we_cn_frame()
 {
-    // 主大梁纵梁 + 后部平板车架与侧边防撞裙梁
+    // 独立纵梁与铆接横梁，承载板随货台拆装
     we_m_plate(we_ARMORD(), s = 2.6, rows = 2, cols = 3, chip = 0.08, frost = 0.08, seed = 61)
     {
-        translate([0.0, 0, 1.18]) we_boxc([10.9, 2.25, 0.56]);
-        translate([-1.95, 0, 1.48]) we_boxc([6.45, 3.30, 0.24]);
+        translate([3.05, 0, 1.18]) we_boxc([4.8, 2.25, 0.56]);
+        for (s = [-1, 1])
+        {
+            translate([-2.36,s*1.03,1.18]) we_boxc([6.10,0.19,0.49]);
+            for (z = [0.94,1.42]) translate([-2.36,s*1.03,z]) we_boxc([6.10,0.36,0.08]);
+        }
+        for (x = [-5.0,-2.70,-0.15])
+            translate([x,0,1.16]) we_boxc([0.24,1.93,0.38]);
+    }
+    we_m_chrome()
+    {
+        for (x = [-5.0,-2.70,-0.15], s = [-1,1], dx = [-0.08,0.08])
+            translate([x+dx,s*0.96,1.46]) cylinder(r=0.045,h=0.035,$fn=6);
+        translate([-2.30,0.18,0.85]) rotate([0,90,0]) cylinder(r=0.085,h=5.6,center=true,$fn=10);
     }
     we_m_grime([0.15, 0.15, 0.16], s = 1.4)
     {
@@ -1254,7 +1268,13 @@ module we_veh_transport(id = "cn171_373", slot = 0, speed = 6.2, fleet = true, c
 {
     we_part_chassis(collision = "none");
     we_part_flint_core(collision = "none");
-    if (equipment) we_part_saddle(collision = "none");
+    if (equipment)
+    {
+        we_part_saddle(collision = "none");
+        we_aux_lamps();
+        we_aux_guard();
+        we_aux_rack();
+    }
     // 4 轴 8 轮，轮心 z = 0.85 -> 底面 z = 0.0
     for (ax = [3.80, 1.55, -1.55, -3.80])
     {
@@ -5915,5 +5935,67 @@ module we_part_saddle(collision = "none")
         we_m_paint(we_HAZARD())
             for (s = [-1,1], x = [-3.94,-3.51,-3.08])
                 translate([x,s*0.90,1.68]) we_boxc([0.22,0.05,0.13]);
+    }
+}
+
+// Optional bolt-on kits. Mounting origins match we_part_chassis.
+module we_aux_lamps(collision = "none")
+{
+    gk_flatten()
+    {
+        we_m_metal([0.12,0.14,0.17],r=0.35)
+        {
+            translate([4.34,0,4.11]) we_boxc([0.16,3.02,0.11]);
+            for (s=[-1,1]) translate([4.34,s*1.33,3.94]) we_boxc([0.15,0.13,0.4]);
+        }
+        for (y=[-1.19,-0.72,-0.25,0.25,0.72,1.19])
+        {
+            we_m_metal([0.2,0.22,0.23],r=0.3)
+                translate([4.22,y,4.33]) rotate([0,90,0]) cylinder(r=0.226,h=0.3,$fn=16);
+            we_m_emit([1,0.39,0.055],e=15)
+                translate([4.52,y,4.33]) rotate([0,90,0]) cylinder(r=0.182,h=0.02,$fn=16);
+        }
+    }
+}
+
+module we_aux_guard(collision = "none")
+{
+    gk_flatten()
+    {
+        we_m_plate([0.12,0.15,0.17],s=1.4,chip=0.14,frost=0.03)
+        {
+            for (s=[-1,1])
+            {
+                translate([6.03,s*0.65,1.02]) we_boxc([0.64,0.22,0.27]);
+                translate([6.28,s*0.65,1.66]) rotate([0,-9,0]) we_boxc([0.23,0.18,1.68]);
+                translate([6.26,s*1.76,1.52]) we_boxc([0.17,0.16,0.95]);
+            }
+            for (z=[1.04,1.93,2.35])
+                translate([6.26,0,z]) rotate([90,0,0]) cylinder(r=0.084,h=z>2?1.42:3.64,center=true,$fn=10);
+        }
+        we_m_paint(we_HAZARD())
+            for (s=[-1,1],z=[1.2,1.52,1.84]) translate([6.26,s*1.76,z]) we_boxc([0.19,0.18,0.13]);
+    }
+}
+
+module we_aux_rack(collision = "none")
+{
+    gk_flatten()
+    {
+        we_m_metal([0.13,0.16,0.17],r=0.42)
+        {
+            for (x=[2.65,3.8]) translate([x,0,3.99]) we_boxc([0.12,3.05,0.12]);
+            translate([3.22,0,4.08]) we_boxc([1.42,3.11,0.09]);
+            for (s=[-1,1]) translate([3.22,s*1.51,4.21]) we_boxc([1.42,0.10,0.23]);
+        }
+        for (s=[-1,1])
+        {
+            we_m_plate([0.73,0.18,0.04],s=0.8,chip=0.06,frost=0.06)
+                translate([3.22,s*0.69,4.39]) gk_round_box([1.27,1.28,0.52],r=0.08,segs=2);
+            we_m_paint([0.11,0.12,0.12])
+                for (x=[2.84,3.59]) translate([x,s*0.69,4.39]) we_boxc([0.09,1.33,0.56]);
+            we_m_paint([0.89,0.91,0.88])
+                for (a=[0,90]) translate([3.22,s*0.69,4.66]) rotate([0,0,a]) we_boxc([0.13,0.5,0.02]);
+        }
     }
 }

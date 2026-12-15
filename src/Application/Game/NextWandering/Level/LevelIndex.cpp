@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace NextWandering
 {
@@ -221,6 +222,38 @@ namespace NextWandering
                     idx.Sites.push_back(std::move(site));
                 }
             }
+            else if (name == "nw_trail_line")
+            {
+                // nw_trail flattens its [[x, y], ...] path into "xy=x0,y0,x1,y1,..." (SCAD local, metres).
+                std::vector<glm::vec2> controls;
+                const std::string xy = Assets::Scad::MetadataString(meta, "xy", "");
+                std::vector<float> values;
+                for (size_t begin = 0; begin < xy.size();)
+                {
+                    const size_t end = std::min(xy.find(',', begin), xy.size());
+                    values.push_back(std::strtof(xy.substr(begin, end - begin).c_str(), nullptr));
+                    begin = end + 1;
+                }
+                for (size_t i = 0; i + 1 < values.size(); i += 2)
+                {
+                    const glm::vec4 world = node->WorldTransform() * glm::vec4(values[i], 0.0f, -values[i + 1], 1.0f);
+                    controls.emplace_back(world.x, world.z);
+                }
+                FTrailPath trail{};
+                trail.Gauge = static_cast<float>(Assets::Scad::MetadataNumber(meta, "gauge", trail.Gauge));
+                trail.Wheel = static_cast<float>(Assets::Scad::MetadataNumber(meta, "wheel", trail.Wheel));
+                trail.Age = static_cast<float>(Assets::Scad::MetadataNumber(meta, "age", trail.Age));
+                trail.Firm = Assets::Scad::MetadataBool(meta, "firm", trail.Firm);
+                trail.Points = FTrailPath::Smooth(controls, 0.45f);
+                if (trail.Points.size() >= 2)
+                {
+                    idx.Trails.push_back(std::move(trail));
+                }
+                else
+                {
+                    SPDLOG_WARN("[NextWandering] nw_trail needs at least two path points, got '{}'", xy);
+                }
+            }
             else if (name == "nw_cargo")
             {
                 FCargoNode cargo{};
@@ -406,6 +439,16 @@ namespace NextWandering
             {
                 idx.GroundStageNodes.push_back(node);
             }
+        }
+
+        auto lanes = std::make_shared<FTrailLanes>();
+        for (const FTrailPath& trail : idx.Trails)
+        {
+            lanes->Add(trail);
+        }
+        if (!lanes->Empty())
+        {
+            idx.TrailLanes = std::move(lanes);
         }
         return idx;
     }

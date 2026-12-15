@@ -13,7 +13,8 @@ float4 main(SnowVertex input) : SV_Target0
         (push.Weather.z > 0.0f ? camera.Jitter.xy : float2(0.0f));
     const int2 depthPixel = clamp(int2(floor(toDepth)), int2(0), int2(depthSize) - 1);
     const float depth = sceneDepth.Load(int3(depthPixel, 0));
-    const bool isSprayPuff = input.Shape.w > 1.5f;
+    const bool isSprayPuff = input.Shape.w > 1.5f && input.Shape.w < 2.5f;
+    const bool isClod = input.Shape.w > 2.5f; // thrown lump: snow chunk, mud, grit, ice crystal
     float occlusion = 1.0f;
     if (depth >= 0.0f && depth <= 1.0f)
     {
@@ -38,6 +39,17 @@ float4 main(SnowVertex input) : SV_Target0
         const float edgeMask = 1.0f - smoothstep(0.62f, 1.05f, length(profile));
         const float alpha = input.RadianceOpacity.a * saturate(cloud) * edgeMask * occlusion;
         return float4(input.RadianceOpacity.rgb * alpha, alpha);
+    }
+    if (isClod)
+    {
+        // A lumpy, nearly opaque blob with a soft rim, shaded lighter on its upper side.
+        const float lobes = 0.10f * sin(atan2(profile.y, profile.x) * 3.0f + phase * 1.7f);
+        const float d = length(profile * float2(0.92f, 1.18f)) + lobes;
+        const float alpha = input.RadianceOpacity.a * (1.0f - smoothstep(0.55f, 0.95f, d)) * occlusion;
+        // The quad is rotated by phase; recover screen down (+y in Vulkan clip space).
+        const float down = flake.x * sin(phase) + flake.y * cos(phase);
+        const float shade = lerp(0.72f, 1.08f, saturate(0.5f - 0.5f * down));
+        return float4(input.RadianceOpacity.rgb * shade * alpha, alpha);
     }
 
     const float core = length(profile * float2(0.91f, 1.24f));

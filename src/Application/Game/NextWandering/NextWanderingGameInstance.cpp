@@ -448,6 +448,37 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("wheelTrackReusedStrokes", [this]() { return static_cast<double>(wheelTracks_.ReusedStrokeCount()); });
     reg.Add("wheelTrackRidges", [this]() { return static_cast<double>(wheelTracks_.VisibleRidges()); });
     reg.Add("wheelTrackCutRidges", [this]() { return static_cast<double>(wheelTracks_.CutRidgeCount()); });
+    reg.Add("wheelTrackRidgeTotal", [this]() { return static_cast<double>(wheelTracks_.RidgeCount()); });
+    reg.Add("wheelTrackLinkedRidges", [this]() { return static_cast<double>(wheelTracks_.LinkedRidgeCount()); });
+    reg.Add("wheelTrackTrails", [this]() { return static_cast<double>(wheelTracks_.TrailCount()); });
+    reg.Add("wheelTrackTrailRidges", [this]() { return static_cast<double>(wheelTracks_.TrailRidgeCount()); });
+    // Visible ground under most of the driven truck's touching wheels (GroundFinish.hpp codes).
+    reg.Add("wheelFinish", [this]() -> std::string
+    {
+        std::array<int, static_cast<size_t>(NextWandering::EGroundFinish::Count)> votes{};
+        const auto& contacts = vehicle_.Telemetry().wheelGround;
+        for (size_t i = 0; vehicle_.IsActive() && i < contacts.size() && i < vehicle_.WheelSurfaces().size(); ++i)
+        {
+            ++votes[static_cast<size_t>(wheelTracks_.FinishUnder(contacts[i], vehicle_.WheelSurfaces()[i]))];
+        }
+        votes[0] = 0;
+        const auto best = std::max_element(votes.begin(), votes.end());
+        return *best > 0 ? NextWandering::GroundFinishFx(static_cast<NextWandering::EGroundFinish>(best - votes.begin())).Code
+                         : "none";
+    });
+    // Spray look thrown by most wheels last frame: none, powder, deep_snow, mud, dust, road_mist, frost.
+    reg.Add("sprayLook", [this]() -> std::string
+    {
+        static constexpr std::array<const char*, 7> names{"none", "powder", "deep_snow", "mud", "dust", "road_mist", "frost"};
+        std::array<int, names.size()> votes{};
+        for (const auto look : sprayLooks_)
+        {
+            ++votes[std::min(static_cast<size_t>(look), names.size() - 1)];
+        }
+        votes[0] = 0;
+        const auto best = std::max_element(votes.begin(), votes.end());
+        return *best > 0 ? names[best - votes.begin()] : "none";
+    });
     reg.Add("fogDensity", [this]()
     {
         return sceneReady_ ? static_cast<double>(NextWandering::FHeightFog::Read(GetEngine().GetScene().GetEnvSettings()).Density) : 0.0;
@@ -879,6 +910,11 @@ void NextWanderingGameInstance::OnSceneLoaded()
 
     levelIndex_ = NextWandering::FLevelIndex::Build(scene, config_.Shot.PathName);
     wheelTracks_.Bind(scene, levelIndex_.Terrains);
+    for (const NextWandering::FTrailPath& trail : levelIndex_.Trails)
+    {
+        wheelTracks_.LayTrail(trail);
+    }
+    vehicle_.SetTrailLanes(levelIndex_.TrailLanes);
     cameraRail_.SetKeys(levelIndex_.CameraKeys);
     orbitLayers_.clear();
     stationOrigin_ = glm::vec3(0.0f);
@@ -2129,6 +2165,8 @@ void NextWanderingGameInstance::UpdateSnowfall(float shotTime, float dt, bool re
     snowfall_.TruckSpeedMs = 0.0f;
     snowfall_.WheelSlip = 0.0f;
     snowfall_.BrakeLight = 0.0f;
+    snowfall_.WheelEmitters.fill(0u);
+    sprayLooks_.fill(NextWandering::ESprayLook::None);
     if (driving)
     {
         snowfall_.TruckGround = vehicle_.RenderGroundPosition();
@@ -2140,14 +2178,32 @@ void NextWanderingGameInstance::UpdateSnowfall(float shotTime, float dt, bool re
         }
         const float avgSlip = slipSum / static_cast<float>(vehicle_.Setup().Wheels());
         const float speed = vehicle_.ForwardSpeedMs();
-        const float speedFactor = glm::smoothstep(1.8f, 10.5f, std::abs(speed));
-        const float slipFactor = glm::smoothstep(0.12f, 0.70f, avgSlip);
         snowfall_.TruckSpeedMs = speed;
         snowfall_.WheelSlip = avgSlip;
         snowfall_.BrakeLight = (keyBack_ || vehicle_.HandbrakeActive()) ? 1.0f : 0.35f;
-        snowfall_.WheelSprayStrength = (wheelSprayEnabled_ && lowAltitude > 0.0f)
-            ? std::clamp(std::max(speedFactor, slipFactor * 0.85f), 0.0f, 1.0f)
-            : 0.0f;
+
+        // Each wheel throws what it rolls on: powder, deep-snow clods, mud, gravel dust, road mist.
+        const glm::quat toTruck = glm::conjugate(snowfall_.TruckRotation);
+        const auto& contacts = vehicle_.Telemetry().wheelGround;
+        float strongest = 0.0f;
+        for (size_t i = 0; i < snowfall_.WheelEmitters.size() && i < contacts.size() &&
+                           i < static_cast<size_t>(vehicle_.Setup().Wheels()); ++i)
+        {
+            const bool contact = !contacts[i].Body.IsInvalid() && vehicle_.WheelContacts()[i];
+            const NextWandering::ESurfaceType surface = vehicle_.WheelSurfaces()[i];
+            const NextWandering::EGroundFinish finish = wheelTracks_.FinishUnder(contacts[i], surface);
+            const float slip = std::clamp(std::abs(vehicle_.WheelSlips()[i]), 0.0f, 1.0f);
+            const float intensity = NextWandering::SprayIntensity(finish, speed, slip, vehicle_.WheelRuts()[i], contact);
+            const glm::vec3 local = toTruck * (contacts[i].Position - snowfall_.TruckGround);
+            const NextWandering::ESprayLook look = NextWandering::GroundFinishFx(finish).Spray;
+            snowfall_.WheelEmitters[i] = NextWandering::PackSprayEmitter(look, intensity, slip, {local.x, local.z});
+            if (intensity > 0.0f)
+            {
+                sprayLooks_[i] = look;
+            }
+            strongest = std::max(strongest, intensity);
+        }
+        snowfall_.WheelSprayStrength = (wheelSprayEnabled_ && lowAltitude > 0.0f) ? strongest : 0.0f;
     }
     else if (snowfall_.Strength > 0.0f)
     {
@@ -2169,7 +2225,18 @@ void NextWanderingGameInstance::UpdateSnowfall(float shotTime, float dt, bool re
                 snowfall_.TruckSpeedMs = speed;
                 snowfall_.WheelSlip = 0.18f;
                 snowfall_.BrakeLight = 0.30f;
-                snowfall_.WheelSprayStrength = glm::smoothstep(1.5f, 8.0f, speed) * lowAltitude;
+                // Scripted convoy trucks use the 8x8 layout and the finish under the truck's centre.
+                const auto finish = wheelTracks_.FinishAtWorld({pose.Position.x, pose.Position.z},
+                                                               NextWandering::ESurfaceType::PackedRoad);
+                const float intensity = NextWandering::SprayIntensity(finish, speed, 0.18f, 0.0f, true) * lowAltitude;
+                constexpr std::array<float, 4> axleX{3.80f, 1.55f, -1.55f, -3.80f};
+                for (size_t i = 0; i < snowfall_.WheelEmitters.size(); ++i)
+                {
+                    snowfall_.WheelEmitters[i] = NextWandering::PackSprayEmitter(
+                        NextWandering::GroundFinishFx(finish).Spray, intensity, 0.18f,
+                        {axleX[i / 2], (i % 2 == 0) ? -1.55f : 1.55f});
+                }
+                snowfall_.WheelSprayStrength = intensity;
             }
         }
     }

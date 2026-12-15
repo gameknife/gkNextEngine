@@ -181,24 +181,27 @@ namespace Common
         }
     }
 
-    float2 LoadGroundMark(uint* pixels, uint tile, int2 p)
+    // One byte per texel: kind in bits 6-7 (snow, mud, wet, scuff), strength in bits 0-5.
+    // Mirrors FGroundMarkAtlas::Stamp. Returns the strength in the kind's channel.
+    float4 LoadGroundMark(uint* pixels, uint tile, int2 p)
     {
         if (tile == 0u)
         {
-            return float2(0.0f);
+            return float4(0.0f);
         }
         const uint index = (tile - 1u) * GROUND_MARK_TILE_PIXELS * GROUND_MARK_TILE_PIXELS +
             uint(p.y) * GROUND_MARK_TILE_PIXELS + uint(p.x);
         const uint value = (pixels[index >> 2u] >> ((index & 3u) * 8u)) & 255u;
-        const float strength = float(value & 127u) / 127.0f;
-        return (value & 128u) != 0u ? float2(0.0f, strength) : float2(strength, 0.0f);
+        const float strength = float(value & 63u) / 63.0f;
+        const uint kind = value >> 6u;
+        return float4(kind == 0u, kind == 1u, kind == 2u, kind == 3u) * strength;
     }
 
-    public float2 SampleGroundMark(uint64_t atlas, uint layer, float2 position)
+    public float4 SampleGroundMark(uint64_t atlas, uint layer, float2 position)
     {
         if (atlas == 0 || layer == 0u)
         {
-            return float2(0.0f);
+            return float4(0.0f);
         }
         const float2 grid = position * GROUND_MARK_TEXELS_PER_METER - 0.5f;
         const int2 basePixel = int2(floor(grid));
@@ -332,14 +335,18 @@ namespace Common
         float snowPolish = 0.0f;
         if (groundLayer != 0u && markAtlas != 0 && inVertex.Normal.y > 0.35f)
         {
-            const float2 mark = SampleGroundMark(markAtlas, groundLayer, inVertex.Position.xz);
+            // x snow (compressed, cold shadowed), y mud (dark wet soil), z wet (damp tyre lanes on
+            // a hard surface), w scuff (dry ground turned over).
+            const float4 mark = SampleGroundMark(markAtlas, groundLayer, inVertex.Position.xz);
             marked = any(mark > 0.0f);
-            outAlbedo.rgb *= 1.0f - mark.x * float3(0.42f, 0.35f, 0.28f) - mark.y * float3(0.38f, 0.43f, 0.48f);
+            outAlbedo.rgb *= 1.0f - mark.x * float3(0.42f, 0.35f, 0.28f) - mark.y * float3(0.38f, 0.43f, 0.48f) -
+                mark.z * float3(0.40f, 0.39f, 0.37f) - mark.w * float3(0.20f, 0.23f, 0.26f);
             // Only the compressed center polishes. The feathered edges blend into loose snow.
             snowPolish = smoothstep(0.10f, 0.64f, mark.x);
             const float polishedSnowRoughness = 0.06f;
-            roughness *= 1.0f - mark.y * 0.66f;
+            roughness *= 1.0f - mark.y * 0.66f - mark.z * 0.55f;
             roughness = lerp(roughness, min(roughness, polishedSnowRoughness), snowPolish);
+            roughness = lerp(roughness, 1.0f, mark.w * 0.35f);
         }
 
         // Normal map handling

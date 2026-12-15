@@ -696,9 +696,15 @@ namespace NextWandering
             // A wheel off the ground keeps the surface it last touched and does not vote: sampling the
             // terrain below it would read a gully floor through a bridge deck.
             const bool touching = !contactBody.IsInvalid();
-            const ESurfaceType surface =
+            ESurfaceType surface =
                 touching ? FSurfaceQuery::SampleWheel(terrains, contactBody, wWorldPos, iceBridgeBodies_, &deckBodies_)
                          : wheelSurfaces_[i];
+            // Trucks before this one packed the drift inside an authored trail's lanes.
+            if (touching && surface == ESurfaceType::DeepSnow && trailLanes_ &&
+                trailLanes_->OnLane({wWorldPos.x, wWorldPos.z}))
+            {
+                surface = ESurfaceType::ShallowSnow;
+            }
             const FArcticSurfaceSpec params = setup_.Contact(surface);
 
             wheelSurfaces_[i] = surface;
@@ -770,6 +776,7 @@ namespace NextWandering
 
             const float targetSink = inContact ? params.VisualSinkMeters * (1.f + 0.32f * pressure) + 0.26f * rut : 0.f;
             wheelSinks_[i] = glm::mix(wheelSinks_[i], targetSink, std::min(1.0f, dt * 6.0f));
+            wheelCenters_[i] = wWorldPos;
 
             if (inContact)
             {

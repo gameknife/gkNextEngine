@@ -21,7 +21,8 @@ namespace NextWandering
         constexpr uint32_t farGridSize = 25;
         constexpr uint32_t flakeCount = nearGridSize * nearGridSize * nearGridSize +
             middleGridSize * middleGridSize * middleGridSize + farGridSize * farGridSize * farGridSize;
-        constexpr uint32_t wheelSprayCount = 8u * 48u;
+        // Eight wheel emitters with up to 64 particles each; the look picks how many are live.
+        constexpr uint32_t wheelSprayCount = 8u * 64u;
         constexpr VkShaderStageFlags shaderStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
         struct alignas(16) FSnowPushConstants
@@ -34,8 +35,10 @@ namespace NextWandering
             glm::vec4 TruckGround;
             glm::vec4 TruckRotation;
             glm::vec4 WheelSpray; // strength, forward speed (m/s), avg wheel slip, brake light boost
+            std::array<glm::uvec4, 2> WheelEmitters;
         };
-        static_assert(sizeof(FSnowPushConstants) == 96);
+        // The guaranteed Vulkan push constant budget.
+        static_assert(sizeof(FSnowPushConstants) == 128);
 
         class FSnowfallPass final : public Vulkan::IExternalRenderPass
         {
@@ -127,6 +130,8 @@ namespace NextWandering
                     .TruckGround = glm::vec4(snow.TruckGround, snow.HasTruck ? 1.0f : 0.0f),
                     .TruckRotation = {snow.TruckRotation.x, snow.TruckRotation.y, snow.TruckRotation.z, snow.TruckRotation.w},
                     .WheelSpray = {snow.WheelSprayStrength, snow.TruckSpeedMs, snow.WheelSlip, snow.BrakeLight},
+                    .WheelEmitters = {glm::uvec4(snow.WheelEmitters[0], snow.WheelEmitters[1], snow.WheelEmitters[2], snow.WheelEmitters[3]),
+                                      glm::uvec4(snow.WheelEmitters[4], snow.WheelEmitters[5], snow.WheelEmitters[6], snow.WheelEmitters[7])},
                 };
                 const VkRect2D rect{{0, 0}, extent};
                 const VkViewport viewport{0.0f, 0.0f, static_cast<float>(extent.width), static_cast<float>(extent.height), 0.0f, 1.0f};

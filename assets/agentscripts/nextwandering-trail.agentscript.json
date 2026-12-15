@@ -1,0 +1,48 @@
+{
+  "name": "nextwandering-trail",
+  "description": "Authored nw_trail in the east-valley snow trough: the level lays old ruts and berms toward the stranded truck, the ruts drive as shallow snow inside deep snow, and a truck following them rides the old ruts instead of laying new berms.",
+  "target": "NextWandering",
+  "scene": "assets/scad/source/wandering/longtake_surface.scad",
+  "tags": [
+    "nextwandering"
+  ],
+  "defaults": {
+    "waitFrames": 2,
+    "stepTimeoutMs": 22000
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "steps": [
+    {"type": "cvar", "name": "nw.shotTime", "set": 0.75},
+    {"type": "key", "code": "F8"},
+    {"type": "wait-until", "query": "game.nearTransporter", "op": "eq", "value": true},
+    {"type": "key", "code": "e"},
+    {"type": "wait-until", "query": "game.mode", "op": "eq", "value": "drive", "timeoutMs": 15000, "fatal": true},
+    {"type": "assert", "query": "game.wheelTrackTrails", "op": "ge", "value": 1},
+    {"type": "assert", "query": "game.wheelTrackTrailRidges", "op": "ge", "value": 40},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "@414,-150,0"},
+    {"type": "wait-frames", "n": 32},
+    {"type": "assert", "query": "game.surface", "op": "eq", "value": "deep_snow"},
+    {"type": "assert", "query": "game.wheelFinish", "op": "eq", "value": "deep_snow"},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "@405,-162.5,18.4"},
+    {"type": "wait-frames", "n": 32},
+    {"type": "assert", "query": "game.surface", "op": "eq", "value": "shallow_snow"},
+    {"type": "assert", "query": "game.wheelFinish", "op": "eq", "value": "shallow_snow"},
+    {"type": "key", "code": "1"},
+    {"type": "key", "code": "x"},
+    {"type": "key", "code": "w", "action": "down"},
+    {"type": "wait-until", "query": "game.playerX", "op": "ge", "value": 419, "timeoutMs": 40000},
+    {"type": "key", "code": "w", "action": "up"},
+    {"type": "assert", "query": "game.surface", "op": "eq", "value": "shallow_snow"},
+    {"type": "assert", "query": "game.wheelTrackReusedStrokes", "op": "ge", "value": 20},
+    {"type": "screenshot", "out": "screenshots/trail_chase"},
+    {"type": "key", "code": "F8"},
+    {"type": "cvar", "name": "nw.snow", "set": false},
+    {"type": "cvar", "name": "nw.wheelSpray", "set": false},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "#404,-134,16>427,-156,4.5"},
+    {"type": "wait-frames", "n": 35},
+    {"type": "screenshot", "out": "screenshots/trail_overview"}
+  ]
+}

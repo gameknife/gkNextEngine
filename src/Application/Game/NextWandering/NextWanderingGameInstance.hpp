@@ -281,6 +281,8 @@ private:
     float glareBloomAdded_ = 0.0f;
     float glareStreakAdded_ = 0.0f;
     NextWandering::FSnowfall snowfall_{};
+    // What each wheel of the driven truck threw last frame (None when it threw nothing).
+    std::array<NextWandering::ESprayLook, 8> sprayLooks_{};
     NextWandering::FWheelTracks wheelTracks_;
     NextWandering::FHeightFog handoffFog_{};
     float weatherHandoffSeconds_ = 0.0f;

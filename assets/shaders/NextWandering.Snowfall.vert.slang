@@ -12,8 +12,83 @@ static const uint middleCount = middleGridSize * middleGridSize * middleGridSize
 static const uint farCount = farGridSize * farGridSize * farGridSize;
 static const uint flakeCount = nearCount + middleCount + farCount;
 static const float3 wind = float3(7.4, -1.65, 2.2);
-static const float kWheelAxleX[4] = { 3.80f, 1.55f, -1.55f, -3.80f };
-static const float kWheelHalfTrackZ = 1.55f;
+static const uint sprayParticlesPerWheel = 64u; // matches World/Snowfall.cpp
+static const float gravity = 9.81f;
+
+// Spray looks, ESprayLook in World/GroundFinish.hpp.
+static const uint sprayPowder = 1u;
+static const uint sprayDeepSnow = 2u;
+static const uint sprayMud = 3u;
+static const uint sprayDust = 4u;
+static const uint sprayRoadMist = 5u;
+static const uint sprayFrost = 6u;
+
+// How one ground throws: soft puffs that billow and drift, and a share of ballistic clods (snow
+// chunks, mud, grit, ice crystals) that arc up and fall back within their life.
+struct FSprayStyle
+{
+    float Rate;       // puff cycles per second
+    float Slots;      // live particles per wheel at full intensity
+    float3 Albedo;
+    float Lift;       // rise of a puff over its life (m)
+    float LiftSpread;
+    float Travel;     // backward drift relative to the truck (m)
+    float Outward;    // lateral spread (m)
+    float RadiusStart;
+    float RadiusEnd;
+    float Opacity;
+    float ClodShare;  // fraction of the particles thrown as clods
+    float ClodSpeed;  // launch speed (m/s)
+    float ClodRadius;
+    float Drift;      // how far the blizzard wind carries an old puff
+    float Glint;      // brightness boost (ice crystals)
+};
+
+FSprayStyle SprayStyle(uint look)
+{
+    FSprayStyle s;
+    // Powder: the crusted-snow default, unchanged from the single-look spray.
+    s.Rate = 1.3f; s.Slots = 48.0f; s.Albedo = float3(0.95f, 0.96f, 0.98f);
+    s.Lift = 0.48f; s.LiftSpread = 0.95f; s.Travel = 1.15f; s.Outward = 0.65f;
+    s.RadiusStart = 0.24f; s.RadiusEnd = 1.15f; s.Opacity = 0.17f;
+    s.ClodShare = 0.0f; s.ClodSpeed = 0.0f; s.ClodRadius = 0.0f; s.Drift = 0.38f; s.Glint = 1.0f;
+    if (look == sprayDeepSnow)
+    {
+        s.Rate = 1.2f; s.Slots = 64.0f; s.Albedo = float3(0.97f, 0.98f, 1.0f);
+        s.Lift = 0.85f; s.LiftSpread = 1.55f; s.Travel = 0.95f; s.Outward = 0.95f;
+        s.RadiusStart = 0.32f; s.RadiusEnd = 1.6f; s.Opacity = 0.23f;
+        s.ClodShare = 0.32f; s.ClodSpeed = 4.4f; s.ClodRadius = 0.12f; s.Drift = 0.45f;
+    }
+    else if (look == sprayMud)
+    {
+        s.Rate = 1.5f; s.Slots = 56.0f; s.Albedo = float3(0.15f, 0.10f, 0.065f);
+        s.Lift = 0.22f; s.LiftSpread = 0.30f; s.Travel = 0.8f; s.Outward = 0.45f;
+        s.RadiusStart = 0.16f; s.RadiusEnd = 0.55f; s.Opacity = 0.11f;
+        s.ClodShare = 0.70f; s.ClodSpeed = 3.8f; s.ClodRadius = 0.075f; s.Drift = 0.08f;
+    }
+    else if (look == sprayDust)
+    {
+        s.Rate = 0.55f; s.Slots = 44.0f; s.Albedo = float3(0.52f, 0.48f, 0.42f);
+        s.Lift = 0.65f; s.LiftSpread = 1.3f; s.Travel = 1.7f; s.Outward = 1.15f;
+        s.RadiusStart = 0.36f; s.RadiusEnd = 2.3f; s.Opacity = 0.10f;
+        s.ClodShare = 0.10f; s.ClodSpeed = 2.6f; s.ClodRadius = 0.035f; s.Drift = 0.95f;
+    }
+    else if (look == sprayRoadMist)
+    {
+        s.Rate = 1.4f; s.Slots = 30.0f; s.Albedo = float3(0.86f, 0.89f, 0.94f);
+        s.Lift = 0.10f; s.LiftSpread = 0.32f; s.Travel = 1.5f; s.Outward = 0.55f;
+        s.RadiusStart = 0.18f; s.RadiusEnd = 0.85f; s.Opacity = 0.08f;
+        s.Drift = 0.25f;
+    }
+    else if (look == sprayFrost)
+    {
+        s.Rate = 2.2f; s.Slots = 18.0f; s.Albedo = float3(1.0f, 1.0f, 1.0f);
+        s.Lift = 0.15f; s.LiftSpread = 0.4f; s.Travel = 0.6f; s.Outward = 0.4f;
+        s.RadiusStart = 0.03f; s.RadiusEnd = 0.05f; s.Opacity = 0.55f;
+        s.ClodShare = 1.0f; s.ClodSpeed = 2.3f; s.ClodRadius = 0.028f; s.Drift = 0.2f; s.Glint = 3.0f;
+    }
+    return s;
+}
 
 uint Hash(uint n)
 {
@@ -76,21 +151,33 @@ SnowVertex BuildWheelSprayVertex(UniformBufferObject camera, float3 eye, uint ve
 {
     SnowVertex output = (SnowVertex)0;
     output.Position = float4(2.0f, 2.0f, 0.0f, 1.0f);
-    const float strength = push.WheelSpray.x;
-    if (push.TruckGround.w <= 0.0f || strength <= 0.001f)
+    if (push.TruckGround.w <= 0.0f || push.WheelSpray.x <= 0.001f)
     {
         return output;
     }
 
     const uint wheelIdx = sprayIdx % 8u;
-    const uint axle = wheelIdx / 2u;
-    const uint side = wheelIdx % 2u;
     const uint slot = sprayIdx / 8u;
-    const float sideSign = side == 0u ? -1.0f : 1.0f;
+    const uint emitter = push.WheelEmitters[wheelIdx / 4u][wheelIdx % 4u];
+    const uint look = emitter & 15u;
+    const float intensity = float((emitter >> 4u) & 63u) / 63.0f;
+    if (look == 0u || intensity <= 0.0f)
+    {
+        return output;
+    }
+    const float slip = float((emitter >> 10u) & 63u) / 63.0f;
+    const float2 wheelLocal = float2(float((emitter >> 16u) & 255u) / 16.0f - 8.0f, float(emitter >> 24u) / 32.0f - 4.0f);
+    const FSprayStyle style = SprayStyle(look);
+    // A light roll shows a few wisps rather than a faint copy of the full tail.
+    if (float(slot) >= style.Slots * lerp(0.3f, 1.0f, intensity))
+    {
+        return output;
+    }
+
+    const float sideSign = wheelLocal.y < 0.0f ? -1.0f : 1.0f;
     const float speed = push.WheelSpray.y;
     const float absSpeed = abs(speed);
     const float dirSign = speed >= -0.05f ? 1.0f : -1.0f;
-    const float slip = saturate(push.WheelSpray.z);
     const float brake = saturate(push.WheelSpray.w);
 
     const uint seed = Hash(sprayIdx * 1664525u + wheelIdx * 1013904223u + 0x51a7c3d9u);
@@ -99,28 +186,53 @@ SnowVertex BuildWheelSprayVertex(UniformBufferObject camera, float3 eye, uint ve
     const float r2 = Random(seed + 2u);
     const float r3 = Random(seed + 3u);
     const float r4 = Random(seed + 4u);
-    const float rate = 1.05f + 0.55f * r0 + 0.045f * absSpeed + 0.35f * slip;
-    const float cycle = push.Time * rate + (float(slot) + r1) / 48.0f;
+    const float rate = style.Rate * (0.8f + 0.42f * r0) + 0.035f * absSpeed + 0.3f * slip;
+    const float cycle = push.Time * rate + (float(slot) + r1) / style.Slots;
     const float age = frac(cycle);
     const uint puffSeed = Hash(seed ^ (uint(floor(cycle)) * 2654435761u));
     const float p0 = Random(puffSeed);
     const float p1 = Random(puffSeed + 1u);
     const float p2 = Random(puffSeed + 2u);
+    const bool clod = Random(puffSeed + 3u) < style.ClodShare;
 
-    // Rear axles throw denser, taller rooster-tails than front steering axles.
-    const float axleBoost = axle >= 2u ? 1.0f : 0.72f;
-    const float rearTravel = (1.15f + 0.42f * absSpeed + 2.6f * slip) * age * (0.65f + 0.65f * p0);
-    const float lift = (0.48f + 0.95f * p1 + 0.85f * slip) * pow(age, 0.76f) * axleBoost;
-    const float outward = sideSign * (0.28f + (0.65f + 0.95f * p2) * age);
-    const float swirl = sin(age * 6.2831853f + r3 * 6.2831853f) * (0.22f + 0.38f * age);
-
-    const float3 localPos = float3(
-        kWheelAxleX[axle] - dirSign * (0.72f + rearTravel),
-        0.22f + lift + 0.14f * swirl,
-        sideSign * kWheelHalfTrackZ + outward + 0.25f * swirl);
+    // Rear axles run in the front wheels' wake and throw denser, taller tails.
+    const float axleBoost = wheelLocal.x < 0.0f ? 1.0f : 0.72f;
+    float3 localPos;
+    float physicalRadius;
+    float shapeOpacity;
+    if (clod)
+    {
+        // Tread throws a lump back and up; it keeps the ground's speed relative to the truck and
+        // falls under gravity until it lands.
+        const float t = age / rate;
+        const float kick = style.ClodSpeed * (0.45f + 0.75f * p0) * (0.55f + 0.9f * slip);
+        const float back = 0.8f * absSpeed + 0.75f * kick;
+        const float up = style.ClodSpeed * (0.55f + 0.6f * p1) * (0.6f + 0.6f * slip + 0.25f * saturate(absSpeed / 8.0f));
+        const float spread = style.ClodSpeed * 0.28f * (p2 - 0.25f);
+        const float height = 0.22f + up * t - 0.5f * gravity * t * t;
+        if (height <= 0.0f)
+        {
+            return output;
+        }
+        localPos = float3(wheelLocal.x - dirSign * (0.65f + back * t), height, wheelLocal.y + sideSign * (0.18f + spread * t));
+        physicalRadius = style.ClodRadius * (0.6f + 0.8f * r4);
+        shapeOpacity = smoothstep(0.0f, 0.06f, age) * smoothstep(0.0f, 0.10f, height) * lerp(0.75f, 1.0f, p2);
+    }
+    else
+    {
+        const float rearTravel = (style.Travel + 0.42f * absSpeed + 2.6f * slip) * age * (0.65f + 0.65f * p0);
+        const float lift = (style.Lift + style.LiftSpread * (p1 + 0.9f * slip)) * pow(age, 0.76f) * axleBoost;
+        const float outward = sideSign * (0.28f + style.Outward * (1.0f + 1.45f * p2) * age);
+        const float swirl = sin(age * 6.2831853f + r3 * 6.2831853f) * (0.22f + 0.38f * age);
+        localPos = float3(wheelLocal.x - dirSign * (0.72f + rearTravel), 0.22f + lift + 0.14f * swirl,
+                          wheelLocal.y + outward + 0.25f * swirl);
+        physicalRadius = lerp(style.RadiusStart, style.RadiusEnd * (1.0f + 0.4f * r4), pow(age, 0.62f)) * axleBoost;
+        shapeOpacity = smoothstep(0.0f, 0.14f, age) * (1.0f - smoothstep(0.42f, 1.0f, age)) *
+            lerp(0.65f, 1.4f, 0.5f * p2 + 0.5f * slip) * axleBoost;
+    }
 
     // Advect older puffs with the ambient polar blizzard wind so the wake shears naturally downwind.
-    const float3 world = TruckWorldPosition(localPos) + wind * (age * age * 0.38f);
+    const float3 world = TruckWorldPosition(localPos) + wind * (age * age * style.Drift);
     const float4 stable = mul(camera.ViewProjectionUnJit, float4(world, 1.0f));
     const float viewDepth = stable.w;
     const float distance = length(world - eye);
@@ -129,7 +241,7 @@ SnowVertex BuildWheelSprayVertex(UniformBufferObject camera, float3 eye, uint ve
         return output;
     }
 
-    // Keep snow spray out of the open cabin interior window box.
+    // Keep spray out of the open cabin interior window box.
     const float3 cabCheck = TruckLocalPosition(world);
     if (cabCheck.x >= 1.45f && cabCheck.x <= 4.75f && cabCheck.y >= 2.15f && cabCheck.y <= 3.95f && abs(cabCheck.z) <= 1.65f)
     {
@@ -138,9 +250,9 @@ SnowVertex BuildWheelSprayVertex(UniformBufferObject camera, float3 eye, uint ve
 
     const float2 size = push.ColorAndDepthExtent.xy;
     const float displayScale = size.y / 1080.0f;
-    const float physicalRadius = lerp(0.24f, 1.15f + 0.45f * r4, pow(age, 0.62f)) * axleBoost;
     const float projectedRadius = physicalRadius * abs(camera.Projection[1][1]) * (size.y * 0.5f) / viewDepth;
-    const float radius = clamp(projectedRadius, 2.0f * displayScale, 150.0f * displayScale);
+    const float radius = clod ? clamp(projectedRadius, 1.1f * displayScale, 40.0f * displayScale)
+                              : clamp(projectedRadius, 2.0f * displayScale, 150.0f * displayScale);
 
     const float phase = r2 * 6.2831853f + age * 2.4f * (r0 < 0.5f ? -1.0f : 1.0f);
     const float2 axis = float2(cos(phase), sin(phase));
@@ -150,16 +262,19 @@ SnowVertex BuildWheelSprayVertex(UniformBufferObject camera, float3 eye, uint ve
     const float2 ndc = clip.xy / clip.w + (local.x * axis + local.y * sideAxis) * 2.0f / size;
     output.Position = float4(ndc, saturate(clip.z / clip.w), 1.0f);
     output.Local = local;
-    output.Shape = float4(radius, 0.0f, phase, 2.0f);
+    output.Shape = float4(radius, 0.0f, phase, clod ? 3.0f : 2.0f);
     output.ViewDepth = viewDepth;
 
     float3 radiance = max(camera.SkyColor.rgb, float3(0.32f, 0.37f, 0.48f)) *
         (camera.SkyIntensity * lerp(0.82f, 1.25f, p1));
+    // Thin puffs scatter the lamps forward; solid lumps only catch them on their face.
+    const float scatter = clod ? 0.45f : 1.0f;
     const float headScatter = Headlight(cabCheck) +
         smoothstep(2.0f, 5.2f, cabCheck.x) * (1.0f - smoothstep(1.8f, 4.2f, length(cabCheck.yz))) * 0.28f;
-    radiance += float3(1.0f, 0.93f, 0.80f) * (headScatter * 165.0f);
+    radiance += float3(1.0f, 0.93f, 0.80f) * (headScatter * 165.0f * scatter);
     const float tailScatter = Taillight(cabCheck);
-    radiance += float3(1.0f, 0.13f, 0.05f) * (tailScatter * (75.0f + 135.0f * brake));
+    radiance += float3(1.0f, 0.13f, 0.05f) * (tailScatter * (75.0f + 135.0f * brake) * scatter);
+    radiance *= style.Albedo * style.Glint;
 
     if (camera.AtmosphereParams != 0)
     {
@@ -171,9 +286,18 @@ SnowVertex BuildWheelSprayVertex(UniformBufferObject camera, float3 eye, uint ve
         }
     }
 
-    const float lifeFade = smoothstep(0.0f, 0.14f, age) * (1.0f - smoothstep(0.42f, 1.0f, age));
     const float distFade = smoothstep(0.55f, 2.2f, viewDepth) * (1.0f - smoothstep(55.0f, 85.0f, distance));
-    const float opacity = strength * axleBoost * lifeFade * distFade * lerp(0.11f, 0.24f, 0.5f * p2 + 0.5f * slip);
+    float opacity = shapeOpacity * distFade;
+    if (clod)
+    {
+        // Crystals twinkle as they tumble; lumps stay solid.
+        const float twinkle = look == sprayFrost ? 0.45f + 0.55f * abs(sin(push.Time * 23.0f + r3 * 40.0f)) : 1.0f;
+        opacity *= (look == sprayFrost ? style.Opacity : 0.92f) * twinkle * sqrt(intensity);
+    }
+    else
+    {
+        opacity *= style.Opacity * pow(intensity, 0.7f);
+    }
     output.RadianceOpacity = float4(radiance * max(camera.PaperWhiteNit / 40000.0f, 1.0e-6f), opacity);
     return output;
 }

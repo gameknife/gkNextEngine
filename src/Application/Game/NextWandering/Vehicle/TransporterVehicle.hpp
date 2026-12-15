@@ -10,6 +10,7 @@
 #include "Application/Game/NextWandering/Vehicle/TruckSetup.hpp"
 
 #include "Application/Game/NextWandering/World/RutField.hpp"
+#include "Application/Game/NextWandering/World/TrailPath.hpp"
 #include <array>
 #include <cstdint>
 #include <string>
@@ -141,6 +142,8 @@ namespace NextWandering
         float ForwardSpeedMs() const { return forwardSpeed_; }
         float SpeedKmh() const { return std::abs(forwardSpeed_) * 3.6f; }
         void ClearRuts() { ruts_ = {}; }
+        // Lanes of firm authored trails: deep snow inside them drives like packed crust.
+        void SetTrailLanes(std::shared_ptr<const FTrailLanes> lanes) { trailLanes_ = std::move(lanes); }
         float RutDepth() const { return rutDepth_; }
         const auto& WheelRuts() const { return wheelRuts_; }
         float CurrentSteer() const { return currentSteer_; }
@@ -158,6 +161,9 @@ namespace NextWandering
         const std::array<float, kWheelCount>& WheelSlips() const { return wheelSlips_; }
         const std::array<float, kWheelCount>& WheelSinks() const { return wheelSinks_; }
         const std::array<bool, kWheelCount>& WheelContacts() const { return wheelContacts_; }
+        // Wheel hub centres in world space as of the last tick. Unlike the contact point, which
+        // slides across the tread as the tyre rolls over facets, a hub follows a smooth path.
+        const std::array<glm::vec3, kWheelCount>& WheelCenters() const { return wheelCenters_; }
         const FNextVehicleTelemetry& Telemetry() const { return telemetry_; }
         uint32_t PoseRevision() const { return poseRevision_; }
 
@@ -206,9 +212,11 @@ namespace NextWandering
         std::array<ESurfaceType, kWheelCount> wheelSurfaces_{};
         std::array<float, kWheelCount> wheelSlips_{};
         FRutField ruts_;
+        std::shared_ptr<const FTrailLanes> trailLanes_;
         float rutDepth_ = 0.f;
         std::array<float, kWheelCount> wheelRuts_{};
         std::array<float, kWheelCount> wheelSinks_{};
         std::array<bool, kWheelCount> wheelContacts_{};
+        std::array<glm::vec3, kWheelCount> wheelCenters_{};
     };
 }

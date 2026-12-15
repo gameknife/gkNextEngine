@@ -7,6 +7,11 @@ namespace Assets
 {
     namespace
     {
+        // Mirrors LoadGroundMark in SceneSampling.slang.
+        constexpr uint32_t strengthBits = 6;
+        constexpr uint8_t strengthMask = (1u << strengthBits) - 1u;
+        constexpr float strengthMax = static_cast<float>(strengthMask);
+
         glm::ivec2 GroundMarkTileOf(glm::ivec2 pixel)
         {
             return glm::ivec2(glm::floor(glm::vec2(pixel) / static_cast<float>(GROUND_MARK_TILE_PIXELS)));
@@ -59,7 +64,7 @@ namespace Assets
         const glm::ivec2 maxTile = GroundMarkTileOf(maxPixel);
         const glm::vec2 segment = end - start;
         const float lengthSquared = std::max(glm::dot(segment, segment), 1e-8f);
-        const uint8_t materialBit = kind == EKind::Mud ? 128u : 0u;
+        const uint8_t kindBits = static_cast<uint8_t>(static_cast<uint8_t>(kind) << strengthBits);
         for (int z = minTile.y; z <= maxTile.y; ++z)
         {
             for (int x = minTile.x; x <= maxTile.x; ++x)
@@ -81,7 +86,7 @@ namespace Assets
                         const float t = glm::clamp(glm::dot(p - start, segment) / lengthSquared, 0.0f, 1.0f);
                         const float distance = glm::distance(p, start + t * segment);
                         const float coverage = glm::smoothstep(0.0f, feather, extent - distance);
-                        const uint8_t value = static_cast<uint8_t>(127.0f * glm::clamp(strength * coverage, 0.0f, 1.0f) + 0.5f);
+                        const uint8_t value = static_cast<uint8_t>(strengthMax * glm::clamp(strength * coverage, 0.0f, 1.0f) + 0.5f);
                         if (value == 0)
                         {
                             continue;
@@ -94,11 +99,11 @@ namespace Assets
                         }
                         FTile& tile = *tiles_[page.Tile - 1];
                         uint8_t& pixel = tile.Pixels[(v - origin.y) * tilePixels + u - origin.x];
-                        if (value <= (pixel & 127u))
+                        if (value <= (pixel & strengthMask))
                         {
                             continue;
                         }
-                        pixel = value | materialBit;
+                        pixel = value | kindBits;
                         if (!tile.Dirty)
                         {
                             dirtyTiles_.push_back(page.Tile - 1);
@@ -119,7 +124,7 @@ namespace Assets
             return 0.0f;
         }
         const glm::ivec2 local = pixel - tile * static_cast<int>(tilePixels);
-        return (tiles_[page.Tile - 1]->Pixels[local.y * tilePixels + local.x] & 127u) / 127.0f;
+        return (tiles_[page.Tile - 1]->Pixels[local.y * tilePixels + local.x] & strengthMask) / strengthMax;
     }
 
     float FGroundMarkAtlas::Sample(uint32_t layer, glm::vec2 position) const

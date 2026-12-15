@@ -9,19 +9,33 @@
 #include "Engine/Runtime/Scene/SceneBuilder.hpp"
 #include "Modules/ScadLoader/FScadShared.h"
 
+#include <limits>
+
 namespace NextWandering
 {
     namespace
     {
         constexpr size_t ridgePoolSize = 1792;
+        constexpr size_t maxRidges = 60000;
         constexpr size_t maxRidgesPerTile = 140;
         constexpr size_t maxRidgeTiles = 8192;
         constexpr float ridgeTileSize = 4.0f;
         constexpr float ridgeFadeStart = 72.0f;
         constexpr float ridgeDistance = 112.0f;
         constexpr float ridgeSpacing = 0.32f;
+        // Each piece reaches this far past both of its ends: a tapered tip, or the overlap that
+        // carries an open joint into the next piece across a slight bend.
         constexpr float ridgeOverlap = 0.30f;
         constexpr float maxRidgeLength = 1.55f;
+        // A new piece continues its chain when it starts this close to the chain's open joint.
+        constexpr float jointSnap = 0.22f;
+        // Two chains of the same berm line meet where a wheel catches up with the track the axle
+        // ahead started: a chain end reaches this far along the line for the other chain's free end,
+        // snapping onto it when within jointSnap and laying a short bridging piece beyond that.
+        constexpr float joinReach = 1.40f;
+        constexpr float joinLateral = 0.20f;
+        constexpr float joinOverlap = 0.35f;
+        constexpr float joinCosine = 0.97f;
         // Adjacent axles and reverse passes can drift sideways within the same wheel path.
         constexpr float parallelRidgeCosine = 0.86f;
         constexpr float axleClearance = 9.0f; // 7.6 m axle span plus the tire footprint and ridge ends
@@ -35,23 +49,37 @@ namespace NextWandering
 
         glm::ivec2 RidgeTileAt(glm::vec2 p) { return glm::ivec2(glm::floor(p / ridgeTileSize)); }
 
-        Assets::Model BuildRidgeModel()
+        // Section 0 is a whole piece, section i + 1 the i-th of up to four slices (FRidge::maxSections).
+        uint64_t DrawableId(uint64_t ridgeId, size_t section) { return ridgeId * (4 + 1) + section; }
+
+        // A berm piece in local space: x along the rut (-0.5 = From, +0.5 = To), y up, z across with
+        // -z facing the rut. Rounded crest, steep inner wall, long outer slope, and skirts buried
+        // below the ground line so facets under a rigid piece stay hidden. A closed end narrows and
+        // sinks into a rounded tip; an open end keeps the whole section, capped, so the next piece in
+        // the chain carries it on without a notch.
+        Assets::Model BuildRidgeModel(bool openFrom, bool openTo)
         {
-            // Match the cross-section through the overlap so tall ridges do not show a
-            // repeating ramp at each joint. Buried skirts and rounded tips close exposed ends.
-            constexpr std::array along{-0.5f, -0.465f, -0.425f, -0.38f, -0.34f, 0.0f, 0.34f, 0.38f, 0.425f, 0.465f, 0.5f};
-            constexpr std::array crest{0.0f, 0.25f, 0.73f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.73f, 0.25f, 0.0f};
-            constexpr std::array across{-0.5f, -0.33f, -0.16f, 0.04f, 0.22f, 0.38f, 0.5f};
-            constexpr std::array profile{-0.39f, 0.04f, 0.57f, 1.0f, 0.74f, 0.29f, -0.39f};
+            constexpr std::array along{-0.5f, -0.47f, -0.43f, -0.39f, -0.35f, 0.0f, 0.35f, 0.39f, 0.43f, 0.47f, 0.5f};
+            constexpr std::array tip{0.0f, 0.34f, 0.70f, 0.92f, 1.0f, 1.0f, 1.0f, 0.92f, 0.70f, 0.34f, 0.0f};
+            constexpr std::array across{-0.5f, -0.40f, -0.30f, -0.20f, -0.10f, 0.0f, 0.10f, 0.20f, 0.30f, 0.40f, 0.5f};
+            constexpr std::array profile{-0.36f, 0.06f, 0.46f, 0.82f, 0.98f, 1.0f, 0.91f, 0.70f, 0.42f, 0.13f, -0.36f};
             constexpr uint32_t columns = static_cast<uint32_t>(across.size());
+            constexpr size_t middle = along.size() / 2;
             std::vector<Assets::Vertex> vertices;
             std::vector<uint32_t> indices;
+            const auto crestAt = [&](size_t row)
+            {
+                const bool open = row < middle ? openFrom : row > middle ? openTo : true;
+                return open ? 1.0f : tip[row];
+            };
             for (size_t row = 0; row < along.size(); ++row)
             {
+                const float crest = crestAt(row);
+                const float narrow = glm::mix(0.55f, 1.0f, crest);
                 for (size_t col = 0; col < across.size(); ++col)
                 {
                     auto& v = vertices.emplace_back(Assets::Vertex{});
-                    v.Position = {along[row], profile[col] * (profile[col] > 0 ? crest[row] : 1.0f), across[col]};
+                    v.Position = {along[row], profile[col] * (profile[col] > 0 ? crest : 1.0f), across[col] * narrow};
                     v.Tangent = {1.0f, 0.0f, 0.0f, 1.0f};
                     v.TexCoord = {along[row] + 0.5f, across[col] + 0.5f};
                 }
@@ -64,6 +92,39 @@ namespace NextWandering
                     const uint32_t b = a + columns;
                     indices.insert(indices.end(), {a, a + 1, b, b, a + 1, b + 1});
                 }
+            }
+            // Caps over open ends, on their own vertices so the side normals stay smooth.
+            const auto addCap = [&](size_t row, bool facesTo)
+            {
+                const auto base = static_cast<uint32_t>(vertices.size());
+                auto& center = vertices.emplace_back(Assets::Vertex{});
+                center.Position = {along[row], 0.30f, 0.0f};
+                for (size_t col = 0; col < across.size(); ++col)
+                {
+                    auto& v = vertices.emplace_back(vertices[row * columns + col]);
+                    v.Normal = glm::vec3(0.0f);
+                }
+                for (uint32_t col = 0; col < columns; ++col)
+                {
+                    const uint32_t p = base + 1 + col;
+                    const uint32_t q = base + 1 + (col + 1) % columns;
+                    if (facesTo)
+                    {
+                        indices.insert(indices.end(), {base, p, q});
+                    }
+                    else
+                    {
+                        indices.insert(indices.end(), {base, q, p});
+                    }
+                }
+            };
+            if (openFrom)
+            {
+                addCap(0, false);
+            }
+            if (openTo)
+            {
+                addCap(along.size() - 1, true);
             }
             for (size_t i = 0; i < indices.size(); i += 3)
             {
@@ -79,29 +140,34 @@ namespace NextWandering
             {
                 vertex.Normal = glm::normalize(vertex.Normal);
             }
-            return Assets::Model::CreateFromGeometry("wheel_track_snow_ridge", std::move(vertices), std::move(indices), true);
+            return Assets::Model::CreateFromGeometry(fmt::format("wheel_track_berm_{}{}", openFrom ? 'o' : 'c', openTo ? 'o' : 'c'),
+                                                     std::move(vertices), std::move(indices), true);
         }
     }
 
     void FWheelTracks::InjectAssets(std::vector<std::shared_ptr<Assets::Node>>& nodes,
                                    std::vector<Assets::Model>& models, std::vector<Assets::FMaterial>& materials)
     {
-        const uint32_t model = static_cast<uint32_t>(models.size());
-        models.push_back(BuildRidgeModel());
-        const auto makeMaterial = [&](EProfile profile, glm::vec3 color, float roughness, float ior)
+        for (uint8_t variant = 0; variant < models_.size(); ++variant)
+        {
+            models_[variant] = static_cast<uint32_t>(models.size());
+            models.push_back(BuildRidgeModel((variant & 1u) != 0, (variant & 2u) != 0));
+        }
+        const auto makeMaterial = [&](EBermLook look, glm::vec3 color, float roughness, float ior)
         {
             Assets::FSurfaceStyle style{};
             style.ior = ior;
-            materials_[static_cast<size_t>(profile)] = Assets::SceneBuilder::AddSurfaceMaterial(materials, color, roughness, 0.0f, -1, style);
+            materials_[static_cast<size_t>(look)] = Assets::SceneBuilder::AddSurfaceMaterial(materials, color, roughness, 0.0f, -1, style);
         };
-        makeMaterial(EProfile::ShallowSnow, {0.78f, 0.81f, 0.86f}, 0.88f, 1.31f);
-        makeMaterial(EProfile::DeepSnow, {0.87f, 0.90f, 0.95f}, 0.89f, 1.31f);
-        makeMaterial(EProfile::Mud, {0.28f, 0.19f, 0.12f}, 0.53f, 1.45f);
+        makeMaterial(EBermLook::ShallowSnow, {0.78f, 0.81f, 0.86f}, 0.88f, 1.31f);
+        makeMaterial(EBermLook::DeepSnow, {0.87f, 0.90f, 0.95f}, 0.89f, 1.31f);
+        makeMaterial(EBermLook::Mud, {0.24f, 0.165f, 0.105f}, 0.42f, 1.45f);
+        materials_[static_cast<size_t>(EBermLook::None)] = materials_[static_cast<size_t>(EBermLook::ShallowSnow)];
         for (size_t i = 0; i < ridgePoolSize; ++i)
         {
             const auto node = Assets::SceneBuilder::CreateRenderNode(fmt::format("nw_wheel_ridge_{}", i),
-                glm::vec3(0.0f), glm::vec3(1.0f), static_cast<uint32_t>(nodes.size()), model,
-                materials_[static_cast<size_t>(EProfile::ShallowSnow)], false, glm::quat(1.0f, 0.0f, 0.0f, 0.0f), false);
+                glm::vec3(0.0f), glm::vec3(1.0f), static_cast<uint32_t>(nodes.size()), models_[0],
+                materials_[static_cast<size_t>(EBermLook::ShallowSnow)], false, glm::quat(1.0f, 0.0f, 0.0f, 0.0f), false);
             node->GetComponent<Runtime::RenderComponent>()->SetReceiveGI(false);
             nodes.push_back(node);
         }
@@ -137,6 +203,7 @@ namespace NextWandering
                 continue;
             }
             const FReceiver receiver{terrain, ++layer, mud};
+            receiverList_.push_back(receiver);
             const auto registerNode = [&](Assets::Node& node, bool collision)
             {
                 if (auto* render = node.GetComponent<Runtime::RenderComponent>())
@@ -175,60 +242,185 @@ namespace NextWandering
         }
         atlas_ = nullptr;
         receivers_.clear();
+        receiverList_.clear();
         history_.fill({});
         vehicleId_ = invalidNextVehicleId;
         pass_ = 0;
         passDistance_ = 0.0f;
         ridges_.clear();
+        ridgeTiles_.clear();
         instances_.clear();
         nextRidge_ = 1;
         strokeCount_ = 0;
         reusedStrokeCount_ = 0;
         cutRidgeCount_ = 0;
         visibleRidges_ = 0;
+        trailRidgeCount_ = 0;
+        linkedRidgeCount_ = 0;
+        trailCount_ = 0;
     }
 
-    FWheelTracks::EProfile FWheelTracks::SurfaceAt(const FReceiver& receiver, glm::vec2 position)
+    EGroundFinish FWheelTracks::FinishAt(const FReceiver& receiver, glm::vec2 position)
     {
+        using Runtime::ETerrainBiome;
         const auto& terrain = *receiver.Terrain;
         if (!terrain.ContainsWorld(position.x, position.y))
         {
-            return EProfile::Off;
+            return EGroundFinish::None;
         }
         const uint8_t flags = terrain.SurfaceFlags(position.x, position.y);
-        const auto biome = static_cast<Runtime::ETerrainBiome>(terrain.BiomeId(position.x, position.y));
-        if (FSurfaceQuery::SampleTerrain(terrain, position.x, position.y) == ESurfaceType::Mud) return EProfile::Mud;
-        if ((flags & Runtime::TerrainComponent::kFlagWater) != 0 || biome == Runtime::ETerrainBiome::Bed)
+        const auto biome = static_cast<ETerrainBiome>(terrain.BiomeId(position.x, position.y));
+        if (FSurfaceQuery::SampleTerrain(terrain, position.x, position.y) == ESurfaceType::Mud)
         {
-            return EProfile::Off;
+            return EGroundFinish::Mud;
+        }
+        // Frozen channels: the visible surface is the ice sheet over the bed.
+        if ((flags & Runtime::TerrainComponent::kFlagWater) != 0 || biome == ETerrainBiome::Bed)
+        {
+            return EGroundFinish::Ice;
         }
         if (receiver.Mud)
         {
-            return EProfile::Mud;
+            return EGroundFinish::Mud;
         }
-        // Roads crossing a snow-covered pad stay packed. Only the wheel marks
-        // use the loose surface layer, leaving vehicle traction unchanged.
-        if ((flags & Runtime::TerrainComponent::kFlagRoad) != 0 || biome == Runtime::ETerrainBiome::Road)
+        // Haul roads and yards are concrete slabs under a skin of frost; a road over a snow pad stays
+        // a road. Loose snow over a pad keeps packed grip but shows a shallow-snow rut.
+        if ((flags & Runtime::TerrainComponent::kFlagRoad) != 0 || biome == ETerrainBiome::Road)
         {
-            return EProfile::PackedSnow;
+            return EGroundFinish::Concrete;
         }
         if ((flags & Runtime::TerrainComponent::kFlagLooseSnow) != 0)
         {
-            return EProfile::ShallowSnow;
+            return EGroundFinish::ShallowSnow;
         }
-        if ((flags & Runtime::TerrainComponent::kFlagPad) != 0 || biome == Runtime::ETerrainBiome::Pad)
+        if ((flags & Runtime::TerrainComponent::kFlagPad) != 0 || biome == ETerrainBiome::Pad)
         {
-            return EProfile::PackedSnow;
+            return biome == ETerrainBiome::Pad ? EGroundFinish::Concrete : EGroundFinish::PackedSnow;
         }
-        if (biome == Runtime::ETerrainBiome::GrassDark)
+        switch (biome)
         {
-            return EProfile::DeepSnow;
+        case ETerrainBiome::GrassDark: return EGroundFinish::DeepSnow;
+        case ETerrainBiome::Grass:
+        case ETerrainBiome::Snow: return EGroundFinish::ShallowSnow;
+        case ETerrainBiome::Sand: return EGroundFinish::Gravel;
+        case ETerrainBiome::DryGrass:
+        case ETerrainBiome::Rock:
+        case ETerrainBiome::RockHigh: return EGroundFinish::Ice;
+        default: return EGroundFinish::None;
         }
-        if (biome == Runtime::ETerrainBiome::Grass || biome == Runtime::ETerrainBiome::Snow)
+    }
+
+    const FWheelTracks::FReceiver* FWheelTracks::ReceiverAt(glm::vec2 position) const
+    {
+        // Nested terrains overlap: the detailed inner tile sits on top of the sunken outer one.
+        const FReceiver* best = nullptr;
+        float bestHeight = -std::numeric_limits<float>::infinity();
+        for (const FReceiver& receiver : receiverList_)
         {
-            return EProfile::ShallowSnow;
+            if (receiver.Terrain->ContainsWorld(position.x, position.y))
+            {
+                const float height = receiver.Terrain->SampleHeight(position.x, position.y);
+                if (height > bestHeight)
+                {
+                    bestHeight = height;
+                    best = &receiver;
+                }
+            }
         }
-        return EProfile::Off;
+        return best;
+    }
+
+    EGroundFinish FWheelTracks::FinishUnder(const FNextWheelContact& contact, ESurfaceType physicsSurface) const
+    {
+        if (contact.Body.IsInvalid())
+        {
+            return EGroundFinish::None;
+        }
+        const auto found = receivers_.find(contact.Body.Value());
+        if (found != receivers_.end())
+        {
+            const EGroundFinish finish = FinishAt(found->second, TrackXZ(contact.Position));
+            if (finish == EGroundFinish::DeepSnow && physicsSurface != ESurfaceType::DeepSnow)
+            {
+                return EGroundFinish::ShallowSnow; // a firm trail packed through the drift
+            }
+            if (finish != EGroundFinish::None)
+            {
+                return finish;
+            }
+        }
+        return FinishForSurface(physicsSurface);
+    }
+
+    EGroundFinish FWheelTracks::FinishAtWorld(glm::vec2 position, ESurfaceType fallback) const
+    {
+        if (const FReceiver* receiver = ReceiverAt(position))
+        {
+            const EGroundFinish finish = FinishAt(*receiver, position);
+            if (finish != EGroundFinish::None)
+            {
+                return finish;
+            }
+        }
+        return FinishForSurface(fallback);
+    }
+
+    void FWheelTracks::LayTrail(const FTrailPath& trail)
+    {
+        if (!atlas_ || trail.Points.size() < 2 || receiverList_.empty())
+        {
+            return;
+        }
+        ++pass_;
+        passDistance_ = 0.0f;
+        const float age = std::clamp(trail.Age, 0.0f, 1.0f);
+        const float wheel = std::clamp(trail.Wheel, 0.2f, 1.4f);
+        for (const float lane : {-0.5f * trail.Gauge, 0.5f * trail.Gauge})
+        {
+            FWheelHistory history{};
+            glm::vec2 previous{0.0f};
+            for (size_t i = 0; i < trail.Points.size(); ++i)
+            {
+                const glm::vec2 point = trail.Points[i] + FTrailLanes::Side(trail.Points, i) * lane;
+                if (i == 0)
+                {
+                    previous = point;
+                    continue;
+                }
+                const glm::vec2 travel = point - previous;
+                const float length = glm::length(travel);
+                if (length < 1e-3f)
+                {
+                    continue;
+                }
+                const glm::vec2 middle = (previous + point) * 0.5f;
+                const FReceiver* receiver = ReceiverAt(middle);
+                const EGroundFinish finish = receiver ? FinishAt(*receiver, middle) : EGroundFinish::None;
+                const FGroundFinishFx& fx = GroundFinishFx(finish);
+                if (!receiver || fx.MarkStrength <= 0.0f)
+                {
+                    history = {};
+                    previous = point;
+                    continue;
+                }
+                if (history.Layer != receiver->Layer || history.Finish != finish)
+                {
+                    history = {};
+                    history.Layer = receiver->Layer;
+                    history.Finish = finish;
+                }
+                vehicleAxis_ = travel / length;
+                passDistance_ += length;
+                // An old rut has settled: a slightly narrower, fainter tread under fresh snow.
+                const float width = wheel * fx.MarkWidth * (1.0f - 0.12f * age);
+                atlas_->Stamp(receiver->Layer, previous, point, width, fx.MarkStrength * (1.0f - 0.45f * age), fx.Mark);
+                AddBerms(*receiver, history, fx, previous, point, width, 0.25f, age, true);
+                previous = point;
+            }
+        }
+        ++trailCount_;
+        ++pass_;
+        passDistance_ = 0.0f;
     }
 
     void FWheelTracks::Record(const FTransporterVehicle& vehicle, float wheelWidth, float wheelRadius)
@@ -277,35 +469,40 @@ namespace NextWandering
                 continue;
             }
             const FReceiver& receiver = found->second;
-            const glm::vec2 now = TrackXZ(contact.Position);
-            const EProfile profile = SurfaceAt(receiver, now);
-            if (profile == EProfile::Off)
+            // Follow the hub, not the contact point: the contact slides across the tread from frame
+            // to frame, which zig-zags the rut and lands each berm on the last stroke's mark.
+            const glm::vec2 now = TrackXZ(vehicle.WheelCenters()[i]);
+            const EGroundFinish finish = FinishAt(receiver, now);
+            const FGroundFinishFx& fx = GroundFinishFx(finish);
+            if (fx.MarkStrength <= 0.0f)
             {
                 history = {};
                 continue;
             }
 
             const float jump = glm::distance(now, history.Last);
-            if (history.Layer != receiver.Layer || history.Profile != profile || jump > 4.0f)
+            if (history.Layer != receiver.Layer || history.Finish != finish || jump > 4.0f)
             {
-                history = {now, now, receiver.Layer, profile};
+                history = {};
+                history.Last = now;
+                history.Anchor = now;
+                history.Layer = receiver.Layer;
+                history.Finish = finish;
                 continue;
             }
             history.Last = now;
             const float slip = vehicle.WheelSlips()[i];
             const float slipStrength = std::clamp(slip, 0.0f, 1.0f);
             const float rut = vehicle.WheelRuts()[i];
-            const float strength = (profile == EProfile::PackedSnow ? 0.57f : 0.78f) + 0.07f * slipStrength + 0.15f * rut;
-            const auto kind = profile == EProfile::Mud ? Assets::FGroundMarkAtlas::EKind::Mud : Assets::FGroundMarkAtlas::EKind::Snow;
-            const float width = wheelWidth * (1.f + 0.30f * rut) * (profile == EProfile::DeepSnow ? 1.60f :
-                                               profile == EProfile::ShallowSnow ? 1.35f : 1.0f);
+            const float strength = fx.MarkStrength + 0.07f * slipStrength + 0.15f * rut;
+            const float width = wheelWidth * (1.f + 0.30f * rut) * fx.MarkWidth;
             const float length = glm::distance(now, history.Anchor);
             if (length < ridgeSpacing)
             {
                 if (jump < 0.04f && slip > 0.55f && i < telemetry.wheelAngularVelocity.size() &&
                     std::abs(telemetry.wheelAngularVelocity[i]) * wheelRadius > 0.6f)
                 {
-                    atlas_->Stamp(receiver.Layer, now, now, width * 1.12f, std::min(strength + 0.12f, 1.0f), kind);
+                    atlas_->Stamp(receiver.Layer, now, now, width * 1.12f, std::min(strength + 0.12f, 1.0f), fx.Mark);
                 }
                 continue;
             }
@@ -317,24 +514,27 @@ namespace NextWandering
                 const glm::vec2 start = history.Anchor + step * static_cast<float>(j);
                 const glm::vec2 end = start + step;
                 const glm::vec2 middle = (start + end) * 0.5f;
-                if (SurfaceAt(receiver, middle) == profile)
+                if (FinishAt(receiver, middle) != finish)
                 {
-                    // A probe beyond the last imprint's rounded end distinguishes already rolled
-                    // snow from a wheel simply continuing to lay its own fresh track.
-                    const bool reusesRut = atlas_->Sample(receiver.Layer, middle) > 0.55f &&
-                        atlas_->Sample(receiver.Layer, end + lead) > 0.55f;
-                    CutCrossingRidges(receiver.Layer, start, end, width);
-                    atlas_->Stamp(receiver.Layer, start, end, width, strength, kind);
-                    if (reusesRut)
-                    {
-                        ++reusedStrokeCount_;
-                    }
-                    else
-                    {
-                        AddRidges(receiver, profile, start, end, width);
-                    }
-                    ++strokeCount_;
+                    EndChains(receiver, history);
+                    continue;
                 }
+                // A probe beyond the last imprint's rounded end distinguishes already rolled
+                // snow from a wheel simply continuing to lay its own fresh track.
+                const bool reusesRut = atlas_->Sample(receiver.Layer, middle) > 0.55f &&
+                    atlas_->Sample(receiver.Layer, end + lead) > 0.55f;
+                CutCrossingRidges(receiver.Layer, start, end, width);
+                atlas_->Stamp(receiver.Layer, start, end, width, strength, fx.Mark);
+                if (reusesRut)
+                {
+                    ++reusedStrokeCount_;
+                    EndChains(receiver, history);
+                }
+                else
+                {
+                    AddBerms(receiver, history, fx, start, end, width, rut, 0.0f, false);
+                }
+                ++strokeCount_;
             }
             history.Anchor = now;
         }
@@ -354,13 +554,14 @@ namespace NextWandering
         {
             for (int x = min.x; x <= max.x; ++x)
             {
-                const auto tile = ridges_.find(RidgeTileKey({x, z}));
-                if (tile == ridges_.end())
+                const auto tile = ridgeTiles_.find(RidgeTileKey({x, z}));
+                if (tile == ridgeTiles_.end())
                 {
                     continue;
                 }
-                for (auto& ridge : tile->second)
+                for (const uint32_t index : tile->second)
                 {
+                    FRidge& ridge = ridges_[index];
                     // Tire contact points wobble over facet edges and can momentarily point across
                     // a ridge while the actual truck is following it. The hull axis is unsigned
                     // so retracing the same line in reverse remains a parallel pass.
@@ -400,147 +601,368 @@ namespace NextWandering
         }
     }
 
-    void FWheelTracks::AddRidges(const FReceiver& receiver, EProfile profile, glm::vec2 from, glm::vec2 to, float width)
+    void FWheelTracks::AddBerms(const FReceiver& receiver, FWheelHistory& history, const FGroundFinishFx& fx,
+                                glm::vec2 from, glm::vec2 to, float width, float rut, float age, bool authored)
     {
-        if (profile == EProfile::PackedSnow || atlas_->Sample(receiver.Layer, (from + to) * 0.5f) < 0.20f)
+        if (fx.Berm == EBermLook::None || atlas_->Sample(receiver.Layer, (from + to) * 0.5f) < 0.20f)
         {
+            EndChains(receiver, history);
             return;
         }
         const glm::vec2 tangent = glm::normalize(to - from);
         const glm::vec2 side(-tangent.y, tangent.x);
-        const float ridgeWidth = profile == EProfile::DeepSnow ? 1.10f : profile == EProfile::Mud ? 0.24f : 0.75f;
-        const float height = profile == EProfile::DeepSnow ? 0.50f : profile == EProfile::Mud ? 0.05f : 0.30f;
-        const glm::vec2 offset = side * (width * 0.5f + ridgeWidth * 0.27f + 0.025f);
-        const glm::vec2 stagger = tangent * 0.06f;
-        AddRidge(receiver, profile, from + offset - stagger, to + offset - stagger, height, ridgeWidth);
-        AddRidge(receiver, profile, to - offset + stagger, from - offset + stagger, height, ridgeWidth);
+        // A digging wheel throws up a taller wall; an old trail has slumped lower and wider.
+        const FBermStroke stroke{fx.Berm,
+            fx.BermHeight * (1.0f + fx.BermRutGain * std::clamp(rut, 0.0f, 1.0f)) * (1.0f - 0.5f * age),
+            fx.BermWidth * (1.0f + 0.3f * age), authored};
+        const glm::vec2 offset = side * (width * 0.5f + stroke.Width * 0.27f + 0.025f);
+        AddBermSpan(receiver, stroke, from + offset, to + offset, false, history.Chains[0], 0);
+        AddBermSpan(receiver, stroke, from - offset, to - offset, true, history.Chains[1], 0);
     }
 
-    void FWheelTracks::AddRidge(const FReceiver& receiver, EProfile profile, glm::vec2 from, glm::vec2 to,
-                                float height, float width)
+    void FWheelTracks::AddBermSpan(const FReceiver& receiver, const FBermStroke& stroke, glm::vec2 nearPoint,
+                                   glm::vec2 farPoint, bool left, FBermChain& chain, int depth)
     {
-        const glm::vec2 center = (from + to) * 0.5f;
-        if (SurfaceAt(receiver, center) != profile || atlas_->Sample(receiver.Layer, center) > 0.34f)
+        // Pieces keep their -z face toward the rut, so a left berm runs against travel: its From is
+        // the far point, and the chain's open joint is its From rather than its To.
+        const glm::vec2 travel = farPoint - nearPoint;
+        const float length = glm::length(travel);
+        if (length < 0.02f)
         {
             return;
         }
-        const glm::vec2 direction = glm::normalize(to - from);
+        const glm::vec2 direction = travel / length;
+        const glm::vec2 center = (nearPoint + farPoint) * 0.5f;
+        const auto& terrain = *receiver.Terrain;
+        if (!terrain.ContainsWorld(nearPoint.x, nearPoint.y) || !terrain.ContainsWorld(farPoint.x, farPoint.y) ||
+            GroundFinishFx(FinishAt(receiver, center)).Berm != stroke.Look ||
+            atlas_->Sample(receiver.Layer, center) > 0.34f)
+        {
+            EndChain(receiver, chain, left);
+            return;
+        }
+
+        uint32_t lastIndex = chain.Ridge < ridges_.size() ? chain.Ridge : noRidge;
+        glm::vec3 joint(0.0f);
+        if (lastIndex != noRidge)
+        {
+            const FRidge& last = ridges_[lastIndex];
+            joint = left ? last.From : last.To;
+            if (last.Layer != receiver.Layer || last.Look != stroke.Look ||
+                glm::distance(TrackXZ(joint), nearPoint) > jointSnap)
+            {
+                EndChain(receiver, chain, left);
+                lastIndex = noRidge;
+            }
+        }
+        const bool linked = lastIndex != noRidge;
+
+        // Another berm already covers this spot: a following axle, or a pass along an old rut.
         const glm::ivec2 cell = RidgeTileAt(center);
-        FRidge* extension = nullptr;
-        bool extendFront = false;
         for (int z = -1; z <= 1; ++z)
         {
             for (int x = -1; x <= 1; ++x)
             {
-                const auto found = ridges_.find(RidgeTileKey(cell + glm::ivec2(x, z)));
-                if (found == ridges_.end())
+                const auto found = ridgeTiles_.find(RidgeTileKey(cell + glm::ivec2(x, z)));
+                if (found == ridgeTiles_.end())
                 {
                     continue;
                 }
-                for (FRidge& old : found->second)
+                for (const uint32_t index : found->second)
                 {
-                    if (old.Layer != receiver.Layer || old.Profile != profile)
+                    const FRidge& old = ridges_[index];
+                    if (index == lastIndex || old.Layer != receiver.Layer || old.Look != stroke.Look ||
+                        std::abs(glm::dot(vehicleAxis_, old.VehicleAxis)) < parallelRidgeCosine)
                     {
                         continue;
                     }
                     const glm::vec2 a = TrackXZ(old.From);
                     const glm::vec2 b = TrackXZ(old.To);
-                    const float length = glm::distance(a, b);
-                    const glm::vec2 oldDirection = (b - a) / length;
-                    const float alignment = glm::dot(direction, oldDirection);
-                    const bool followsTrack = std::abs(glm::dot(vehicleAxis_, old.VehicleAxis)) >= parallelRidgeCosine;
+                    const float oldLength = glm::distance(a, b);
+                    const glm::vec2 oldDirection = (b - a) / std::max(oldLength, 1e-5f);
                     const float along = glm::dot(center - a, oldDirection);
                     const float lateral = glm::length(center - a - oldDirection * along);
-                    if (followsTrack && along >= -0.06f && along <= length + 0.06f &&
-                        lateral < 0.48f * std::max(width, old.Width))
+                    if (along >= -0.06f && along <= oldLength + 0.06f && lateral < 0.48f * std::max(stroke.Width, old.Width))
                     {
+                        EndChain(receiver, chain, left);
                         return;
-                    }
-                    if (!extension && old.CutSections == 0 && alignment > 0.998f)
-                    {
-                        const bool joinsFront = glm::distance(to, a) < 0.07f;
-                        const bool joinsBack = glm::distance(from, b) < 0.07f;
-                        if ((joinsFront && glm::distance(from, b) <= maxRidgeLength) ||
-                            (joinsBack && glm::distance(a, to) <= maxRidgeLength))
-                        {
-                            extension = &old;
-                            extendFront = joinsFront;
-                        }
                     }
                 }
             }
         }
-        const auto& terrain = *receiver.Terrain;
-        if (!terrain.ContainsWorld(from.x, from.y) || !terrain.ContainsWorld(to.x, to.y))
-        {
-            return;
-        }
-        const float y0 = terrain.SampleHeight(from.x, from.y);
-        const float y1 = terrain.SampleHeight(to.x, to.y);
-        const float mid = terrain.SampleHeight(center.x, center.y);
-        // A rigid piece spans its two anchors. Sink its skirts so mild facet changes are hidden.
-        if (std::abs((y0 + y1) * 0.5f - mid) > 0.045f)
-        {
-            return;
-        }
+
+        const glm::vec3 nearPosition = linked ? joint : glm::vec3(nearPoint.x, terrain.SampleHeight(nearPoint.x, nearPoint.y), nearPoint.y);
+        const glm::vec3 farPosition(farPoint.x, terrain.SampleHeight(farPoint.x, farPoint.y), farPoint.y);
+        const float midHeight = terrain.SampleHeight(center.x, center.y);
         const glm::vec3 normal = terrain.SampleNormal(center.x, center.y);
-        if (extension && glm::dot(normal, extension->Normal) > 0.998f)
+        // Skirts are buried about a third of the height deep: more sag than that would show daylight.
+        const float tolerance = std::max(0.035f, 0.3f * stroke.Height);
+
+        // Grow the chain's last piece while the line stays straight and the ground flat beneath it.
+        if (linked && ridges_[lastIndex].CutSections == 0)
         {
-            const glm::vec3 start = extendFront ? glm::vec3(from.x, y0, from.y) : extension->From;
-            const glm::vec3 end = extendFront ? extension->To : glm::vec3(to.x, y1, to.y);
-            const glm::vec3 midPoint = (start + end) * 0.5f;
-            if (std::abs(midPoint.y - terrain.SampleHeight(midPoint.x, midPoint.z)) < 0.035f)
+            FRidge& last = ridges_[lastIndex];
+            const glm::vec3 lastStart = left ? last.To : last.From;
+            const glm::vec2 lastTravel = TrackXZ(joint) - TrackXZ(lastStart);
+            const float lastLength = glm::length(lastTravel);
+            if (lastLength > 1e-4f && glm::dot(lastTravel / lastLength, direction) > 0.9975f &&
+                glm::distance(TrackXZ(lastStart), farPoint) <= maxRidgeLength && glm::dot(normal, last.Normal) > 0.998f)
             {
-                extension->From = start;
-                extension->To = end;
-                extension->Pass = pass_;
-                extension->LastWriteDistance = passDistance_;
-                return;
+                const glm::vec3 midPoint = (lastStart + farPosition) * 0.5f;
+                if (std::abs(midPoint.y - terrain.SampleHeight(midPoint.x, midPoint.z)) < tolerance &&
+                    std::abs(joint.y - glm::mix(lastStart.y, farPosition.y,
+                        lastLength / std::max(lastLength + length, 1e-4f))) < tolerance)
+                {
+                    (left ? last.From : last.To) = farPosition;
+                    last.Pass = pass_;
+                    last.LastWriteDistance = passDistance_;
+                    return;
+                }
             }
         }
-        const uint64_t key = RidgeTileKey(cell);
-        auto tile = ridges_.find(key);
-        if (tile == ridges_.end())
+
+        // A rigid piece spans its two anchors: split it where the ground bends beneath it.
+        if (std::abs((nearPosition.y + farPosition.y) * 0.5f - midHeight) > tolerance && length > 0.25f && depth < 2)
         {
-            if (ridges_.size() == maxRidgeTiles)
-            {
-                return;
-            }
-            tile = ridges_.try_emplace(key).first;
-        }
-        if (tile->second.size() == maxRidgesPerTile)
-        {
+            AddBermSpan(receiver, stroke, nearPoint, center, left, chain, depth + 1);
+            AddBermSpan(receiver, stroke, center, farPoint, left, chain, depth + 1);
             return;
         }
-        tile->second.push_back({{from.x, y0, from.y}, {to.x, y1, to.y}, normal, height, width, vehicleAxis_, receiver.Layer,
-                                profile, nextRidge_++, pass_, passDistance_});
+
+        const uint64_t key = RidgeTileKey(cell);
+        auto tile = ridgeTiles_.find(key);
+        if (ridges_.size() >= maxRidges || (tile == ridgeTiles_.end() && ridgeTiles_.size() >= maxRidgeTiles) ||
+            (tile != ridgeTiles_.end() && tile->second.size() >= maxRidgesPerTile))
+        {
+            EndChain(receiver, chain, left);
+            return;
+        }
+        if (tile == ridgeTiles_.end())
+        {
+            tile = ridgeTiles_.try_emplace(key).first;
+        }
+
+        FRidge ridge{};
+        ridge.From = left ? farPosition : nearPosition;
+        ridge.To = left ? nearPosition : farPosition;
+        ridge.Normal = normal;
+        // Ease the wall height along a chain so a rut that deepens does not step at every joint.
+        ridge.Height = linked ? glm::mix(ridges_[lastIndex].Height, stroke.Height, 0.35f) : stroke.Height;
+        ridge.Width = stroke.Width;
+        ridge.VehicleAxis = vehicleAxis_;
+        ridge.Layer = receiver.Layer;
+        ridge.Look = stroke.Look;
+        ridge.Id = nextRidge_++;
+        ridge.Pass = pass_;
+        ridge.LastWriteDistance = passDistance_;
+        ridge.Authored = stroke.Authored;
+        const auto index = static_cast<uint32_t>(ridges_.size());
+        if (linked)
+        {
+            (left ? ridge.LinkTo : ridge.LinkFrom) = lastIndex;
+            FRidge& last = ridges_[lastIndex];
+            (left ? last.LinkFrom : last.LinkTo) = index;
+            ++linkedRidgeCount_;
+        }
+        ridges_.push_back(ridge);
+        tile->second.push_back(index);
+        chain.Ridge = index;
+        if (stroke.Authored)
+        {
+            ++trailRidgeCount_;
+        }
+        if (!linked)
+        {
+            // A chain starting where another stopped short continues it instead of opening a tip.
+            JoinFreeEnd(receiver, index, left);
+        }
     }
 
-    void FWheelTracks::Place(FInstance& instance, const FRidge& ridge, float height) const
+    void FWheelTracks::EndChain(const FReceiver& receiver, FBermChain& chain, bool left)
     {
-        const glm::vec3 segment = ridge.To - ridge.From;
+        if (chain.Ridge < ridges_.size())
+        {
+            JoinFreeEnd(receiver, chain.Ridge, !left);
+        }
+        chain.Ridge = noRidge;
+    }
+
+    void FWheelTracks::EndChains(const FReceiver& receiver, FWheelHistory& history)
+    {
+        EndChain(receiver, history.Chains[0], false);
+        EndChain(receiver, history.Chains[1], true);
+    }
+
+    bool FWheelTracks::JoinFreeEnd(const FReceiver& receiver, uint32_t index, bool atTo)
+    {
+        const FRidge& piece = ridges_[index];
+        if ((atTo ? piece.LinkTo : piece.LinkFrom) != noRidge)
+        {
+            return false;
+        }
+        const glm::vec2 end = TrackXZ(atTo ? piece.To : piece.From);
+        const glm::vec2 back = TrackXZ(atTo ? piece.From : piece.To);
+        const float pieceLength = glm::distance(end, back);
+        if (pieceLength < 1e-3f)
+        {
+            return false;
+        }
+        const glm::vec2 outward = (end - back) / pieceLength;
+        uint32_t best = noRidge;
+        bool bestAtTo = false;
+        float bestDistance = joinReach;
+        float bestAlong = 0.0f;
+        // Pieces stay indexed in the tile of their first stroke while extensions grow their ends.
+        const glm::ivec2 min = RidgeTileAt(end - (joinReach + maxRidgeLength));
+        const glm::ivec2 max = RidgeTileAt(end + (joinReach + maxRidgeLength));
+        for (int z = min.y; z <= max.y; ++z)
+        {
+            for (int x = min.x; x <= max.x; ++x)
+            {
+                const auto tile = ridgeTiles_.find(RidgeTileKey({x, z}));
+                if (tile == ridgeTiles_.end())
+                {
+                    continue;
+                }
+                for (const uint32_t other : tile->second)
+                {
+                    const FRidge& candidate = ridges_[other];
+                    if (other == index || other == piece.LinkFrom || other == piece.LinkTo ||
+                        candidate.Layer != piece.Layer || candidate.Look != piece.Look)
+                    {
+                        continue;
+                    }
+                    // Only a From meets a To: the profile leans toward the rut, so the two pieces
+                    // must run the same way for the wall to stay on the same side.
+                    const bool candidateAtTo = !atTo;
+                    if ((candidateAtTo ? candidate.LinkTo : candidate.LinkFrom) != noRidge)
+                    {
+                        continue;
+                    }
+                    const glm::vec2 free = TrackXZ(candidateAtTo ? candidate.To : candidate.From);
+                    const glm::vec2 beyond = TrackXZ(candidateAtTo ? candidate.From : candidate.To);
+                    const float candidateLength = glm::distance(free, beyond);
+                    const glm::vec2 offset = free - end;
+                    const float along = glm::dot(offset, outward);
+                    const float lateral = glm::length(offset - outward * along);
+                    const float distance = glm::length(offset);
+                    // The other piece must carry the same line on outward, not lie beside or behind it.
+                    if (candidateLength < 1e-3f || distance >= bestDistance || along < -joinOverlap ||
+                        lateral > joinLateral || pieceLength + along < 0.15f ||
+                        glm::dot(beyond - free, outward) < joinCosine * candidateLength ||
+                        glm::dot(beyond - end, outward) < 0.1f)
+                    {
+                        continue;
+                    }
+                    best = other;
+                    bestAtTo = candidateAtTo;
+                    bestDistance = distance;
+                    bestAlong = along;
+                }
+            }
+        }
+        if (best == noRidge)
+        {
+            return false;
+        }
+        const auto& terrain = *receiver.Terrain;
+        const glm::vec3 meet = bestAtTo ? ridges_[best].To : ridges_[best].From;
+        const float tolerance = std::max(0.035f, 0.3f * piece.Height);
+        if (bestAlong <= jointSnap)
+        {
+            // Close enough, or overlapping, to stretch or trim the piece onto the other's end. It is
+            // still rigid, so only while the ground under it stays flat.
+            const glm::vec3 midPoint = ((atTo ? piece.From : piece.To) + meet) * 0.5f;
+            if (std::abs(midPoint.y - terrain.SampleHeight(midPoint.x, midPoint.z)) > tolerance)
+            {
+                return false;
+            }
+            FRidge& joined = ridges_[index];
+            (atTo ? joined.To : joined.From) = meet;
+            (atTo ? joined.LinkTo : joined.LinkFrom) = best;
+            (bestAtTo ? ridges_[best].LinkTo : ridges_[best].LinkFrom) = index;
+            ++linkedRidgeCount_;
+            return true;
+        }
+
+        // Further apart, lay a bridging piece across the gap, unless the gap holds another rut or
+        // a different ground: a berm stops where the snow it is made of stops.
+        const glm::vec3 start = atTo ? piece.To : piece.From;
+        const glm::vec2 center = (TrackXZ(start) + TrackXZ(meet)) * 0.5f;
+        const glm::vec3 midPoint = (start + meet) * 0.5f;
+        const glm::ivec2 cell = RidgeTileAt(center);
+        auto tile = ridgeTiles_.find(RidgeTileKey(cell));
+        if (!terrain.ContainsWorld(center.x, center.y) ||
+            GroundFinishFx(FinishAt(receiver, center)).Berm != piece.Look ||
+            atlas_->Sample(receiver.Layer, center) > 0.34f ||
+            std::abs(midPoint.y - terrain.SampleHeight(midPoint.x, midPoint.z)) > tolerance ||
+            ridges_.size() >= maxRidges || (tile == ridgeTiles_.end() && ridgeTiles_.size() >= maxRidgeTiles) ||
+            (tile != ridgeTiles_.end() && tile->second.size() >= maxRidgesPerTile))
+        {
+            return false;
+        }
+        if (tile == ridgeTiles_.end())
+        {
+            tile = ridgeTiles_.try_emplace(RidgeTileKey(cell)).first;
+        }
+        FRidge bridge{};
+        bridge.From = atTo ? start : meet;
+        bridge.To = atTo ? meet : start;
+        bridge.LinkFrom = atTo ? index : best;
+        bridge.LinkTo = atTo ? best : index;
+        bridge.Normal = terrain.SampleNormal(center.x, center.y);
+        bridge.Height = 0.5f * (piece.Height + ridges_[best].Height);
+        bridge.Width = 0.5f * (piece.Width + ridges_[best].Width);
+        bridge.VehicleAxis = piece.VehicleAxis;
+        bridge.Layer = piece.Layer;
+        bridge.Look = piece.Look;
+        bridge.Id = nextRidge_++;
+        bridge.Pass = pass_;
+        bridge.LastWriteDistance = passDistance_;
+        bridge.Authored = piece.Authored;
+        const auto bridgeIndex = static_cast<uint32_t>(ridges_.size());
+        (atTo ? ridges_[index].LinkTo : ridges_[index].LinkFrom) = bridgeIndex;
+        (bestAtTo ? ridges_[best].LinkTo : ridges_[best].LinkFrom) = bridgeIndex;
+        if (bridge.Authored)
+        {
+            ++trailRidgeCount_;
+        }
+        ridges_.push_back(bridge);
+        tile->second.push_back(bridgeIndex);
+        linkedRidgeCount_ += 2;
+        return true;
+    }
+
+    void FWheelTracks::Place(FInstance& instance, const FRidge& ridge, glm::vec3 from, glm::vec3 to, float height,
+                             uint8_t variant) const
+    {
+        const glm::vec3 segment = to - from;
         const glm::vec3 x = glm::normalize(segment);
         const glm::vec3 z = glm::normalize(glm::cross(x, ridge.Normal));
         const glm::vec3 y = glm::cross(z, x);
         const glm::quat orientation = glm::quat_cast(glm::mat3(x, y, z));
-        instance.Node->SetTransform((ridge.From + ridge.To) * 0.5f - y * 0.007f, orientation,
+        instance.Node->SetTransform((from + to) * 0.5f - y * 0.007f, orientation,
             {glm::length(segment) + ridgeOverlap, height, ridge.Width});
         // Snow grows in place. Reusing, extending or squashing its mesh must not create a travel
         // vector for the old surface during the scene's next velocity pass.
         instance.Node->TickVelocity();
         auto* render = instance.Node->GetComponent<Runtime::RenderComponent>();
-        if (instance.Profile != ridge.Profile)
+        if (instance.Look != ridge.Look)
         {
             auto slots = render->GetMaterials();
-            slots[0] = materials_[static_cast<size_t>(ridge.Profile)];
+            slots[0] = materials_[static_cast<size_t>(ridge.Look)];
             render->SetMaterials(slots);
-            instance.Profile = ridge.Profile;
+            instance.Look = ridge.Look;
+        }
+        if (instance.Variant != variant || render->GetModelId() != models_[variant])
+        {
+            render->SetModelId(models_[variant]);
+            instance.Variant = variant;
         }
         render->SetVisible(true);
-        instance.Ridge = ridge.Id;
         instance.Height = height;
-        instance.From = ridge.From;
-        instance.To = ridge.To;
+        instance.From = from;
+        instance.To = to;
     }
 
     void FWheelTracks::UpdateVisuals(glm::vec3 cameraPosition, bool showGeometry)
@@ -561,11 +983,13 @@ namespace NextWandering
             }
             return;
         }
+        // Section 0 is a whole piece; section i + 1 is the i-th slice of a piece a wheel cut across.
         struct FCandidate
         {
-            FRidge Ridge;
+            uint64_t Id;
+            uint32_t Ridge;
+            uint32_t Section;
             float DistanceSquared;
-            float Wear;
         };
         std::vector<FCandidate> candidates;
         const glm::ivec2 min = RidgeTileAt(TrackXZ(cameraPosition) - ridgeDistance);
@@ -574,60 +998,95 @@ namespace NextWandering
         {
             for (int x = min.x; x <= max.x; ++x)
             {
-                const auto found = ridges_.find(RidgeTileKey({x, z}));
-                if (found == ridges_.end())
+                const auto found = ridgeTiles_.find(RidgeTileKey({x, z}));
+                if (found == ridgeTiles_.end())
                 {
                     continue;
                 }
-                for (const FRidge& ridge : found->second)
+                for (const uint32_t index : found->second)
                 {
+                    const FRidge& ridge = ridges_[index];
                     const glm::vec3 offset = (ridge.From + ridge.To) * 0.5f - cameraPosition;
                     const float distanceSquared = glm::dot(offset, offset);
-                    if (distanceSquared < ridgeDistance * ridgeDistance)
+                    if (distanceSquared >= ridgeDistance * ridgeDistance)
                     {
-                        FRidge drawable = ridge;
-                        drawable.Id = ridge.Id * (FRidge::maxSections + 1);
-                        if (ridge.CutSections <= 1)
-                        {
-                            candidates.push_back({drawable, distanceSquared, ridge.Wear[0]});
-                            continue;
-                        }
-                        // Use the same section boundaries and IDs after the first actual crossing.
-                        for (size_t i = 0; i < ridge.CutSections; ++i)
-                        {
-                            drawable.From = glm::mix(ridge.From, ridge.To, static_cast<float>(i) / ridge.CutSections);
-                            drawable.To = glm::mix(ridge.From, ridge.To, static_cast<float>(i + 1) / ridge.CutSections);
-                            drawable.Id = ridge.Id * (FRidge::maxSections + 1) + i + 1;
-                            const glm::vec3 delta = (drawable.From + drawable.To) * 0.5f - cameraPosition;
-                            candidates.push_back({drawable, glm::dot(delta, delta), ridge.Wear[i]});
-                        }
+                        continue;
+                    }
+                    if (ridge.CutSections <= 1)
+                    {
+                        candidates.push_back({DrawableId(ridge.Id, 0), index, 0, distanceSquared});
+                        continue;
+                    }
+                    // Use the same section boundaries and IDs after the first actual crossing.
+                    for (size_t i = 0; i < ridge.CutSections; ++i)
+                    {
+                        const glm::vec3 a = glm::mix(ridge.From, ridge.To, static_cast<float>(i) / ridge.CutSections);
+                        const glm::vec3 b = glm::mix(ridge.From, ridge.To, static_cast<float>(i + 1) / ridge.CutSections);
+                        const glm::vec3 delta = (a + b) * 0.5f - cameraPosition;
+                        candidates.push_back({DrawableId(ridge.Id, i + 1), index, static_cast<uint32_t>(i + 1), glm::dot(delta, delta)});
                     }
                 }
             }
         }
         const auto closer = [](const FCandidate& a, const FCandidate& b)
         {
-            return a.DistanceSquared == b.DistanceSquared ? a.Ridge.Id < b.Ridge.Id : a.DistanceSquared < b.DistanceSquared;
+            return a.DistanceSquared == b.DistanceSquared ? a.Id < b.Id : a.DistanceSquared < b.DistanceSquared;
         };
         const size_t candidateLimit = std::min(candidates.size(), instances_.size() * 2);
         std::partial_sort(candidates.begin(), candidates.begin() + candidateLimit, candidates.end(), closer);
         struct FPlacement
         {
-            const FRidge* Ridge;
+            uint32_t Ridge;
+            uint32_t Section;
+            glm::vec3 From;
+            glm::vec3 To;
             float Height;
+            uint8_t Variant;
         };
         std::unordered_map<uint64_t, FPlacement> wanted;
         wanted.reserve(instances_.size());
         for (size_t i = 0; i < candidateLimit && wanted.size() < instances_.size(); ++i)
         {
-            const auto& [piece, distanceSquared, wear] = candidates[i];
-            const FRidge* ridge = &piece;
-            const float fade = 1.0f - glm::smoothstep(ridgeFadeStart, ridgeDistance, std::sqrt(distanceSquared));
-            const float height = ridge->Height * fade * (1.0f - wear);
-            if (height > 0.012f)
+            const FCandidate& candidate = candidates[i];
+            const FRidge& ridge = ridges_[candidate.Ridge];
+            const float fade = 1.0f - glm::smoothstep(ridgeFadeStart, ridgeDistance, std::sqrt(candidate.DistanceSquared));
+            const size_t slice = candidate.Section == 0 ? 0 : candidate.Section - 1;
+            const float height = ridge.Height * fade * (1.0f - ridge.Wear[slice]);
+            if (height <= 0.012f)
             {
-                wanted.emplace(ridge->Id, FPlacement{ridge, height});
+                continue;
             }
+            FPlacement placement{candidate.Ridge, candidate.Section, ridge.From, ridge.To, height, 0};
+            if (candidate.Section != 0)
+            {
+                placement.From = glm::mix(ridge.From, ridge.To, static_cast<float>(slice) / ridge.CutSections);
+                placement.To = glm::mix(ridge.From, ridge.To, static_cast<float>(slice + 1) / ridge.CutSections);
+            }
+            wanted.emplace(candidate.Id, placement);
+        }
+        // A joint is open, with no tip on either side, only while the piece across it is drawn too.
+        const auto drawn = [&](uint64_t id) { return wanted.find(id) != wanted.end(); };
+        const auto neighbourDrawn = [&](uint32_t neighbour, uint32_t self)
+        {
+            if (neighbour == noRidge)
+            {
+                return false;
+            }
+            const FRidge& other = ridges_[neighbour];
+            if (other.CutSections <= 1)
+            {
+                return drawn(DrawableId(other.Id, 0));
+            }
+            return drawn(DrawableId(other.Id, other.LinkTo == self ? other.CutSections : 1));
+        };
+        for (auto& [id, placement] : wanted)
+        {
+            const FRidge& ridge = ridges_[placement.Ridge];
+            const size_t sections = std::max<size_t>(ridge.CutSections, 1);
+            const size_t slice = placement.Section == 0 ? 0 : placement.Section - 1;
+            const bool openFrom = slice > 0 ? drawn(DrawableId(ridge.Id, slice)) : neighbourDrawn(ridge.LinkFrom, placement.Ridge);
+            const bool openTo = slice + 1 < sections ? drawn(DrawableId(ridge.Id, slice + 2)) : neighbourDrawn(ridge.LinkTo, placement.Ridge);
+            placement.Variant = static_cast<uint8_t>((openFrom ? 1u : 0u) | (openTo ? 2u : 0u));
         }
         visibleRidges_ = wanted.size();
 
@@ -638,11 +1097,11 @@ namespace NextWandering
             const auto keep = wanted.find(instance.Ridge);
             if (keep != wanted.end())
             {
-                const auto& placement = keep->second;
-                if (std::abs(instance.Height - placement.Height) > 0.002f ||
-                    instance.From != placement.Ridge->From || instance.To != placement.Ridge->To)
+                const FPlacement& placement = keep->second;
+                if (std::abs(instance.Height - placement.Height) > 0.002f || instance.Variant != placement.Variant ||
+                    instance.From != placement.From || instance.To != placement.To)
                 {
-                    Place(instance, *placement.Ridge, placement.Height);
+                    Place(instance, ridges_[placement.Ridge], placement.From, placement.To, placement.Height, placement.Variant);
                 }
                 wanted.erase(keep);
             }
@@ -655,14 +1114,16 @@ namespace NextWandering
         size_t slot = 0;
         for (size_t i = 0; i < candidateLimit && !wanted.empty(); ++i)
         {
-            const FRidge* ridge = &candidates[i].Ridge;
-            if (const auto add = wanted.find(ridge->Id); add != wanted.end())
+            const uint64_t id = candidates[i].Id;
+            if (const auto add = wanted.find(id); add != wanted.end())
             {
                 while (instances_[slot].Ridge != 0)
                 {
                     ++slot;
                 }
-                Place(instances_[slot++], *ridge, add->second.Height);
+                const FPlacement& placement = add->second;
+                Place(instances_[slot], ridges_[placement.Ridge], placement.From, placement.To, placement.Height, placement.Variant);
+                instances_[slot++].Ridge = id;
                 wanted.erase(add);
             }
         }

@@ -149,7 +149,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 - **纯原生 C++ 子应用**：`src/Application/Game/NextWandering/`（`gk_add_application` 链接 `ScadLoader` 与 `NextGameplay`，不依赖任何 C# / `.NET` 运行时）。
   - `NextWanderingGameInstance.{hpp,cpp}`：主状态机（`Shot` / `FreeCam` / `Foot` / `Drive`）、CVar 注册、`RegisterAgentQueries` 与输入分发；下车留车、换车停车、每车油量与货运按键（`T`/`B`/`J`/`M`）。
   - `Shot/`：`FShotClock`（`shotTime` 与 `decorTime` 双时钟分离，定格时尾焰持续脉动）、`FCameraRail`（路径形状与节奏分离求解：向心 Catmull-Rom 定形状，弧长对时间做 PCHIP 单调插值定节奏，速度 C1 连续、中途 key 不刹车；朝向用按时间加权角速度的四元数 Bezier）、`FCameraShake`（确定性气浪/斗轮机共振/点火冲击波微震，太空 `t >= 30.5 s` 严格归零）、`FCameraHandoff`（模式间平滑飞镜）、`FFreeCam`（`F9` 自由调镜 + `K` 追加关键帧至 `.scad`）、`FOrbitalMap`（`M` 轨道全图：见 §8）。
-  - `Level/`：`FLevelIndex`（扫描 `camkey_*`、`we_veh_transport`、`we_part_portal_gate`、`we_part_plume`、`we_road_ice_bridge` 物理体、`we_bldg_relay_pad`、`we_veh_fuel_tanker`、宇宙阶段节点 `we_sky_cloud_ring`/`we_mega_nozzle`/`we_sky_earth_arc`/`we_sky_earth_limb`/`we_sky_sun`/`we_sky_stars`/`we_sky_station_hero`、地面层可见性隔离集合 `GroundStageNodes`、全部 `winch = true` 锚点，以及货运地图的 `nw_site` / `nw_cargo` / `nw_state` / `deck` 节点与 `nw_bridge_wreck` 冰体）、`FLiveScadWatcher`（0.25 s 轮询源码改动并经 `FindSceneSourceCheck` 预检后热重建）。
+  - `Level/`：`FLevelIndex`（扫描 `camkey_*`、`we_veh_transport`、`we_part_portal_gate`、`we_part_plume`、`we_road_ice_bridge` 物理体、`we_bldg_relay_pad`、`we_veh_fuel_tanker`、宇宙阶段节点 `we_sky_cloud_ring`/`we_mega_nozzle`/`we_sky_earth_arc`/`we_sky_earth_limb`/`we_sky_sun`/`we_sky_stars`/`we_sky_station_hero`、地面层可见性隔离集合 `GroundStageNodes`、全部 `winch = true` 锚点，以及货运地图的 `nw_site` / `nw_cargo` / `nw_state` / `deck` 节点、`nw_trail_line` 预置车辙与 `nw_bridge_wreck` 冰体）、`FLiveScadWatcher`（0.25 s 轮询源码改动并经 `FindSceneSourceCheck` 预检后热重建）。
   - `World/`：`FAtmosphere`（`ApplyForShot` 按 `Shot/ShotStages.hpp` 的阶段时间做暴雪白屏、工业区浓雾、穿云白屏、等离子白屏、地球侧光、入夜与空间站补光的平滑过渡，同时驱动三段电影 ASC CDL / Split-Toning 调色与分段自动曝光导演曲线）、`FRuntimeLights`（`BeforeSceneRebuild` 预分配固定动态光源槽位：活跃运载车双前照灯/刹车尾灯/火石芯背光、近距照明塔投光、喷口点火脉冲主光，并向大气合成输出 4 路车头解析体积光锥）、`FEnginePlume`、`FSnowfall`（三层世界空间风雪 + 8 轮动态卷雪尾流）、`FConvoySystem`（按载具编排朝向 `baseRot * +X` 驱动车队/闸门/8 轮与 `RestoreTransporter` 无损复原）、`FSurfaceQuery`（七类极地路况逐轮分类）、`FHaulBook`（纯逻辑合同簿：合同前置与状态、各车货舱、装卸 / 退回 / 救援规则、易碎货物抗震，读 `contracts.json`，单测直接覆盖）、`FHaulWorld`（把合同簿绑到场景：判定圈、货物道具随车与交付后摆放、`nw_state` 结构切换并停放其静态碰撞体、加油点、中继台信标、小地图）、`FSceneMotion`（按 SCAD 里声明的 `anim_*` 参数驱动场景里会动的机器：斗轮、塔吊、矿料流、空间站轮盘与沿路线行驶的矿卡，见 §2"会动的部件"）。
   - `Player/`：`FSuitPlayer`（`BeforeSceneRebuild` 注入 `we_suit.scad` 防寒服 Rig；步行 3C 移植自 NextDayz：加速度积分移动、读实测速度的混合空间、倾斜弹簧、头部看向镜头、起跳 / 滞空 / 落地三段、相机臂防穿墙，见 §7；作业边界提示与夹紧，边界是 `gameplay.json` 的 `bounds` 矩形）。
   - `Vehicle/`：`FTransporterVehicle`（16.5 t 8×8 双前桥阿克曼转向、8 轮空间最近邻映射、分动箱 `R/N/L/A/H` 与 `DiffLock` 互锁、深雪 `-0.22 m` 车轮视觉下陷与雪阻）、`FVehicleCamera`（SnowRunner 低角度看胎视角 + `C` 键通透驾驶室球形方向盘视角）、`FWinchSystem`（4 车身挂点、射程锚点评分、`AddForceAtPosition` 受控偏心拉拔 `<= 1.4*m*g` + 绷紧防溜索 + 3D 拉伸钢缆渲染）。
@@ -202,6 +202,12 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
   - `nw_winch_post` 与 `winch = true`：绞盘锚点，取节点包围盒中心，所以大件残骸不要标 `winch`。荒野散布的漂砾（`we_prop_boulder`）也是锚点。
   - `we_veh_transport(..., fleet = false)`：只演电影、不进漫游车队的运载车（第二段广场的 3 台、S-1 抛锚车）：不能上车，不在车队列表、不占舷号。
   - `nw_prop(kind, seed, site)`：生成器 `SITE_PROPS` 摆的地点建筑与摆件（旧城楼块、钟楼、营地、钻机、观测站、中继塔、抛锚车、油罐车…），带 `site` 的会跟着该地点合同的 `nw_state` 切换（钻机开钻、塔亮灯）。
+  - `nw_trail(path, gauge = 3.1, wheel = 0.62, age = 0.35, firm = true)`：前车留下的旧车辙，没有几何。`path` 是场景平面上的
+    `[[x, y], ...]` 折点，加载时按 Catmull-Rom 平滑、每 0.45 m 重采样，按轮距铺两条轮印和两侧雪垄（随所经地表：深雪高墙、浅雪矮垄、
+    泥地泥边，压实路和冰面只留印）。`age` 越大轮印越淡、雪垄越低越宽。`firm` 时辙内的深雪按浅雪行驶（`FTrailLanes`），
+    车辙因此既是提示也是一条真能走的路；玩家沿辙开会复用旧辙，不再堆新雪垄。用在希望玩家越野穿过的雪地：
+    东谷雪槽里那条从东线路口翻过雪坎通向抛锚车的辙就是示例（`nextwandering-trail` 验证）。折点放在坡度合理处，
+    `gnb validate` 里用 `game.groundY` 沿线采样能看出能不能开。
 - **每段镜头自己的货运地图**：`gameplay.json` 每个 take 写 `contracts`（合同文件）、`roamStart`（没有在开的车时 `F8` 落在哪个站点旁的车队车边上）、
   `map`（全图范围 `min` / `max`，以及井 / 坑：`pitCenter`、`pitRadius`、`pitBelowY`，小地图把这里画成坑谷、全图地面均高不算它）和
   `bounds.floorY`（车或人掉到这个高度以下就吊回调度站）。合同文件的 `area` 给出地图名（`code` / `label` / `caption` / `title` /
@@ -273,8 +279,28 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
   - 验证：`.\gnb.bat validate --script assets/agentscripts/nextwandering-graphics.agentscript.json`（从暂停菜单打开、F5 开关、预设、单行左右键、切轻量路径追踪再切回）。
     脚本按 1080p 布局点击，改了面板尺寸要同步脚本里的坐标。
 - **动态模糊**：播放长镜头时默认开启 `r.motionBlur`，`r.motionBlur.shutterMs` 按标准 180° 电影快门校准为 `20.8 ms`，空间站收尾从 49.8 秒起平滑收至 `14 ms`；`Drive` 模式采用随转向角速度衰减的克制快门（经 `RenderView::SetMotionBlurMaxPixelsScale` 抑制镜头急转眩晕）。`r.motionBlur.maxPixels` 默认将拖影全长限制在 1080p 下 96 px，并按输出高度缩放。暂停、锁定时间轴与切换首帧会跳过运动模糊。
-- **雪、车轮卷雪与雾**：雪花以世界坐标生成，在升采样、景深与场景动态模糊之后、Bloom 之前绘入 HDR，按场景深度遮挡并随镜头运动拉出拖影；活跃移动或打滑的 CN171 运载车额外在 8 轮后方喷出受暴风雪切变与前照灯/刹车尾灯染色的软体积卷雪尾流（`nw.wheelSpray`）。开场和坑底雪势最强，贴塔爬升时逐渐退出。`F8` 切换玩法时，雾从当前密度过渡到 `gameplayFogDensity`，`gameplayFogStartDistance` 给路面近处留出视距。`game.snowIntensity` / `game.fogDensity` 可用于验证。
-- **动态车辙**由玩家车逐轮的物理接触写入场景分块，浅雪、深雪和压实雪路分别留痕。浅雪和深雪在近处用共享网格摆出隆起的雪脊，远处保留地表材质压痕。后轴沿旧辙行驶时复用已摆好的雪脊，横切旧雪脊会局部压低，桥面和裸冰跳过。车辙保留到场景重建，整套效果只参与渲染。`nw.wheelTrackGeometry=false` 可查看纯材质效果，`game.wheelTrackTiles`、`game.wheelTrackStrokes`、`game.wheelTrackRidges` 与 `game.wheelTrackCutRidges` 可用于验证。为后续泥地准备的 `track_surface="mud"` 模块元数据可让该模块下的 `gk_terrain` 使用泥槽材质和泥脊。
+- **雪、车轮卷雪与雾**：雪花以世界坐标生成，在升采样、景深与场景动态模糊之后、Bloom 之前绘入 HDR，按场景深度遮挡并随镜头运动拉出拖影；活跃移动或打滑的 CN171 运载车额外在 8 轮后方喷出受暴风雪切变与前照灯/刹车尾灯染色的喷溅（`nw.wheelSpray`），
+  样式按每个轮子下的地表区分（见下条）：浅雪 / 压实雪是白色粉雪团，深雪是高扬的雪尾和落下的雪块，泥地是深褐色泥块抛物线和薄泥雾，
+  砾石是缓慢飘散的灰褐尘，混凝土路只有高速时贴地的薄水雾，冰面只在空转时溅出闪光冰晶。每轮的样式、强度、打滑和位置
+  打包进一个 32 位 emitter（`PackSprayEmitter`，布局见 `GroundFinish.hpp`），由 `NextWandering.Snowfall.vert.slang` 解码。开场和坑底雪势最强，贴塔爬升时逐渐退出。`F8` 切换玩法时，雾从当前密度过渡到 `gameplayFogDensity`，`gameplayFogStartDistance` 给路面近处留出视距。`game.snowIntensity` / `game.fogDensity` 可用于验证。
+- **地表外观（`World/GroundFinish.hpp`）**：抓地看 `ESurfaceType`，轮子留下什么看 `EGroundFinish`。两者分开，是因为同样按压实路面
+  开的混凝土路和雪面作业台，一个该留湿印、一个该留压亮的雪辙。`FWheelTracks::FinishAt` 按地形采样决定：泥地 → `mud`，
+  `Road` 标记或混凝土作业台 → `concrete`，雪面作业台 → `packed_snow`，`GrassDark` → `deep_snow`，风壳雪 / 新雪 / 松雪 → `shallow_snow`，
+  冰碛砂砾 → `gravel`，裸冰 / 岩坡 / 冰河床 → `ice`；不是带印地形的接触（桥面、冰桥）按物理路况换算（`FinishForSurface`）。
+  每种外观一行参数（`groundFinishFx`）：喷溅样式与起喷速度、印痕种类 / 强度 / 宽度、雪垄样式 / 高 / 宽 / 随车辙加深的增高。
+  调外观只改这张表。
+- **动态车辙**由玩家车逐轮写入场景分块（`FGroundMarkAtlas`，每 texel 2 位种类 + 6 位强度）：雪地是压亮的雪辙，泥地是发黑发亮的泥辙，
+  混凝土是变暗的湿印，砾石是变粗变浅的擦痕，冰面不留印。笔画沿**轮毂中心**而不是触地点走：触地点会在胎面上左右跳，
+  会让车辙抖成锯齿、让雪垄落到上一笔的印痕上。浅雪、深雪和泥地在近处摆出雪垄 / 泥边：同一条线的笔画连成**链**，
+  直线段并成最长 1.55 m 的一块，拐弯或地面起伏处另起一块，相接处两块都用开口端（共 4 种端口网格），整条垄看不出接缝；
+  一条链断了（后轮追上前轮印迹、换了地表、穿过别的车辙）时，链尾会在 1.4 m 内找同一条线上另一条链的自由端接上，必要时补一块桥接。
+  后轴沿旧辙行驶时复用已摆好的雪垄，横切旧雪垄会局部压低，桥面和裸冰跳过。车辙保留到场景重建，整套效果只参与渲染。
+  `nw.wheelTrackGeometry=false` 可查看纯材质效果。验证查询：`game.wheelTrackTiles`、`wheelTrackStrokes`、`wheelTrackReusedStrokes`、
+  `wheelTrackRidges`（当前画出的块数）、`wheelTrackRidgeTotal`、`wheelTrackLinkedRidges`（与邻块相接的次数，连续的垄应接近总块数）、
+  `wheelTrackCutRidges`、`wheelTrackTrails` / `wheelTrackTrailRidges`（预置车辙条数与它铺的雪垄块数）、`wheelFinish`（多数着地轮下的外观码）、
+  `sprayLook`（多数轮子的喷溅样式）。`track_surface="mud"` 模块元数据可让该模块下的 `gk_terrain` 整片按泥地留辙。
+  `nextwandering-yard-tracks`（混凝土湿印、堆场浅雪连续雪垄）、`nextwandering-wheel-tracks`（深雪雪墙、交叉切开）、
+  `nextwandering-trail`（预置车辙）覆盖这些行为。
 - **Agent Queries**（`game.*`）：`mode`、`shotTime`、`beat`、`paused`、`camKeyCount`、`convoyCount`、`liveRebuilds`、`nearTransporter`、`gearMode`、`awd`、`diffLock`、`surface`、`speedKmh`、`fuel`、`winchAttached`、`winchHook`、`winchCandidates`、`winchTargetZ`（F 此刻会挂上的锚点世界 Z，射程内没有时为 0）、`cameraView`、`playerX`、`playerZ`、`groundY`（脚下地面高度），以及当前相机世界坐标 `camX`、`camY`、`camZ`（对位时确认机位）；场景动态有 `motionParts`（会动的部件数）、
   `motionVehicles`（沿路线行驶的车数）、`vehicle0Travel`（第一辆车的里程，长镜头里等于 `anim_phase + anim_speed × shotTime`）。
 - **步行查询**：`footGait`（`idle` / `walk` / `jog` / `sprint`，按输入）、`footSpeed`（实测水平速度 m/s）、`footAnim`

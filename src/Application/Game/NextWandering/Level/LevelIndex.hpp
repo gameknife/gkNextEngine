@@ -2,6 +2,7 @@
 
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/Shot/CameraRail.hpp"
+#include "Application/Game/NextWandering/World/TrailPath.hpp"
 
 #include <memory>
 #include <string>
@@ -118,6 +119,9 @@ namespace NextWandering
         // Structure surfaces that drive like packed road (metadata deck = true, e.g. the new steel bridge).
         std::unordered_set<uint32_t> DeckBodyIds;
         std::vector<FSiteMarker> Sites;
+        // Authored old tracks (nw_trail) and the lanes of the firm ones, which pack deep snow.
+        std::vector<FTrailPath> Trails;
+        std::shared_ptr<FTrailLanes> TrailLanes;
         std::vector<FCargoNode> Cargo;
         std::vector<FStateNode> States;
         // Top lamp-head world positions of we_prop_light_mast / we_prop_light_tower nodes.

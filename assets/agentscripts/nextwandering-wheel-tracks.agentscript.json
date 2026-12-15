@@ -18,7 +18,7 @@
     { "type": "key", "code": "w", "action": "down" },
     { "type": "wait-until", "query": "game.playerX", "op": "ge", "value": -548.0 },
     { "type": "key", "code": "w", "action": "up" },
-    { "type": "assert", "query": "game.wheelTrackTiles", "op": "eq", "value": 0 },
+    { "type": "assert", "query": "game.wheelTrackStrokes", "op": "eq", "value": 0 },
 
     { "type": "cvar", "name": "nw.debugWarp", "set": "@222,-403,0" },
     { "type": "wait-until", "query": "game.surface", "op": "eq", "value": "deep_snow" },

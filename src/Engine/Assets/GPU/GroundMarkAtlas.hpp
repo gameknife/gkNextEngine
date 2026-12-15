@@ -11,10 +11,14 @@ namespace Assets
 {
     // World-space compaction for tagged ground surfaces. The layer keeps overlapping surfaces
     // independent. Pages are stable for the life of the scene and allocated as ground is marked.
+    // A texel is one byte: the kind in the top two bits, the strength in the low six; the
+    // strongest stamp owns the texel. Shading per kind is in SceneSampling.slang.
     class FGroundMarkAtlas final
     {
     public:
-        enum class EKind : uint8_t { Snow, Mud };
+        // Snow: compressed, polished tread. Mud: dark wet soil. Wet: damp tyre lanes cleared
+        // through frost on a hard surface. Scuff: dry ground turned over (gravel, dirt).
+        enum class EKind : uint8_t { Snow, Mud, Wet, Scuff };
 
         FGroundMarkAtlas();
         ~FGroundMarkAtlas();

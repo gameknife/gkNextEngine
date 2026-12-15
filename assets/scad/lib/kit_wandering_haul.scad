@@ -7,6 +7,7 @@
 //   nw_cargo(type, home, idx)     货物道具，局部原点在底面中心、+X 沿车长；游戏把它搬上车 / 摆到交付点
 //   nw_state(contract, when)      when = "pending" | "done"：合同完成前 / 后才存在的结构（含碰撞）
 //   nw_winch_post                 绞盘锚桩（winch = true）
+//   nw_trail(path, gauge, age)    旧车辙：预铺轮印与雪垄，提示可越野的路线（无几何）
 // 另有两张地图都用得上的站点建筑：加油岛、地表站（车库）、装车溜槽、综合仓库。
 // ============================================================================
 
@@ -413,6 +414,21 @@ module nw_winch_post(winch = true)
         translate([0, 0, 2.75]) we_beacon_lamp(r = 0.15, c = we_LAMP_WARM(), e = 16.0);
     }
 }
+
+// 旧车辙（无几何）：沿 path 铺一对“别人开过”的轮迹——压实的轮印 + 两侧积雪垄，
+// 告诉玩家这片雪原能越野过去。path 是本地 [[x, y], ...]（米，中心线），游戏用 Catmull-Rom 平滑。
+//   gauge  两道轮迹的中心距（CN171 = 3.1 m）
+//   wheel  轮胎宽度（m），决定轮印与雪垄的尺寸
+//   age    0 新鲜 .. 1 被新雪盖住：轮印更淡、雪垄更低更圆
+//   firm   true = 轮迹里的深雪已被压实，按浅雪路况行驶；false 只是视觉提示
+// 轮印与雪垄按脚下地表区分（深雪高垄、浅雪矮垄、泥地泥垄、混凝土湿痕、砾石擦痕），无需另配。
+module nw_trail(path, gauge = 3.1, wheel = 0.62, age = 0.35, firm = true, collision = "none")
+{
+    // 节点元数据只保留扁平向量：把路径摊平给子节点，LevelIndex 读 nw_trail_line。
+    nw_trail_line(xy = [for (p = path) each [p[0], p[1]]], gauge = gauge, wheel = wheel, age = age, firm = firm);
+}
+
+module nw_trail_line(xy, gauge, wheel, age, firm, collision = "none") {}
 
 // 橙色雪地路标杆（深雪里的无路段）
 module nw_marker_poles(pts, collision = "none")

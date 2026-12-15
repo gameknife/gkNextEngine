@@ -11,11 +11,13 @@
 #include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
+#include "Application/Game/NextWandering/World/GroundFinish.hpp"
 #include "Application/Game/NextWandering/World/HaulBook.hpp"
 #include "Application/Game/NextWandering/World/ShiftStore.hpp"
 #include <fstream>
 #include "Application/Game/NextWandering/World/SceneMotion.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
+#include "Application/Game/NextWandering/World/TrailPath.hpp"
 #include "Engine/Assets/Core/Model.hpp"
 #include "Engine/Assets/Data/Material.hpp"
 #include "Engine/Assets/Data/RigAsset.hpp"
@@ -58,6 +60,129 @@ TEST_CASE("Ground marks cross tile seams without leaking to other ground layers"
     atlas.Clear();
     CHECK(atlas.TileCount() == 0);
     CHECK(atlas.Sample(1, {-8.0f, -0.2f}) == 0.0f);
+}
+
+TEST_CASE("Ground marks keep their strength next to the kind bits", "[Unit][NextWandering]")
+{
+    using EKind = Assets::FGroundMarkAtlas::EKind;
+    Assets::FGroundMarkAtlas atlas;
+    // Strength has 6 bits beside the 2-bit kind: every kind stores the same strengths.
+    for (const EKind kind : {EKind::Snow, EKind::Mud, EKind::Wet, EKind::Scuff})
+    {
+        atlas.Clear();
+        atlas.Stamp(1, {2.0f, 2.0f}, {2.0f, 2.0f}, 0.8f, 0.33f, kind);
+        CHECK(atlas.Sample(1, {2.0f, 2.0f}) == Catch::Approx(0.33f).margin(1.0f / 63.0f));
+        atlas.Stamp(1, {2.0f, 2.0f}, {2.0f, 2.0f}, 0.8f, 1.0f, kind);
+        CHECK(atlas.Sample(1, {2.0f, 2.0f}) == Catch::Approx(1.0f).margin(1e-4f));
+    }
+    // A fainter mark of another kind leaves the stronger one in place.
+    atlas.Stamp(1, {2.0f, 2.0f}, {2.0f, 2.0f}, 0.8f, 0.4f, EKind::Wet);
+    CHECK(atlas.Sample(1, {2.0f, 2.0f}) == Catch::Approx(1.0f).margin(1e-4f));
+}
+
+TEST_CASE("Ground finishes give every surface its own spray, mark and berm", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    std::set<std::string> codes;
+    for (size_t i = 0; i < static_cast<size_t>(EGroundFinish::Count); ++i)
+    {
+        codes.insert(GroundFinishFx(static_cast<EGroundFinish>(i)).Code);
+    }
+    CHECK(codes.size() == static_cast<size_t>(EGroundFinish::Count));
+
+    // Hard ground leaves marks but no berm; only loose snow and mud are pushed aside.
+    for (const EGroundFinish hard : {EGroundFinish::Concrete, EGroundFinish::PackedSnow, EGroundFinish::Gravel, EGroundFinish::Ice})
+    {
+        CHECK(GroundFinishFx(hard).Berm == EBermLook::None);
+    }
+    CHECK(GroundFinishFx(EGroundFinish::Ice).MarkStrength == 0.0f);
+    CHECK(GroundFinishFx(EGroundFinish::Concrete).Mark == Assets::FGroundMarkAtlas::EKind::Wet);
+    CHECK(GroundFinishFx(EGroundFinish::Gravel).Mark == Assets::FGroundMarkAtlas::EKind::Scuff);
+    CHECK(GroundFinishFx(EGroundFinish::Mud).Mark == Assets::FGroundMarkAtlas::EKind::Mud);
+    CHECK(GroundFinishFx(EGroundFinish::Concrete).Spray == ESprayLook::RoadMist);
+    CHECK(GroundFinishFx(EGroundFinish::Mud).Spray == ESprayLook::Mud);
+    const FGroundFinishFx& shallow = GroundFinishFx(EGroundFinish::ShallowSnow);
+    const FGroundFinishFx& deep = GroundFinishFx(EGroundFinish::DeepSnow);
+    CHECK(deep.BermHeight > 2.0f * shallow.BermHeight);
+    CHECK(deep.BermWidth > shallow.BermWidth);
+    CHECK(GroundFinishFx(EGroundFinish::Mud).BermHeight < shallow.BermHeight);
+
+    CHECK(FinishForSurface(ESurfaceType::PackedRoad) == EGroundFinish::Concrete);
+    CHECK(FinishForSurface(ESurfaceType::BlackIce) == EGroundFinish::Ice);
+    CHECK(FinishForSurface(ESurfaceType::DeepSnow) == EGroundFinish::DeepSnow);
+    CHECK(FinishForSurface(ESurfaceType::Mud) == EGroundFinish::Mud);
+    CHECK(FinishForSurface(ESurfaceType::Gravel) == EGroundFinish::Gravel);
+
+    // Spray needs contact, ramps with speed, and loose ground throws it far sooner than a road.
+    CHECK(SprayIntensity(EGroundFinish::DeepSnow, 6.0f, 0.0f, 0.0f, false) == 0.0f);
+    CHECK(SprayIntensity(EGroundFinish::None, 20.0f, 1.0f, 1.0f, true) == 0.0f);
+    CHECK(SprayIntensity(EGroundFinish::DeepSnow, 4.0f, 0.0f, 0.0f, true) >
+          SprayIntensity(EGroundFinish::DeepSnow, 1.5f, 0.0f, 0.0f, true));
+    CHECK(SprayIntensity(EGroundFinish::DeepSnow, 4.0f, 0.0f, 0.0f, true) > 0.4f);
+    CHECK(SprayIntensity(EGroundFinish::Concrete, 4.0f, 0.0f, 0.0f, true) == 0.0f);
+    CHECK(SprayIntensity(EGroundFinish::Ice, 30.0f, 0.0f, 0.0f, true) <= 0.25f + 1e-5f);
+    CHECK(SprayIntensity(EGroundFinish::Ice, 0.0f, 1.0f, 0.0f, true) > 0.5f);
+}
+
+TEST_CASE("Wheel spray emitters pack into the layout the snowfall shader decodes", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    CHECK(PackSprayEmitter(ESprayLook::None, 1.0f, 1.0f, {}) == 0u);
+    CHECK(PackSprayEmitter(ESprayLook::Mud, 0.0f, 1.0f, {}) == 0u);
+
+    const uint32_t packed = PackSprayEmitter(ESprayLook::Dust, 0.5f, 0.25f, {-3.8f, 1.55f});
+    CHECK((packed & 15u) == static_cast<uint32_t>(ESprayLook::Dust));
+    CHECK(static_cast<float>((packed >> 4u) & 63u) / 63.0f == Catch::Approx(0.5f).margin(1.0f / 63.0f));
+    CHECK(static_cast<float>((packed >> 10u) & 63u) / 63.0f == Catch::Approx(0.25f).margin(1.0f / 63.0f));
+    CHECK(static_cast<float>((packed >> 16u) & 255u) / 16.0f - 8.0f == Catch::Approx(-3.8f).margin(1.0f / 16.0f));
+    CHECK(static_cast<float>(packed >> 24u) / 32.0f - 4.0f == Catch::Approx(1.55f).margin(1.0f / 32.0f));
+
+    // Out-of-range positions clamp to the truck footprint instead of wrapping into another field.
+    const uint32_t clamped = PackSprayEmitter(ESprayLook::Powder, 2.0f, -1.0f, {40.0f, -40.0f});
+    CHECK(((clamped >> 4u) & 63u) == 63u);
+    CHECK(((clamped >> 10u) & 63u) == 0u);
+    CHECK(((clamped >> 16u) & 255u) == 255u);
+    CHECK((clamped >> 24u) == 0u);
+}
+
+TEST_CASE("Authored trails smooth into evenly spaced lanes a wheel can ride", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    const std::vector<glm::vec2> controls{{0.0f, 0.0f}, {10.0f, 0.0f}, {20.0f, 5.0f}};
+    const std::vector<glm::vec2> points = FTrailPath::Smooth(controls, 0.45f);
+    REQUIRE(points.size() > 40);
+    CHECK(glm::distance(points.front(), controls.front()) < 1e-4f);
+    CHECK(glm::distance(points.back(), controls.back()) < 1e-4f);
+    for (size_t i = 1; i + 1 < points.size(); ++i)
+    {
+        CHECK(glm::distance(points[i - 1], points[i]) == Catch::Approx(0.45f).margin(0.03f));
+    }
+    // The curve passes through its interior control point.
+    float nearest = 1e9f;
+    for (const glm::vec2& point : points)
+    {
+        nearest = std::min(nearest, glm::distance(point, controls[1]));
+    }
+    CHECK(nearest < 0.3f);
+
+    FTrailPath trail{};
+    trail.Points = FTrailPath::Smooth({{0.0f, 0.0f}, {30.0f, 0.0f}}, 0.45f);
+    trail.Gauge = 3.0f;
+    FTrailLanes lanes;
+    lanes.Add(trail);
+    REQUIRE_FALSE(lanes.Empty());
+    // Lanes sit at +-gauge/2 off the centre line: the wheels ride them, the gap between stays loose.
+    CHECK(lanes.OnLane({15.0f, 1.5f}));
+    CHECK(lanes.OnLane({15.0f, -1.5f}));
+    CHECK(lanes.OnLane({15.0f, 1.5f + 0.5f}));
+    CHECK_FALSE(lanes.OnLane({15.0f, 0.0f}));
+    CHECK_FALSE(lanes.OnLane({15.0f, 3.5f}));
+    CHECK_FALSE(lanes.OnLane({45.0f, 1.5f}));
+
+    FTrailLanes soft;
+    trail.Firm = false;
+    soft.Add(trail);
+    CHECK(soft.Empty());
 }
 
 TEST_CASE("NextWandering takes: both long takes load, and a scene path picks its take", "[Unit][NextWandering]")

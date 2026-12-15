@@ -1,5 +1,8 @@
 #pragma once
 
+#include <array>
+#include <cstdint>
+
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
@@ -7,6 +10,8 @@ namespace NextWandering
 {
     struct FSnowfall
     {
+        // Per-wheel spray emitters, PackSprayEmitter (GroundFinish.hpp); zero = no spray.
+        std::array<uint32_t, 8> WheelEmitters{};
         float Time = 0.0f;
         float Strength = 0.0f;
         float ShutterScale = 0.0f;

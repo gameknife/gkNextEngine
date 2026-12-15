@@ -3,6 +3,7 @@
 #include "Application/Game/NextWandering/UI/GroundHud.hpp"
 
 #include "Application/Game/NextWandering/UI/Kit/UiDraw.hpp"
+#include "Application/Game/NextWandering/UI/StoryHud.hpp"
 #include "Application/Game/NextWandering/UI/WanderingHud.hpp"
 
 #include <ThirdParty/fontawesome/IconsFontAwesome6.h>
@@ -277,7 +278,7 @@ namespace NextWandering::Ui
             for (const FHaulHudSite& site : haul.Sites)
             {
                 const float rel = WrapPi(Bearing(cam.Position, site.Position) - cam.Heading);
-                if (site.Target || std::abs(rel) > range)
+                if (site.Target || site.Foot || std::abs(rel) > range)
                 {
                     continue;
                 }
@@ -669,7 +670,7 @@ namespace NextWandering::Ui
         }
 
         void DrawPrompt(ImDrawList* dl, const ImGuiViewport* vp, std::string_view where, std::string_view key,
-                        std::string_view action, bool ready, std::string_view note, float a)
+                        std::string_view action, bool ready, std::string_view note, float a, float height = 0.70f)
         {
             const float pad = Px(14.0f);
             const float lineCap = Measure(EFont::Body, "国").y;
@@ -678,7 +679,7 @@ namespace NextWandering::Ui
             const float w = std::max(Measure(EFont::Body, where).x, actionW + noteW) + pad * 2.0f;
             const float h = pad * 2.0f + lineCap + Px(6.0f) + Px(24.0f);
             const float cx = vp->Pos.x + vp->Size.x * 0.5f;
-            const ImVec2 min(cx - w * 0.5f, vp->Pos.y + vp->Size.y * 0.70f);
+            const ImVec2 min(cx - w * 0.5f, vp->Pos.y + vp->Size.y * height);
             const ImVec2 max(cx + w * 0.5f, min.y + h);
             Plate(dl, min, max, a, FPlateStyle{.Outline = ready ? Alpha(Col::Amber, 0.8f) : 0});
             Text(dl, EFont::Body, ImVec2(min.x + pad, min.y + pad), Col::TextDim, where, a);
@@ -831,6 +832,22 @@ namespace NextWandering::Ui
         if (aBoard > 0.0f && s.NearTransporter)
         {
             DrawPrompt(dl, vp, fmt::format("{} · {:.0f} M", s.TruckCode, s.NearTransporterDist), "E", "登车驾驶", true, "", aBoard);
+        }
+        const bool footPrompt = !driving && !s.FootAction.empty();
+        const float aFoot = anim.Fade("ground.footPrompt", footPrompt);
+        if (aFoot > 0.0f && footPrompt)
+        {
+            DrawPrompt(dl, vp, s.FootWhere, s.FootKey, s.FootAction, s.FootReady, s.FootNote, aFoot,
+                       s.NearTransporter ? 0.60f : 0.70f);
+        }
+        const float aBrief = anim.Fade("ground.brief", s.BriefOpen, 0.22f, 0.15f);
+        for (const FHaulHudContract& c : haul.Contracts)
+        {
+            if (aBrief > 0.0f && c.Tracked)
+            {
+                DrawBriefCard(dl, vp, c, trackerEnd.y + Px(14.0f), aBrief);
+                break;
+            }
         }
         if (s.ModeName == "foot")
         {

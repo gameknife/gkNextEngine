@@ -32,9 +32,13 @@ namespace NextWandering::Ui
     // Text in a font role; returns the advance width. `shadow` adds a thin dark contour for text over scenery.
     float Text(ImDrawList* dl, EFont role, ImVec2 pos, ImU32 colour, std::string_view text, float alpha,
                bool shadow = false, float sizeScale = 1.0f);
-    // Wrapped text; returns its height.
+    // Wrapped text; returns its height. Lines break at spaces and between Chinese characters (closing
+    // punctuation stays on its line), so a Latin code like "N-017" never drags the rest of a sentence to the
+    // next line. `visibleBytes` draws only a prefix (typed-out text) on the full text's line breaks.
     float TextWrapped(ImDrawList* dl, EFont role, ImVec2 pos, ImU32 colour, std::string_view text, float wrapWidth,
-                      float alpha);
+                      float alpha, float sizeScale = 1.0f, size_t visibleBytes = std::string_view::npos);
+    // Height TextWrapped would take.
+    float WrappedHeight(EFont role, std::string_view text, float wrapWidth, float sizeScale = 1.0f);
     // Upper-case Latin caption with widened letter spacing (codes such as "CN171-11"); returns width.
     float Caption(ImDrawList* dl, ImVec2 pos, ImU32 colour, std::string_view text, float alpha);
     float CaptionWidth(std::string_view text);

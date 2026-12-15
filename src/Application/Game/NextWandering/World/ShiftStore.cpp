@@ -223,7 +223,10 @@ namespace NextWandering
                 fleet.insert(fleet.end(), {"S04", "S05"});
             }
             std::map<SaveJson, int> counts, expected, actual;
-            std::set<SaveJson> sources;
+            std::set<SaveJson> sources, savedSources;
+            // Contracts the save has never heard of (added to contracts.json after it was written) start
+            // fresh, and their props stay at home; a contract the save knows only in part is corruption.
+            bool fresh = false;
             const auto& tasks = data.at("tasks");
             if (!tasks.is_array()) return false;
             for (const auto& entry : tasks)
@@ -235,11 +238,20 @@ namespace NextWandering
             for (size_t c = 0; c < contracts_.size(); ++c)
             {
                 const auto& contract = contracts_[c];
+                const auto known = std::count_if(contract.Tasks.begin(), contract.Tasks.end(),
+                    [&](const FTaskDef& task) { return counts.contains(TaskKey(contract, task)); });
+                if (known == 0)
+                {
+                    fresh = true;
+                    for (const auto& task : contract.Tasks) sources.insert(SaveJson::array({task.From, task.Cargo}));
+                    continue;
+                }
                 for (size_t t = 0; t < contract.Tasks.size(); ++t)
                 {
                     const auto& task = contract.Tasks[t];
                     auto it = counts.find(TaskKey(contract, task));
                     if (it == counts.end() || it->second > task.Count) return false;
+                    savedSources.insert(SaveJson::array({task.From, task.Cargo}));
                     next.progress_[c].Delivered[t] = it->second;
                     if (!CargoType(task.Cargo)->Bulk && it->second)
                         expected[{task.From, task.Cargo, task.To}] += it->second;
@@ -254,9 +266,10 @@ namespace NextWandering
                     return false;
             const auto tracked = data.at("tracked").get<std::string>();
             next.tracked_ = FindContract(tracked);
-            if (tracked.empty() ? next.DoneCount() != static_cast<int>(contracts_.size())
+            if (tracked.empty() ? next.DoneCount() != static_cast<int>(contracts_.size()) && !fresh
                                 : next.State(next.tracked_) != EContractState::Active)
                 return false;
+            if (tracked.empty()) next.RecommendNext(); // a finished save with new contracts to offer
 
             const auto& bays = data.at("bays");
             if (!bays.is_object()) return false;
@@ -384,7 +397,13 @@ namespace NextWandering
                 item.Where = ECargoLocation::Delivered;
                 ++actual[{item.Home, item.Type, item.Site}];
             }
-            if (!props.empty() || expected != actual) return false;
+            for (const auto& [key, index] : props)
+            {
+                // Unsaved props must belong to new content only; they wait at home.
+                const auto& item = next.instances_[index];
+                if (savedSources.contains(SaveJson::array({item.Home, item.Type})) || item.Truck >= 0) return false;
+            }
+            if (expected != actual) return false;
             for (size_t s = 0; s < sites_.size(); ++s)
             {
                 const auto& stack = drops[sites_[s].Id];

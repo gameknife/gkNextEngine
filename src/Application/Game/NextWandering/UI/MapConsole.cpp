@@ -397,6 +397,7 @@ namespace NextWandering::Ui
             for (const FHaulHudSite& s : haul.Sites)
             {
                 ImVec2 p{};
+                if (s.Foot && !s.Target) continue; // doors show only as the walk's destination
                 if (Project(s.Position + glm::vec3(0.0f, kConsoleBeaconM, 0.0f), viewProj, vp, p))
                 {
                     markers.push_back({"site:" + s.Id, p, Px(17.0f)});
@@ -571,6 +572,7 @@ namespace NextWandering::Ui
             std::vector<ImVec2> ring;
             for (const FHaulHudSite& site : haul.Sites)
             {
+                if (site.Foot && !site.Target) continue;
                 const std::string key = "site:" + site.Id;
                 const bool emph = involved(site.Id);
                 const bool hot = (key == hover) || emph;
@@ -1020,7 +1022,8 @@ namespace NextWandering::Ui
                 {
                     title = "设施";
                     code = "SITES";
-                    summary = fmt::format("{} 处", haul.Sites.size());
+                    summary = fmt::format("{} 处", std::count_if(haul.Sites.begin(), haul.Sites.end(),
+                                                               [](const FHaulHudSite& site) { return !site.Foot; }));
                 }
                 const float hx = min.x + Px(18.0f);
                 const float hy = min.y + Px(14.0f);
@@ -1101,6 +1104,7 @@ namespace NextWandering::Ui
                 dl->AddRect(m0, m1, Alpha(Col::Hairline, a), 0.0f, 0, 1.0f);
                 for (const FHaulHudSite& site : haul.Sites)
                 {
+                    if (site.Foot && !site.Target) continue;
                     dl->AddCircleFilled(toMap(site.Position), Px(site.Target ? 4.0f : 3.0f),
                                         Alpha(site.Target ? Col::Nav : ConsoleRoleColour(site.Kind), a), 10);
                 }
@@ -1312,17 +1316,28 @@ namespace NextWandering::Ui
                 const bool doneState = c->State == EContractState::Done;
                 Caption(dl, ImVec2(x, y), Col::Secondary, "CONTRACT", a);
                 y += Measure(EFont::Caption, "A").y + Px(6.0f);
+                if (!c->Chapter.empty())
+                {
+                    y += TextWrapped(dl, EFont::Body, ImVec2(x, y), Col::Amber, c->Chapter, headW, a) + Px(2.0f);
+                }
                 y += TextWrapped(dl, EFont::Bold, ImVec2(x, y), Col::Text, c->Title, headW, a) + Px(8.0f);
                 const char* badge = doneState ? "已完成" : (locked ? "未解锁" : (c->Tracked ? "追踪中" : "进行中"));
                 const ImU32 badgeCol = doneState ? Col::Ok : (locked ? Col::Secondary : (c->Tracked ? Col::Amber : Col::Text));
                 ConsoleBadge(dl, x + Measure(EFont::Body, badge, 0.86f).x + Px(14.0f), y, badge, badgeCol, a); // right-aligned
                 y +=Measure(EFont::Body, badge, 0.86f).y + Px(14.0f);
+                if (!c->Story.empty())
+                {
+                    // The read: warm paper tone, set apart from the instruction below it.
+                    dl->AddRectFilled(ImVec2(x - Px(10.0f), y + Px(2.0f)), ImVec2(x - Px(7.0f), y + Px(22.0f)), Alpha(Col::Amber, a * 0.7f));
+                    y += TextWrapped(dl, EFont::Body, ImVec2(x, y), IM_COL32(226, 216, 196, 255), c->Story, w, a) + Px(12.0f);
+                }
                 if (!c->Brief.empty())
                 {
-                    y += TextWrapped(dl, EFont::Body, ImVec2(x, y), IM_COL32(206, 214, 222, 255), c->Brief, w, a) + Px(14.0f);
+                    y += TextWrapped(dl, EFont::Body, ImVec2(x, y), IM_COL32(170, 182, 194, 255), c->Brief, w, a) + Px(14.0f);
                 }
                 Caption(dl, ImVec2(x, y), Col::Secondary, "TASKS", a);
                 y += Measure(EFont::Caption, "A").y + Px(8.0f);
+                std::vector<std::string_view> described;
                 for (const FHaulHudTask& t : c->Tasks)
                 {
                     const float lineH = Measure(EFont::Body, "国").y;
@@ -1330,6 +1345,17 @@ namespace NextWandering::Ui
                          t.Done ? Col::Ok : Col::Secondary, a, 0.7f);
                     y += TextWrapped(dl, EFont::Body, ImVec2(x + Px(24.0f), y), t.Done ? Col::Secondary : Col::Text, t.Text, w - Px(24.0f), a) +
                          Px(6.0f);
+                    if (t.Hand && !t.Done)
+                    {
+                        y += TextWrapped(dl, EFont::Body, ImVec2(x + Px(24.0f), y), Col::Amber, "手提件 · 车停路口，下车按 T 取货，抱到门口", w - Px(24.0f), a) + Px(4.0f);
+                    }
+                    if (!t.Done && !t.CargoDesc.empty() &&
+                        std::find(described.begin(), described.end(), t.CargoName) == described.end())
+                    {
+                        described.push_back(t.CargoName);
+                        y += TextWrapped(dl, EFont::Body, ImVec2(x + Px(24.0f), y), IM_COL32(150, 160, 172, 255), t.CargoDesc, w - Px(24.0f), a) +
+                             Px(8.0f);
+                    }
                 }
                 y += Px(8.0f);
                 if (locked && !c->Requires.empty())

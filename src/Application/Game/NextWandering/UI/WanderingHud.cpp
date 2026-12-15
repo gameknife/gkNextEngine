@@ -255,6 +255,14 @@ namespace NextWandering
             DrawReview(snapshot, vp);
             return actions;
         }
+        if (snapshot.Prologue)
+        {
+            ImDrawList* film = ImGui::GetForegroundDrawList(const_cast<ImGuiViewport*>(vp));
+            radio_.Update(dt);
+            const float bar = Ui::DrawPrologue(film, vp, snapshot.PrologueFilm);
+            radio_.Draw(film, vp, 1.0f, true, bar);
+            return actions;
+        }
         ImDrawList* draw = ImGui::GetBackgroundDrawList(const_cast<ImGuiViewport*>(vp));
 
         // 2.39:1 cinema letterbox bars during Shot mode (smoothly retracts on roam/drive).
@@ -347,6 +355,12 @@ namespace NextWandering
         const float controls = anim_.Fade("controls", snapshot.ShowControls && haul.Roaming && !mapUp, 0.15f, 0.15f);
         Ui::DrawControlsOverlay(fg, vp, snapshot, controls);
         notices_.Draw(fg, vp, 1.0f, mapUp ? console_.RightInset() : 0.0f);
+        // Radio waits while the map is up, so no line is lost behind the console.
+        if (!mapUp && snapshot.ShowHud)
+        {
+            radio_.Update(dt);
+            radio_.Draw(fg, vp, 1.0f, false, 0.0f);
+        }
         if (snapshot.ShowSave && !mapUp)
         {
             using namespace Ui;

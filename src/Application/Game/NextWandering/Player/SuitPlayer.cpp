@@ -41,6 +41,12 @@ namespace NextWandering
         constexpr float kWalkSpeed = 1.4f;
         constexpr float kJogSpeed = 3.2f;
         constexpr float kSprintSpeed = 5.4f;
+        // Carrying a parcel at the chest (hand cargo).
+        constexpr float kCarrySpeedScale = 0.78f;
+        constexpr float kCarryBaseHeight = 1.0f;     // load base above the boots
+        constexpr float kCarryReach = 0.40f;         // load centre ahead of the body
+        constexpr float kCarryGripHeight = 0.14f;    // gloves above the base, on the load's sides
+        constexpr float kCarryGripHalfWidth = 0.27f;
 
         // A heavy suit: slow to get going, slower still to wind up a sprint, quick-ish to brake.
         constexpr float kGroundAcceleration = 14.0f;
@@ -338,6 +344,8 @@ namespace NextWandering
         legs_[1] = {rigAsset_.FindBone("bone_thigh_r"), rigAsset_.FindBone("bone_calf_r"), rigAsset_.FindBone("bone_foot_r")};
         torsoBone_ = rigAsset_.FindBone("bone_torso");
         headBone_ = rigAsset_.FindBone("bone_head");
+        arms_[0] = {rigAsset_.FindBone("bone_upperarm_l"), rigAsset_.FindBone("bone_forearm_l"), rigAsset_.FindBone("bone_hand_l")};
+        arms_[1] = {rigAsset_.FindBone("bone_upperarm_r"), rigAsset_.FindBone("bone_forearm_r"), rigAsset_.FindBone("bone_hand_r")};
 
         animator_.SetLoopBlend(baseLayer_, {{locomotionClips_[0], 1.0f}}, "locomotion", 1.0f, 0.0f);
         animator_.Update(0.0f);
@@ -460,6 +468,8 @@ namespace NextWandering
         controller_.Destroy();
         active_ = false;
         nearBoundary_ = false;
+        carry_ = false;
+        carryBlend_ = 0.0f;
         PlaceVisual();
     }
 
@@ -563,8 +573,27 @@ namespace NextWandering
         return fallback;
     }
 
-    void FSuitPlayer::UpdateMovement(float dt, const FFootInput& input, const FFootWorld& world)
+    glm::vec3 FSuitPlayer::CarryPosition() const
     {
+        // Base of the load: in front of the chest, just under where the gloves grip its sides.
+        return position_ - glm::vec3(0.0f, visualSink_, 0.0f) +
+               glm::angleAxis(bodyYaw_, kAxisY) * glm::vec3(0.0f, kCarryBaseHeight, kCarryReach);
+    }
+
+    glm::quat FSuitPlayer::CarryRotation() const
+    {
+        return glm::angleAxis(bodyYaw_, kAxisY);
+    }
+
+    void FSuitPlayer::UpdateMovement(float dt, const FFootInput& rawInput, const FFootWorld& world)
+    {
+        // Arms full: no running, no jumping, shorter steps.
+        FFootInput input = rawInput;
+        if (carry_)
+        {
+            input.Sprint = false;
+            input.Jump = false;
+        }
         static const std::vector<Runtime::TerrainComponent*> noTerrains;
         const std::vector<Runtime::TerrainComponent*>& terrains = world.Terrains ? *world.Terrains : noTerrains;
         const bool hasController = controller_.IsValid();
@@ -594,7 +623,7 @@ namespace NextWandering
         {
             gait_ = EFootGait::Idle;
         }
-        const float speed = gaitSpeed * feel.Speed;
+        const float speed = gaitSpeed * feel.Speed * (carry_ ? kCarrySpeedScale : 1.0f);
         const glm::vec3 targetVelocity = moveIntent_ * speed;
 
         const bool wasOnGround = onGround_;
@@ -910,6 +939,27 @@ namespace NextWandering
         if (valid(headBone_))
         {
             NextGameplay::RotateRigBoneInComponentSpace(asset, pose, transforms_, headBone_, glm::inverse(lean), 0.7f);
+        }
+
+        // Carry: both gloves on the sides of the load, elbows out and down. Fades in and out so picking
+        // up and putting down read as a motion, not a snap.
+        carryBlend_ += ((carry_ ? 1.0f : 0.0f) - carryBlend_) * Smoothing(dt, 0.12f);
+        if (carryBlend_ > 0.01f)
+        {
+            for (int side = 0; side < 2; ++side)
+            {
+                const FArmBones& arm = arms_[static_cast<size_t>(side)];
+                if (!valid(arm.upper) || !valid(arm.lower) || !valid(arm.hand))
+                {
+                    continue;
+                }
+                const float x = side == 0 ? 1.0f : -1.0f; // component +X is the suit's left
+                const glm::vec3 shoulder = NextGameplay::RigBonePosition(transforms_, arm.upper);
+                const glm::vec3 grip(x * kCarryGripHalfWidth, kCarryBaseHeight + kCarryGripHeight, kCarryReach);
+                const glm::vec3 pole = shoulder + glm::vec3(x * 0.45f, -0.55f, -0.2f);
+                NextGameplay::SolveRigTwoBoneIK(asset, pose, transforms_, arm.upper, arm.lower, arm.hand, grip, pole,
+                                                carryBlend_);
+            }
         }
 
         // Use the actual view after camera collision and ground clearance.

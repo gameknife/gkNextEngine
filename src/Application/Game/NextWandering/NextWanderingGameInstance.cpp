@@ -422,7 +422,13 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
         cvars.RegisterBool("nw.testSaveError", false, &testSaveError_, NextCVar::ECVarFlags::None, "Simulate a failed checkpoint");
         cvars.RegisterBool("nw.seedReadTest", false, &seedReadTest_, NextCVar::ECVarFlags::None,
                            "Seed a partial bridge checkpoint for an isolated read validation");
+        cvars.RegisterString("nw.testTrack", "", &testTrack_, NextCVar::ECVarFlags::None,
+                             "Track an active contract by id, as the map console would",
+                             [this]() { if (sceneReady_) TrackContractFromMap(testTrack_); });
     }
+    // Validation runs start from defaults; the film would hold every new-shift script for a minute.
+    cvars.RegisterBool("nw.prologue", !GetEngine().GetOptions().AgentValidation, &prologueEnabled_, NextCVar::ECVarFlags::None,
+                       "Play the north story's opening film when a new expedition shift starts");
     cvars.RegisterString("nw.take", "", &takeId_, NextCVar::ECVarFlags::None,
                          "Select a long take: surface (the engine and the station) or antarctic (the polar "
                          "shaft and the engine array). Leave unset at startup to show the map selection.",
@@ -720,6 +726,22 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
         return rig && rig->BedFrame && HasVisibleMesh(*rig->BedFrame);
     });
     reg.Add("bayUsed", [this]() { return static_cast<int64_t>(haul_.Book().BayUsedSlots(HaulTruck())); });
+    // Story: the opening film, radio lines played, the brief card, hand cargo in the suit's arms.
+    reg.Add("prologue", [this]() { return prologue_.Active; });
+    reg.Add("prologueShot", [this]() { return prologue_.Active ? static_cast<int64_t>(prologue_.Shot) : int64_t{-1}; });
+    reg.Add("radioPlayed", [this]() { return static_cast<int64_t>(hud_.RadioFeed().Played()); });
+    reg.Add("radioPending", [this]() { return static_cast<int64_t>(hud_.RadioFeed().Pending()); });
+    reg.Add("briefOpen", [this]() { return briefOpen_; });
+    reg.Add("carrying", [this]() -> std::string
+    {
+        return carrying_ >= 0 ? haul_.Book().Instances()[static_cast<size_t>(carrying_)].Type : std::string{};
+    });
+    reg.Add("handPending", [this]() { return static_cast<int64_t>(haul_.Book().HandPending(HaulTruck())); });
+    reg.Add("footSite", [this]() -> std::string
+    {
+        const auto* door = mode_ == EMode::Foot ? haul_.FootSiteAt(suitPlayer_.Position()) : nullptr;
+        return door ? door->Id : std::string{};
+    });
     reg.Add("bayCargo", [this]() -> std::string
             {
                 std::string types;
@@ -1065,6 +1087,13 @@ void NextWanderingGameInstance::OnSceneUnloaded()
         workLive_ = false;
     }
     for (int i = 0; i < 2; ++i) StopSemi(i);
+    prologue_ = {};
+    storyPrimed_ = false;
+    briefOpen_ = false;
+    carrying_ = -1;
+    carryTruck_ = -1;
+    haul_.ClearHeld();
+    hud_.ClearRadio();
     wheelTracks_.Clear();
     shotPlasma_ = {};
     snowfall_ = {};
@@ -1388,6 +1417,12 @@ void NextWanderingGameInstance::HaulInteract(bool returnCargo)
             audio->PlaySfx("assets/sounds/nextwandering/received.wav", 0.62f);
         }
     }
+    AnnounceHaul(res, truck, previous, wasComplete);
+}
+
+void NextWanderingGameInstance::AnnounceHaul(const NextWandering::FHaulResult& res, int truck, int previous, bool wasComplete)
+{
+    NextWandering::FHaulBook& book = haul_.Book();
     if (!res.Completed.empty())
     {
         if (!wasComplete && book.ShiftComplete())
@@ -1449,7 +1484,14 @@ void NextWanderingGameInstance::HaulInteract(bool returnCargo)
         }
         return;
     }
-    hud_.Notify(res.Ok ? NextWandering::Ui::ENoticeKind::Success : NextWandering::Ui::ENoticeKind::Warning, res.Message);
+    // Loading names what went on the truck; the cargo's own line says what it is.
+    std::string detail;
+    if (res.Ok && res.Action == NextWandering::EHaulAction::Load)
+    {
+        if (const NextWandering::FCargoTypeDef* type = book.CargoType(res.Cargo)) detail = type->Desc;
+    }
+    hud_.Notify(res.Ok ? NextWandering::Ui::ENoticeKind::Success : NextWandering::Ui::ENoticeKind::Warning, res.Message,
+                detail, detail.empty() ? 0.0f : 7.0f);
 }
 
 void NextWanderingGameInstance::ServiceFleet()
@@ -2475,7 +2517,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     else if (mode_ == EMode::Drive)
     {
         NextWandering::FDriveInput driveIn{};
-        const bool mapOpen = northDispatch_ || orbitalMap_.IsOpen();
+        const bool mapOpen = northDispatch_ || orbitalMap_.IsOpen() || prologue_.Active;
         if (mapOpen)
         {
             // Looking at the map: the truck holds where it is.
@@ -2612,6 +2654,11 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         orbitalMap_.Update(dt, mapIn);
         // The ground camera keeps following the player underneath, so closing lands on it.
         desiredCam = orbitalMap_.Compose(desiredCam);
+        // The opening film borrows the camera; the truck idles in the yard underneath it.
+        if (prologue_.Active)
+        {
+            if (const auto film = TickPrologue(dt)) desiredCam = *film;
+        }
     }
 
     if (workLive_)
@@ -2622,7 +2669,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     }
     {
         SCOPED_CPU_TIMER("nw drive audio");
-        UpdateDriveAudio(dt, mode_ == EMode::Drive && !northDispatch_ && !orbitalMap_.IsOpen());
+        UpdateDriveAudio(dt, mode_ == EMode::Drive && !northDispatch_ && !orbitalMap_.IsOpen() && !prologue_.Active);
     }
     activeCamera_ = cameraHandoff_.Update(dt, desiredCam);
     // Evaluate stage visuals, sun direction, and Earth tangent limb after activeCamera_ is updated
@@ -2677,6 +2724,11 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         for (int i = 0; i < 2; ++i) TickSemi(i, dt);
         SelectSemi();
     }
+    if (roaming && storyPrimed_ && !prologue_.Active && !NextWandering::northSample)
+    {
+        UpdateStory(dt);
+    }
+    TickHandCarry();
     // Run after vehicle_.Tick / UpdateTruckBounds / haul_.TickDrive so cargo props riding in
     // the truck bed follow this frame's interpolated hull transform without lagging a frame.
     {
@@ -2825,7 +2877,7 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
         }
     }
 
-    if (review_.Open())
+    if (review_.Open() || prologue_.Active)
     {
         renderCamera = activeCamera_;
     }
@@ -2899,6 +2951,22 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
                         (mode_ == EMode::Drive && truckNearBoundary_);
     snap.ShowControls = showControls_;
     snap.CanPause = CanPause();
+    FillFootPrompt(snap);
+    snap.BriefOpen = briefOpen_ && !prologue_.Active;
+    snap.Prologue = prologue_.Active;
+    if (prologue_.Active)
+    {
+        const auto& film = prologue_;
+        const float length = film.Shot < film.Lengths.size() ? film.Lengths[film.Shot] : 1.0f;
+        const bool last = film.Shot + 1 >= film.Lengths.size();
+        const float open = film.Shot == 0 ? 1.0f - glm::smoothstep(0.4f, 2.0f, film.Time) : 1.0f - glm::smoothstep(0.0f, 0.55f, film.Time);
+        const float close = last ? 0.0f : glm::smoothstep(length - 0.55f, length, film.Time);
+        snap.PrologueFilm.Title = haul_.Book().Story().Title;
+        snap.PrologueFilm.Black = std::max(open, close);
+        snap.PrologueFilm.TitleAlpha = film.Shot == 0
+            ? glm::smoothstep(0.6f, 1.4f, film.Time) * (1.0f - glm::smoothstep(3.0f, 3.8f, film.Time)) : 0.0f;
+        snap.PrologueFilm.Progress = film.Elapsed / std::max(1.0f, film.Total);
+    }
     snap.NorthDispatch = northDispatch_;
     if (NextWandering::northSample) snap.RoadX = vehicle_.GroundPosition().x;
     {
@@ -3087,6 +3155,14 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         return true;
     }
     if (access_.truck >= 0) return true;
+    if (prologue_.Active)
+    {
+        if (down && !repeat && (key == SDLK_SPACE || key == SDLK_ESCAPE || key == SDLK_RETURN || key == SDLK_KP_ENTER))
+        {
+            EndPrologue();
+        }
+        return true;
+    }
     if (CanPause() && !northDispatch_ && !orbitalMap_.IsOpen())
     {
         if (key == SDLK_ESCAPE)
@@ -3278,6 +3354,15 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         showHud_ = !showHud_;
         return true;
     }
+    // L: the tracked contract's page (its story and what the cargo is).
+    if (key == SDLK_L && (mode_ == EMode::Foot || mode_ == EMode::Drive) && haul_.Book().Tracked() >= 0 &&
+        !NextWandering::northSample)
+    {
+        briefOpen_ = !briefOpen_;
+        briefAuto_ = false;
+        briefAge_ = 0.0f;
+        return true;
+    }
     // Esc: key reference while on the ground (F1-F4 belong to the engine's debug panels).
     if (key == SDLK_ESCAPE && (mode_ == EMode::Foot || mode_ == EMode::Drive))
     {
@@ -3344,7 +3429,14 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     {
         if (key == SDLK_E)
         {
+            // Hands free for the ladder; the parcel never left its truck's bay.
+            if (nearTransporterIdx_ >= 0) PutCargoBack(true);
             TryBoardNearestTransporter();
+            return true;
+        }
+        if (key == SDLK_T && !NextWandering::northSample)
+        {
+            HandAction();
             return true;
         }
         if (key == SDLK_J)
@@ -3552,7 +3644,7 @@ bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat
 bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 {
     if (access_.truck >= 0 && break_ == EBreak::None) return true;
-    if (break_ != EBreak::None || review_.Open())
+    if (break_ != EBreak::None || review_.Open() || prologue_.Active)
     {
         return true;
     }
@@ -3595,7 +3687,7 @@ bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 {
     if (access_.truck >= 0 && break_ == EBreak::None) return true;
-    if (break_ != EBreak::None || review_.Open())
+    if (break_ != EBreak::None || review_.Open() || prologue_.Active)
     {
         return true;
     }
@@ -3663,7 +3755,7 @@ bool NextWanderingGameInstance::OnScroll(double /*xoffset*/, double yoffset)
         garageZoom_ = std::clamp(garageZoom_ - static_cast<float>(yoffset) * 0.08f, 0.55f, 1.6f);
         return true;
     }
-    if (break_ != EBreak::None || review_.Open())
+    if (break_ != EBreak::None || review_.Open() || prologue_.Active)
     {
         return true;
     }

@@ -6,9 +6,99 @@
 #include <cfloat>
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace NextWandering::Ui
 {
+    namespace
+    {
+        // One UTF-8 code point at `i`; advances `i` past it.
+        unsigned DecodeUtf8(std::string_view s, size_t& i)
+        {
+            const auto lead = static_cast<unsigned char>(s[i]);
+            const size_t n = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
+            unsigned c = n == 1 ? lead : n == 2 ? (lead & 0x1Fu) : n == 3 ? (lead & 0x0Fu) : (lead & 0x07u);
+            for (size_t k = 1; k < n && i + k < s.size(); ++k)
+            {
+                c = (c << 6) | (static_cast<unsigned char>(s[i + k]) & 0x3Fu);
+            }
+            i = std::min(s.size(), i + n);
+            return c;
+        }
+
+        // Characters a line may break before or after without a space.
+        bool Ideographic(unsigned c)
+        {
+            return (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFE30 && c <= 0xFE4F) ||
+                   (c >= 0xFF00 && c <= 0xFFEF) || c == 0x2014 || c == 0x2026 || c == 0x00B7;
+        }
+
+        // Closing punctuation stays at the end of the line before it; opening punctuation with what follows.
+        bool NoLineStart(unsigned c)
+        {
+            constexpr std::u32string_view closing = U"，。、；：？！）」』】》〉”’…—·,.;:?!)]%";
+            return closing.find(static_cast<char32_t>(c)) != std::u32string_view::npos;
+        }
+
+        bool NoLineEnd(unsigned c)
+        {
+            constexpr std::u32string_view opening = U"（「『【《〈“‘([";
+            return opening.find(static_cast<char32_t>(c)) != std::u32string_view::npos;
+        }
+
+        std::vector<std::string_view> WrapLines(EFont role, std::string_view text, float wrapWidth, float sizeScale)
+        {
+            std::vector<std::string_view> lines;
+            ImFont* font = Font(role);
+            const float size = Size(role) * sizeScale;
+            ImFontBaked* baked = font->GetFontBaked(size);
+            const float scale = baked->Size > 0.0f ? size / baked->Size : 1.0f;
+            size_t start = 0;
+            size_t breakAt = 0; // last place this line may end; not past `start` means none yet
+            float width = 0.0f;
+            float widthAtBreak = 0.0f;
+            unsigned prev = 0;
+            const auto emit = [&](size_t end)
+            {
+                while (end > start && text[end - 1] == ' ') --end;
+                lines.push_back(text.substr(start, end - start));
+            };
+            size_t i = 0;
+            while (i < text.size())
+            {
+                const size_t at = i;
+                const unsigned c = DecodeUtf8(text, i);
+                if (c == '\n')
+                {
+                    emit(at);
+                    start = i;
+                    width = 0.0f;
+                    prev = 0;
+                    continue;
+                }
+                if (at > start && c != ' ' &&
+                    (prev == ' ' || ((Ideographic(c) || Ideographic(prev)) && !NoLineStart(c) && !NoLineEnd(prev))))
+                {
+                    breakAt = at;
+                    widthAtBreak = width;
+                }
+                const float advance = baked->GetCharAdvance(static_cast<ImWchar>(c)) * scale;
+                if (c != ' ' && at > start && width + advance > wrapWidth)
+                {
+                    const bool atBreak = breakAt > start;
+                    const size_t end = atBreak ? breakAt : at;
+                    width = atBreak ? width - widthAtBreak : 0.0f;
+                    emit(end);
+                    start = end;
+                }
+                width += advance;
+                prev = c;
+            }
+            emit(text.size());
+            return lines;
+        }
+    }
+
     void Plate(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, const FPlateStyle& style)
     {
         const float c = std::min({Px(style.Chamfer), (max.x - min.x) * 0.3f, (max.y - min.y) * 0.3f});
@@ -93,16 +183,37 @@ namespace NextWandering::Ui
     }
 
     float TextWrapped(ImDrawList* dl, EFont role, ImVec2 pos, ImU32 colour, std::string_view text, float wrapWidth,
-                      float alpha)
+                      float alpha, float sizeScale, size_t visibleBytes)
     {
         if (text.empty())
         {
             return 0.0f;
         }
         ImFont* font = Font(role);
-        const float size = Size(role);
-        dl->AddText(font, size, pos, Alpha(colour, alpha), text.data(), text.data() + text.size(), wrapWidth);
-        return font->CalcTextSizeA(size, FLT_MAX, wrapWidth, text.data(), text.data() + text.size()).y;
+        const float size = Size(role) * sizeScale;
+        const std::vector<std::string_view> lines = WrapLines(role, text, wrapWidth, sizeScale);
+        float y = pos.y;
+        for (std::string_view line : lines)
+        {
+            const size_t offset = static_cast<size_t>(line.data() - text.data());
+            if (offset >= visibleBytes) break;
+            const size_t n = std::min(line.size(), visibleBytes - offset);
+            if (n > 0)
+            {
+                dl->AddText(font, size, ImVec2(pos.x, y), Alpha(colour, alpha), line.data(), line.data() + n);
+            }
+            y += size;
+        }
+        return size * static_cast<float>(lines.size());
+    }
+
+    float WrappedHeight(EFont role, std::string_view text, float wrapWidth, float sizeScale)
+    {
+        if (text.empty())
+        {
+            return 0.0f;
+        }
+        return Size(role) * sizeScale * static_cast<float>(WrapLines(role, text, wrapWidth, sizeScale).size());
     }
 
     namespace

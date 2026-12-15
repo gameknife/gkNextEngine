@@ -16,6 +16,226 @@ namespace NextWandering
             const auto it = j.find(key);
             return (it != j.end() && it->is_string()) ? it->get<std::string>() : fallback;
         }
+
+        std::vector<std::string> JsonStrings(const nlohmann::json& j, const char* key)
+        {
+            std::vector<std::string> out;
+            if (const auto it = j.find(key); it != j.end() && it->is_array())
+            {
+                for (const auto& v : *it)
+                {
+                    if (v.is_string()) out.push_back(v.get<std::string>());
+                }
+            }
+            return out;
+        }
+
+        // ["老周", "text"] or ["宋知微", "text", "bell_lamp"] or {"who", "text", "if"}.
+        std::vector<FStoryLine> JsonLines(const nlohmann::json& j, const char* key)
+        {
+            std::vector<FStoryLine> out;
+            const auto it = j.find(key);
+            if (it == j.end() || !it->is_array()) return out;
+            for (const auto& v : *it)
+            {
+                FStoryLine line;
+                if (v.is_array() && v.size() >= 2 && v[0].is_string() && v[1].is_string())
+                {
+                    line.Who = v[0].get<std::string>();
+                    line.Text = v[1].get<std::string>();
+                    if (v.size() >= 3 && v[2].is_string()) line.If = v[2].get<std::string>();
+                }
+                else if (v.is_object())
+                {
+                    line.Who = JsonString(v, "who");
+                    line.Text = JsonString(v, "text");
+                    line.If = JsonString(v, "if");
+                }
+                if (!line.Text.empty()) out.push_back(std::move(line));
+            }
+            return out;
+        }
+
+        std::array<float, 3> JsonVec3(const nlohmann::json& j, const char* key)
+        {
+            std::array<float, 3> out{};
+            if (const auto it = j.find(key); it != j.end() && it->is_array())
+            {
+                for (size_t i = 0; i < 3 && i < it->size(); ++i)
+                {
+                    if ((*it)[i].is_number()) out[i] = (*it)[i].get<float>();
+                }
+            }
+            return out;
+        }
+
+        bool ParseCargo(const nlohmann::json& c, FCargoTypeDef& def)
+        {
+            def.Id = JsonString(c, "id");
+            def.Name = JsonString(c, "name", def.Id);
+            def.Slots = std::max(1, c.value("slots", 1));
+            def.Fragile = c.value("fragile", false);
+            def.Bulk = c.value("bulk", false);
+            def.MassKg = c.value("massKg", def.Slots * 1200.f);
+            def.Desc = JsonString(c, "desc");
+            def.Hand = c.value("hand", false);
+            return def.MassKg > 0 && def.MassKg <= 25000 && !(def.Hand && def.Bulk);
+        }
+
+        FSiteDef ParseSite(const nlohmann::json& s)
+        {
+            FSiteDef def{};
+            def.Id = JsonString(s, "id");
+            def.Name = JsonString(s, "name", def.Id);
+            def.Kind = JsonString(s, "kind");
+            def.Code = JsonString(s, "code");
+            def.Fuel = s.value("fuel", false);
+            def.FuelRequires = JsonString(s, "fuelRequires");
+            def.Foot = s.value("foot", false);
+            def.Parent = JsonString(s, "parent");
+            return def;
+        }
+
+        FContractDef ParseContract(const nlohmann::json& c)
+        {
+            FContractDef def{};
+            def.Id = JsonString(c, "id");
+            def.Title = JsonString(c, "title", def.Id);
+            def.Brief = JsonString(c, "brief");
+            def.Reward = JsonString(c, "reward");
+            def.System = JsonString(c, "system");
+            def.Chapter = JsonString(c, "chapter");
+            def.Story = JsonString(c, "story");
+            def.Requires = JsonStrings(c, "requires");
+            for (const auto& t : c.value("tasks", nlohmann::json::array()))
+            {
+                FTaskDef task{};
+                task.Cargo = JsonString(t, "cargo");
+                task.Count = std::max(1, t.value("count", 1));
+                task.From = JsonString(t, "from");
+                task.To = JsonString(t, "to");
+                def.Tasks.push_back(std::move(task));
+            }
+            if (const auto radio = c.find("radio"); radio != c.end() && radio->is_object())
+            {
+                def.StartRadio = JsonLines(*radio, "start");
+                def.DoneRadio = JsonLines(*radio, "done");
+            }
+            return def;
+        }
+
+        template <class T>
+        const T* FindById(const std::vector<T>& list, std::string_view id)
+        {
+            const auto it = std::find_if(list.begin(), list.end(), [&](const T& item) { return item.Id == id; });
+            return it == list.end() ? nullptr : &*it;
+        }
+
+        // Every reference must resolve: a typo would otherwise leave a contract that can never finish.
+        std::string ValidateContracts(const std::vector<FContractDef>& contracts, const std::vector<FCargoTypeDef>& cargo,
+                                      const std::vector<FSiteDef>& sites, const std::vector<FSystemDef>& systems)
+        {
+            for (const FContractDef& c : contracts)
+            {
+                if (c.Id.empty() || c.Tasks.empty())
+                {
+                    return fmt::format("contract '{}' needs an id and at least one task", c.Id);
+                }
+                if (std::count_if(contracts.begin(), contracts.end(), [&](const FContractDef& o) { return o.Id == c.Id; }) > 1)
+                {
+                    return fmt::format("contract '{}' is defined twice", c.Id);
+                }
+                if (!c.System.empty() && !FindById(systems, c.System))
+                {
+                    return fmt::format("contract '{}' belongs to unknown system '{}'", c.Id, c.System);
+                }
+                for (const std::string& r : c.Requires)
+                {
+                    if (!FindById(contracts, r))
+                    {
+                        return fmt::format("contract '{}' requires unknown contract '{}'", c.Id, r);
+                    }
+                }
+                for (const FTaskDef& t : c.Tasks)
+                {
+                    const FCargoTypeDef* type = FindById(cargo, t.Cargo);
+                    if (!type)
+                    {
+                        return fmt::format("contract '{}' uses unknown cargo '{}'", c.Id, t.Cargo);
+                    }
+                    const FSiteDef* from = FindById(sites, t.From);
+                    const FSiteDef* to = FindById(sites, t.To);
+                    if (!from || !to)
+                    {
+                        return fmt::format("contract '{}' uses unknown site '{}' / '{}'", c.Id, t.From, t.To);
+                    }
+                    // Doors are walked to with something in the arms; nothing is picked up there.
+                    if (from->Foot || (to->Foot && !type->Hand))
+                    {
+                        return fmt::format("contract '{}': foot site '{}' only takes hand cargo", c.Id, from->Foot ? t.From : t.To);
+                    }
+                }
+            }
+            for (const FSiteDef& s : sites)
+            {
+                if (!s.FuelRequires.empty() && !FindById(contracts, s.FuelRequires))
+                {
+                    return fmt::format("site '{}' fuel requires unknown contract '{}'", s.Id, s.FuelRequires);
+                }
+                if (s.Foot && (s.Fuel || (!s.Parent.empty() && !FindById(sites, s.Parent))))
+                {
+                    return fmt::format("foot site '{}' has fuel or an unknown parent '{}'", s.Id, s.Parent);
+                }
+            }
+            return {};
+        }
+
+        // The shift's required contracts, each listed after everything it requires.
+        std::string ValidateRequired(const std::vector<FContractDef>& contracts, const std::vector<std::string>& ids,
+                                     std::vector<int>& out)
+        {
+            out.clear();
+            if (ids.empty())
+            {
+                return "shift requires a non-empty required list";
+            }
+            for (const std::string& id : ids)
+            {
+                const FContractDef* def = FindById(contracts, id);
+                const int index = def ? static_cast<int>(def - contracts.data()) : -1;
+                if (index < 0 || std::find(out.begin(), out.end(), index) != out.end())
+                {
+                    return "unknown or repeated shift contract: " + id;
+                }
+                for (const auto& prerequisite : def->Requires)
+                {
+                    const FContractDef* pre = FindById(contracts, prerequisite);
+                    if (!pre || std::find(out.begin(), out.end(), static_cast<int>(pre - contracts.data())) == out.end())
+                    {
+                        return "shift must list prerequisite earlier: " + prerequisite;
+                    }
+                }
+                out.push_back(index);
+            }
+            return {};
+        }
+
+        // The base contracts as BeginExpedition rewrites them, followed by the expedition's own.
+        std::vector<FContractDef> ExpeditionContracts(std::vector<FContractDef> contracts, const FExpeditionDef& expedition)
+        {
+            for (FContractDef& contract : contracts)
+            {
+                const auto it = expedition.Overrides.find(contract.Id);
+                const auto& extra = it != expedition.Overrides.end() ? it->second.Requires : expedition.DefaultRequires;
+                contract.Requires.insert(contract.Requires.end(), extra.begin(), extra.end());
+                if (it != expedition.Overrides.end() && !it->second.Brief.empty())
+                {
+                    contract.Brief = it->second.Brief;
+                }
+            }
+            contracts.insert(contracts.end(), expedition.Contracts.begin(), expedition.Contracts.end());
+            return contracts;
+        }
     }
 
     bool FHaulBook::LoadJson(std::string_view text, std::string* error)
@@ -61,37 +281,20 @@ namespace NextWandering
             convoyCargo_ = JsonString(*it, "type");
             convoyCargoFrom_ = JsonString(*it, "from");
         }
-        beaconContracts_.clear();
-        for (const auto& id : root.value("beaconContracts", nlohmann::json::array()))
-        {
-            beaconContracts_.push_back(id.get<std::string>());
-        }
+        beaconContracts_ = JsonStrings(root, "beaconContracts");
 
         cargoTypes_.clear();
         for (const auto& c : root.value("cargo", nlohmann::json::array()))
         {
             FCargoTypeDef def{};
-            def.Id = JsonString(c, "id");
-            def.Name = JsonString(c, "name", def.Id);
-            def.Slots = std::max(1, c.value("slots", 1));
-            def.Fragile = c.value("fragile", false);
-            def.Bulk = c.value("bulk", false);
-            def.MassKg = c.value("massKg", def.Slots * 1200.f);
-            if (!(def.MassKg > 0 && def.MassKg <= 25000)) return fail("invalid cargo mass: " + def.Id);
+            if (!ParseCargo(c, def)) return fail("invalid cargo mass or a bulk hand cargo: " + def.Id);
             cargoTypes_.push_back(std::move(def));
         }
 
         sites_.clear();
         for (const auto& s : root.value("sites", nlohmann::json::array()))
         {
-            FSiteDef def{};
-            def.Id = JsonString(s, "id");
-            def.Name = JsonString(s, "name", def.Id);
-            def.Kind = JsonString(s, "kind");
-            def.Code = JsonString(s, "code");
-            def.Fuel = s.value("fuel", false);
-            def.FuelRequires = JsonString(s, "fuelRequires");
-            sites_.push_back(std::move(def));
+            sites_.push_back(ParseSite(s));
         }
 
         systems_.clear();
@@ -104,68 +307,84 @@ namespace NextWandering
             systems_.push_back(std::move(def));
         }
 
+        expedition_ = {};
+        const auto expedition = root.find("expedition");
+        const bool hasExpedition = expedition != root.end() && expedition->is_object();
+        if (hasExpedition)
+        {
+            expedition_.Required = JsonStrings(*expedition, "required");
+            expedition_.DefaultRequires = JsonStrings(*expedition, "defaultRequires");
+        }
+
         contracts_.clear();
         for (const auto& c : root.value("contracts", nlohmann::json::array()))
         {
-            FContractDef def{};
-            def.Id = JsonString(c, "id");
-            def.Title = JsonString(c, "title", def.Id);
-            def.Brief = JsonString(c, "brief");
-            def.Reward = JsonString(c, "reward");
-            def.System = JsonString(c, "system");
-            for (const auto& r : c.value("requires", nlohmann::json::array()))
+            contracts_.push_back(ParseContract(c));
+            if (const auto it = c.find("expedition"); hasExpedition && it != c.end() && it->is_object())
             {
-                def.Requires.push_back(r.get<std::string>());
+                FExpeditionDef::FOverride entry;
+                entry.Requires = it->contains("requires") ? JsonStrings(*it, "requires") : expedition_.DefaultRequires;
+                entry.Brief = JsonString(*it, "brief");
+                expedition_.Overrides[contracts_.back().Id] = std::move(entry);
             }
-            for (const auto& t : c.value("tasks", nlohmann::json::array()))
-            {
-                FTaskDef task{};
-                task.Cargo = JsonString(t, "cargo");
-                task.Count = std::max(1, t.value("count", 1));
-                task.From = JsonString(t, "from");
-                task.To = JsonString(t, "to");
-                def.Tasks.push_back(std::move(task));
-            }
-            contracts_.push_back(std::move(def));
+        }
+        if (const std::string e = ValidateContracts(contracts_, cargoTypes_, sites_, systems_); !e.empty())
+        {
+            return fail(e);
         }
 
-        // Every reference must resolve: a typo would otherwise leave a contract that can never finish.
-        for (const FContractDef& c : contracts_)
+        if (hasExpedition)
         {
-            if (c.Id.empty() || c.Tasks.empty())
+            for (const auto& c : expedition->value("cargo", nlohmann::json::array()))
             {
-                return fail(fmt::format("contract '{}' needs an id and at least one task", c.Id));
+                FCargoTypeDef def{};
+                if (!ParseCargo(c, def)) return fail("invalid expedition cargo: " + def.Id);
+                expedition_.Cargo.push_back(std::move(def));
             }
-            if (!c.System.empty() &&
-                std::none_of(systems_.begin(), systems_.end(), [&](const FSystemDef& s) { return s.Id == c.System; }))
+            for (const auto& s : expedition->value("sites", nlohmann::json::array()))
             {
-                return fail(fmt::format("contract '{}' belongs to unknown system '{}'", c.Id, c.System));
+                expedition_.Sites.push_back(ParseSite(s));
             }
-            for (const std::string& r : c.Requires)
+            for (const auto& c : expedition->value("contracts", nlohmann::json::array()))
             {
-                if (FindContract(r) < 0)
-                {
-                    return fail(fmt::format("contract '{}' requires unknown contract '{}'", c.Id, r));
-                }
+                expedition_.Contracts.push_back(ParseContract(c));
             }
-            for (const FTaskDef& t : c.Tasks)
+            // Check the content BeginExpedition would build, so a bad entry fails here and not mid-shift.
+            auto cargo = cargoTypes_;
+            cargo.insert(cargo.end(), expedition_.Cargo.begin(), expedition_.Cargo.end());
+            auto sites = sites_;
+            sites.insert(sites.end(), expedition_.Sites.begin(), expedition_.Sites.end());
+            const auto contracts = ExpeditionContracts(contracts_, expedition_);
+            std::vector<int> required;
+            std::string e = ValidateContracts(contracts, cargo, sites, systems_);
+            if (e.empty() && expedition_.Enabled()) e = ValidateRequired(contracts, expedition_.Required, required);
+            for (const auto& [id, entry] : expedition_.Overrides)
             {
-                if (!CargoType(t.Cargo))
-                {
-                    return fail(fmt::format("contract '{}' uses unknown cargo '{}'", c.Id, t.Cargo));
-                }
-                if (!Site(t.From) || !Site(t.To))
-                {
-                    return fail(fmt::format("contract '{}' uses unknown site '{}' / '{}'", c.Id, t.From, t.To));
-                }
+                (void)entry;
+                if (e.empty() && FindContract(id) < 0) e = "expedition override for unknown contract " + id;
+            }
+            if (!e.empty())
+            {
+                return fail("expedition: " + e);
             }
         }
-        for (const FSiteDef& s : sites_)
+
+        story_ = {};
+        if (const auto it = root.find("story"); it != root.end() && it->is_object())
         {
-            if (!s.FuelRequires.empty() && FindContract(s.FuelRequires) < 0)
+            story_.Title = JsonString(*it, "title");
+            for (const auto& shot : it->value("prologue", nlohmann::json::array()))
             {
-                return fail(fmt::format("site '{}' fuel requires unknown contract '{}'", s.Id, s.FuelRequires));
+                FStoryShot def;
+                def.Eye = JsonVec3(shot, "eye");
+                def.Target = JsonVec3(shot, "target");
+                def.Drift = JsonVec3(shot, "drift");
+                def.Seconds = std::clamp(shot.value("seconds", 7.0f), 1.0f, 30.0f);
+                def.Lines = JsonLines(shot, "lines");
+                story_.Prologue.push_back(std::move(def));
             }
+            story_.Finale = JsonLines(*it, "finale");
+            story_.Epilogue = JsonLines(*it, "epilogue");
         }
 
         required_.clear();
@@ -173,25 +392,15 @@ namespace NextWandering
         if (const auto shift = root.find("shift"); shift != root.end())
         {
             const auto ids = shift->find("required");
-            if (ids == shift->end() || !ids->is_array() || ids->empty())
+            if (ids != shift->end() && ids->is_array() &&
+                std::any_of(ids->begin(), ids->end(), [](const nlohmann::json& id) { return !id.is_string(); }))
             {
-                return fail("shift requires a non-empty required list");
+                return fail("shift required ids must be strings");
             }
-            for (const auto& id : *ids)
+            if (const std::string e = ValidateRequired(contracts_, JsonStrings(*shift, "required"), required_); !e.empty())
             {
-                const int index = id.is_string() ? FindContract(id.get<std::string>()) : -1;
-                if (index < 0 || std::find(required_.begin(), required_.end(), index) != required_.end())
-                {
-                    return fail("unknown or repeated shift contract: " + id.dump());
-                }
-                for (const auto& prerequisite : contracts_[index].Requires)
-                {
-                    if (std::find(required_.begin(), required_.end(), FindContract(prerequisite)) == required_.end())
-                    {
-                        return fail("shift must list prerequisite earlier: " + prerequisite);
-                    }
-                }
-                required_.push_back(index);
+                required_.clear();
+                return fail(e);
             }
         }
         instances_.clear();
@@ -365,33 +574,14 @@ namespace NextWandering
 
     void FHaulBook::BeginExpedition(int scout, int light, int heavy)
     {
-        if (Expedition() || scout < 0 || light < 0 || heavy < 0 || required_.empty() ||
-            FindContract("first_flint") < 0) return;
+        if (Expedition() || scout < 0 || light < 0 || heavy < 0 || required_.empty() || !expedition_.Enabled()) return;
         scout_ = scout;
         light_ = light;
         heavy_ = heavy;
-        cargoTypes_.push_back({"survey", "巡线检测仪", 1, false, true, 45.f});
-        cargoTypes_.push_back({"spares", "便携维修件", 1, false, true, 125.f});
-        cargoTypes_.push_back({"rebuild", "大修组件", 1, false, true, 480.f});
-        sites_.push_back({"breakdown", "南堆场失联轻卡", "wreck", "LT-06"});
-        for (auto& contract : contracts_)
-        {
-            if (contract.Id == "first_flint")
-            {
-                contract.Requires.push_back("recover_light");
-                contract.Brief = "按 M 接管 LT-06，去装车站装火石，送往中继台。";
-            }
-            else contract.Requires.push_back("recover_heavy");
-        }
-        const int first = static_cast<int>(contracts_.size());
-        contracts_.push_back({"patrol", "雪线失联", "沿南堆场道路巡查失联信号，停靠轻卡按 T 检测。",
-                              "定位轻卡故障", "", {}, {{"survey", 1, "garage", "breakdown"}}});
-        contracts_.push_back({"recover_light", "让六轮车重新上路", "返回升降井按 T 领取维修件，送回失联轻卡。",
-                              "LT-06 加入车队", "", {"patrol"}, {{"spares", 1, "garage", "breakdown"}}});
-        contracts_.push_back({"recover_heavy", "东谷重载救援", "轻卡停入 02 车位，K 换维修斗，T 装大修组件，送至东谷。",
-                              "CN171-07 加入车队", "", {"first_flint"}, {{"rebuild", 1, "garage", "stranded"}}});
-        required_.insert(required_.begin(), {first, first + 1});
-        required_.insert(required_.begin() + 3, first + 2);
+        cargoTypes_.insert(cargoTypes_.end(), expedition_.Cargo.begin(), expedition_.Cargo.end());
+        sites_.insert(sites_.end(), expedition_.Sites.begin(), expedition_.Sites.end());
+        contracts_ = ExpeditionContracts(std::move(contracts_), expedition_);
+        ValidateRequired(contracts_, expedition_.Required, required_); // checked by LoadJson
         ResetProgress();
     }
 
@@ -523,7 +713,9 @@ namespace NextWandering
             return {};
         }
         const auto& tasks = contracts_[static_cast<size_t>(tracked_)].Tasks;
-        if (Expedition() && truck == scout_ && IsDone("recover_light") && !IsDone("recover_heavy"))
+        const FCargoTypeDef* front = CargoType(tasks.front().Cargo);
+        const bool hand = front && front->Hand;
+        if (Expedition() && truck == scout_ && IsDone("recover_light") && !IsDone("recover_heavy") && !hand)
             return {"", light_, false, tasks.front().Cargo};
         if (Setup(truck).Service() && tasks.front().Cargo != "rebuild")
         {
@@ -531,7 +723,7 @@ namespace NextWandering
                 return {"", heavy_, false, tasks.front().Cargo};
             return {garageSite_, -1, false, {}, true};
         }
-        if (Setup(truck).Scout() && tasks.front().Cargo != "survey_kit" && Available(heavy_))
+        if (Setup(truck).Scout() && front && !ScoutCargo(*front) && Available(heavy_))
             return {"", heavy_, false, tasks.front().Cargo};
         FHaulDestination pickup;
         for (size_t i = 0; i < tasks.size(); ++i)
@@ -657,12 +849,18 @@ namespace NextWandering
         return cargo.Bulk ? BayCapacity(truck) : cargo.Slots;
     }
 
+    bool FHaulBook::ScoutCargo(const FCargoTypeDef& cargo) const
+    {
+        // The scout's roof box takes the patrol kit, instruments and anything carried by hand.
+        return cargo.Hand || cargo.Id == "survey" || cargo.Id == "spares" || cargo.Id == "survey_kit";
+    }
+
     bool FHaulBook::Fits(int truck, const FCargoTypeDef& cargo) const
     {
         const auto setup = Setup(truck);
         if (!Available(truck)) return false;
         if (cargo.Id == "rebuild") return setup.Repair() && Stock(truck) >= 60 && Bay(truck).empty();
-        if (setup.Service() || (setup.Scout() && cargo.Id != "survey" && cargo.Id != "spares" && cargo.Id != "survey_kit"))
+        if (setup.Service() || (setup.Scout() && !ScoutCargo(cargo)))
             return false;
         return !setup.Bare && !LegacyLoad(truck) && !(cargo.Bulk && (Flatbed(truck) || Saddle(truck) || IsSemi(truck))) &&
                BayUsedSlots(truck) + CargoSlots(truck, cargo) <= BayCapacity(truck);
@@ -842,6 +1040,12 @@ namespace NextWandering
     FHaulResult FHaulBook::Interact(int truck, const std::string& siteId, bool dryRun)
     {
         if (!Available(truck)) return {};
+        if (const FSiteDef* site = Site(siteId); site && site->Foot)
+        {
+            FHaulResult result{};
+            result.Message = "门口只能步行送达 · E 下车，到车尾按 T 取货";
+            return result;
+        }
         if (Setup(truck).Bare)
         {
             FHaulResult result{};
@@ -866,6 +1070,14 @@ namespace NextWandering
         {
             return load;
         }
+        // Nothing to hand over here, but something aboard only a walk can deliver: say how.
+        if (const int item = HandItem(truck); item >= 0)
+        {
+            load.Message = fmt::format("{}要步行送到{} · E 下车，到车尾按 T 取货",
+                                       CargoName(instances_[static_cast<size_t>(item)].Type),
+                                       SiteName(HandTarget(truck, item)));
+            return load;
+        }
         if (bedSwap_) return load;
         if (FHaulResult r = TryReturn(truck, siteId, dryRun); r.Ok)
         {
@@ -874,7 +1086,7 @@ namespace NextWandering
         return load;
     }
 
-    FHaulResult FHaulBook::TryUnload(int truck, const std::string& siteId, bool dryRun)
+    FHaulResult FHaulBook::TryUnload(int truck, const std::string& siteId, bool dryRun, int onlyInstance)
     {
         FHaulResult res{};
         res.Action = EHaulAction::Unload;
@@ -887,6 +1099,11 @@ namespace NextWandering
         for (const FBayItem& item : Bay(truck))
         {
             bool delivered = false;
+            if (onlyInstance != -2 && item.Instance != onlyInstance)
+            {
+                keep.push_back(item);
+                continue;
+            }
             for (int c : order)
             {
                 const FContractDef& def = contracts_[static_cast<size_t>(c)];
@@ -913,6 +1130,7 @@ namespace NextWandering
                 continue;
             }
             names.push_back(CargoName(item.Type));
+            if (res.Cargo.empty()) res.Cargo = item.Type;
             if (!dryRun && item.Instance >= 0)
             {
                 FCargoInstance& inst = instances_[static_cast<size_t>(item.Instance)];
@@ -1010,6 +1228,7 @@ namespace NextWandering
         bool full = false;
         bool wrongBed = false;
         bool outOfStock = false;
+        bool handWaiting = false;
         for (int c : ContractOrder())
         {
             const FContractDef& def = contracts_[static_cast<size_t>(c)];
@@ -1018,6 +1237,13 @@ namespace NextWandering
                 const FTaskDef& task = def.Tasks[t];
                 if (task.From != siteId)
                 {
+                    continue;
+                }
+                // A parcel for someone's door is an errand the player takes on: it rides only with its
+                // contract tracked, so loading supplies here never fills the bay with other people's post.
+                if (CargoType(task.Cargo)->Hand && c != tracked_)
+                {
+                    handWaiting = handWaiting || task.Count > Delivered(c, static_cast<int>(t));
                     continue;
                 }
                 const int need = task.Count - Delivered(c, static_cast<int>(t)) - CountInBay(truck, task.Cargo, task.From);
@@ -1060,6 +1286,7 @@ namespace NextWandering
                     }
                 }
                 res.Ok = true;
+                res.Cargo = task.Cargo;
                 res.Message = fmt::format("装货：{}（{}，送往{}）", type->Name, def.Title, SiteName(task.To));
                 if (!dryRun)
                 {
@@ -1083,7 +1310,81 @@ namespace NextWandering
                       : wrongBed ? "散料需带框斗 · 前往" + SiteName(garageSite_) + "按 K 改装"
                       : full ? fmt::format("余位不足（{}/{}）", BayUsedSlots(truck), BayCapacity(truck))
                       : outOfStock ? std::string("仓库里暂时没有这批货")
-                                   : fmt::format("{} 没有进行中合同要取的货", SiteName(siteId));
+                      : handWaiting ? fmt::format("{}有待送的手提件 · J 或 M 追踪那份委托后再装", SiteName(siteId))
+                                    : fmt::format("{} 没有进行中合同要取的货", SiteName(siteId));
+        return res;
+    }
+
+    std::string FHaulBook::HandTarget(int truck, int instance) const
+    {
+        const auto& bay = Bay(truck);
+        const auto item = std::find_if(bay.begin(), bay.end(), [&](const FBayItem& b) { return b.Instance == instance; });
+        const FCargoTypeDef* type = item == bay.end() || instance < 0 ? nullptr : CargoType(item->Type);
+        if (!type || !type->Hand)
+        {
+            return {};
+        }
+        for (int c : ContractOrder())
+        {
+            const FContractDef& def = contracts_[static_cast<size_t>(c)];
+            for (size_t t = 0; t < def.Tasks.size(); ++t)
+            {
+                const FTaskDef& task = def.Tasks[t];
+                const FSiteDef* to = Site(task.To);
+                if (task.Cargo == item->Type && task.From == item->From && to && to->Foot &&
+                    Delivered(c, static_cast<int>(t)) < task.Count)
+                {
+                    return task.To;
+                }
+            }
+        }
+        return {};
+    }
+
+    int FHaulBook::HandItem(int truck) const
+    {
+        for (int c : ContractOrder()) // the tracked contract's parcel first
+        {
+            const FContractDef& def = contracts_[static_cast<size_t>(c)];
+            for (const FTaskDef& task : def.Tasks)
+            {
+                for (const FBayItem& item : Bay(truck))
+                {
+                    if (item.Instance >= 0 && item.Type == task.Cargo && item.From == task.From &&
+                        HandTarget(truck, item.Instance) == task.To)
+                    {
+                        return item.Instance;
+                    }
+                }
+            }
+        }
+        return -1;
+    }
+
+    int FHaulBook::HandPending(int truck) const
+    {
+        const auto& bay = Bay(truck);
+        return static_cast<int>(std::count_if(bay.begin(), bay.end(), [&](const FBayItem& item)
+        {
+            return !HandTarget(truck, item.Instance).empty();
+        }));
+    }
+
+    FHaulResult FHaulBook::HandDeliver(int truck, int instance, const std::string& siteId, bool dryRun)
+    {
+        const FSiteDef* site = Site(siteId);
+        if (!Available(truck) || instance < 0 || !site || !site->Foot || HandTarget(truck, instance) != siteId)
+        {
+            FHaulResult res{};
+            res.Action = EHaulAction::Unload;
+            res.Message = fmt::format("{} 不收这件货", SiteName(siteId));
+            return res;
+        }
+        FHaulResult res = TryUnload(truck, siteId, dryRun, instance);
+        if (res.Ok)
+        {
+            res.Message = fmt::format("送达：{}，交到{}", CargoName(res.Cargo), SiteName(siteId));
+        }
         return res;
     }
 

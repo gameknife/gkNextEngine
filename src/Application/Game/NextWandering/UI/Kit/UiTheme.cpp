@@ -48,6 +48,37 @@ namespace NextWandering::Ui
             });
             return font;
         }
+
+        // Roboto (supersampled) with the CJK fallback merged at one texel per pixel. A thin horizontal
+        // stroke (一, the bars of 二 and 三) is one texel tall; supersampled, its quad is under a pixel tall,
+        // and on lines that start half a pixel down (a 13.5 px line height) it falls between pixel centres and
+        // the character vanishes. At one texel per pixel the quad always covers a pixel centre.
+        ImFont* LoadBodyWithCjk(float size, float density)
+        {
+            ImFont* font = NextUI::LoadFont(NextUI::FFontRequest{
+                .filePath = kRegular,
+                .pixelSize = size,
+                .rasterizerDensity = density,
+                .warnOnFailure = false,
+                .setAsDefault = true,
+            });
+            if (!font)
+            {
+                return NextUI::LoadDefaultUiFont(kCjk, size, density, true);
+            }
+            NextUI::MergeFontAwesomeIcons(size, density);
+            ImFontConfig cjk;
+            cjk.MergeMode = true;
+            NextUI::LoadFont(NextUI::FFontRequest{
+                .filePath = kCjk,
+                .pixelSize = size,
+                .includeChineseFull = true,
+                .fontConfig = &cjk,
+                .rasterizerDensity = 1.0f,
+                .warnOnFailure = false,
+            });
+            return font;
+        }
     }
 
     void LoadFonts(float uiScale, const std::string& glyphTextUtf8)
@@ -67,7 +98,7 @@ namespace NextWandering::Ui
             builder.BuildRanges(&boldCjk);
         }
 
-        GFonts.Body = NextUI::LoadDefaultUiFont(kRegular, kBaseSizes[0], density, true);
+        GFonts.Body = LoadBodyWithCjk(kBaseSizes[0], density);
         GFonts.Bold = LoadCondensedWithCjk(kBaseSizes[1], density, boldCjk.Data, true);
         GFonts.Heading = LoadCondensedWithCjk(kBaseSizes[2], density, boldCjk.Data, false);
         GFonts.Numeral = NextUI::LoadFont(NextUI::FFontRequest{

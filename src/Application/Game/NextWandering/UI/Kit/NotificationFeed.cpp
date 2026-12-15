@@ -125,10 +125,10 @@ namespace NextWandering::Ui
             const float a = alpha * Envelope(n, 0.22f);
             const float slide = (1.0f - FUiAnim::EaseOut(std::clamp(n.Age / 0.22f, 0.0f, 1.0f))) * Px(48.0f);
             const ImVec2 titleSize = ImVec2(std::min(wrap, Measure(EFont::Bold, n.Title).x),
-                                            Font(EFont::Bold)->CalcTextSizeA(Size(EFont::Bold), FLT_MAX, wrap, n.Title.c_str()).y);
+                                            WrappedHeight(EFont::Bold, n.Title, wrap));
             const float detailH = n.Detail.empty()
                 ? 0.0f
-                : Font(EFont::Body)->CalcTextSizeA(Size(EFont::Body), FLT_MAX, wrap, n.Detail.c_str()).y + Px(2.0f);
+                : WrappedHeight(EFont::Body, n.Detail, wrap) + Px(2.0f);
             const float detailW = n.Detail.empty() ? 0.0f : std::min(wrap, Measure(EFont::Body, n.Detail).x);
             const float w = std::max(titleSize.x, detailW) + Px(58.0f);
             const float h = titleSize.y + detailH + Px(18.0f);

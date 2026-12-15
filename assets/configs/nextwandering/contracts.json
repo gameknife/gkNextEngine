@@ -4,18 +4,168 @@
   "shift": { "required": ["first_flint", "west_bridge", "ridge_station"] },
   "convoyCargo": { "type": "flint_bulk", "from": "loader" },
   "beaconContracts": ["first_flint", "stranded_core"],
+  "story": {
+    "title": "N-017 行星发动机保障区",
+    "prologue": [
+      {
+        "eye": [-303, 370, 1100], "target": [0, 1120, 700], "drift": [70, 30, 60], "seconds": 8.5,
+        "lines": [
+          ["", "流浪的第三十七年。上万座行星发动机日夜燃烧，推着地球往外走。"],
+          ["", "N-017 是其中一座。三天前那场风暴过后，它只剩七成推力。"]
+        ]
+      },
+      {
+        "eye": [-352, -48, 30], "target": [-300, 26, -4], "drift": [-8, 12, -3], "seconds": 7.5,
+        "lines": [
+          ["", "风暴压塌了西线冰桥。"],
+          ["", "沟对面的西脊观测站从那天起断了电，再没有回过话。"]
+        ]
+      },
+      {
+        "eye": [418, -182, 9], "target": [452, -146, 2], "drift": [10, -4, 0], "seconds": 7.5,
+        "lines": [
+          ["", "东谷深雪槽里，重载运载车 CN171-07 趴了窝，车上还有一枚点火芯。"],
+          ["", "南堆场的六轮轻卡 LT-06，到现在还没有信号。"]
+        ]
+      },
+      {
+        "eye": [148, 262, 24], "target": [208, 338, 8], "drift": [12, 10, -2], "seconds": 7.5,
+        "lines": [
+          ["", "下一次全球推力校准在七十二小时以后。"],
+          ["", "在那之前，火石必须送进中继台，N-017 必须回到满负荷。"]
+        ]
+      },
+      {
+        "eye": [-146, -296, 9], "target": [-182, -334, 3], "drift": [-6, 6, -1], "seconds": 8.5,
+        "lines": [
+          ["老周", "新来的？我是3号井调度，老周。"],
+          ["老周", "车队就剩一台侦察车能动。先去雪线，把小林找回来。"]
+        ]
+      }
+    ],
+    "finale": [
+      ["宋知微", "这里是西脊观测站，恢复值守后的第一份报告。"],
+      ["宋知微", "N-017 推力百分之百，尾焰偏角正常。", "flint_quota"],
+      ["宋知微", "从这里往下看，中继台的信标在闪。"],
+      ["宋知微", "旧城钟楼有一盏灯亮着。好多年没见过了。", "bell_lamp"],
+      ["宋知微", "冰湖营地也亮了，钻塔上有人在挥手。", "lake_drill"],
+      ["宋知微", "东线的电塔，一座一座亮到了台地上。", "east_power"],
+      ["宋知微", "老周，你的茶还是那么苦。", "ridge_tea"],
+      ["宋知微", "地表很冷。但只要灯还亮着，路就还在。"],
+      ["宋知微", "西脊观测站，报告完毕。"]
+    ],
+    "epilogue": [
+      ["老周", "北区所有合同完成。"],
+      ["老周", "回来吧，新来的。调度室的暖气管够，茶也管够。"]
+    ]
+  },
+  "expedition": {
+    "required": ["patrol", "recover_light", "first_flint", "recover_heavy", "west_bridge", "ridge_station"],
+    "defaultRequires": ["recover_heavy"],
+    "cargo": [
+      { "id": "survey", "name": "巡线检测仪", "slots": 1, "massKg": 45, "bulk": true,
+        "desc": "侦察车标配的巡线检测仪，能隔着几十米积雪捕捉车辆应答器的信号。" },
+      { "id": "spares", "name": "便携维修件", "slots": 1, "massKg": 125, "bulk": true,
+        "desc": "一根传动轴、一包密封圈、一盒保险丝。老周说林岚那辆车坏在哪，他闭着眼都猜得到。" },
+      { "id": "rebuild", "name": "大修组件", "slots": 1, "massKg": 480, "bulk": true,
+        "desc": "一整套传动大修件，重得只能用维修斗吊装。CN171-07 的赵师傅等了它两天。" }
+    ],
+    "sites": [
+      { "id": "breakdown", "name": "南堆场失联轻卡", "kind": "wreck", "code": "LT-06" }
+    ],
+    "contracts": [
+      {
+        "id": "patrol",
+        "chapter": "第一章 · 雪线",
+        "title": "雪线失联",
+        "brief": "沿南堆场道路巡查失联信号，停靠轻卡按 T 检测。",
+        "story": "LT-06 三天前从南堆场出车，之后就没了信号。开车的是林岚，3号井最年轻的司机。侦察车上的巡线检测仪能隔着积雪捕捉车辆应答器——沿南堆场道路往东南找。",
+        "reward": "定位轻卡故障",
+        "radio": {
+          "start": [
+            ["老周", "检测仪已经装在你的侦察箱里了。"],
+            ["老周", "小林那辆车的应答器还在响，就是太弱。往堆场东南开，靠近了检测仪会叫。"]
+          ],
+          "done": [
+            ["林岚", "……有人吗？这里是 LT-06！我还活着，就是冻得没知觉了。"],
+            ["林岚", "传动轴断了。我知道，老周又要骂我。"]
+          ]
+        },
+        "tasks": [ { "cargo": "survey", "count": 1, "from": "garage", "to": "breakdown" } ]
+      },
+      {
+        "id": "recover_light",
+        "chapter": "第一章 · 雪线",
+        "title": "让六轮车重新上路",
+        "brief": "返回升降井按 T 领取维修件，送回失联轻卡。",
+        "story": "林岚裹着两条毯子在驾驶室里熬了三天。她不肯说为什么会绕到堆场南边，只说车坏在半路。维修件在站里，回去拿，再给她送过来。",
+        "reward": "LT-06 加入车队",
+        "requires": ["patrol"],
+        "radio": {
+          "start": [
+            ["老周", "维修件在站里，回来拿，再给她送过去。"],
+            ["老周", "顺便告诉她，回来写检查。"]
+          ],
+          "done": [
+            ["林岚", "LT-06 归队！谢了，新来的。"],
+            ["林岚", "……有件事我得跟你坦白。旧城那边，还有一个人。"]
+          ]
+        },
+        "tasks": [ { "cargo": "spares", "count": 1, "from": "garage", "to": "breakdown" } ]
+      },
+      {
+        "id": "recover_heavy",
+        "chapter": "第二章 · 火石",
+        "title": "东谷重载救援",
+        "brief": "轻卡停入 02 车位，K 换维修斗，T 装大修组件，送至东谷。",
+        "story": "CN171-07 是保障区唯一的重载运载车。暴风雪里它在东谷深雪槽趴了窝，赵师傅和学徒小满在车里守了两天。大修件只能用轻卡改装的维修斗吊过去；槽里有上一台救援车压出的旧车辙，顺着辙走省力。",
+        "reward": "CN171-07 加入车队",
+        "requires": ["first_flint"],
+        "radio": {
+          "start": [
+            ["赵师傅", "CN171-07 呼叫 3号井！总算有人了。"],
+            ["赵师傅", "大修件带上，我们的暖风机快撑不住了。"]
+          ],
+          "done": [
+            ["赵师傅", "引擎着了！CN171-07 归队。"],
+            ["小满", "师傅，点火芯我一直揣在怀里，没冻坏！"]
+          ]
+        },
+        "tasks": [ { "cargo": "rebuild", "count": 1, "from": "garage", "to": "stranded" } ]
+      }
+    ]
+  },
   "cargo": [
-    { "id": "flint_bulk", "name": "散装火石矿", "slots": 4, "massKg": 4150, "bulk": true },
-    { "id": "flint_core", "name": "火石点火芯", "slots": 1, "massKg": 840, "fragile": true },
-    { "id": "girder", "name": "钢桁梁段", "slots": 2, "massKg": 3250 },
-    { "id": "pipe", "name": "保温管段", "slots": 2, "massKg": 1630 },
-    { "id": "cable", "name": "高压电缆盘", "slots": 1, "massKg": 1160 },
-    { "id": "insulator", "name": "绝缘子组", "slots": 1, "massKg": 480 },
-    { "id": "cell", "name": "聚变电池组", "slots": 1, "massKg": 1250 },
-    { "id": "supply", "name": "防寒给养", "slots": 1, "massKg": 530 },
-    { "id": "drill_pipe", "name": "钻杆束", "slots": 2, "massKg": 2200 },
-    { "id": "survey_kit", "name": "测绘仪器箱", "slots": 1, "massKg": 185, "fragile": true },
-    { "id": "relay_module", "name": "中继模块", "slots": 1, "massKg": 920 }
+    { "id": "flint_bulk", "name": "散装火石矿", "slots": 4, "massKg": 4150, "bulk": true,
+      "desc": "从南堆场矿仓直接装斗的火石矿。一车够 N-017 的一组燃烧室烧上四个小时。" },
+    { "id": "flint_core", "name": "火石点火芯", "slots": 1, "massKg": 840, "fragile": true,
+      "desc": "运载车点火用的芯体，低于零下四十度就会结晶失效。小满一路把它裹在自己的大衣里。" },
+    { "id": "girder", "name": "钢桁梁段", "slots": 2, "massKg": 3250,
+      "desc": "工业区库存的最后两段标准桁梁，原本留着修 3 号井的井架。" },
+    { "id": "pipe", "name": "保温管段", "slots": 2, "massKg": 1630,
+      "desc": "双层真空保温管。地表站的暖气全靠它们，冻裂一节，整栋楼就得撤到井下。" },
+    { "id": "cable", "name": "高压电缆盘", "slots": 1, "massKg": 1160,
+      "desc": "一盘八百米的铝芯电缆，冻得像一块铁饼。别让它在斗里滚起来。" },
+    { "id": "insulator", "name": "绝缘子组", "slots": 1, "massKg": 480,
+      "desc": "装在电塔横担上的陶瓷绝缘子。阿松说上一批是被冰雹砸碎的。" },
+    { "id": "cell", "name": "聚变电池组", "slots": 1, "massKg": 1250,
+      "desc": "标准聚变电池，够一座观测站撑三十天。外壳上还印着出厂的地下城编号。" },
+    { "id": "supply", "name": "防寒给养", "slots": 1, "massKg": 530,
+      "desc": "压缩口粮、加热包和药品。箱子侧面有人用记号笔写着：盐最金贵。" },
+    { "id": "drill_pipe", "name": "钻杆束", "slots": 2, "massKg": 2200,
+      "desc": "旧城地质队留下的合金钻杆，钢号还能用。乌兰要用它们在湖冰上打热泵井。" },
+    { "id": "survey_kit", "name": "测绘仪器箱", "slots": 1, "massKg": 185, "fragile": true,
+      "desc": "激光测距仪和应变计，用来量冰川一天退了多少米。磕坏一台，就少一条测线。" },
+    { "id": "relay_module", "name": "中继模块", "slots": 1, "massKg": 920,
+      "desc": "东北中继塔的收发模块。装好之后，地表的人又能和井下的家人通话了。" },
+    { "id": "parcel", "name": "林岚的包裹", "slots": 1, "massKg": 9, "hand": true,
+      "desc": "麻绳捆着的纸包：一袋茶叶、两节电池、一本翻旧了的识字课本。包装纸上写着：给钟伯。" },
+    { "id": "medkit", "name": "胰岛素冷藏箱", "slots": 1, "massKg": 6, "hand": true, "fragile": true,
+      "desc": "巴掌大的恒温箱，装着钟伯一个月的胰岛素。地表太冷，药反倒要防冻。" },
+    { "id": "lamp", "name": "钟楼钠灯组", "slots": 1, "massKg": 22, "hand": true, "fragile": true,
+      "desc": "一只钠灯泡和一个镇流器，垫着稻草装在木箱里。钟楼那盏灯熄灭之前，旧城的孩子们都是看着它放学回家的。" },
+    { "id": "thermos", "name": "老周的保温壶", "slots": 1, "massKg": 3, "hand": true,
+      "desc": "一只掉了漆的军绿色保温壶，灌满了滚烫的浓茶。壶底刻着两个名字。" }
   ],
   "sites": [
     { "id": "garage", "name": "3号升降井地表站", "kind": "shaft", "code": "SHAFT-3", "fuel": true },
@@ -30,7 +180,10 @@
     { "id": "oldtown", "name": "冰封旧城", "kind": "town", "code": "OLD-TOWN" },
     { "id": "lake_camp", "name": "冰湖钻探营地", "kind": "camp", "code": "CAMP-LAKE", "fuel": true, "fuelRequires": "lake_drill" },
     { "id": "glacier_st", "name": "冰川观测站", "kind": "glacier", "code": "OBS-GLACIER", "fuel": true, "fuelRequires": "glacier_watch" },
-    { "id": "ne_tower", "name": "东北台地中继塔", "kind": "tower", "code": "TOWER-NE" }
+    { "id": "ne_tower", "name": "东北台地中继塔", "kind": "tower", "code": "TOWER-NE" },
+    { "id": "door_07", "name": "旧城七号口值守室", "kind": "door", "code": "DOOR-07", "foot": true, "parent": "oldtown" },
+    { "id": "door_bell", "name": "旧城钟楼西门", "kind": "door", "code": "BELL-W", "foot": true, "parent": "oldtown" },
+    { "id": "door_ridge", "name": "西脊观测站气闸门", "kind": "door", "code": "OBS-LOCK", "foot": true, "parent": "ridge_obs" }
   ],
   "systems": [
     { "id": "flint", "name": "火石供应", "code": "FLINT SUPPLY" },
@@ -40,23 +193,46 @@
     { "id": "ridge_watch", "name": "西脊观测", "code": "RIDGE WATCH" },
     { "id": "lake_heat", "name": "冰湖热泵", "code": "LAKE HEAT" },
     { "id": "glacier_watch", "name": "冰川监测", "code": "GLACIER WATCH" },
-    { "id": "comms", "name": "基座通讯", "code": "BASE COMMS" }
+    { "id": "comms", "name": "基座通讯", "code": "BASE COMMS" },
+    { "id": "oldtown", "name": "旧城七号口", "code": "OLD TOWN" }
   ],
   "contracts": [
     {
       "id": "first_flint",
       "system": "flint",
+      "chapter": "第二章 · 火石",
       "title": "首班火石",
       "brief": "N-017 满负荷前的第一批火石。车队出发时已装满，开到3号中继台卸货。",
+      "story": "火石是行星发动机的燃料。3号中继台把南堆场的火石矿转运进发动机的进料井，三天来一车也没送进去。N-017 的燃烧室在空转，推力每少一成，地球的航向就要多偏一分。",
       "reward": "中继台信标点亮，开放加油",
+      "expedition": { "requires": ["recover_light"], "brief": "按 M 接管 LT-06，去装车站装火石，送往中继台。" },
+      "radio": {
+        "start": [
+          ["老周", "小林的车能动了，用她那台去装火石。"],
+          ["老周", "装车站在南边，中继台在北边。路上冰多，慢点开。"]
+        ],
+        "done": [
+          ["老周", "中继台信标亮了。进料井开始进料。"],
+          ["西脊观测站", "……这里是西脊……能听到吗……信标……我看到……"]
+        ]
+      },
       "tasks": [ { "cargo": "flint_bulk", "count": 1, "from": "loader", "to": "relay3" } ]
     },
     {
       "id": "east_power",
       "system": "east_grid",
+      "chapter": "保障区 · 东线",
       "title": "东线复电",
       "brief": "暴风刮倒了东线E2电塔。从仓库运电缆盘和绝缘子过去抢修。",
+      "story": "东线的 E2 电塔被暴风刮倒，沿线的泵站和信号灯全停了。巡线工阿松守在倒塔旁边，等一盘电缆和一组新的绝缘子。",
       "reward": "E2电塔立起，东线恢复供电",
+      "radio": {
+        "start": [ ["阿松", "E2 塔这边就我一个人，你来了正好搭把手。"] ],
+        "done": [
+          ["阿松", "合闸！东线来电了。"],
+          ["阿松", "对了，东北台地的中继天线也是这场风刮坏的。"]
+        ]
+      },
       "tasks": [
         { "cargo": "cable", "count": 1, "from": "warehouse", "to": "pylon_e2" },
         { "cargo": "insulator", "count": 1, "from": "warehouse", "to": "pylon_e2" }
@@ -65,35 +241,80 @@
     {
       "id": "west_bridge",
       "system": "west_line",
+      "chapter": "第三章 · 西线",
       "title": "西线架桥",
       "brief": "西线冰桥塌进了冰蚀沟。把两段钢桁梁运到北桥头，工程队架新桥。",
+      "story": "西脊观测站在冰蚀沟对面，唯一的路是西线冰桥，风暴里它塌进了沟底。工业区仓库还剩两段标准钢桁梁，原本留着修3号井的井架——老周拍板，先拿去架桥。",
       "reward": "新钢桥通车，西线不必再下沟",
+      "radio": {
+        "start": [
+          ["老周", "井架等得起，西脊等不起。"],
+          ["老周", "桥没通之前，别冒险从沟底开过去。"]
+        ],
+        "done": [
+          ["西线工程队", "新钢桥合龙，可以通车。"],
+          ["西脊观测站", "……桥……我看见你们的车灯了……"]
+        ]
+      },
       "tasks": [ { "cargo": "girder", "count": 2, "from": "warehouse", "to": "bridge_w" } ]
     },
     {
       "id": "shaft_heat",
       "system": "shaft_heat",
+      "chapter": "保障区 · 3号井",
       "title": "升降井供暖",
       "brief": "3号升降井地表站的供暖管冻裂了。从仓库运两段保温管回站。",
+      "story": "地表站的供暖管冻裂了，调度室降到了零下二十度，老周裹着大衣值班，记录本上的墨水都冻住了。从仓库运两段保温管回站。",
       "reward": "地表站供暖恢复",
+      "radio": {
+        "start": [ ["老周", "我这边没事。就是墨水冻住了，记录只能拿铅笔写。"] ],
+        "done": [
+          ["老周", "暖气回来了。"],
+          ["老周", "……好吧，我承认，刚才那句是逞强。"]
+        ]
+      },
       "tasks": [ { "cargo": "pipe", "count": 2, "from": "warehouse", "to": "garage" } ]
     },
     {
       "id": "stranded_core",
       "system": "flint",
+      "chapter": "第二章 · 火石",
       "title": "抛锚车点火芯",
       "brief": "东线深雪槽里抛锚的运载车卸下了点火芯。把它完好送到中继台，路上别磕碰。",
+      "story": "点火芯低于零下四十度就会结晶失效。CN171-07 趴窝的两天里，小满把它从车上卸下来，裹在自己的大衣里抱着睡。现在把它完好送到中继台——每一次磕碰，都可能让他白挨两天冻。",
       "reward": "中继台信标再次加强",
       "requires": ["first_flint"],
+      "radio": {
+        "start": [
+          ["小满", "点火芯就在车旁边，我拿毯子包好了。"],
+          ["小满", "千万轻点开啊！"]
+        ],
+        "done": [
+          ["小满", "送到了？送到了！"],
+          ["老周", "信标再次加强。小满，回来请你吃罐头。"]
+        ]
+      },
       "tasks": [ { "cargo": "flint_core", "count": 1, "from": "stranded", "to": "relay3" } ]
     },
     {
       "id": "ridge_station",
       "system": "ridge_watch",
+      "chapter": "第三章 · 西线",
       "title": "西脊观测站",
       "brief": "西脊观测站断电失联。从地表站带一组聚变电池和防寒给养上山。",
+      "story": "宋知微一个人守西脊观测站四十天了。她测冰川，测发动机尾焰的偏角，每天给地下城发一份报告。断电那天，她的最后一条记录是：备用电池剩余百分之三，转入低功耗，等待联络。",
       "reward": "观测站恢复值守，开放加油",
       "requires": ["west_bridge"],
+      "radio": {
+        "start": [
+          ["老周", "知微是我带出来的。把电池送上去。"],
+          ["老周", "……能把她劝回来最好。她不会肯的。"]
+        ],
+        "done": [
+          ["宋知微", "西脊观测站恢复值守。谢谢。"],
+          ["宋知微", "四十天了，我还以为再也见不到人了。"]
+        ]
+      },
       "tasks": [
         { "cargo": "cell", "count": 1, "from": "garage", "to": "ridge_obs" },
         { "cargo": "supply", "count": 1, "from": "garage", "to": "ridge_obs" }
@@ -102,35 +323,71 @@
     {
       "id": "flint_quota",
       "system": "flint",
+      "chapter": "第二章 · 火石",
       "title": "火石配额",
       "brief": "发动机点火前还差两车火石。去1号装车站装满，送到中继台。",
+      "story": "全球推力校准之前，N-017 必须满负荷燃烧。进料井还差最后两车火石。",
       "reward": "N-017 火石配额完成",
       "requires": ["first_flint"],
+      "radio": {
+        "start": [ ["老周", "最后两车。装满，送到中继台。"] ],
+        "done": [
+          ["老周", "N-017 推力恢复到百分之百。"],
+          ["老周", "听见了吗？脚底下在响。那是发动机。"]
+        ]
+      },
       "tasks": [ { "cargo": "flint_bulk", "count": 2, "from": "loader", "to": "relay3" } ]
     },
     {
       "id": "oldtown_supply",
       "system": "shaft_heat",
+      "chapter": "旧城 · 七号口",
       "title": "旧城给养",
       "brief": "南边冰封旧城的地下城7号口还存着防寒给养。走南线穿过冰碛丘，把两箱运回地表站。",
+      "story": "撤离那年，旧城把剩下的防寒给养封进了七号口的储藏间，钥匙一直挂在钟伯腰上。地表站的储备撑不过这个月，钟伯听说以后，自己把两箱搬到了路口。",
       "reward": "地表站给养储备补足",
+      "radio": {
+        "start": [
+          ["老周", "旧城那边说，给养能匀两箱出来。"],
+          ["老周", "钟伯开的口。你们这些年轻人，背着我干了不少事啊。"]
+        ],
+        "done": [ ["老周", "给养入库。替我谢谢钟伯——算了，下次我自己去。"] ]
+      },
       "tasks": [ { "cargo": "supply", "count": 2, "from": "oldtown", "to": "garage" } ]
     },
     {
       "id": "lake_drill",
       "system": "lake_heat",
+      "chapter": "保障区 · 冰湖",
       "title": "冰湖钻探",
       "brief": "西南冰湖的钻探营地要在湖冰上打热泵井。旧城仓库里有两捆钻杆，沿湖岸路送到营地。",
+      "story": "西南冰湖底下还有一层没冻透的湖水。乌兰的钻探队想在湖冰上打一口热泵井，给营地供暖。旧城地质队撤离前留下了两捆钻杆，湖岸路冰面多，挂低速挡慢慢走。",
       "reward": "钻机开钻、热泵供暖，营地开放加油",
+      "radio": {
+        "start": [
+          ["乌兰", "钻杆在旧城，钟伯会给你们开门。"],
+          ["乌兰", "湖面冰层四米厚，放心开——别在冰上急刹就行。"]
+        ],
+        "done": [
+          ["乌兰", "钻头下去了！三百米，热水上来了。"],
+          ["乌兰", "营地加油桩开了，路过进来喝口热的。"]
+        ]
+      },
       "tasks": [ { "cargo": "drill_pipe", "count": 2, "from": "oldtown", "to": "lake_camp" } ]
     },
     {
       "id": "glacier_watch",
       "system": "glacier_watch",
+      "chapter": "保障区 · 冰川",
       "title": "冰川监测",
       "brief": "东南冰川的舌部在加速崩解。把测绘仪器箱和一组聚变电池送到观测站，仪器箱别磕。",
+      "story": "宋知微断电前发回的最后几组数据显示，东南冰川的舌部在加速崩解，迟早会堵住东线的河谷。冰川观测站需要一箱测绘仪器和一组电池，才能把测线重新拉起来。",
       "reward": "冰川监测上线，观测站开放加油",
       "requires": ["first_flint"],
+      "radio": {
+        "start": [ ["老周", "知微留下的数据不太好看。仪器箱别磕，一台仪器就是一条测线。"] ],
+        "done": [ ["冰川观测站", "测线恢复。数据很难看，但至少我们看得见了。"] ]
+      },
       "tasks": [
         { "cargo": "survey_kit", "count": 1, "from": "warehouse", "to": "glacier_st" },
         { "cargo": "cell", "count": 1, "from": "garage", "to": "glacier_st" }
@@ -139,14 +396,91 @@
     {
       "id": "ne_relay",
       "system": "comms",
+      "chapter": "保障区 · 通讯",
       "title": "东北中继",
       "brief": "东北台地中继塔断了一面天线，基座通讯只剩一条链路。从仓库带电缆盘和中继模块爬上台地。",
+      "story": "东北中继塔断了一面天线，仅剩的一条链路要优先给调度和发动机。地表上的人，已经三天没能和井下的家人说上话了。",
       "reward": "中继塔亮灯，基座通讯恢复双链路",
       "requires": ["east_power"],
+      "radio": {
+        "start": [ ["阿松", "中继塔在台地上，坡陡，挂低速挡。"] ],
+        "done": [
+          ["老周", "家属频道恢复。"],
+          ["林岚", "妈？是我……我很好，真的。"]
+        ]
+      },
       "tasks": [
         { "cargo": "cable", "count": 1, "from": "warehouse", "to": "ne_tower" },
         { "cargo": "relay_module", "count": 1, "from": "warehouse", "to": "ne_tower" }
       ]
+    },
+    {
+      "id": "seventh_door",
+      "system": "oldtown",
+      "chapter": "旧城 · 七号口",
+      "title": "七号门",
+      "brief": "把林岚的包裹和胰岛素送到旧城七号口值守室门口。车开不进旧城，停在路口，抱着走过去。",
+      "story": "林岚终于说了实话：旧城七号口还有一个人。钟伯，七十一岁，撤离那年是旧城小学的校工，后来自愿留在地表看守七号口，说什么也不肯下井。林岚每隔几周就偷偷给他捎东西——这一趟，她没能送到。",
+      "reward": "七号口值守室收到补给",
+      "expedition": { "requires": ["recover_light"] },
+      "radio": {
+        "start": [
+          ["林岚", "包裹在站里，写着钟伯的那个。还有一箱胰岛素，他每天都得打。"],
+          ["林岚", "到了门口多敲几下，他耳朵背。"]
+        ],
+        "done": [
+          ["钟伯", "……是小林让你来的？"],
+          ["钟伯", "替我谢谢她。告诉她，课本我还留着。"]
+        ]
+      },
+      "tasks": [
+        { "cargo": "parcel", "count": 1, "from": "garage", "to": "door_07" },
+        { "cargo": "medkit", "count": 1, "from": "garage", "to": "door_07" }
+      ]
+    },
+    {
+      "id": "bell_lamp",
+      "system": "oldtown",
+      "chapter": "旧城 · 七号口",
+      "title": "钟楼的灯",
+      "brief": "从工业区仓库取一组钠灯，送到旧城钟楼西门。",
+      "story": "旧城钟楼的指针停在撤离那天。钟伯说，从前钟楼顶上有一盏钠灯，冬天放学天黑得早，孩子们都看着那盏灯回家；孩子们下了井，那盏灯就留给夜里跑旧城线的司机。灯泡烧坏两年了，工业区仓库里还有一组备件。",
+      "reward": "钟楼重新亮灯，旧城线多了一个路标",
+      "requires": ["seventh_door"],
+      "expedition": { "requires": [] },
+      "radio": {
+        "start": [
+          ["钟伯", "灯泡在工业区仓库，镇流器也要。"],
+          ["钟伯", "送到钟楼西门就行，梯子我还爬得动。"]
+        ],
+        "done": [
+          ["钟伯", "亮了。"],
+          ["林岚", "我在堆场都看见了！钟伯那盏灯！"]
+        ]
+      },
+      "tasks": [ { "cargo": "lamp", "count": 1, "from": "warehouse", "to": "door_bell" } ]
+    },
+    {
+      "id": "ridge_tea",
+      "system": "ridge_watch",
+      "chapter": "第三章 · 西线",
+      "title": "一壶热茶",
+      "brief": "把老周的保温壶送上西脊，交到观测站气闸门口。",
+      "story": "老周和宋知微是同一批上地表的工程兵。他没多说什么，只是把一只掉了漆的保温壶塞给你：观测站的茶叶早就喝完了。观测站门前没处停车，走上去，亲手交给她。",
+      "reward": "西脊观测站喝上了热茶",
+      "requires": ["ridge_station"],
+      "expedition": { "requires": [] },
+      "radio": {
+        "start": [
+          ["老周", "保温壶在调度室门口。"],
+          ["老周", "别说是我让你送的。"]
+        ],
+        "done": [
+          ["宋知微", "老周的茶？还是那么苦。"],
+          ["宋知微", "告诉他……算了，我自己跟他说。"]
+        ]
+      },
+      "tasks": [ { "cargo": "thermos", "count": 1, "from": "garage", "to": "door_ridge" } ]
     }
   ]
 }

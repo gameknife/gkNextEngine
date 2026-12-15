@@ -5,7 +5,9 @@
 #include "Application/Game/NextWandering/Vehicle/TruckSetup.hpp"
 
 #include <nlohmann/json_fwd.hpp>
+#include <array>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,6 +23,11 @@ namespace NextWandering
         // Bulk cargo has no scene prop: unlimited at its source, shown as the hopper ore load.
         bool Bulk = false;
         float MassKg = 0.f;
+        // What the cargo is and whose it is: the contract card and the load notice read it.
+        std::string Desc;
+        // Small enough to carry: it rides in the bay like any prop, and the suit takes it off the
+        // truck to walk it to a foot-only site (a door the trucks cannot reach).
+        bool Hand = false;
     };
 
     struct FSiteDef
@@ -32,6 +39,38 @@ namespace NextWandering
         bool Fuel = false;
         // Contract that must be done before the fuel point opens (empty = always open).
         std::string FuelRequires;
+        // A door reached on foot only: trucks never stand in its ring, the suit delivers hand cargo there.
+        bool Foot = false;
+        std::string Parent; // the truck site the door belongs to (map grouping and hints)
+    };
+
+    // One line of the story: a radio call, a subtitle, a finale report. If names a contract that must be
+    // done for the line to be said (finale lines about side work).
+    struct FStoryLine
+    {
+        std::string Who; // empty = narration
+        std::string Text;
+        std::string If;
+    };
+
+    // One shot of the opening exposition: SCAD coordinates (x east, y north) with z above the ground
+    // there (or above 0 outside the terrain); the eye moves by Drift over the shot.
+    struct FStoryShot
+    {
+        std::array<float, 3> Eye{};
+        std::array<float, 3> Target{};
+        std::array<float, 3> Drift{};
+        float Seconds = 7.0f;
+        std::vector<FStoryLine> Lines;
+    };
+
+    // contracts.json "story": what frames the contracts of the work area.
+    struct FStoryDef
+    {
+        std::string Title;
+        std::vector<FStoryShot> Prologue; // first time a new shift starts
+        std::vector<FStoryLine> Finale;   // the shift's required contracts are done
+        std::vector<FStoryLine> Epilogue; // every contract is done
     };
 
     // The work area the contracts belong to, as the map console names it (contracts.json "area").
@@ -70,6 +109,27 @@ namespace NextWandering
         std::string System; // FSystemDef id; empty = none
         std::vector<std::string> Requires;
         std::vector<FTaskDef> Tasks;
+        std::string Chapter; // "第一章 · 雪线"
+        std::string Story;   // the short read: why this run matters and to whom
+        std::vector<FStoryLine> StartRadio; // when the contract first opens
+        std::vector<FStoryLine> DoneRadio;  // when it is delivered
+    };
+
+    // contracts.json "expedition": the scout-first fleet's extra content (BeginExpedition).
+    struct FExpeditionDef
+    {
+        std::vector<FCargoTypeDef> Cargo;
+        std::vector<FSiteDef> Sites;
+        std::vector<FContractDef> Contracts;
+        std::vector<std::string> Required;
+        std::vector<std::string> DefaultRequires; // added to every base contract without its own entry
+        struct FOverride
+        {
+            std::vector<std::string> Requires;
+            std::string Brief;
+        };
+        std::map<std::string, FOverride> Overrides; // by base contract id
+        bool Enabled() const { return !Required.empty(); }
     };
 
     enum class EContractState : uint8_t
@@ -129,6 +189,7 @@ namespace NextWandering
         EHaulAction Action = EHaulAction::None;
         std::string Message;
         std::vector<std::string> Completed; // contract ids completed by this action
+        std::string Cargo; // the (first) cargo type loaded or unloaded
     };
 
     // Contract, cargo and truck-bay bookkeeping for a haul map (one contracts.json per long take). Pure logic (no engine types)
@@ -210,6 +271,7 @@ namespace NextWandering
         const std::vector<FContractDef>& Contracts() const { return contracts_; }
         const std::vector<FSiteDef>& Sites() const { return sites_; }
         const std::vector<FSystemDef>& Systems() const { return systems_; }
+        const FStoryDef& Story() const { return story_; }
         const FCargoTypeDef* CargoType(std::string_view id) const;
         const FSiteDef* Site(std::string_view id) const;
         std::string SiteName(std::string_view id) const;
@@ -252,6 +314,17 @@ namespace NextWandering
         // T delivers first, then loads. Only demo mode allows implicit return at the depot.
         // dryRun only describes what would happen (HUD prompt).
         FHaulResult Interact(int truck, const std::string& siteId, bool dryRun = false);
+        // ---- hand cargo (the suit carries it from a parked truck to a foot-only site) ----
+        // Prop the suit would take off this truck: a hand item an active contract sends to a foot site
+        // (the tracked contract first); -1 when none.
+        int HandItem(int truck) const;
+        // Foot site the hand prop is going to (empty when no active contract wants it).
+        std::string HandTarget(int truck, int instance) const;
+        // Deliver one carried prop at a foot site; it leaves the truck's bay only here.
+        FHaulResult HandDeliver(int truck, int instance, const std::string& siteId, bool dryRun = false);
+        // Hand items in the truck's bay that only a walk can deliver.
+        int HandPending(int truck) const;
+
         // Recovery to the garage: props go back to their depots, bulk is dumped.
         int ReturnTruckCargo(int truck);
         // Hard impact on the truck: chips fragile cargo; a destroyed item goes back to its depot.
@@ -275,7 +348,8 @@ namespace NextWandering
         bool IsComplete(int contract) const;
         int CountInBay(int truck, std::string_view type, std::string_view from = {}) const;
         std::vector<int> ContractOrder() const;
-        FHaulResult TryUnload(int truck, const std::string& siteId, bool dryRun);
+        FHaulResult TryUnload(int truck, const std::string& siteId, bool dryRun, int onlyInstance = -2);
+        bool ScoutCargo(const FCargoTypeDef& cargo) const;
         FHaulResult TryReturn(int truck, const std::string& siteId, bool dryRun);
         FHaulResult TryLoad(int truck, const std::string& siteId, bool dryRun, bool* outFull);
         void SendHome(FCargoInstance& inst);
@@ -290,6 +364,8 @@ namespace NextWandering
         std::vector<FSiteDef> sites_;
         std::vector<FContractDef> contracts_;
         std::vector<FSystemDef> systems_;
+        FStoryDef story_{};
+        FExpeditionDef expedition_{};
 
         std::vector<FContractProgress> progress_;
         std::vector<FCargoInstance> instances_;

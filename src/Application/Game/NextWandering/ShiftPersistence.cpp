@@ -157,7 +157,8 @@ bool NextWanderingGameInstance::SaveWork(bool force)
                              {"bed", preset.Setup.Bare ? "bare" : preset.Saddle ? "saddle" : preset.Flat ? "flat" : "framed"}};
     }
     nlohmann::json state = {{"book", book.Snapshot(fleetIds_)}, {"vehicles", vehicles},
-                            {"active", fleetIds_.at(playerTruckIdx_)}, {"reportSeen", reportSeen_}};
+                            {"active", fleetIds_.at(playerTruckIdx_)}, {"reportSeen", reportSeen_},
+                            {"heard", heard_}};
     for (int i = 0; book.Semi() >= 0 && i < 2; ++i)
     {
         const auto& p = semis_[i].Pos;
@@ -232,6 +233,14 @@ bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
             if (!haul_.FindSite(station) && station != "@spawn") station = haul_.Book().GarageSite();
         }
         const bool seen = data.at("reportSeen").get<bool>();
+        // Contracts whose opening radio already played; saves from before the story have none.
+        std::set<std::string> heard;
+        const bool heardSaved = data.contains("heard");
+        if (heardSaved)
+        {
+            if (!data.at("heard").is_array()) return false;
+            for (const auto& id : data.at("heard")) heard.insert(id.get<std::string>());
+        }
         auto restored = haul_.Book();
         auto trailers = semis_;
         if (active < 0 || count != cars.size() || !restored.Restore(data.at("book"), fleetIds_) || !restored.Available(active)) return false;
@@ -264,6 +273,8 @@ bool NextWanderingGameInstance::RestoreWork(const nlohmann::json& data)
         semis_ = trailers;
         haul_.Book() = std::move(restored);
         reportSeen_ = seen;
+        heard_ = std::move(heard);
+        heardSaved_ = heardSaved;
         truckFuel_ = std::move(fuel);
         garagePresets_ = std::move(presets);
         stations_ = std::move(stations);
@@ -344,6 +355,8 @@ void NextWanderingGameInstance::StartWork()
     apronParking_.assign(convoy_.Count(), false);
     resumed_ = false;
     reportSeen_ = false;
+    heard_.clear();
+    heardSaved_ = false;
     std::set<std::string> unique;
     int first = -1;
     for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
@@ -425,6 +438,8 @@ void NextWanderingGameInstance::StartWork()
     if (!BoardTruck(playerTruckIdx_)) return;
     showControls_ = false;
     cameraHandoff_.Cancel();
+    PrimeStory();
+    const bool film = StartsWithFilm();
     workLive_ = !store_.Blocked();
     if (workLive_)
     {
@@ -438,6 +453,8 @@ void NextWanderingGameInstance::StartWork()
     else if (resumed_)
         PushToast("已恢复班次 · " + (stations_[playerTruckIdx_] == "@spawn" ?
             TruckCode(playerTruckIdx_) : book.SiteName(stations_[playerTruckIdx_])), 4.0f);
+    else if (film)
+        BeginPrologue(); // its last cut hands over to the scout with the first job's notice
     else if (expedition_)
         hud_.Notify(NextWandering::Ui::ENoticeKind::Info, "南堆场失联 · 侦察车出发", "沿路找到轻卡，停车按 T 检测故障", 8.f);
     else if (IsAntarcticTake())

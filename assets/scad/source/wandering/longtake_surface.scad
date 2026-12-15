@@ -1291,12 +1291,41 @@ module nw_bell_tower(winch = true)
                     translate([2.94, 0, 12.6]) rotate([0, 90, 0]) cylinder(r = 0.12, h = 0.08, center = true, $fn = 10);
                 }
             }
+        // 西侧值守小门（钟伯进出钟楼）：旧木门 + 石门框与门楣 + 门前石踏步 + 铸铁门把
+        we_m_wood([0.30, 0.20, 0.13], s = 0.9)
+            translate([-3.24, 0, 0.95]) we_boxc([0.10, 1.05, 1.90]);
+        we_m_conc([0.33, 0.34, 0.36], s = 2.0)
+        {
+            translate([-3.28, 0, 1.99]) we_boxc([0.18, 1.50, 0.20]);
+            for (sy = [-0.62, 0.62]) translate([-3.28, sy, 1.0]) we_boxc([0.18, 0.18, 2.0]);
+            translate([-3.75, 0, 0.06]) we_boxc([0.9, 1.6, 0.12]);
+        }
+        we_m_grime([0.12, 0.12, 0.13], s = 0.6)
+        {
+            translate([-3.31, 0.32, 0.98]) we_boxc([0.05, 0.06, 0.16]);
+            translate([-3.40, 0, 2.24]) we_boxc([0.20, 0.06, 0.06]);
+        }
         we_m_snow(we_SNOW(), s = 3.0)
         {
             translate([0, 0, 16.05]) we_boxc([6.4, 6.4, 0.34]);
             translate([0, 0, 20.98]) we_boxc([6.2, 6.2, 0.28]);
             translate([0, 3.6, 0]) scale([5.0, 3.6, 1.8]) sphere(r = 1.0, $fn = 10);
         }
+    }
+}
+
+// 钟楼亮灯（合同 bell_lamp 完成后）：钟亭四角换上的新钠灯 + 西门门楣小灯
+module nw_bell_lamp_lit()
+{
+    gk_flatten()
+    {
+        for (sx = [-1, 1], sy = [-1, 1])
+            translate([sx * 1.75, sy * 1.75, 19.35])
+            {
+                we_m_grime([0.12, 0.12, 0.13], s = 0.6) translate([0, 0, -0.05]) cylinder(r = 0.02, h = 0.3, $fn = 5);
+                we_m_emit(we_LAMP_WARM(), e = 30.0) translate([0, 0, -0.18]) sphere(r = 0.16, $fn = 10);
+            }
+        we_m_emit(we_LAMP_WARM(), e = 14.0) translate([-3.42, 0, 2.14]) we_boxc([0.10, 0.30, 0.12]);
     }
 }
 
@@ -1932,7 +1961,11 @@ function nw_site_gate(site) = site == "lake_camp" ? "lake_drill" : site == "glac
 module nw_prop(kind = "", seed = 1, site = "")
 {
     if (kind == "block") nw_buried_block(seed = seed);
-    if (kind == "bell") nw_bell_tower();
+    if (kind == "bell")
+    {
+        nw_bell_tower();
+        nw_state(contract = "bell_lamp", when = "done") nw_bell_lamp_lit();
+    }
     if (kind == "lamp") nw_street_lamp(seed = seed);
     if (kind == "shelter") nw_shelter();
     if (kind == "crates") nw_crates(seed = seed);
@@ -1981,6 +2014,8 @@ for (s = [n017_site("ridge_obs")])
     translate([s[1], s[2], s[3]]) rotate([0, 0, s[4]])
     {
         nw_ridge_station();
+        // 气闸门前的步行送达圈（+X 朝门）：车停在观测站圈里，人抱着东西走上踏步
+        translate([2.4, 4.5, 0]) rotate([0, 0, 180]) nw_site(id = "door_ridge", kind = "door", r = 2.2);
         // 油岛实体始终在场，通电时只启用服务和无碰撞灯光。
         translate([-5, -10.5, 0]) nw_fuel_station();
         nw_state(contract = "ridge_station", when = "done") nw_ridge_lit();
@@ -1995,6 +2030,9 @@ for (p = N017_PROPS)
         // The live vehicle takes world poses. A transformed nw_prop parent would apply the site pose twice.
         if (p[0] == "stranded") we_veh_transport(id = "cn171_stranded", slot = 3, speed = 0, equipment = true);
         else nw_prop(kind = p[0], seed = p[5], site = p[6]);
+        // 旧城的两处步行送达门口（+X 朝门）：七号口值守室正门、钟楼西侧小门
+        if (p[0] == "shelter") translate([0, 6.2, 0]) rotate([0, 0, -90]) nw_site(id = "door_07", kind = "door", r = 2.4);
+        if (p[0] == "bell") translate([-6.0, 0, 0]) nw_site(id = "door_bell", kind = "door", r = 2.4);
     }
 
 // 预置车辙：上一台救援车从东线雪槽路口拐进槽底，开到抛锚车车头前。深雪里留下一对压实的旧辙和两侧雪垄，
@@ -2047,8 +2085,10 @@ CARGO = [["girder", "warehouse", 0, -234, 346, 0], ["girder", "warehouse", 1, -2
          ["pipe", "warehouse", 0, -223, 346, 0], ["pipe", "warehouse", 1, -218, 346, 0],
          ["cable", "warehouse", 0, -213, 346, 0], ["insulator", "warehouse", 0, -210, 346, 0],
          ["cable", "warehouse", 1, -207, 346, 0], ["relay_module", "warehouse", 0, -204, 346, 0],
-         ["survey_kit", "warehouse", 0, -201, 346, 0],
-         ["cell", "garage", 0, -153, -335, 0], ["supply", "garage", 0, -149, -335, 0], ["cell", "garage", 1, -145, -335, 0]];
+         ["survey_kit", "warehouse", 0, -201, 346, 0], ["lamp", "warehouse", 0, -198, 346, 0],
+         ["cell", "garage", 0, -153, -335, 0], ["supply", "garage", 0, -149, -335, 0], ["cell", "garage", 1, -145, -335, 0],
+         // 手提件：调度室门口的一小堆（林岚的包裹、胰岛素冷藏箱、老周的保温壶）
+         ["parcel", "garage", 0, -142.2, -335, 0], ["medkit", "garage", 0, -141.4, -335, 0], ["thermos", "garage", 0, -140.7, -335, 0]];
 for (c = CARGO)
     ter_place(TERR, c[3], c[4]) rotate([0, 0, c[5]]) nw_cargo(type = c[0], home = c[1], idx = c[2]);
 for (c = N017_CARGO)

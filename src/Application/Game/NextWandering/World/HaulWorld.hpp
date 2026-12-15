@@ -71,6 +71,9 @@ namespace NextWandering
         std::string ToName;
         int Delivered = 0;
         int Count = 1;
+        std::string CargoDesc;
+        bool Hand = false;   // walked to a door from the parked truck
+        bool Fragile = false;
     };
 
     // Site card (map console): what the site hands out, what it is waiting for, what finishing
@@ -115,6 +118,8 @@ namespace NextWandering
         std::string Reward;
         std::string Requires; // titles of the contracts that unlock it, joined
         std::string SystemName;
+        std::string Chapter;
+        std::string Story;
         EContractState State = EContractState::Locked;
         bool Tracked = false;
         std::vector<FHaulHudTask> Tasks;
@@ -138,6 +143,7 @@ namespace NextWandering
         std::vector<FHaulHudChange> Changes;
         std::string TargetContract; // what "设为目标" would track (FHaulBook::ContractForSite); empty = nothing
         bool TargetTracked = false; // ... and it is already the tracked one
+        bool Foot = false;          // a door reached on foot: no card of its own, a marker near its parent
     };
 
     struct FHaulHudTruck
@@ -201,6 +207,7 @@ namespace NextWandering
         std::string TargetCargo;
         bool HasTarget = false;
         bool TargetInRange = false; // already inside the target's ring
+        bool TargetFoot = false;    // a door: park near it and walk the cargo over
         std::string TargetName;
         glm::vec3 TargetPosition{0.0f};
         float TargetDistance = 0.0f;
@@ -232,6 +239,13 @@ namespace NextWandering
         FHaulDestination Destination(int truck, const glm::vec3& groundPos) const;
         const FSiteMarker* FreightSite(int truck, const glm::vec3& ground) const;
         const FSiteMarker* SiteAt(const glm::vec3& groundPos) const;
+        // Foot-only site (a door) whose ring contains the suit's position, or null.
+        const FSiteMarker* FootSiteAt(const glm::vec3& groundPos) const;
+
+        // The prop the suit carries follows its hands instead of its truck slot (-1 = none).
+        void SetHeld(int instance, const glm::vec3& position, const glm::quat& rotation);
+        void ClearHeld() { held_ = -1; }
+        int Held() const { return held_; }
         const FHaulMinimap& Minimap() const { return minimap_; }
 
         // Garage parking spot: ground position and heading (local +X of the garage marker).
@@ -288,10 +302,14 @@ namespace NextWandering
             glm::vec3 Start{0.f};
             glm::quat Facing{1,0,0,0};
             float Progress = 1.f;
+            float Duration = 1.25f;
+            float Lift = 3.6f;
             bool Placed = false;
+            bool WasHeld = false;
         };
 
         bool StateActive(const FStateBinding& binding) const;
+        bool FootSite(std::string_view id) const;
         void PlaceCargo(FCargoBinding& binding, bool film);
         void BuildMinimap();
 
@@ -319,6 +337,9 @@ namespace NextWandering
         FHaulMinimap minimap_{};
         FHaulMapArea mapArea_{};
 
+        int held_ = -1;
+        glm::vec3 heldPosition_{0.f};
+        glm::quat heldRotation_{1.f, 0.f, 0.f, 0.f};
         uint64_t appliedRevision_ = 0;
         bool appliedFilm_ = false;
         bool appliedGround_ = true;

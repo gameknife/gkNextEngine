@@ -4,6 +4,7 @@
 #include "Application/Game/NextWandering/UI/Kit/NotificationFeed.hpp"
 #include "Application/Game/NextWandering/UI/Kit/UiAnim.hpp"
 #include "Application/Game/NextWandering/UI/MapConsole.hpp"
+#include "Application/Game/NextWandering/UI/StoryHud.hpp"
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
 #include "Application/Game/NextWandering/World/HaulWorld.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
@@ -69,6 +70,17 @@ namespace NextWandering
         std::string TruckCode = "CN171-11"; // the truck being driven, or the one parked for the suit
         bool CanPause = false;
         bool ShowControls = false;          // Esc key reference
+        // Hand cargo on foot: take it off the truck, walk it to a door (empty Key = information only).
+        std::string FootWhere;
+        std::string FootKey;
+        std::string FootAction;
+        std::string FootNote;
+        bool FootReady = false;
+
+        // Story: the brief card (L) over the ground HUD, and the opening film.
+        bool BriefOpen = false;
+        bool Prologue = false;
+        Ui::FPrologueHud PrologueFilm;
 
         // SnowRunner 8x8 driving cluster
         bool Driving = false;
@@ -122,11 +134,19 @@ namespace NextWandering
             notices_.Push(kind, std::move(title), std::move(detail), seconds);
         }
         void ClearNotices() { notices_.Clear(); }
+        void Radio(std::string who, std::string text, std::string topic = {})
+        {
+            radio_.Push(std::move(who), std::move(text), std::move(topic));
+        }
+        void DropRadio(std::string_view topic) { radio_.Drop(topic); }
+        void ClearRadio() { radio_.Clear(); }
+        const Ui::FStoryRadio& RadioFeed() const { return radio_; }
         const std::string& LatestNotice() const { return notices_.LatestText(); }
 
     private:
         Ui::FUiAnim anim_;
         Ui::FNotificationFeed notices_;
+        Ui::FStoryRadio radio_;
         Ui::FMapConsole console_;
     };
 }

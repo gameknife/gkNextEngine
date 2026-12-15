@@ -19,7 +19,8 @@ python tools/nextwandering/ui_glyphs.py
 相关设计文档：[NextWandering 设计与 MVP](../projects/nextwandering/nextwandering-mvp-design.md)、
 [货运任务地图（SnowRunner 式合同运输）](../projects/nextwandering/nextwandering-haul-design.md)、
 [UI 重设计（视觉语言、组件与管理主界面）](../projects/nextwandering/nextwandering-ui-design.md)、
-[电影质感画面升级设计（零场景资产修改）](../projects/nextwandering/nextwandering-cinematic-upgrade-design.md)（已实施）。
+[电影质感画面升级设计（零场景资产修改）](../projects/nextwandering/nextwandering-cinematic-upgrade-design.md)（已实施）、
+[北区故事线（剧情、电台、开场片、手提件送货上门）](../projects/nextwandering/nextwandering-north-story.md)。
 
 **西线复通试驾**　在无场景参数的首页按 Enter。首次驾驶满载车从东线出发，有存档时继续上次工区。
 `contracts.json` 的 `shift.required` 决定推荐顺序和交班条件。首班、架桥、西脊三单完成后仍可自由运输。
@@ -29,6 +30,8 @@ python tools/nextwandering/ui_glyphs.py
 **开发控制台**　按 Esc 下方的反引号键（无需 Shift）打开，输入命令后按 Enter 执行并自动关闭，Esc 取消。驾驶时可用 `nw.debugWarp relay3` 传送到中继台，停稳后按 T 交付。传送只改变位置，不会补齐货物或完成合同。控制台打开期间隐藏前景 HUD。回归脚本 `nextwandering-dev-console` 通过按键和文本输入验证首页、驾驶与交货，`game.consoleOpen` 用于查询开关状态。
 
 **交班回看**　三单完成后停车或步行按 Enter。再次按 Enter 播放 10 秒，Space 跳过，结果卡上按 Esc 返回。全图按 N 选择区域后也可按 Enter。机位取自 `bridge_w` 和 `ridge_obs`，改站点或桥长后检查桥面中心偏移和塔顶留白。`ShiftFeedback.cpp` 负责冻结和恢复物理及相机，`Shot/ShiftReview.hpp` 只计算镜头。用 `nextwandering-review` 验证，查询 `game.review`（ground / report / flight）、`game.reviewTime` 和 `game.hopperVisible`。
+
+**北区故事**　北区合同串成一条故事线，文本全部在 `contracts.json`（合同的 `chapter` / `story` / `radio`、货物的 `desc`、`story` 开场与交班台词、`expedition` 远征班次内容），改剧情不用改代码。第一次追踪合同时自动展开委托卡（`L` 开关）并播开场电台，完成时播收尾电台。新开远征班次先播约一分钟的开场片，`Space` 跳过，`nw.prologue` 控制（验证运行默认关）。旧城七号口、钟楼西门、西脊气闸门是步行门口：车停附近，下车按 `T` 从车上抱起手提件，走进门口的圈再按 `T` 放下。代码在 `NextWanderingStory.cpp` 和 `UI/StoryHud.cpp`，用 `nextwandering-story` 验证，见[故事线设计](../projects/nextwandering/nextwandering-north-story.md)。
 
 **驾驶声音**　`Vehicle/DriveMix.hpp` 按转速、实际油门和载重混合 idle、pull、high，按每个接地轮的材质、车速和滑移混合 road、ice、snow、deep 以及 skid_road、skid_ice、skid_snow。冰雪边界可以同时听到多种地表，离地轮无贡献。收绳播放 reel，交货单独播放 received。`ShiftFeedback.cpp` 通过 `NextAudio::UpdateLoop` 平滑调节增益和音高，各轨按自身长度循环。用 `nw.driveAudio=false` 关闭，`game.playingCues` 可查播放状态。
 
@@ -229,12 +232,15 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 | `Shot` | `PageUp` / `PageDown` | 切到另一段长镜头（重载场景，见 §2 "第二段长镜头"） |
 | `Shot` | `F9` → `WASD/QE` + `K` | 进入自由调镜相机，按 `K` 将当前机位以 `gk_camera_lookat_key` 追加到 `.scad` |
 | `Foot` | `WASD` / `Ctrl` / `Shift` / `Space` / 右键 / 滚轮 / `E` | 防寒服步行勘路（默认慢跑）/ 慢走 / 冲刺 / 跳跃 / 视角 / 相机距离 / 靠近运载车 12 m 内登车（每台车各自记油量和货舱） |
+| `Foot` | `T` | 车旁抱起手提件 / 在门口的圈里放下 / 回车旁放回车上（抱着时不能冲刺和跳跃） |
 | `Drive` | `WASD` / `Space` / `C` / `E` / `R` | 8×8 驾驶 / 手刹 / 切换看胎轨道与球形方向盘驾驶室视角 / 下车（车拉着手刹留在原地） / 原地扶正 |
 | `Drive` | `1`–`5` 或 `Up`/`Down` / `Q` / `X` | 分动箱 `L/A/H/R/N` / `AWD` 全轮驱动 / `DiffLock` 差速锁（严格限 `L/R` 挡） |
 | `Drive` | `F` / `V` / `G` | 挂钩并按住绞收（松开即绷紧防溜） / 轮换车身前/后/左/右 4 挂点 / 脱钩 |
 | `Drive` | `T` / `U` / `K` | 正式班次停稳后按 T 装卸，原站按 U 退回，空车回库按 K 改装。演示仍用 T 退回 |
 | `Drive` | `B` | 呼叫救援：车上的货退回各自仓库，车送回车库停车位 |
 | `Foot` / `Drive` | `J` / `M` | 切换追踪的合同 / 镜头拉升到轨道全图或落回地面 |
+| `Foot` / `Drive` | `L` | 追踪合同的委托卡（章节、故事、货物说明） |
+| 开场片 | `Space` / `Enter` / `Esc` | 跳过 |
 | `Foot` / `Drive` | `Esc` | 显隐操作说明面板 |
 | 场景内 | `F5` | 显隐画质面板（不暂停，鼠标左键下一档、右键上一档，见 §4 "画质"） |
 | 全图 | `WASD`·左键拖动 / `Q`/`E`·右键拖动 / 滚轮 / `Shift` / `M`·`Esc` | 平移 / 旋转与俯仰 / 缩放 / 加速 / 返回地面（车拉手刹、人原地站立，其余车和人的按键无效） |
@@ -313,6 +319,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 - **步行查询**：`footGait`（`idle` / `walk` / `jog` / `sprint`，按输入）、`footSpeed`（实测水平速度 m/s）、`footAnim`
   （权重最大的 clip）、`footOnGround`、`footJump`（`none` / `up` / `air` / `down`）、`footSurface`（脚下路况码）、
   `cameraArm`（相机臂当前长度，被挡时变短）、`suitColor`。
+- **故事查询**：`prologue`、`prologueShot`（开场片第几个镜头，-1 = 不在播）、`radioPlayed` / `radioPending`（电台已播 / 待播句数）、`briefOpen`、`carrying`（手里抱着的货物种类）、`handPending`（当前车上待步行送达的手提件数）、`footSite`（所在的步行门口）。验证专用 cvar `nw.testTrack <合同 id>` 直接追踪一单。
 - **货运查询**：`contractsDone` / `contractsTotal`、`completed`（已完成合同 id，逗号分隔）、`tracked`（追踪中的合同）、`nextStop`（追踪合同的下一站，由 `FHaulWorld::Destination` 统一提供。北区班次优先在本站补齐，出圈后导航至交付点。货源耗尽且余货在别车时返回 `truck:<索引>`，与 `mapSelected` 对齐）、`activeTruck`、`bayUsed`、`bayCargo`（货物 id 列表）、`nearSite`（所在判定圈）、`fuelOpen`（已开放的加油站点）、`mapOpen`、`mapProgress`（0 = 地面相机，1 = 已到全图机位）、`mapSettled`、`flintIntegrity`（易碎货物完好度）、`relayDelivered`（`first_flint` 是否完成）。
 - **画质查询**：`graphicsPanel`（`F5` 面板是否打开）、`frameMs` / `gpuMs`（平滑约 0.5 s 的帧时间和整帧 GPU 时间，面板关着也更新，
   可在验证脚本里用 `assert ... gt 0` 把各阶段的耗时记进报告）。

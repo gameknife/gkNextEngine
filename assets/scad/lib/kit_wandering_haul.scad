@@ -5,6 +5,7 @@
 // docs/projects/nextwandering/nextwandering-haul-design.md）：
 //   nw_site(id, kind, r)          判定圈 = 贴地虚线；局部 +X 是车库回收时的车头朝向
 //   nw_cargo(type, home, idx)     货物道具，局部原点在底面中心、+X 沿车长；游戏把它搬上车 / 摆到交付点
+//                                 手提件（parcel / medkit / lamp / thermos）宽不超过 0.5 m，角色抱在胸前送到门口
 //   nw_state(contract, when)      when = "pending" | "done"：合同完成前 / 后才存在的结构（含碰撞）
 //   nw_winch_post                 绞盘锚桩（winch = true）
 //   nw_trail(path, gauge, age)    旧车辙：预铺轮印与雪垄，提示可越野的路线（无几何）
@@ -20,7 +21,7 @@ module nw_state(contract = "", when = "done")
 
 module nw_site(id = "site", kind = "load", r = 18, collision = "none")
 {
-    c = kind == "deliver" ? we_LAMP_WARM()
+    c = kind == "deliver" || kind == "door" ? we_LAMP_WARM()
       : kind == "garage" ? [0.35, 1.00, 0.55]
       : kind == "fuel" ? [1.00, 0.80, 0.22]
       : we_FLINT_GLW();
@@ -356,6 +357,81 @@ module nw_cargo(type = "girder", home = "warehouse", idx = 0, collision = "none"
                 translate([0.46, -0.66, 1.02]) we_boxc([0.36, 0.03, 0.26]);
             we_m_snow(we_SNOW(), s = 1.0)
                 translate([0, 0, 1.82]) scale([0.86, 0.62, 0.04]) sphere(r = 1, $fn = 8);
+        }
+        else if (type == "parcel")
+        {
+            // 林岚的包裹（手提）：牛皮纸包 + 十字麻绳捆扎 + 顶部绳结提环 + 白色收件签
+            gk_material([0.50, 0.36, 0.22], roughness = 0.92, metalness = 0.0)
+                translate([0, 0, 0.15]) gk_round_box([0.48, 0.36, 0.30], r = 0.03, segs = 1);
+            gk_material([0.72, 0.63, 0.44], roughness = 0.96, metalness = 0.0)
+            {
+                translate([0, 0, 0.15]) we_boxc([0.492, 0.03, 0.312]);
+                translate([0, 0, 0.15]) we_boxc([0.03, 0.372, 0.312]);
+                translate([0, 0, 0.335]) rotate([90, 0, 0]) rotate_extrude($fn = 10)
+                    translate([0.045, 0, 0]) square([0.018, 0.018], center = true);
+            }
+            gk_material([0.86, 0.85, 0.80], roughness = 0.80, metalness = 0.0)
+                translate([0.13, -0.09, 0.303]) we_boxc([0.15, 0.10, 0.006]);
+            we_m_grime([0.10, 0.10, 0.11], s = 0.4)
+                for (k = [0 : 2]) translate([0.13, -0.115 + k * 0.022, 0.307]) we_boxc([0.11, 0.006, 0.002]);
+            we_m_snow(we_SNOW(), s = 1.0)
+                translate([-0.12, 0.08, 0.30]) scale([0.14, 0.10, 0.018]) sphere(r = 1, $fn = 8);
+        }
+        else if (type == "medkit")
+        {
+            // 胰岛素冷藏箱（手提，易碎）：白色恒温箱 + 橙色箱盖 + 两侧红十字 + 镀铬提手 + 温控指示灯
+            we_m_plate([0.84, 0.85, 0.83], s = 0.6, rows = 1, cols = 1, chip = 0.03, frost = 0.04, seed = 331)
+                translate([0, 0, 0.14]) gk_round_box([0.42, 0.30, 0.28], r = 0.035, segs = 2);
+            we_m_paint(we_TANKER())
+                translate([0, 0, 0.30]) gk_round_box([0.44, 0.32, 0.05], r = 0.02, segs = 1);
+            gk_material([0.74, 0.09, 0.07], roughness = 0.5, metalness = 0.0)
+                for (sy = [-1, 1]) translate([0, sy * 0.151, 0.15])
+                {
+                    we_boxc([0.12, 0.004, 0.035]);
+                    we_boxc([0.035, 0.004, 0.12]);
+                }
+            we_m_chrome()
+            {
+                for (sx = [-0.11, 0.11]) translate([sx, 0, 0.35]) we_boxc([0.02, 0.022, 0.05]);
+                translate([0, 0, 0.38]) we_boxc([0.25, 0.026, 0.022]);
+                for (sx = [-0.15, 0.15]) translate([sx, -0.161, 0.29]) we_boxc([0.04, 0.012, 0.05]);
+            }
+            we_m_emit([0.35, 0.85, 1.0], e = 10.0)
+                translate([0.212, -0.07, 0.22]) we_boxc([0.004, 0.04, 0.02]);
+        }
+        else if (type == "lamp")
+        {
+            // 钟楼钠灯组（手提，易碎）：板条木箱 + 稻草垫 + 琥珀色钠灯泡与铜灯头 + 镇流器 + 易碎警示条
+            we_m_wood([0.42, 0.31, 0.19], s = 0.6)
+            {
+                translate([0, 0, 0.02]) we_boxc([0.50, 0.40, 0.04]);
+                for (sy = [-1, 1], z = [0.10, 0.26]) translate([0, sy * 0.185, z]) we_boxc([0.50, 0.03, 0.10]);
+                for (sx = [-1, 1]) translate([sx * 0.235, 0, 0.17]) we_boxc([0.03, 0.40, 0.30]);
+            }
+            gk_material([0.78, 0.66, 0.36], roughness = 0.98, metalness = 0.0)
+                translate([0, 0, 0.24]) scale([0.22, 0.16, 0.06]) sphere(r = 1, $fn = 10);
+            gk_material([0.96, 0.70, 0.32], roughness = 0.12, metalness = 0.0)
+                translate([-0.05, 0.03, 0.31]) scale([0.15, 0.075, 0.075]) sphere(r = 1, $fn = 14);
+            we_m_metal([0.62, 0.48, 0.26], r = 0.30)
+                translate([0.13, 0.03, 0.31]) rotate([0, 90, 0]) cylinder(r = 0.042, h = 0.08, center = true, $fn = 10);
+            we_m_grime([0.14, 0.15, 0.16], s = 0.6)
+                translate([0.10, -0.10, 0.30]) gk_round_box([0.17, 0.11, 0.09], r = 0.01, segs = 1);
+            we_m_hazard(0.5)
+                for (sy = [-1, 1]) translate([0, sy * 0.202, 0.27]) we_boxc([0.30, 0.006, 0.05]);
+        }
+        else if (type == "thermos")
+        {
+            // 老周的保温壶（手提）：帆布挎包 + 军绿色掉漆保温壶 + 杯盖 + 背带
+            gk_material([0.36, 0.37, 0.27], roughness = 0.92, metalness = 0.0)
+                translate([0, 0, 0.11]) gk_round_box([0.30, 0.17, 0.22], r = 0.04, segs = 2);
+            gk_material([0.25, 0.30, 0.19], roughness = 0.55, metalness = 0.3)
+                translate([0.06, 0, 0.12]) cylinder(r = 0.062, h = 0.25, $fn = 14);
+            gk_material([0.55, 0.55, 0.52], roughness = 0.6, metalness = 0.6)
+                for (k = [0 : 2]) rotate([0, 0, k * 120 + 20]) translate([0.122, 0, 0.30]) we_boxc([0.006, 0.02, 0.03]);
+            gk_material([0.19, 0.21, 0.15], roughness = 0.5, metalness = 0.2)
+                translate([0.06, 0, 0.37]) cylinder(r = 0.066, h = 0.07, $fn = 14);
+            gk_material([0.30, 0.25, 0.17], roughness = 0.9, metalness = 0.0)
+                for (sx = [-0.11, 0.11]) translate([sx, 0, 0.26]) we_boxc([0.03, 0.18, 0.06]);
         }
         else if (type == "flint_core")
         {

@@ -2210,6 +2210,207 @@ TEST_CASE("N-017 scout patrol recovers two disabled rigs and persists field supp
     CHECK(book.Setup(0).Wheels() == 8);
 }
 
+namespace
+{
+    NextWandering::FHaulBook LoadNorthBook()
+    {
+        NextWandering::FHaulBook book;
+        std::vector<uint8_t> bytes;
+        Utilities::Package::FPackageFileSystem pakSys(Utilities::Package::EPM_OsFile);
+        REQUIRE(pakSys.LoadFile("assets/configs/nextwandering/contracts.json", bytes));
+        std::string error;
+        INFO(error);
+        REQUIRE(book.LoadJson(std::string(bytes.begin(), bytes.end()), &error));
+        return book;
+    }
+}
+
+TEST_CASE("N-017 contracts tell one story and every cargo describes itself", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    auto book = LoadNorthBook();
+    book.EnableBedSwap();
+    book.BeginExpedition(0, 1, 2);
+    REQUIRE(book.Expedition());
+    REQUIRE(book.BeginShift());
+    CHECK(book.RequiredCount() == 6);
+    const FStoryDef& story = book.Story();
+    CHECK_FALSE(story.Title.empty());
+    REQUIRE(story.Prologue.size() >= 3);
+    for (const FStoryShot& shot : story.Prologue)
+    {
+        CHECK_FALSE(shot.Lines.empty());
+        CHECK(shot.Seconds >= 4.0f);
+    }
+    REQUIRE_FALSE(story.Finale.empty());
+    REQUIRE_FALSE(story.Epilogue.empty());
+    for (const FStoryLine& line : story.Finale)
+    {
+        CHECK((line.If.empty() || book.FindContract(line.If) >= 0));
+    }
+    std::set<std::string> handCargo;
+    for (const FContractDef& c : book.Contracts())
+    {
+        INFO(c.Id);
+        CHECK_FALSE(c.Chapter.empty());
+        CHECK(c.Story.size() > 60);
+        CHECK_FALSE(c.DoneRadio.empty());
+        for (const FTaskDef& task : c.Tasks)
+        {
+            const FCargoTypeDef* cargo = book.CargoType(task.Cargo);
+            REQUIRE(cargo);
+            CHECK_FALSE(cargo->Desc.empty());
+            if (cargo->Hand)
+            {
+                handCargo.insert(cargo->Id);
+                CHECK(book.Site(task.To)->Foot);
+            }
+        }
+    }
+    CHECK(handCargo == std::set<std::string>{"parcel", "medkit", "lamp", "thermos"});
+    const int door = book.FindContract("seventh_door");
+    REQUIRE(door >= 0);
+    CHECK(book.Contracts()[door].Requires == std::vector<std::string>{"recover_light"});
+    CHECK(book.Contracts()[book.FindContract("bell_lamp")].Requires == std::vector<std::string>{"seventh_door"});
+    CHECK(book.Contracts()[book.FindContract("oldtown_supply")].Requires == std::vector<std::string>{"recover_heavy"});
+    CHECK(book.Contracts()[book.FindContract("first_flint")].Brief.find("LT-06") != std::string::npos);
+    // The scout's roof box takes a parcel, never a pallet.
+    book.ReturnTruckCargo(0);
+    CHECK(book.Fits(0, *book.CargoType("parcel")));
+    CHECK_FALSE(book.Fits(0, *book.CargoType("supply")));
+}
+
+TEST_CASE("Hand cargo rides to the old town and is walked to a door trucks cannot reach", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    auto book = LoadNorthBook();
+    REQUIRE(book.BeginShift());
+    const int parcelProp = book.AddCargoInstance("parcel", "garage", 0);
+    const int medkitProp = book.AddCargoInstance("medkit", "garage", 0);
+    book.AddCargoInstance("lamp", "warehouse", 0);
+    const int door = book.FindContract("seventh_door");
+    const int bell = book.FindContract("bell_lamp");
+    REQUIRE(book.State(door) == EContractState::Active);
+    REQUIRE(book.State(bell) == EContractState::Locked);
+    // Untracked, the errand stays in the garage however much room the bay has.
+    for (int i = 0; i < 8; ++i)
+    {
+        const FHaulResult other = book.Interact(0, "garage");
+        if (!other.Ok || other.Action != EHaulAction::Load) break;
+        CHECK_FALSE(book.CargoType(other.Cargo)->Hand);
+    }
+    CHECK(book.DepotStock("garage", "parcel") == 1);
+    CHECK(book.DepotStock("garage", "medkit") == 1);
+    for (int i = 0; i < 8 && !book.Bay(0).empty(); ++i)
+    {
+        REQUIRE(book.ReturnAt(0, "garage").Ok);
+    }
+    REQUIRE(book.Bay(0).empty());
+    book.SetTracked(door);
+    const FHaulResult first = book.Interact(0, "garage");
+    REQUIRE(first.Ok);
+    CHECK(first.Cargo == "parcel");
+    REQUIRE(book.Interact(0, "garage").Ok);
+    CHECK(book.Destination(0).Site == "door_07");
+    CHECK(book.HandPending(0) == 2);
+
+    const FHaulResult byTruck = book.Interact(0, "door_07");
+    CHECK_FALSE(byTruck.Ok);
+    CHECK(byTruck.Message.find("步行") != std::string::npos);
+    const FHaulResult atTown = book.Interact(0, "oldtown");
+    CHECK_FALSE(atTown.Ok);
+    CHECK(atTown.Message.find(book.SiteName("door_07")) != std::string::npos);
+
+    const int carried = book.HandItem(0);
+    REQUIRE(carried == parcelProp);
+    CHECK(book.HandTarget(0, carried) == "door_07");
+    CHECK_FALSE(book.HandDeliver(0, carried, "door_bell").Ok);
+    CHECK_FALSE(book.HandDeliver(0, carried, "oldtown").Ok);
+    CHECK(book.HandDeliver(0, carried, "door_07", true).Ok);
+    CHECK(book.BayUsedSlots(0) == 2);
+    const FHaulResult walked = book.HandDeliver(0, carried, "door_07");
+    REQUIRE(walked.Ok);
+    CHECK(walked.Completed.empty());
+    CHECK(book.BayUsedSlots(0) == 1);
+    CHECK(book.Instances()[carried].Where == ECargoLocation::Delivered);
+    CHECK(book.Instances()[carried].Site == "door_07");
+
+    // A save in the middle of the walk keeps the delivered parcel at the door and the box aboard.
+    const std::vector<std::string> ids{"a", "b", "c"};
+    auto copy = book;
+    REQUIRE(copy.Restore(book.Snapshot(ids), ids));
+    CHECK(copy.Delivered(door, 0) == 1);
+    CHECK(copy.HandItem(0) == medkitProp);
+
+    const FHaulResult done = book.HandDeliver(0, book.HandItem(0), "door_07");
+    REQUIRE(done.Ok);
+    CHECK(done.Completed == std::vector<std::string>{"seventh_door"});
+    CHECK(book.Instances()[medkitProp].DropIndex == 1);
+    CHECK(book.HandPending(0) == 0);
+    REQUIRE(book.State(bell) == EContractState::Active);
+    book.SetTracked(bell);
+    REQUIRE(book.Interact(1, "warehouse").Ok);
+    CHECK(book.HandTarget(1, book.HandItem(1)) == "door_bell");
+}
+
+TEST_CASE("A save written before the story restores with the new side work fresh", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    auto book = LoadNorthBook();
+    REQUIRE(book.BeginShift());
+    for (int i = 0; i < 2; ++i) book.AddCargoInstance("girder", "warehouse", i);
+    for (const char* hand : {"parcel", "medkit", "thermos"}) book.AddCargoInstance(hand, "garage", 0);
+    book.AddCargoInstance("lamp", "warehouse", 0);
+    const int bridge = book.FindContract("west_bridge");
+    book.SetTracked(bridge);
+    REQUIRE(book.Interact(0, "warehouse").Ok);
+    const std::vector<std::string> ids{"a", "b", "c"};
+    const std::set<std::string> added{"seventh_door", "bell_lamp", "ridge_tea"};
+    const std::set<std::string> addedCargo{"parcel", "medkit", "lamp", "thermos"};
+    nlohmann::json old = book.Snapshot(ids);
+    nlohmann::json tasks = nlohmann::json::array(), props = nlohmann::json::array();
+    for (const auto& task : old["tasks"])
+        if (!added.contains(task[0][0].get<std::string>())) tasks.push_back(task);
+    for (const auto& prop : old["props"])
+        if (!addedCargo.contains(prop["key"][1].get<std::string>())) props.push_back(prop);
+    old["tasks"] = tasks;
+    old["props"] = props;
+    auto restored = LoadNorthBook();
+    REQUIRE(restored.BeginShift());
+    for (int i = 0; i < 2; ++i) restored.AddCargoInstance("girder", "warehouse", i);
+    for (const char* hand : {"parcel", "medkit", "thermos"}) restored.AddCargoInstance(hand, "garage", 0);
+    restored.AddCargoInstance("lamp", "warehouse", 0);
+    SECTION("New contracts open, their props wait at home")
+    {
+        REQUIRE(restored.Restore(old, ids));
+        CHECK(restored.Tracked() == bridge);
+        CHECK(restored.BayHas(0, "girder"));
+        CHECK(restored.State(restored.FindContract("seventh_door")) == EContractState::Active);
+        CHECK(restored.DepotStock("garage", "parcel") == 1);
+        CHECK(restored.DepotStock("warehouse", "lamp") == 1);
+    }
+    SECTION("A contract the save knows only in part is rejected")
+    {
+        auto partial = old;
+        const nlohmann::json full = book.Snapshot(ids);
+        bool found = false;
+        for (const auto& task : full["tasks"])
+            if (task[0][0] == "seventh_door" && !found)
+            {
+                partial["tasks"].push_back(task);
+                found = true;
+            }
+        REQUIRE(found);
+        CHECK_FALSE(restored.Restore(partial, ids));
+    }
+    SECTION("An old prop missing from the save is still a lost prop")
+    {
+        auto lost = old;
+        lost["props"].erase(0);
+        CHECK_FALSE(restored.Restore(lost, ids));
+    }
+}
+
 TEST_CASE("Soft ground retains local rut depth and hard surfaces cannot be excavated", "[Unit][NextWandering]")
 {
     using namespace NextWandering;

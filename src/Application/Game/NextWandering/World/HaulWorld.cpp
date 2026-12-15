@@ -437,12 +437,44 @@ namespace NextWandering
         return nullptr;
     }
 
+    bool FHaulWorld::FootSite(std::string_view id) const
+    {
+        const FSiteDef* def = book_.Site(id);
+        return def && def->Foot;
+    }
+
+    const FSiteMarker* FHaulWorld::FootSiteAt(const glm::vec3& groundPos) const
+    {
+        const FSiteMarker* best = nullptr;
+        float bestRatio = 1.0f;
+        for (const FSiteMarker& s : sites_)
+        {
+            if (!FootSite(s.Id)) continue;
+            const float d = glm::length(glm::vec2(groundPos.x - s.Position.x, groundPos.z - s.Position.z));
+            const float ratio = d / std::max(0.5f, s.Radius);
+            if (ratio <= bestRatio)
+            {
+                bestRatio = ratio;
+                best = &s;
+            }
+        }
+        return best;
+    }
+
+    void FHaulWorld::SetHeld(int instance, const glm::vec3& position, const glm::quat& rotation)
+    {
+        held_ = instance;
+        heldPosition_ = position;
+        heldRotation_ = rotation;
+    }
+
     const FSiteMarker* FHaulWorld::SiteAt(const glm::vec3& groundPos) const
     {
         const FSiteMarker* best = nullptr;
         float bestRatio = 1.0f;
         for (const FSiteMarker& s : sites_)
         {
+            if (FootSite(s.Id)) continue; // doors are walked to; a truck is never "at" one
             const float d = glm::length(glm::vec2(groundPos.x - s.Position.x, groundPos.z - s.Position.z));
             const float ratio = d / std::max(1.0f, s.Radius);
             if (ratio <= bestRatio)
@@ -549,6 +581,11 @@ namespace NextWandering
         (void)film;
         const FCargoInstance& inst = book_.Instances()[static_cast<size_t>(binding.Instance)];
         const std::shared_ptr<Assets::Node>& node = binding.Node.Node;
+        if (binding.Instance == held_ && inst.Where == ECargoLocation::Truck)
+        {
+            SetWorldPose(node, heldPosition_, heldRotation_);
+            return;
+        }
         switch (inst.Where)
         {
         case ECargoLocation::Depot:
@@ -563,8 +600,10 @@ namespace NextWandering
             }
             const int col = inst.DropIndex % 3;
             const int row = inst.DropIndex / 3;
-            glm::vec3 pos = site->Position +
-                site->Rotation * ScadOffset(site->Radius * 0.55f + row * 3.4f, (col - 1) * 3.6f);
+            // A door's parcels sit on its step, side by side; a truck site's pallets in rows of three.
+            glm::vec3 pos = site->Position + site->Rotation *
+                (FootSite(inst.Site) ? ScadOffset(site->Radius * 0.62f - row * 0.62f, (col - 1) * 0.62f)
+                                     : ScadOffset(site->Radius * 0.55f + row * 3.4f, (col - 1) * 3.6f));
             for (const Runtime::TerrainComponent* terrain : terrains_)
             {
                 if (terrain && terrain->HasData() && terrain->ContainsWorld(pos.x, pos.z))
@@ -659,12 +698,19 @@ namespace NextWandering
         {
             const FCargoInstance& inst = book_.Instances()[static_cast<size_t>(binding.Instance)];
             const auto& node = binding.Node.Node;
-            if (binding.Placed && binding.Previous != inst.Where && !film && !forceVisibility && deltaSeconds > 0.f)
+            const bool held = binding.Instance == held_ && inst.Where == ECargoLocation::Truck;
+            const bool handed = binding.WasHeld != held; // lifted off the bed, or put back on it
+            if (binding.Placed && (binding.Previous != inst.Where || handed) && !film && !forceVisibility && deltaSeconds > 0.f)
             {
                 binding.Start = node->WorldTranslation();
                 binding.Facing = node->WorldRotation();
                 binding.Progress = 0.f;
+                // Arms, not a crane: a short low swing in or out of the hands.
+                const bool byHand = handed || binding.WasHeld || FootSite(inst.Site);
+                binding.Duration = byHand ? 0.45f : 1.25f;
+                binding.Lift = byHand ? 0.25f : 3.6f;
             }
+            binding.WasHeld = held;
             binding.Previous = inst.Where;
             binding.Placed = true;
             if (changed || inst.Where == ECargoLocation::Truck || binding.Progress < 1.f)
@@ -676,11 +722,11 @@ namespace NextWandering
                 // Never fly returned cargo across the map on recovery, restore or teleport.
                 if (film || forceVisibility || glm::distance(binding.Start, end) > 42.f)
                     binding.Progress = 1.f;
-                binding.Progress = std::min(1.f, binding.Progress + deltaSeconds / 1.25f);
+                binding.Progress = std::min(1.f, binding.Progress + deltaSeconds / binding.Duration);
                 const float t = binding.Progress;
                 const float slide = glm::smoothstep(0.22f, 0.78f, t);
                 auto pos = glm::mix(binding.Start, end, slide);
-                const float lift = std::max(binding.Start.y, end.y) + 3.6f;
+                const float lift = std::max(binding.Start.y, end.y) + binding.Lift;
                 pos.y = glm::mix(binding.Start.y, lift, glm::smoothstep(0.f, 0.27f, t))
                       + (end.y - lift) * glm::smoothstep(0.73f, 1.f, t);
                 SetWorldPose(node, pos, glm::slerp(binding.Facing, facing, slide));
@@ -805,6 +851,8 @@ namespace NextWandering
             hc.Title = def.Title;
             hc.Brief = def.Brief;
             hc.Reward = def.Reward;
+            hc.Chapter = def.Chapter;
+            hc.Story = def.Story;
             hc.State = book_.State(c);
             hc.Tracked = (c == book_.Tracked());
             for (const FSystemDef& sys : book_.Systems())
@@ -833,6 +881,12 @@ namespace NextWandering
                 ht.Delivered = done;
                 ht.Count = task.Count;
                 ht.Done = done >= task.Count;
+                if (const FCargoTypeDef* type = book_.CargoType(task.Cargo))
+                {
+                    ht.CargoDesc = type->Desc;
+                    ht.Hand = type->Hand;
+                    ht.Fragile = type->Fragile;
+                }
                 ht.Text = fmt::format("{} {}/{}  {} 至 {}", ht.CargoName, done, task.Count, ht.FromName, ht.ToName);
                 hc.Tasks.push_back(std::move(ht));
             }
@@ -903,6 +957,7 @@ namespace NextWandering
 
         out.HasTarget = false;
         out.TargetInRange = false;
+        out.TargetFoot = false;
         const auto destination = Destination(truck, playerGround);
         const auto& stop = destination.Site;
         out.NeedsFrame = destination.NeedsFrame;
@@ -916,6 +971,7 @@ namespace NextWandering
             out.TargetPosition = target->Position;
             out.TargetDistance = glm::length(glm::vec2(target->Position.x - playerGround.x, target->Position.z - playerGround.z));
             out.TargetInRange = out.TargetDistance <= target->Radius;
+            out.TargetFoot = FootSite(stop);
         }
 
         out.RouteHint.clear();
@@ -943,6 +999,13 @@ namespace NextWandering
                     out.Landmark.clear();
                 }
             }
+        }
+
+        // Doors are walked to: near one, say where to stop and what to do instead of steering on.
+        if (out.TargetFoot && driving && out.TargetDistance < 60.0f)
+        {
+            out.RouteHint = "车开不进去 · 就近停车，E 下车，到车尾按 T 抱货";
+            out.Landmark.clear();
         }
 
         out.Sites.clear();
@@ -999,6 +1062,7 @@ namespace NextWandering
             hs.Radius = s.Radius;
             hs.FuelOpen = book_.IsFuelOpen(s.Id);
             hs.Target = (s.Id == stop);
+            hs.Foot = FootSite(s.Id);
             out.Sites.push_back(std::move(hs));
         }
         out.Minimap = &minimap_;

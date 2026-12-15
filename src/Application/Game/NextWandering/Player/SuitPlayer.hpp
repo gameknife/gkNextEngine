@@ -98,6 +98,13 @@ namespace NextWandering
         FCameraSample BuildCameraSample() const;
 
         bool IsActive() const { return active_; }
+
+        // Something held in both arms at the chest: no sprint or jump, a slower stride, arms locked on the
+        // load. CarryPose is where the load's base sits (bottom centre, +X across the chest).
+        void SetCarry(bool carrying) { carry_ = carrying; }
+        bool Carrying() const { return carry_; }
+        glm::vec3 CarryPosition() const;
+        glm::quat CarryRotation() const;
         glm::vec3 Position() const { return position_; }
         float Yaw() const { return bodyYaw_; }
         bool IsNearBoundary() const { return nearBoundary_; }
@@ -155,6 +162,15 @@ namespace NextWandering
         int32_t pelvisBone_ = -1;
         int32_t torsoBone_ = -1;
         int32_t headBone_ = -1;
+        struct FArmBones
+        {
+            int32_t upper = -1;
+            int32_t lower = -1;
+            int32_t hand = -1;
+        };
+        std::array<FArmBones, 2> arms_{}; // left, right
+        bool carry_ = false;
+        float carryBlend_ = 0.0f;
         std::vector<glm::mat4> transforms_;
         std::string animName_;
 

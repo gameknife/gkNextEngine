@@ -29,6 +29,8 @@
 #include "Application/Game/NextWandering/World/Snowfall.hpp"
 #include "Application/Game/NextWandering/World/WheelTracks.hpp"
 
+#include <optional>
+#include <set>
 #include <string>
 
 class NextWanderingGameInstance final : public NextGameInstanceBase
@@ -94,6 +96,7 @@ private:
         int NextMark = 20;
     } driveProbe_;
     bool testSaveError_ = false;
+    std::string testTrack_;
     bool rescueFromMenu_ = false;
     glm::vec3 breakPosition_{};
     float breakFuel_ = 0;
@@ -243,6 +246,45 @@ private:
     void SemiCamera(NextWandering::FCameraSample& camera) const;
     void RestoreSemiPose(int index);
     void HaulInteract(bool returnCargo = false);
+    // Notices after a load, a delivery or a finished contract (truck or on foot).
+    void AnnounceHaul(const NextWandering::FHaulResult& res, int truck, int previous, bool wasComplete);
+
+    // North story (NextWanderingStory.cpp): radio lines, the brief card, the opening film and hand
+    // cargo walked from a parked truck to a door.
+    void PrimeStory();
+    void UpdateStory(float dt);
+    void QueueRadio(const std::vector<NextWandering::FStoryLine>& lines, const std::string& topic = {});
+    bool StartsWithFilm() const;
+    void BeginPrologue();
+    std::optional<NextWandering::FCameraSample> TickPrologue(float dt);
+    void EndPrologue();
+    void TickHandCarry();
+    void HandAction();
+    void PutCargoBack(bool quiet);
+    void FillFootPrompt(NextWandering::FHudSnapshot& snap) const;
+    struct FPrologue
+    {
+        bool Active = false;
+        size_t Shot = 0;
+        float Time = 0.0f;    // seconds into the current shot
+        float Elapsed = 0.0f;
+        float Total = 1.0f;
+        bool Queued = false;  // the shot's lines are on the radio
+        std::vector<float> Lengths;
+    } prologue_;
+    bool prologueEnabled_ = true;
+    bool briefOpen_ = false;
+    bool briefAuto_ = false; // opened by taking a job; folds away once the player gets going
+    float briefAge_ = 0.0f;
+    std::set<std::string> heard_; // contracts whose opening lines have played (saved)
+    bool heardSaved_ = false;     // the save carried that list (older saves did not)
+    std::vector<NextWandering::EContractState> storyStates_;
+    bool storyPrimed_ = false;
+    int storyTracked_ = -2;
+    bool storyShiftDone_ = false;
+    bool storyAllDone_ = false;
+    int carrying_ = -1; // hand cargo instance in the suit's arms (it stays in its truck's bay)
+    int carryTruck_ = -1;
     void RecoverToGarage();
     void CycleTrackedContract();
     void UpdateTruckBounds();

@@ -27,6 +27,53 @@ namespace NextWandering
         // carries an open joint into the next piece across a slight bend.
         constexpr float ridgeOverlap = 0.30f;
         constexpr float maxRidgeLength = 1.55f;
+        // How far two pieces overlap across an open joint. Place pads every piece by half of
+        // ridgeOverlap past each end; open ends are pulled back so only this much is shared. The
+        // lumpy meshes hold their joint section flat over their outer 15%, which this stays within
+        // for any piece length.
+        constexpr float jointOverlap = 0.04f;
+        // The free ends of a berm line rise out of the ground over a run that scales with the
+        // berm's height, not with the length of the piece that happens to end there.
+        constexpr float rampPerHeight = 5.0f;
+        constexpr float rampMin = 0.8f;
+        constexpr float rampMax = 2.6f;
+        // How far a ramp's full-height end tucks into the piece it continues.
+        constexpr float rampSeat = 0.05f;
+        // A ramp shorter than this is not worth drawing; the end keeps the piece's short tip.
+        constexpr float rampShortest = 0.4f;
+        // A ramp stops short of other berms on the ground ahead of it, keeping this much clear.
+        constexpr float rampClearance = 0.12f;
+        // Shape kinds: 0..3 are pieces (bit 0 = open at From, bit 1 = open at To), 4 and 5 ramps
+        // rising towards To and towards From. Each kind comes in bermNoiseVariants lumpy copies.
+        constexpr uint8_t rampAtFrom = 4;
+        constexpr uint8_t rampAtTo = 5;
+        constexpr size_t bermShapeKinds = 6;
+        // A joint between two pieces sits at one of these levels (height and width scale), shared
+        // by both pieces, so a berm line rises and falls through its joints instead of pinching
+        // back to one section at every one of them.
+        constexpr std::array bermLevelHeight{0.80f, 1.0f, 1.2f};
+        constexpr std::array bermLevelWidth{0.88f, 1.0f, 1.12f};
+
+        // Deterministic noise for the lumpy copies of each shape.
+        float BermHash(uint32_t seed, uint32_t a, uint32_t b = 0)
+        {
+            uint32_t h = seed * 0x9E3779B1u ^ (a + 0x7F4A7C15u) * 0x85EBCA77u ^ (b + 0x165667B1u) * 0xC2B2AE3Du;
+            h ^= h >> 15;
+            h *= 0x2C1B3C6Du;
+            h ^= h >> 12;
+            h *= 0x297A2D39u;
+            h ^= h >> 15;
+            return static_cast<float>(h & 0xFFFFFFu) / static_cast<float>(0xFFFFFF) * 2.0f - 1.0f;
+        }
+
+        // Smooth 1D value noise in [-1, 1] along a berm, one feature per unit of u.
+        float BermNoise(uint32_t seed, uint32_t channel, float u)
+        {
+            const float cell = std::floor(u);
+            const auto i = static_cast<uint32_t>(static_cast<int32_t>(cell) + 1024);
+            const float t = glm::smoothstep(0.0f, 1.0f, u - cell);
+            return glm::mix(BermHash(seed, channel * 4099u + i), BermHash(seed, channel * 4099u + i + 1), t);
+        }
         // A new piece continues its chain when it starts this close to the chain's open joint.
         constexpr float jointSnap = 0.22f;
         // Two chains of the same berm line meet where a wheel catches up with the track the axle
@@ -51,107 +98,194 @@ namespace NextWandering
 
         // Section 0 is a whole piece, section i + 1 the i-th of up to four slices (FRidge::maxSections).
         uint64_t DrawableId(uint64_t ridgeId, size_t section) { return ridgeId * (4 + 1) + section; }
+        // The ramp at one end of a drawable, in its own id space.
+        uint64_t RampId(uint64_t drawableId, bool atTo) { return (1ull << 63) | (drawableId << 1) | (atTo ? 1u : 0u); }
+
+        // Shared cross-section of pieces and ramps: z across with -z facing the rut, and the height
+        // of each column as a fraction of the crest (negative = skirt buried below the ground line).
+        constexpr std::array ridgeAcross{-0.5f, -0.40f, -0.30f, -0.20f, -0.10f, 0.0f, 0.10f, 0.20f, 0.30f, 0.40f, 0.5f};
+        constexpr std::array ridgeProfile{-0.36f, 0.06f, 0.46f, 0.82f, 0.98f, 1.0f, 0.91f, 0.70f, 0.42f, 0.13f, -0.36f};
+
+        // Lays a grid of rows across the shared section, caps the given rows, smooths the normals.
+        // crest(row) scales the section's height, narrow(row) its width. A non-zero seed makes the
+        // berm lumpy: its crest, width and line wander, and its upper facets are jittered. The
+        // wander fades out towards both ends, so a piece still meets its neighbour, or its ramp,
+        // on the plain section.
+        template <size_t Rows, typename FCrest, typename FNarrow>
+        Assets::Model BuildBermModel(const std::string& name, const std::array<float, Rows>& along, FCrest crest,
+                                     FNarrow narrow, bool capFirst, bool capLast, uint32_t seed, size_t levelFrom, size_t levelTo)
+        {
+            constexpr uint32_t columns = static_cast<uint32_t>(ridgeAcross.size());
+            // Features per unit length of the mesh (a piece is about 1.2 m, a ramp about 1.4 m).
+            constexpr float frequency = 2.3f;
+            // Pieces overlap their neighbours across the outer 15% (the padding Place adds); the
+            // berm stays plain there, or a dip beside a neighbour's end would show its cap.
+            const auto wanderAt = [&](size_t row)
+            { return seed == 0 ? 0.0f : glm::smoothstep(0.15f, 0.3f, 0.5f - std::abs(along[row])); };
+            // amount 0 lays the plain berm, 1 the lumpy one; both share the topology.
+            const auto lay = [&](float amount, std::vector<Assets::Vertex>& vertices, std::vector<uint32_t>& indices)
+            {
+                for (size_t row = 0; row < Rows; ++row)
+                {
+                    const float u = (along[row] + 0.5f) * frequency + 0.37f * static_cast<float>(seed);
+                    const float wander = amount * wanderAt(row);
+                    // From one joint's level to the other's, held flat across both overlaps.
+                    const float blend = glm::smoothstep(0.15f, 0.85f, along[row] + 0.5f);
+                    const float levelHeight = glm::mix(bermLevelHeight[levelFrom], bermLevelHeight[levelTo], blend);
+                    const float levelWidth = glm::mix(bermLevelWidth[levelFrom], bermLevelWidth[levelTo], blend);
+                    const float height = crest(row) * levelHeight * (1.0f + 0.30f * wander * BermNoise(seed, 0, u));
+                    const float width = narrow(row) * levelWidth * (1.0f + 0.22f * wander * BermNoise(seed, 1, u));
+                    const float shift = 0.14f * wander * BermNoise(seed, 2, u * 0.8f);
+                    for (size_t col = 0; col < columns; ++col)
+                    {
+                        const bool upper = ridgeProfile[col] > 0;
+                        const float jitter = upper ? 1.0f + 0.10f * wander * BermHash(seed, static_cast<uint32_t>(row), static_cast<uint32_t>(col)) : 1.0f;
+                        auto& v = vertices.emplace_back(Assets::Vertex{});
+                        v.Position = {along[row], ridgeProfile[col] * (upper ? height * jitter : 1.0f), ridgeAcross[col] * width + shift};
+                        v.Tangent = {1.0f, 0.0f, 0.0f, 1.0f};
+                        v.TexCoord = {along[row] + 0.5f, ridgeAcross[col] + 0.5f};
+                    }
+                }
+                for (uint32_t row = 0; row + 1 < Rows; ++row)
+                {
+                    for (uint32_t col = 0; col + 1 < columns; ++col)
+                    {
+                        const uint32_t a = row * columns + col;
+                        const uint32_t b = a + columns;
+                        indices.insert(indices.end(), {a, a + 1, b, b, a + 1, b + 1});
+                    }
+                }
+                // Caps over open ends, on their own vertices so the side normals stay smooth.
+                const auto addCap = [&](size_t row, bool facesTo)
+                {
+                    const auto base = static_cast<uint32_t>(vertices.size());
+                    auto& center = vertices.emplace_back(Assets::Vertex{});
+                    center.Position = {along[row], 0.30f, 0.0f};
+                    for (size_t col = 0; col < columns; ++col)
+                    {
+                        auto& v = vertices.emplace_back(vertices[row * columns + col]);
+                        v.Normal = glm::vec3(0.0f);
+                    }
+                    for (uint32_t col = 0; col < columns; ++col)
+                    {
+                        const uint32_t p = base + 1 + col;
+                        const uint32_t q = base + 1 + (col + 1) % columns;
+                        if (facesTo)
+                        {
+                            indices.insert(indices.end(), {base, p, q});
+                        }
+                        else
+                        {
+                            indices.insert(indices.end(), {base, q, p});
+                        }
+                    }
+                };
+                if (capFirst)
+                {
+                    addCap(0, false);
+                }
+                if (capLast)
+                {
+                    addCap(Rows - 1, true);
+                }
+                for (size_t i = 0; i < indices.size(); i += 3)
+                {
+                    auto& a = vertices[indices[i]];
+                    auto& b = vertices[indices[i + 1]];
+                    auto& c = vertices[indices[i + 2]];
+                    const glm::vec3 normal = glm::cross(b.Position - a.Position, c.Position - a.Position);
+                    a.Normal += normal;
+                    b.Normal += normal;
+                    c.Normal += normal;
+                }
+                for (auto& vertex : vertices)
+                {
+                    vertex.Normal = glm::normalize(vertex.Normal);
+                }
+            };
+            std::vector<Assets::Vertex> vertices;
+            std::vector<uint32_t> indices;
+            lay(1.0f, vertices, indices);
+            // Where a piece overlaps its neighbour the two surfaces coincide; shading them with the
+            // plain berm's normals there keeps the lumps from showing a seam at every joint.
+            std::vector<Assets::Vertex> plain;
+            std::vector<uint32_t> plainIndices;
+            lay(0.0f, plain, plainIndices);
+            for (size_t i = 0; i < Rows * columns; ++i)
+            {
+                vertices[i].Normal = glm::normalize(glm::mix(plain[i].Normal, vertices[i].Normal, wanderAt(i / columns)));
+            }
+            return Assets::Model::CreateFromGeometry(name, std::move(vertices), std::move(indices), true);
+        }
 
         // A berm piece in local space: x along the rut (-0.5 = From, +0.5 = To), y up, z across with
         // -z facing the rut. Rounded crest, steep inner wall, long outer slope, and skirts buried
         // below the ground line so facets under a rigid piece stay hidden. A closed end narrows and
         // sinks into a rounded tip; an open end keeps the whole section, capped, so the next piece in
         // the chain carries it on without a notch.
-        Assets::Model BuildRidgeModel(bool openFrom, bool openTo)
+        Assets::Model BuildRidgeModel(bool openFrom, bool openTo, uint32_t seed, size_t levelFrom, size_t levelTo)
         {
-            constexpr std::array along{-0.5f, -0.47f, -0.43f, -0.39f, -0.35f, 0.0f, 0.35f, 0.39f, 0.43f, 0.47f, 0.5f};
-            constexpr std::array tip{0.0f, 0.34f, 0.70f, 0.92f, 1.0f, 1.0f, 1.0f, 0.92f, 0.70f, 0.34f, 0.0f};
-            constexpr std::array across{-0.5f, -0.40f, -0.30f, -0.20f, -0.10f, 0.0f, 0.10f, 0.20f, 0.30f, 0.40f, 0.5f};
-            constexpr std::array profile{-0.36f, 0.06f, 0.46f, 0.82f, 0.98f, 1.0f, 0.91f, 0.70f, 0.42f, 0.13f, -0.36f};
-            constexpr uint32_t columns = static_cast<uint32_t>(across.size());
+            constexpr std::array along{-0.5f, -0.47f, -0.43f, -0.39f, -0.35f, -0.2625f, -0.175f, -0.0875f, 0.0f,
+                                       0.0875f, 0.175f, 0.2625f, 0.35f, 0.39f, 0.43f, 0.47f, 0.5f};
+            constexpr std::array tip{0.0f, 0.34f, 0.70f, 0.92f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+                                     1.0f, 1.0f, 1.0f, 1.0f, 0.92f, 0.70f, 0.34f, 0.0f};
             constexpr size_t middle = along.size() / 2;
-            std::vector<Assets::Vertex> vertices;
-            std::vector<uint32_t> indices;
-            const auto crestAt = [&](size_t row)
+            const auto crest = [&](size_t row)
             {
                 const bool open = row < middle ? openFrom : row > middle ? openTo : true;
                 return open ? 1.0f : tip[row];
             };
-            for (size_t row = 0; row < along.size(); ++row)
+            return BuildBermModel(fmt::format("wheel_track_berm_{}{}_{}_{}{}", openFrom ? 'o' : 'c', openTo ? 'o' : 'c', seed, levelFrom, levelTo),
+                                  along, crest, [&](size_t row) { return glm::mix(0.55f, 1.0f, crest(row)); }, openFrom, openTo, seed,
+                                  levelFrom, levelTo);
+        }
+
+        // Where a berm line starts or stops: the section rises out of flat ground to full height
+        // with no slope at either end, widening ahead of its height so it reads as snow building up
+        // beside the tyre rather than a wall growing taller. Open, and capped, at the full end.
+        Assets::Model BuildRampModel(bool risesTowardsTo, uint32_t seed, size_t level)
+        {
+            constexpr size_t rows = 15;
+            std::array<float, rows> along{};
+            std::array<float, rows> rise{};
+            for (size_t row = 0; row < rows; ++row)
             {
-                const float crest = crestAt(row);
-                const float narrow = glm::mix(0.55f, 1.0f, crest);
-                for (size_t col = 0; col < across.size(); ++col)
-                {
-                    auto& v = vertices.emplace_back(Assets::Vertex{});
-                    v.Position = {along[row], profile[col] * (profile[col] > 0 ? crest : 1.0f), across[col] * narrow};
-                    v.Tangent = {1.0f, 0.0f, 0.0f, 1.0f};
-                    v.TexCoord = {along[row] + 0.5f, across[col] + 0.5f};
-                }
+                const float t = static_cast<float>(row) / static_cast<float>(rows - 1);
+                along[row] = t - 0.5f;
+                rise[row] = risesTowardsTo ? t : 1.0f - t;
             }
-            for (uint32_t row = 0; row + 1 < along.size(); ++row)
-            {
-                for (uint32_t col = 0; col + 1 < columns; ++col)
-                {
-                    const uint32_t a = row * columns + col;
-                    const uint32_t b = a + columns;
-                    indices.insert(indices.end(), {a, a + 1, b, b, a + 1, b + 1});
-                }
-            }
-            // Caps over open ends, on their own vertices so the side normals stay smooth.
-            const auto addCap = [&](size_t row, bool facesTo)
-            {
-                const auto base = static_cast<uint32_t>(vertices.size());
-                auto& center = vertices.emplace_back(Assets::Vertex{});
-                center.Position = {along[row], 0.30f, 0.0f};
-                for (size_t col = 0; col < across.size(); ++col)
-                {
-                    auto& v = vertices.emplace_back(vertices[row * columns + col]);
-                    v.Normal = glm::vec3(0.0f);
-                }
-                for (uint32_t col = 0; col < columns; ++col)
-                {
-                    const uint32_t p = base + 1 + col;
-                    const uint32_t q = base + 1 + (col + 1) % columns;
-                    if (facesTo)
-                    {
-                        indices.insert(indices.end(), {base, p, q});
-                    }
-                    else
-                    {
-                        indices.insert(indices.end(), {base, q, p});
-                    }
-                }
-            };
-            if (openFrom)
-            {
-                addCap(0, false);
-            }
-            if (openTo)
-            {
-                addCap(along.size() - 1, true);
-            }
-            for (size_t i = 0; i < indices.size(); i += 3)
-            {
-                auto& a = vertices[indices[i]];
-                auto& b = vertices[indices[i + 1]];
-                auto& c = vertices[indices[i + 2]];
-                const glm::vec3 normal = glm::cross(b.Position - a.Position, c.Position - a.Position);
-                a.Normal += normal;
-                b.Normal += normal;
-                c.Normal += normal;
-            }
-            for (auto& vertex : vertices)
-            {
-                vertex.Normal = glm::normalize(vertex.Normal);
-            }
-            return Assets::Model::CreateFromGeometry(fmt::format("wheel_track_berm_{}{}", openFrom ? 'o' : 'c', openTo ? 'o' : 'c'),
-                                                     std::move(vertices), std::move(indices), true);
+            return BuildBermModel(fmt::format("wheel_track_berm_{}_{}_{}", risesTowardsTo ? "rise" : "fall", seed, level), along,
+                                  [&](size_t row) { return glm::smoothstep(0.0f, 1.0f, rise[row]); },
+                                  [&](size_t row) { return glm::mix(0.38f, 1.0f, glm::smoothstep(0.0f, 0.65f, rise[row])); },
+                                  !risesTowardsTo, risesTowardsTo, seed, level, level);
         }
     }
 
     void FWheelTracks::InjectAssets(std::vector<std::shared_ptr<Assets::Node>>& nodes,
                                    std::vector<Assets::Model>& models, std::vector<Assets::FMaterial>& materials)
     {
-        for (uint8_t variant = 0; variant < models_.size(); ++variant)
+        for (uint32_t noise = 0; noise < bermNoiseVariants; ++noise)
         {
-            models_[variant] = static_cast<uint32_t>(models.size());
-            models.push_back(BuildRidgeModel((variant & 1u) != 0, (variant & 2u) != 0));
+            const uint32_t seed = noise + 1;
+            for (size_t levelFrom = 0; levelFrom < bermLevels; ++levelFrom)
+            {
+                for (size_t levelTo = 0; levelTo < bermLevels; ++levelTo)
+                {
+                    for (uint8_t kind = 0; kind < bermShapeKinds; ++kind)
+                    {
+                        const size_t slot = BermModelSlot(noise, levelFrom, levelTo, kind);
+                        if (kind >= rampAtFrom && levelFrom != levelTo)
+                        {
+                            // A ramp meets its piece at one joint; it only ever needs one level.
+                            models_[slot] = models_[BermModelSlot(noise, levelFrom, levelFrom, kind)];
+                            continue;
+                        }
+                        models_[slot] = static_cast<uint32_t>(models.size());
+                        models.push_back(kind < rampAtFrom ? BuildRidgeModel((kind & 1u) != 0, (kind & 2u) != 0, seed, levelFrom, levelTo)
+                                                           : BuildRampModel(kind == rampAtFrom, seed, levelFrom));
+                    }
+                }
+            }
         }
         const auto makeMaterial = [&](EBermLook look, glm::vec3 color, float roughness, float ior)
         {
@@ -934,7 +1068,7 @@ namespace NextWandering
     }
 
     void FWheelTracks::Place(FInstance& instance, const FRidge& ridge, glm::vec3 from, glm::vec3 to, float height,
-                             uint8_t variant) const
+                             uint8_t variant, uint32_t model) const
     {
         const glm::vec3 segment = to - from;
         const glm::vec3 x = glm::normalize(segment);
@@ -954,10 +1088,11 @@ namespace NextWandering
             render->SetMaterials(slots);
             instance.Look = ridge.Look;
         }
-        if (instance.Variant != variant || render->GetModelId() != models_[variant])
+        if (instance.Variant != variant || instance.Model != model || render->GetModelId() != model)
         {
-            render->SetModelId(models_[variant]);
+            render->SetModelId(model);
             instance.Variant = variant;
+            instance.Model = model;
         }
         render->SetVisible(true);
         instance.Height = height;
@@ -965,8 +1100,88 @@ namespace NextWandering
         instance.To = to;
     }
 
+    size_t FWheelTracks::JointLevel(uint32_t index, bool atTo) const
+    {
+        // A chain runs From to To, so a joint belongs to the piece whose To end it is: the piece
+        // after it reads the same level through its LinkFrom.
+        const auto level = [](uint64_t key) { return static_cast<size_t>((key * 0xD6E8FEB86659FD93ull >> 33) % bermLevels); };
+        const FRidge& ridge = ridges_[index];
+        if (atTo)
+        {
+            return level(ridge.Id);
+        }
+        if (ridge.LinkFrom != noRidge && ridges_[ridge.LinkFrom].LinkTo == index)
+        {
+            return level(ridges_[ridge.LinkFrom].Id);
+        }
+        return level(ridge.Id * 31 + 17);
+    }
+
+    float FWheelTracks::FreeRampRun(uint32_t index, bool atTo, glm::vec3 end, glm::vec3 outward, float run)
+    {
+        FRidge& ridge = ridges_[index];
+        const size_t side = atTo ? 1 : 0;
+        if (ridge.RampRevision[side] == ridgeRevision_ && ridge.RampRequest[side] == run)
+        {
+            return ridge.RampRun[side];
+        }
+        // The ramp reaches past the end by a little over half its run; walk that stretch and stop
+        // before the first other berm it would run into.
+        const glm::vec2 start = TrackXZ(end);
+        const glm::vec2 out = glm::normalize(glm::vec2(outward.x, outward.z));
+        const float reach = 0.55f * run;
+        const glm::ivec2 min = RidgeTileAt(glm::min(start, start + out * reach) - (maxRidgeLength + 1.0f));
+        const glm::ivec2 max = RidgeTileAt(glm::max(start, start + out * reach) + (maxRidgeLength + 1.0f));
+        float clear = reach;
+        for (int z = min.y; z <= max.y; ++z)
+        {
+            for (int x = min.x; x <= max.x; ++x)
+            {
+                const auto found = ridgeTiles_.find(RidgeTileKey({x, z}));
+                if (found == ridgeTiles_.end())
+                {
+                    continue;
+                }
+                for (const uint32_t other : found->second)
+                {
+                    if (other == index || ridges_[other].Layer != ridge.Layer)
+                    {
+                        continue;
+                    }
+                    const FRidge& o = ridges_[other];
+                    const glm::vec2 a = TrackXZ(o.From);
+                    const glm::vec2 b = TrackXZ(o.To);
+                    const float limit = 0.5f * o.Width + 0.2f * ridge.Width + rampClearance;
+                    for (float d = 0.05f; d < clear; d += 0.1f)
+                    {
+                        const glm::vec2 p = start + out * d;
+                        const glm::vec2 ab = b - a;
+                        const float t = glm::clamp(glm::dot(p - a, ab) / std::max(glm::dot(ab, ab), 1e-6f), 0.0f, 1.0f);
+                        if (glm::distance(p, a + t * ab) < limit)
+                        {
+                            clear = d;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        ridge.RampRevision[side] = ridgeRevision_;
+        ridge.RampRequest[side] = run;
+        ridge.RampRun[side] = std::min(run, clear / 0.55f);
+        return ridge.RampRun[side];
+    }
+
     void FWheelTracks::UpdateVisuals(glm::vec3 cameraPosition, bool showGeometry)
     {
+        // Every change to the berms goes through a stroke, a trail, a cut or a join.
+        const uint64_t signature = ((ridges_.size() * 1000003ull + strokeCount_) * 1000003ull + reusedStrokeCount_) * 1000003ull +
+            cutRidgeCount_ * 7919ull + linkedRidgeCount_ * 104729ull + trailCount_;
+        if (signature != ridgeSignature_)
+        {
+            ridgeSignature_ = signature;
+            ++ridgeRevision_;
+        }
         if (!showGeometry || !atlas_ || ridges_.empty())
         {
             if (visibleRidges_ != 0)
@@ -1042,6 +1257,7 @@ namespace NextWandering
             glm::vec3 To;
             float Height;
             uint8_t Variant;
+            uint32_t Model = 0;
         };
         std::unordered_map<uint64_t, FPlacement> wanted;
         wanted.reserve(instances_.size());
@@ -1087,8 +1303,115 @@ namespace NextWandering
             const bool openFrom = slice > 0 ? drawn(DrawableId(ridge.Id, slice)) : neighbourDrawn(ridge.LinkFrom, placement.Ridge);
             const bool openTo = slice + 1 < sections ? drawn(DrawableId(ridge.Id, slice + 2)) : neighbourDrawn(ridge.LinkTo, placement.Ridge);
             placement.Variant = static_cast<uint8_t>((openFrom ? 1u : 0u) | (openTo ? 2u : 0u));
+            // Open ends meet their neighbour, or the next slice, with a slight overlap only.
+            const glm::vec3 axis = placement.To - placement.From;
+            const float length = glm::length(axis);
+            if (length > 1e-3f && (openFrom || openTo))
+            {
+                const float pull = std::min(0.5f * ridgeOverlap - 0.5f * jointOverlap, (openFrom && openTo ? 0.3f : 0.45f) * length);
+                const glm::vec3 step = axis / length * pull;
+                placement.From += openFrom ? step : glm::vec3(0.0f);
+                placement.To -= openTo ? step : glm::vec3(0.0f);
+            }
         }
         visibleRidges_ = wanted.size();
+
+        // Where a berm line ends, the end piece gives way to a ramp that rises out of the ground.
+        // The piece is pulled back so the ramp straddles the point the wheel started or stopped
+        // pushing snow. Ends cut by a crossing wheel keep their short tip. Nearest first, so a full
+        // pool drops the distant ramps, whose ends then keep their tips.
+        std::vector<std::pair<uint64_t, FPlacement>> ramps;
+        for (size_t i = 0; i < candidateLimit; ++i)
+        {
+            const uint64_t id = candidates[i].Id;
+            const auto found = wanted.find(id);
+            if (found == wanted.end())
+            {
+                continue;
+            }
+            FPlacement& placement = found->second;
+            const FRidge& ridge = ridges_[placement.Ridge];
+            const size_t sections = std::max<size_t>(ridge.CutSections, 1);
+            const size_t slice = placement.Section == 0 ? 0 : placement.Section - 1;
+            const bool fromEnd = slice == 0 && (placement.Variant & 1u) == 0;
+            const bool toEnd = slice + 1 == sections && (placement.Variant & 2u) == 0;
+            const size_t needed = (fromEnd ? 1 : 0) + (toEnd ? 1 : 0);
+            const glm::vec3 axis = placement.To - placement.From;
+            const float length = glm::length(axis);
+            if (needed == 0 || length < 0.05f)
+            {
+                continue;
+            }
+            const glm::vec3 direction = axis / length;
+            float run = std::clamp(rampPerHeight * ridge.Height, rampMin, rampMax);
+            // A lone short piece is a small mound, not the start of a long line.
+            if (ridge.LinkFrom == noRidge && ridge.LinkTo == noRidge && ridge.CutSections <= 1)
+            {
+                run = std::min(run, std::max(rampShortest, 1.4f * length));
+            }
+            const float runFrom = fromEnd ? FreeRampRun(placement.Ridge, false, placement.From, -direction, run) : 0.0f;
+            const float runTo = toEnd ? FreeRampRun(placement.Ridge, true, placement.To, direction, run) : 0.0f;
+            const bool rampFrom = runFrom >= rampShortest;
+            const bool rampTo = runTo >= rampShortest;
+            const FReceiver* receiver = ridge.Layer >= 1 && ridge.Layer <= receiverList_.size() ? &receiverList_[ridge.Layer - 1] : nullptr;
+            const auto addRamp = [&](glm::vec3 end, glm::vec3 outward, float rampRun, bool atTo)
+            {
+                // How much of the piece's drawn extent the ramp replaces.
+                const float cut = std::min(0.45f * rampRun + 0.5f * ridgeOverlap, (rampFrom && rampTo ? 0.3f : 0.45f) * length);
+                // The joint is where the piece now stops drawing and the ramp is at full height.
+                const glm::vec3 joint = end + (0.5f * ridgeOverlap - cut) * outward;
+                glm::vec3 tip = joint + rampRun * outward;
+                if (receiver)
+                {
+                    tip.y = receiver->Terrain->SampleHeight(tip.x, tip.z);
+                }
+                // Place pads a drawable by half the overlap past both endpoints.
+                const glm::vec3 seated = glm::mix(joint, tip, (0.5f * ridgeOverlap - rampSeat) / rampRun);
+                const glm::vec3 outer = glm::mix(joint, tip, (rampRun - 0.5f * ridgeOverlap) / rampRun);
+                // A ramp runs the same way as its piece so the asymmetric section lines up.
+                FPlacement ramp{placement.Ridge, placement.Section, atTo ? seated : outer, atTo ? outer : seated,
+                                placement.Height, atTo ? rampAtTo : rampAtFrom};
+                ramps.emplace_back(RampId(id, atTo), ramp);
+                return end - cut * outward;
+            };
+            const glm::vec3 from = placement.From;
+            const glm::vec3 to = placement.To;
+            if (rampFrom && wanted.size() + ramps.size() < instances_.size())
+            {
+                placement.From = addRamp(from, -direction, runFrom, false);
+                placement.Variant |= 1u;
+            }
+            if (rampTo && wanted.size() + ramps.size() < instances_.size())
+            {
+                placement.To = addRamp(to, direction, runTo, true);
+                placement.Variant |= 2u;
+            }
+        }
+        for (auto& [id, ramp] : ramps)
+        {
+            wanted.emplace(id, ramp);
+        }
+        // Each piece keeps one lumpy copy for its life, shared by its slices and ramps, and meets
+        // each neighbour at their joint's level. Slices meet each other at the plain level.
+        for (auto& [id, placement] : wanted)
+        {
+            const FRidge& ridge = ridges_[placement.Ridge];
+            const size_t sections = std::max<size_t>(ridge.CutSections, 1);
+            const size_t slice = placement.Section == 0 ? 0 : placement.Section - 1;
+            size_t levelFrom = 1;
+            size_t levelTo = 1;
+            if (placement.Variant == rampAtFrom || placement.Variant == rampAtTo)
+            {
+                levelFrom = levelTo = JointLevel(placement.Ridge, placement.Variant == rampAtTo);
+            }
+            else
+            {
+                levelFrom = slice == 0 ? JointLevel(placement.Ridge, false) : 1;
+                levelTo = slice + 1 == sections ? JointLevel(placement.Ridge, true) : 1;
+            }
+            const size_t noise = (ridge.Id * 0x9E3779B97F4A7C15ull >> 40) % bermNoiseVariants;
+            placement.Model = models_[BermModelSlot(noise, levelFrom, levelTo, placement.Variant)];
+        }
 
         // Keep existing proxy identities stable as the camera moves. Recycle only slots that lost
         // their ridge so nearby snow keeps correct motion vectors through temporal reconstruction.
@@ -1099,9 +1422,10 @@ namespace NextWandering
             {
                 const FPlacement& placement = keep->second;
                 if (std::abs(instance.Height - placement.Height) > 0.002f || instance.Variant != placement.Variant ||
-                    instance.From != placement.From || instance.To != placement.To)
+                    instance.Model != placement.Model || instance.From != placement.From || instance.To != placement.To)
                 {
-                    Place(instance, ridges_[placement.Ridge], placement.From, placement.To, placement.Height, placement.Variant);
+                    Place(instance, ridges_[placement.Ridge], placement.From, placement.To, placement.Height, placement.Variant,
+                          placement.Model);
                 }
                 wanted.erase(keep);
             }
@@ -1112,20 +1436,30 @@ namespace NextWandering
             }
         }
         size_t slot = 0;
+        const auto add = [&](uint64_t id)
+        {
+            const auto found = wanted.find(id);
+            if (found == wanted.end())
+            {
+                return;
+            }
+            while (instances_[slot].Ridge != 0)
+            {
+                ++slot;
+            }
+            const FPlacement& placement = found->second;
+            Place(instances_[slot], ridges_[placement.Ridge], placement.From, placement.To, placement.Height, placement.Variant,
+                  placement.Model);
+            instances_[slot++].Ridge = id;
+            wanted.erase(found);
+        };
         for (size_t i = 0; i < candidateLimit && !wanted.empty(); ++i)
         {
-            const uint64_t id = candidates[i].Id;
-            if (const auto add = wanted.find(id); add != wanted.end())
-            {
-                while (instances_[slot].Ridge != 0)
-                {
-                    ++slot;
-                }
-                const FPlacement& placement = add->second;
-                Place(instances_[slot], ridges_[placement.Ridge], placement.From, placement.To, placement.Height, placement.Variant);
-                instances_[slot++].Ridge = id;
-                wanted.erase(add);
-            }
+            add(candidates[i].Id);
+        }
+        for (size_t i = 0; i < ramps.size() && !wanted.empty(); ++i)
+        {
+            add(ramps[i].first);
         }
     }
 }

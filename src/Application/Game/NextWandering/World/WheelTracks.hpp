@@ -82,6 +82,10 @@ namespace NextWandering
             bool Authored = false;
             std::array<float, maxSections> Wear{};
             size_t CutSections = 0;
+            // Free ground ahead of each end for its ramp ([0] From, [1] To), as of a berm revision.
+            std::array<float, 2> RampRun{};
+            std::array<float, 2> RampRequest{};
+            std::array<uint64_t, 2> RampRevision{};
         };
         struct FInstance
         {
@@ -90,6 +94,7 @@ namespace NextWandering
             float Height = 0.0f;
             EBermLook Look = EBermLook::None;
             uint8_t Variant = 0;
+            uint32_t Model = 0;
             glm::vec3 From{0.0f};
             glm::vec3 To{0.0f};
         };
@@ -113,8 +118,12 @@ namespace NextWandering
         void EndChain(const FReceiver& receiver, FBermChain& chain, bool left);
         void EndChains(const FReceiver& receiver, FWheelHistory& history);
         bool JoinFreeEnd(const FReceiver& receiver, uint32_t index, bool atTo);
+        // How long the ramp at a free end can run, at most run, before it meets another berm.
+        float FreeRampRun(uint32_t index, bool atTo, glm::vec3 end, glm::vec3 outward, float run);
         void Place(FInstance& instance, const FRidge& ridge, glm::vec3 from, glm::vec3 to, float height,
-                   uint8_t variant) const;
+                   uint8_t variant, uint32_t model) const;
+        // The level (index into the joint height/width scales) of a piece's end.
+        size_t JointLevel(uint32_t index, bool atTo) const;
 
         Assets::FGroundMarkAtlas* atlas_ = nullptr;
         std::unordered_map<uint32_t, FReceiver> receivers_;
@@ -130,9 +139,20 @@ namespace NextWandering
         std::unordered_map<uint64_t, std::vector<uint32_t>> ridgeTiles_;
         std::vector<FInstance> instances_;
         std::array<uint32_t, static_cast<size_t>(EBermLook::Count)> materials_{};
-        // Indexed by variant: bit 0 = open at From, bit 1 = open at To.
-        std::array<uint32_t, 4> models_{};
+        // Lumpy copies of each berm shape, so no two neighbouring pieces read as the same sausage,
+        // each built for every pair of joint levels at its two ends.
+        static constexpr size_t bermNoiseVariants = 4;
+        static constexpr size_t bermLevels = 3;
+        // Shapes 0..3 are pieces (bit 0 = open at From, bit 1 = open at To), 4 and 5 the ramps a
+        // berm line starts and ends with.
+        static constexpr size_t BermModelSlot(size_t noise, size_t levelFrom, size_t levelTo, size_t shape)
+        {
+            return ((noise * bermLevels + levelFrom) * bermLevels + levelTo) * 6 + shape;
+        }
+        std::array<uint32_t, bermNoiseVariants * bermLevels * bermLevels * 6> models_{};
         uint64_t nextRidge_ = 1;
+        uint64_t ridgeSignature_ = 0;
+        uint64_t ridgeRevision_ = 1;
         size_t strokeCount_ = 0;
         size_t reusedStrokeCount_ = 0;
         size_t cutRidgeCount_ = 0;

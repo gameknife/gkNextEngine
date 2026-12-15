@@ -7,9 +7,10 @@
   "viewport": { "width": 1280, "height": 720 },
   "steps": [
     { "type": "cvar", "name": "nw.shotTime", "set": 0.75 },
-    { "type": "key", "code": "TAB" },
+    { "type": "key", "code": "F8" },
     { "type": "wait-until", "query": "game.nearTransporter", "op": "eq", "value": true },
     { "type": "key", "code": "e" },
+    {"type":"wait-until","query":"game.mode","op":"eq","value":"drive","timeoutMs":15000,"fatal":true},
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "drive" },
 
     { "type": "cvar", "name": "nw.debugWarp", "set": "@-555,-581,0" },
@@ -51,7 +52,7 @@
     { "type": "key", "code": "d", "action": "up" },
     { "type": "key", "code": "w", "action": "up" },
 
-    { "type": "key", "code": "TAB" },
+    { "type": "key", "code": "F8" },
     { "type": "cvar", "name": "nw.snow", "set": false },
     { "type": "cvar", "name": "nw.wheelSpray", "set": false },
     { "type": "cvar", "name": "nw.debugWarp", "set": "#232,-410,3.8>240,-402,1.2" },

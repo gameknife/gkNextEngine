@@ -95,7 +95,8 @@ namespace Assets::Scad
             Road,
             Pad,
             Hmap,
-            Paint
+            Paint,
+            RoadOverlay // Draped running surface only. No grading or gameplay road mask.
         };
 
         EType type = EType::Mountain;
@@ -106,6 +107,9 @@ namespace Assets::Scad
         double height = 0.0;       // mountain/ridge/plateau
         double depth = 0.0;        // lake/river
         double width = 0.0;        // ridge/river/road
+        std::vector<double> roadAlerts; // Metres along the road, negative from the end.
+        bool looseSnow = false;   // Pad retains its grading and traction.
+        bool snowBed = false;     // Render a snow bed below a painted road in detail mode.
         bool dry = false;          // river: carve the channel and bed, but no water surface (a dry gully)
         double rugged = 0.0;       // mountain noise perturbation [0..1]
         double apron = -1.0;       // pad blend width override (<0 => derived from size)
@@ -158,7 +162,7 @@ namespace Assets::Scad
         // Per cell (cells.x * cells.y, row-major).
         std::vector<uint8_t> cellDiagFlip; // 1 => diagonal b-d instead of a-c
         std::vector<uint8_t> cellBiome;    // ETerrainBiome
-        std::vector<uint8_t> cellFlags;    // bit0 water, bit1 road, bit2 pad
+        std::vector<uint8_t> cellFlags;    // bit0 water, bit1 road, bit2 pad, bit3 loose snow
         std::vector<double> cellWater;     // water surface z (valid when bit0)
 
         double minHeight = 0.0;
@@ -169,7 +173,7 @@ namespace Assets::Scad
             glm::vec4 color{0.5f, 0.5f, 0.5f, 1.0f};
             std::string materialName;
             TriSoup tris; // SCAD space (Z-up)
-            std::vector<glm::vec2> roadUvs; // Lateral and longitudinal metres, parallel to clipped ribbon triangles.
+            std::vector<glm::vec3> roadUvs; // Lateral and longitudinal metres, signed fraction across the ribbon (-1..1).
         };
         std::vector<ColoredTris> landGeom;  // land + skirt + bottom, per color (minus road beds)
         std::vector<ColoredTris> waterGeom; // translucent water surfaces
@@ -189,6 +193,7 @@ namespace Assets::Scad
         static constexpr uint8_t kFlagWater = 1u << 0;
         static constexpr uint8_t kFlagRoad = 1u << 1;
         static constexpr uint8_t kFlagPad = 1u << 2;
+        static constexpr uint8_t kFlagLooseSnow = 1u << 3; // Visual wheel displacement, independent of grip.
 
         // ---- Queries (SCAD local space; xy clamped to the terrain domain) ----
         double HeightAt(double x, double y) const;

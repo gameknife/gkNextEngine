@@ -128,12 +128,7 @@ public struct FGpuProbeGenerator : IProbeGenerator
             if (tracer.TraceRay(origin, rayDir, bakeRayLength, hitVertex, hitNode, tempColor, hitDist))
             {
                 Material hitMaterial = Bindless.GetGpuscene().GetMaterial(hitVertex.MaterialIndex);
-                float4 outAlbedo = hitMaterial.Diffuse;
-                if (hitMaterial.DiffuseTextureId >= 0)
-                {
-                    float4 tex = Bindless.GetSampleTexture(hitMaterial.DiffuseTextureId).SampleLevel(hitVertex.TexCoord, 0);
-                    outAlbedo *= tex;
-                }
+                float4 outAlbedo = Common.SampleSurfaceMaterial(hitMaterial, hitVertex).Albedo;
 
                 if (hitMaterial.MaterialModel == MaterialDiffuseLight)
                 {

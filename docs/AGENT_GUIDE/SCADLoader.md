@@ -263,7 +263,14 @@ module 体内再赋值或往下再传则覆盖），不会泄漏到下一条语�
 
 ### `gk_texture`：过程纹理印花
 
-`gk_texture(name | graph, palette = [[r,g,b], ...], scale = 0.5, seed = 0, relief = 1, cylinder_radius = 0, polar_caps = false) children();`
+`gk_texture(name | graph, palette = [[r,g,b], ...], scale = 0.5, seed = 0, relief = 1, cylinder_radius = 0, polar_caps = false, decal_repeat = 0) children();`
+
+**平面喷漆与细节贴图**。车位等大面积标线可用命名参数 `decal_repeat` 开启距离场贴花，默认 0 关闭。参见
+`kit_wandering_haul.scad` 的 `_nw_floor` 和 `nw_parking_lines`。只用于无特殊表面样式的不透明非金属。
+外层 `gk_material` 指定漆色，`tx_surface` 的颜色和高度给出底材与微表面法线。取 `scale=18, decal_repeat=18`
+时，标线覆盖 18 米，底材细节每米平铺一次。外层材质的粗糙度用于底材，图中 `rough` 是漆面粗糙度（原始 UV），两者按掉漆后的覆盖率混合。金属度为零，借用空出的 MRA 蓝通道，
+在图中写 `metal=tx_add(0.5,tx_mul(stencil,3))`，其中 `stencil` 是以米计的有符号距离，漆内为负。
+渲染时用底材明暗变化侵蚀边缘，按像素覆盖范围抗锯齿。贴花和底材共用同一表面与 UV，不需要另建标线几何。
 
 图案而不是形状的表面——迷彩、雨点纹、帆布织纹、皮革粒面——用几何去拼要上千个小片，还像贴纸。
 `gk_texture` 让加载器在 CPU 上烘焙一张可平铺的 sRGB 贴图（`Engine/Assets/Loaders/ProceduralTexture`），

@@ -62,7 +62,8 @@ TERR = ["gkterr1", [sizeX, sizeY], [cellsX, cellsY], seed,
           ["lake",     [x,y], radius, depth],
           ["river",    [[x,y],...], width, depth(, "dry")], // 上游→下游；"dry" = 只下切不放水（干沟）
           ["road",     [[x,y],...], width],            // 填方>0.9 的深沟留空给桥
-          ["pad",      [x,y], [w,d], rotDeg(, apron)(, "surface")],  // 建筑基座压平
+          ["road_overlay", [[x,y],...], width],        // 仅绘制随地形起伏的路面，保留原地形、路况与碰撞
+          ["pad",      [x,y], [w,d], rotDeg(, apron)(, "surface")(, "loose_snow")],  // 建筑基座压平
           ["hmap",     path|[cols,rows][,grid], mode, zScale, zBias],      // 采样高度场
           ["paint",    [[x,y],...], "biome"(, ["alt", period, angleDeg])] ]];  // 土地覆盖涂色
 ```
@@ -89,6 +90,13 @@ TERR = ["gkterr1", [sizeX, sizeY], [cellsX, cellsY], seed,
   地图上读得出起伏），陡于 33° 的面露岩；`unpavedRoads`，细节道路的车辙层用 `terrain_road_snow`
   （保留旧名）。混凝土的横向坐标以道路中心线为零，纵向按沿线里程计算，裁剪时插值到每个顶点。
   轮印为静态磨耗，按 3.1 m 轮距布置。没有中心线的极地 `paint road` 使用 `terrain_haul_yard`，南区矿道另有独立车辙。
+  在 `detail=true` 的极地地形上加 `road_paint=[0.96,0.61,0.14]`，可给混凝土带绘制带磨损的高光断续中线。
+  `["road", points, width, [24, -24]]` 的可选第四项指定减速横纹位置，正值从起点量，负值从终点量，单位为米。贴图对齐到最近的 12 米周期中心，距端点不足 6 米的中心会跳过。`road_overlay` 同样支持。
+  NextWandering 中，`["pad", [0,-292], [250,60], 0, 14, "snow", "loose_snow"]` 让平整场地保留压实路面抓地力，轮胎按浅雪堆起雪脊。道路优先保持压实，重叠场地以最后一块为准。
+  同时启用 `snow_cover=true` 时，混凝土带按实际横断面向两侧渐变积雪，保留中央标线。
+  `["paint", polygon, "road", "snow_bed"]` 在细节模式下显示积雪路基，路况查询仍返回道路。
+  `road_overlay` 适合已经整平且用 `paint` 指定了路况的服务路。它不生成路肩，也不改变地形查询。
+  跨瓦片时传入同一条完整中心线，逐瓦片减去原点，保持虚线相位连续。南区示例见 `tools/nextwandering/antarctic_map.py`。
   细节模式下极地水面默认用低粗糙度冰层，显式 `water` 参数优先。冰碛砾石用顶点明暗保留远景色差。
   NextWandering 把地表映射成玩法路况，见 [NextWandering](NextWandering.md)。
   `gk_terrain(TERR, detail = true, snow_cover = true)` 可为极地雪岩地表启用连续积雪，南极长镜头使用该外观。

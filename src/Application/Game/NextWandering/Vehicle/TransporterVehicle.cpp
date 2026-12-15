@@ -271,7 +271,8 @@ namespace NextWandering
         settings.mass = setup.Tare(cfg.MassKg);
         settings.maxEngineTorque = torqueNm;
         settings.maxSteerAngleDeg = setup.Scout() ? 37.f : cfg.MaxSteerAngleDeg;
-        settings.centerOfMassOffset = cfg.CenterOfMassOffset;
+        settings.maxPitchRollDegrees = 180.f;
+        settings.centerOfMassOffset = setup.EmptyCenter(cfg.CenterOfMassOffset);
         const float rollScale = setup.Scout() ? 0.36f : setup.Light() ? 0.82f : 1.f;
         settings.frontAntiRollStiffness = cfg.FrontAntiRoll * rollScale;
         settings.rearAntiRollStiffness = cfg.RearAntiRoll * rollScale;
@@ -446,7 +447,7 @@ namespace NextWandering
 
         // Spawn chassis body slightly lifted (+0.18 m) so suspension settles cleanly without ground penetration.
         const glm::vec3 up = pose.Rotation * glm::vec3(0.0f, 1.0f, 0.0f);
-        bodyPos_ = pose.Position + up * (kChassisOriginHeight + 0.18f);
+        bodyPos_ = pose.Position + up * kChassisOriginHeight + glm::vec3(0, 0.18f, 0);
         bodyRot_ = glm::normalize(pose.Rotation);
         renderBodyPos_ = bodyPos_;
         renderBodyRot_ = bodyRot_;
@@ -472,6 +473,8 @@ namespace NextWandering
         wheelSurfaces_.fill(ESurfaceType::PackedRoad);
         wheelSlips_.fill(0.0f);
         wheelSinks_.fill(0.0f);
+        wheelRuts_.fill(0.f);
+        rutDepth_ = 0.f;
         wheelContacts_.fill(false);
         active_ = true;
         ApplyVisuals(physics);
@@ -607,7 +610,7 @@ namespace NextWandering
         renderBodyPos_ = bodyPos_;
         renderBodyRot_ = bodyRot_;
         physics->GetVehicleInterpolatedBodyTransform(vehicleId_, renderBodyPos_, renderBodyRot_);
-        transfer_.Tick(*physics, vehicleId_, dt, setup_.Tare(config_.MassKg), config_.CenterOfMassOffset,
+        transfer_.Tick(*physics, vehicleId_, dt, setup_.Tare(config_.MassKg), setup_.EmptyCenter(config_.CenterOfMassOffset),
                        payload_, bodyPos_, bodyRot_);
         forwardSpeed_ = telemetry_.forwardSpeed;
         handbrakeActive_ = input.Handbrake;
@@ -670,6 +673,12 @@ namespace NextWandering
         // Per-wheel arctic surface sampling, friction scaling, snow drag & visual wheel sink.
         std::array<int, static_cast<size_t>(ESurfaceType::Count)> surfaceCounts{};
         float totalDragForce = 0.0f;
+        float rutDrag = 0.f;
+        float deepest = 0.f;
+        const bool low = drivetrain_.Gear == EGearMode::Low;
+        const float range = low ? (drivetrain_.DiffLock ? 0.09f : 0.28f) :
+            effectiveReverse ? 0.35f : drivetrain_.Gear == EGearMode::High ? 3.8f : 0.40f;
+        const float tyre = setup_.Tire == ETire::Snow ? 0.48f : setup_.Tire == ETire::Studded ? 1.3f : 1.f;
         float avgSlip = 0.0f;
         float maxFuelPenalty = 1.0f;
         int deepSnowWheelCount = 0;
@@ -702,6 +711,7 @@ namespace NextWandering
             const bool inContact =
                 i < static_cast<int>(telemetry_.wheelContact.size()) ? telemetry_.wheelContact[static_cast<size_t>(i)] : true;
             wheelContacts_[i] = inContact;
+            float spinMs = 0.f;
             float slip =
                 i < static_cast<int>(telemetry_.wheelSlip.size()) ? std::abs(telemetry_.wheelSlip[static_cast<size_t>(i)]) : 0.0f;
             if (i < static_cast<int>(telemetry_.wheelAngularVelocity.size()))
@@ -709,6 +719,8 @@ namespace NextWandering
                 const float wheelRadius = config_.WheelRadius > 0.2f ? config_.WheelRadius : 0.85f;
                 const float rimSpeed = telemetry_.wheelAngularVelocity[static_cast<size_t>(i)] * (setup_.Scout() ? 0.578f : wheelRadius);
                 const float speedDiff = std::abs(rimSpeed - forwardSpeed_);
+                // Wheelspin is excess rim speed, not a locked brake or a lateral skid.
+                spinMs = std::max(0.f, std::abs(rimSpeed) - std::abs(forwardSpeed_));
                 if (speedDiff < 0.45f)
                 {
                     // Suppress low-speed denominator spikes in Jolt's ratio when rim and ground speeds match.
@@ -723,11 +735,12 @@ namespace NextWandering
             float longScale = params.LongitudinalFriction;
             float latScale = params.LateralFriction;
             const float pressure = std::min(1.f, payload_.Kg / (0.42f * setup_.Tare(config_.MassKg)));
-            const float loose = surface == ESurfaceType::DeepSnow ? 1.f : surface == ESurfaceType::Gravel ? 0.54f : 0.f;
+            const bool soft = surface == ESurfaceType::DeepSnow || surface == ESurfaceType::Mud;
+            const float loose = soft ? 1.f : surface == ESurfaceType::Gravel ? 0.54f : 0.f;
             // Tyre load sensitivity also limits braking on firm surfaces.
             longScale *= 1.f - pressure * (0.07f + loose * 0.09f);
             latScale *= 1.f - pressure * (0.05f + loose * 0.11f);
-            if (surface == ESurfaceType::DeepSnow)
+            if (soft)
             {
                 if (touching) ++deepSnowWheelCount;
                 if (drivetrain_.DiffLock && drivetrain_.Gear == EGearMode::Low)
@@ -739,9 +752,23 @@ namespace NextWandering
                     longScale *= 0.72f;
                 }
             }
+            float rut = 0.f;
+            if (touching && inContact && (soft || surface == ESurfaceType::ShallowSnow))
+            {
+                const float rate = FRutField::DigRate(surface, spinMs, forwardSpeed_, physInput.throttle, range * (drivetrain_.Awd ? 1.f : 1.5f), tyre, pressure);
+                const auto& patch = telemetry_.wheelGround[i].Position;
+                rut = ruts_.Sample({patch.x, patch.z}, rate * std::clamp(dt, 0.f, 0.08f));
+                if (!soft) rut *= 0.40f;
+                const float churn = glm::smoothstep(0.f, 0.88f, rut);
+                longScale *= 1.f - 0.965f * churn;
+                latScale *= 1.f - 0.62f * churn;
+                rutDrag += rut * rut;
+                deepest = std::max(deepest, rut);
+            }
+            wheelRuts_[i] = rut;
             physics->SetVehicleWheelFrictionScale(vehicleId_, i, longScale, latScale);
 
-            const float targetSink = inContact ? params.VisualSinkMeters * (1.f + 0.32f * pressure) : 0.f;
+            const float targetSink = inContact ? params.VisualSinkMeters * (1.f + 0.32f * pressure) + 0.26f * rut : 0.f;
             wheelSinks_[i] = glm::mix(wheelSinks_[i], targetSink, std::min(1.0f, dt * 6.0f));
 
             if (inContact)
@@ -750,12 +777,17 @@ namespace NextWandering
             }
         }
         avgSlip /= static_cast<float>(setup_.Wheels());
+        rutDepth_ = deepest;
 
-        // Dominant surface priority: DeepSnow > BlackIce > ShallowSnow > PackedRoad when >=2 wheels are in it.
+        // Soft ground takes precedence once an axle reaches it.
         // Fully airborne keeps the last one.
         if (touchingWheels > 0)
         {
-            if (surfaceCounts[static_cast<size_t>(ESurfaceType::DeepSnow)] >= 2)
+            if (surfaceCounts[static_cast<size_t>(ESurfaceType::Mud)] >= 2)
+            {
+                dominantSurface_ = ESurfaceType::Mud;
+            }
+            else if (surfaceCounts[static_cast<size_t>(ESurfaceType::DeepSnow)] >= 2)
             {
                 dominantSurface_ = ESurfaceType::DeepSnow;
             }
@@ -789,6 +821,14 @@ namespace NextWandering
             {
                 const glm::vec3 horizVel(body->velocity.x, 0.0f, body->velocity.z);
                 const float speed = glm::length(horizVel);
+                if (speed > 0.001f && rutDrag > 0.f)
+                {
+                    // Breaking out of a trench costs force at crawling speed too. Bound the
+                    // impulse so drag cannot reverse the vehicle in one simulation step.
+                    const float resistance = 7.2f * rutDrag / setup_.Wheels();
+                    const float decel = std::min(resistance, speed / std::max(0.08f, dt));
+                    physics->AddForceToBody(bid, -horizVel * (MassKg() * decel / speed));
+                }
                 if (speed > 0.12f && totalDragForce > 1.0f)
                 {
                     float gearRelief = 1.0f;

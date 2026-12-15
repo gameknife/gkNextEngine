@@ -54,6 +54,7 @@ namespace NextWandering
 
         constexpr float kJumpUpSeconds = 0.26f;
         constexpr float kJumpDownSeconds = 0.40f;
+        constexpr float kMovingLandingSeconds = 0.30f;
         constexpr float kJumpFadeSeconds = 0.08f;
 
         // The body turns toward where it is going, at a capped rate that drops with speed.
@@ -67,19 +68,13 @@ namespace NextWandering
         constexpr float kMinPlayRate = 0.7f;
         constexpr float kMaxPlayRate = 1.3f;
 
-        // Whole-body lean into acceleration (NextDayz survivor values).
+        // Tilt the loaded torso without rotating the planted boots.
         constexpr float kLeanRollPerMps2 = 0.9f;
         constexpr float kLeanPitchPerMps2 = 0.55f;
         constexpr float kLeanMaxRollDegrees = 9.0f;
         constexpr float kLeanMaxPitchDegrees = 7.0f;
         constexpr float kLeanSpring = 70.0f;
-        constexpr float kLeanDamping = 12.0f;
-
-        // Head look toward where the camera looks.
-        constexpr float kLookMaxYawDegrees = 75.0f;
-        constexpr float kLookMaxPitchDegrees = 25.0f;
-        constexpr float kLookTorsoShare = 0.25f;
-        constexpr float kLookSmoothingSeconds = 0.22f;
+        constexpr float kLeanDamping = 15.0f;
 
         // Camera.
         constexpr float kFocusHeight = 1.5f;
@@ -105,6 +100,7 @@ namespace NextWandering
             switch (surface)
             {
             case ESurfaceType::PackedRoad: return {1.0f, 1.0f, 1.0f, 0.0f};
+            case ESurfaceType::Mud: return {0.63f, 0.71f, 0.70f, 0.08f};
             case ESurfaceType::Gravel: return {0.91f, 0.86f, 0.85f, 0.01f};
             case ESurfaceType::BareIce: return {0.96f, 0.48f, 0.34f, 0.0f};
             case ESurfaceType::BlackIce: return {0.95f, 0.30f, 0.18f, 0.0f};
@@ -333,9 +329,15 @@ namespace NextWandering
         jumpUp_ = rigAsset_.FindClip("jump_up");
         jumpAir_ = rigAsset_.FindClip("jump_air_loop");
         jumpDown_ = rigAsset_.FindClip("jump_down");
-        rootBone_ = rigAsset_.FindBone("root");
-        torsoBone_ = rigAsset_.FindBone("torso");
-        headBone_ = rigAsset_.FindBone("head");
+        if (!dynamics_.Bind(rigAsset_))
+        {
+            SPDLOG_WARN("[NextWandering] missing suit spine or equipment anchors, using clip pose");
+        }
+        pelvisBone_ = rigAsset_.FindBone("bone_pelvis");
+        legs_[0] = {rigAsset_.FindBone("bone_thigh_l"), rigAsset_.FindBone("bone_calf_l"), rigAsset_.FindBone("bone_foot_l")};
+        legs_[1] = {rigAsset_.FindBone("bone_thigh_r"), rigAsset_.FindBone("bone_calf_r"), rigAsset_.FindBone("bone_foot_r")};
+        torsoBone_ = rigAsset_.FindBone("bone_torso");
+        headBone_ = rigAsset_.FindBone("bone_head");
 
         animator_.SetLoopBlend(baseLayer_, {{locomotionClips_[0], 1.0f}}, "locomotion", 1.0f, 0.0f);
         animator_.Update(0.0f);
@@ -411,13 +413,13 @@ namespace NextWandering
         onGround_ = true;
         visualSink_ = 0.0f;
         jumpPhase_ = EFootJump::None;
+        movingLanding_ = false;
         jumpElapsed_ = 0.0f;
         airTime_ = 0.0f;
         moveDirection_ = glm::vec2(0.0f, 1.0f);
+        dynamics_.Reset();
         lean_ = glm::vec2(0.0f);
         leanVelocity_ = glm::vec2(0.0f);
-        lookYaw_ = 0.0f;
-        lookPitch_ = 0.0f;
         nearBoundary_ = false;
 
         if (physics)
@@ -461,6 +463,51 @@ namespace NextWandering
         PlaceVisual();
     }
 
+    const Assets::FRigClip* FSuitPlayer::AccessClip(const char* name) const
+    {
+        return animator_.IsBound() ? rigAsset_.FindClip(name) : nullptr;
+    }
+
+    void FSuitPlayer::BeginAccess()
+    {
+        // Scripted contact points take over from the capsule until both feet are clear.
+        controller_.Destroy();
+        active_ = true;
+        visualSink_ = 0.0f;
+        velocity_ = glm::vec3(0);
+        dynamics_.Reset();
+    }
+
+    void FSuitPlayer::PoseAccess(const Assets::FRigClip& clip, float phase, glm::vec3 position, float yaw, float dt, float railSide)
+    {
+        position_ = position;
+        bodyYaw_ = yaw;
+        animName_ = clip.name;
+        const float fade = clip.name.starts_with("exit") ? 0.0f : 0.10f;
+        animator_.SetManualBlend(baseLayer_, {{&clip, 1.0f}}, phase, fade);
+        animator_.Evaluate(dt);
+        auto& pose = animator_.MutablePose();
+        NextGameplay::ComputeRigComponentTransforms(rigAsset_, pose, transforms_);
+        dynamics_.Update(rigAsset_, pose, transforms_, dt, yaw, glm::vec3(0));
+        if (railSide != 0.0f)
+        {
+            // CN171: keep the inside glove on the yellow vertical grab rail.
+            // The other hand remains free to transfer between the rungs.
+            const int upper = rigAsset_.FindBone(railSide < 0 ? "bone_upperarm_r" : "bone_upperarm_l");
+            const int elbow = rigAsset_.FindBone(railSide < 0 ? "bone_forearm_r" : "bone_forearm_l");
+            const int hand = rigAsset_.FindBone(railSide < 0 ? "bone_hand_r" : "bone_hand_l");
+            const glm::vec3 shoulder = NextGameplay::RigBonePosition(transforms_, upper);
+            const float height = glm::clamp(shoulder.y + 0.21f, 2.08f, 3.21f);
+            const float t = clip.name == "board" ? phase : 1.0f - phase;
+            const float grip = glm::smoothstep(1.58f, 1.90f, shoulder.y) * (1.0f - glm::smoothstep(0.78f, 0.87f, t));
+            const glm::vec3 wrist(railSide * 0.11f, height, 0.46f);
+            NextGameplay::SolveRigTwoBoneIK(rigAsset_, pose, transforms_, upper, elbow, hand, wrist,
+                                            shoulder + glm::vec3(railSide * 0.42f, -0.65f, 0.0f), grip);
+        }
+        PlaceVisual();
+        animator_.Apply();
+    }
+
     void FSuitPlayer::AddLookDelta(float deltaX, float deltaY)
     {
         cameraYaw_ = WrapAngle(cameraYaw_ - deltaX * 0.0045f);
@@ -482,6 +529,7 @@ namespace NextWandering
 
         UpdateMovement(dt, input, world);
         UpdateBodyYaw(dt);
+        UpdateCamera(dt, world);
         const bool animated = baseLayer_ != NextGameplay::invalidRigLayerHandle && animator_.IsBound();
         if (animated)
         {
@@ -498,7 +546,6 @@ namespace NextWandering
         {
             scene_->MarkTransformDirty();
         }
-        UpdateCamera(dt, world);
     }
 
     float FSuitPlayer::GroundHeight(const FFootWorld& world, float x, float z, float fallback) const
@@ -636,6 +683,8 @@ namespace NextWandering
         airTime_ = onGround_ ? 0.0f : airTime_ + dt;
         const auto begin = [this](EFootJump phase)
         {
+            // Latch at contact so braking during recovery cannot restart a standing landing.
+            movingLanding_ = phase == EFootJump::Down && Speed() > 1.5f;
             jumpPhase_ = phase;
             jumpElapsed_ = 0.0f;
         };
@@ -679,7 +728,7 @@ namespace NextWandering
                 {
                     jumpElapsed_ += dt;
                     // Landing on the move rolls straight into the stride.
-                    const float length = Speed() > 1.5f ? kJumpDownSeconds * 0.55f : kJumpDownSeconds;
+                    const float length = movingLanding_ ? kMovingLandingSeconds : kJumpDownSeconds;
                     if (jumpElapsed_ >= length)
                     {
                         begin(EFootJump::None);
@@ -717,7 +766,7 @@ namespace NextWandering
             const Assets::FRigClip* dominant = animator_.DominantClip(baseLayer_);
             animName_ = dominant ? dominant->name : std::string();
         };
-        if ((jumpPhase_ == EFootJump::Up && jumpUp_) || (jumpPhase_ == EFootJump::Down && jumpDown_))
+        if ((jumpPhase_ == EFootJump::Up && jumpUp_) || (jumpPhase_ == EFootJump::Down && !movingLanding_ && jumpDown_))
         {
             const bool up = jumpPhase_ == EFootJump::Up;
             const float duration = up ? kJumpUpSeconds : kJumpDownSeconds;
@@ -795,7 +844,8 @@ namespace NextWandering
         {
             playRate = cadence / cadenceWeight * overspeed * dominant->clip->duration;
         }
-        animator_.SetLoopBlend(baseLayer_, std::move(samples), "locomotion", playRate, kLocomotionFadeSeconds);
+        animator_.SetLoopBlend(baseLayer_, std::move(samples), "locomotion", playRate,
+                               movingLanding_ ? kJumpFadeSeconds : kLocomotionFadeSeconds);
         nameOf();
     }
 
@@ -826,44 +876,49 @@ namespace NextWandering
         const float springDt = std::min(dt, 0.05f);
         leanVelocity_ += (kLeanSpring * (leanTarget - lean_) - kLeanDamping * leanVelocity_) * springDt;
         lean_ += leanVelocity_ * springDt;
-        if (valid(rootBone_) && (lean_.x != 0.0f || lean_.y != 0.0f))
+        // Resume the stride on contact. Absorb the load through the knees while
+        // keeping both boots at the blended gait's positions and pitches.
+        float compression = 0.0f;
+        if (movingLanding_ && valid(pelvisBone_))
         {
-            NextGameplay::RotateRigBoneInComponentSpace(
-                asset, pose, transforms_, rootBone_,
-                glm::angleAxis(glm::radians(lean_.x), kAxisZ) * glm::angleAxis(glm::radians(lean_.y), kAxisX));
+            constexpr float peak = 0.095f;
+            compression = glm::smoothstep(0.0f, peak, jumpElapsed_) *
+                          (1.0f - glm::smoothstep(peak, kMovingLandingSeconds, jumpElapsed_));
+            const glm::vec3 drop = kAxisY * (0.085f * compression);
+            const glm::vec3 pelvis = NextGameplay::RigBonePosition(transforms_, pelvisBone_);
+            NextGameplay::SetRigBoneComponentPosition(asset, pose, transforms_, pelvisBone_, pelvis - drop);
+            for (const FLegBones& leg : legs_)
+            {
+                if (!valid(leg.thigh) || !valid(leg.calf) || !valid(leg.foot))
+                {
+                    continue;
+                }
+                const glm::vec3 ankle = NextGameplay::RigBonePosition(transforms_, leg.foot) + drop;
+                const glm::quat pitch = NextGameplay::RigBoneRotation(transforms_, leg.foot);
+                const glm::vec3 pole = NextGameplay::RigBonePosition(transforms_, leg.calf) + kAxisZ;
+                NextGameplay::SolveRigTwoBoneIK(asset, pose, transforms_, leg.thigh, leg.calf, leg.foot, ankle, pole);
+                NextGameplay::SetRigBoneComponentRotation(asset, pose, transforms_, leg.foot, pitch);
+            }
         }
 
-        // Head look. Where the camera looks along the body, the head follows its gaze; where it looks back at
-        // the suit, the head turns to the lens; in between (looking across) the head stays forward.
-        const float along = WrapAngle(cameraYaw_ + kPi - bodyYaw_);
-        const float alongWeight = 1.0f - glm::smoothstep(glm::radians(80.0f), glm::radians(110.0f), std::abs(along));
-        const float towardWeight = glm::smoothstep(glm::radians(130.0f), glm::radians(160.0f), std::abs(along));
-        const float yawLimit = glm::radians(kLookMaxYawDegrees);
-        const float pitchLimit = glm::radians(kLookMaxPitchDegrees);
-        const float sprintness = glm::clamp((Speed() - kJogSpeed) / (kSprintSpeed - kJogSpeed), 0.0f, 1.0f);
-        const float attention = (1.0f - 0.6f * sprintness) * (jumpPhase_ == EFootJump::None ? 1.0f : 0.5f);
-        const float yawTarget = (glm::clamp(along, -yawLimit, yawLimit) * alongWeight +
-                                 glm::clamp(WrapAngle(along + kPi), -yawLimit, yawLimit) * towardWeight) *
-                                attention;
-        // Camera pitch 0.24 rad is the resting orbit; the gaze dips as the camera climbs, and looks up at a
-        // lens that is above it.
-        const float pitchTarget = glm::clamp((cameraPitch_ - 0.24f) * 0.7f * alongWeight -
-                                                 std::max(cameraPitch_, 0.0f) * 0.5f * towardWeight,
-                                             -pitchLimit, pitchLimit) *
-                                  attention;
-        lookYaw_ += (yawTarget - lookYaw_) * Smoothing(dt, kLookSmoothingSeconds);
-        lookPitch_ += (pitchTarget - lookPitch_) * Smoothing(dt, kLookSmoothingSeconds);
+        const glm::quat lean = glm::angleAxis(glm::radians(lean_.x), kAxisZ) *
+                               glm::angleAxis(glm::radians(lean_.y + 7.0f * compression), kAxisX);
         if (valid(torsoBone_))
         {
-            NextGameplay::RotateRigBoneInComponentSpace(asset, pose, transforms_, torsoBone_,
-                                                        glm::angleAxis(lookYaw_ * kLookTorsoShare, kAxisY));
+            NextGameplay::RotateRigBoneInComponentSpace(asset, pose, transforms_, torsoBone_, lean);
         }
         if (valid(headBone_))
         {
-            NextGameplay::RotateRigBoneInComponentSpace(
-                asset, pose, transforms_, headBone_,
-                glm::angleAxis(lookYaw_ * (1.0f - kLookTorsoShare), kAxisY) * glm::angleAxis(lookPitch_, kAxisX));
+            NextGameplay::RotateRigBoneInComponentSpace(asset, pose, transforms_, headBone_, glm::inverse(lean), 0.7f);
         }
+
+        // Use the actual view after camera collision and ground clearance.
+        const glm::vec3 direction = glm::angleAxis(-bodyYaw_, kAxisY) * (cameraTarget_ - cameraEye_);
+        const float sprintness = glm::clamp((Speed() - kJogSpeed) / (kSprintSpeed - kJogSpeed), 0.0f, 1.0f);
+        const float attention = (1.0f - 0.6f * sprintness) * (jumpPhase_ == EFootJump::None ? 1.0f : 0.5f);
+        dynamics_.LookAt(asset, pose, transforms_, dt, direction, attention);
+        // Solve the neck hose after the helmet has turned.
+        dynamics_.Update(asset, pose, transforms_, dt, bodyYaw_, velocity_);
     }
 
     void FSuitPlayer::PlaceVisual()

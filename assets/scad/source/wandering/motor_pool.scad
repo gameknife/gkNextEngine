@@ -7,7 +7,7 @@ module nw_motor_pool(collision = "none")
         translate([0,4.5,0])
         {
             nw_service_shed();
-            nw_parking_lines();
+            nw_parking_lines(dy=4.5);
         }
         we_m_plate([0.17,0.205,0.225],s=4.2,rows=2,cols=2,chip=0.08,frost=0,seed=94)
             translate([0,0,-0.26]) we_boxc([90,86,0.50]);

@@ -464,12 +464,24 @@ def build_mine_features(cx, cy):
     for pts, hw in HAUL_ROADS:
         poly = _strip_poly(pts, hw)
         if intersects_tile(poly):
-            feats.append(["paint", to_local(poly), "road"])
+            # Preserve the full drivable width while the narrower ribbon blends into snow.
+            feats.append(["paint", to_local(poly), "road", "snow_bed"])
     for sid, x, y, pr, _, _ in HAUL_SITES:
         poly = ellipse(x, y, pr, pr, 0.0, 28)
         if intersects_tile(poly):
             feats.append(["paint", to_local(poly), "grass_dark" if sid in HAUL_PAD_UNPAVED else "road"])
 
+    # Render-only centre ribbons: keep the same path on both sides of a tile boundary.
+    # Stop short of the end pads so markings cannot run through a loading or parking bay.
+    radii = {(x, y): pr for _, x, y, pr, _, _ in HAUL_SITES}
+    for pts, hw in HAUL_ROADS:
+        if not intersects_tile(pts):
+            continue
+        path = np.asarray(pts, dtype=float).copy()
+        for end, neighbour in ((0, 1), (-1, -2)):
+            direction = path[neighbour] - path[end]
+            path[end] += direction / np.linalg.norm(direction) * (radii[pts[end]] + hw)
+        feats.append(["road_overlay", to_local(path), hw * 1.5, [18, -18]])
     return feats
 
 
@@ -534,14 +546,18 @@ def write_layout(tiles, h):
     L.append("    let (k = wa_tile_index(x, y))")
     L.append("        gk_terrain_height(wa_tile_terr(k), x - WA_TILES[k][0], y - WA_TILES[k][1]);")
     L.append("")
-    L.append("module wa_terrain_piece(terr) { gk_terrain(terr, detail = true, snow_cover = true); }")
+    L.append("// Centre local FP16 vertex heights on the work plateau to preserve centimetre-scale paint clearance.")
+    L.append("module wa_terrain_piece(terr)")
+    L.append("{")
+    L.append("    translate([0,0,-WA_PLATEAU_Z]) gk_terrain(terr, detail = true, snow_cover = true, road_paint = [0.96,0.61,0.14]);")
+    L.append("}")
     L.append("")
     L.append("module wa_terrain()")
     L.append("{")
     L.append("    for (k = [0 : len(WA_TILES) - 1])")
-    L.append("        translate([WA_TILES[k][0], WA_TILES[k][1], 0]) wa_terrain_piece(wa_tile_terr(k));")
-    L.append("    translate([WA_MID[0], WA_MID[1], 0]) wa_terrain_piece(wa_terr(WA_MID[2], WA_MID[3], WA_MID[4], 4090));")
-    L.append("    translate([WA_OUTER[0], WA_OUTER[1], 0]) wa_terrain_piece(wa_terr(WA_OUTER[2], WA_OUTER[3], WA_OUTER[4], 4091));")
+    L.append("        translate([WA_TILES[k][0], WA_TILES[k][1], WA_PLATEAU_Z]) wa_terrain_piece(wa_tile_terr(k));")
+    L.append("    translate([WA_MID[0], WA_MID[1], WA_PLATEAU_Z]) wa_terrain_piece(wa_terr(WA_MID[2], WA_MID[3], WA_MID[4], 4090));")
+    L.append("    translate([WA_OUTER[0], WA_OUTER[1], WA_PLATEAU_Z]) wa_terrain_piece(wa_terr(WA_OUTER[2], WA_OUTER[3], WA_OUTER[4], 4091));")
     L.append("}")
     OUT_SCAD.write_text("\n".join(L) + "\n", encoding="utf-8")
     print(f"layout -> {OUT_SCAD.relative_to(ROOT)}")

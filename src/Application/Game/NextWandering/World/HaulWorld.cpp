@@ -523,7 +523,7 @@ namespace NextWandering
         const float distance = dt * std::abs(speed);
         const bool powder = surface == ESurfaceType::DeepSnow;
         const bool crust = surface == ESurfaceType::ShallowSnow;
-        const bool dirt = surface == ESurfaceType::Gravel;
+        const bool dirt = surface == ESurfaceType::Gravel || surface == ESurfaceType::Mud;
         wear.Snow = std::clamp(wear.Snow + distance * (powder ? 0.024f : crust ? 0.009f : -0.0028f), 0.f, 1.f);
         wear.Dirt = std::clamp(wear.Dirt + distance * (dirt ? 0.029f : powder ? -0.007f : -0.001f), 0.f, 1.f);
         if (snowy != (wear.Snow >= 0.25f) || dirty != (wear.Dirt >= 0.25f))

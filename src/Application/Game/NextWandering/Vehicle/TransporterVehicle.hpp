@@ -9,6 +9,7 @@
 
 #include "Application/Game/NextWandering/Vehicle/TruckSetup.hpp"
 
+#include "Application/Game/NextWandering/World/RutField.hpp"
 #include <array>
 #include <cstdint>
 #include <string>
@@ -112,7 +113,7 @@ namespace NextWandering
         }
         float PayloadKg() const { return payload_.Kg; }
         float MassKg() const { return setup_.Tare(config_.MassKg) + payload_.Kg; }
-        glm::vec3 LoadCenter() const { return payload_.Center(setup_.Tare(config_.MassKg), config_.CenterOfMassOffset); }
+        glm::vec3 LoadCenter() const { return payload_.Center(setup_.Tare(config_.MassKg), setup_.EmptyCenter(config_.CenterOfMassOffset)); }
         glm::vec3 BodyAcceleration() const { return glm::conjugate(bodyRot_) * transfer_.Accel; }
         bool Overturned() const { return (bodyRot_ * glm::vec3(0, 1, 0)).y < 0.38f; }
         float CargoLoad() const { return cargoLoad_; }
@@ -139,6 +140,9 @@ namespace NextWandering
         }
         float ForwardSpeedMs() const { return forwardSpeed_; }
         float SpeedKmh() const { return std::abs(forwardSpeed_) * 3.6f; }
+        void ClearRuts() { ruts_ = {}; }
+        float RutDepth() const { return rutDepth_; }
+        const auto& WheelRuts() const { return wheelRuts_; }
         float CurrentSteer() const { return currentSteer_; }
         float Throttle() const { return std::abs(currentThrottle_); }
         float Rpm() const { return telemetry_.rpm; }
@@ -201,6 +205,9 @@ namespace NextWandering
         ESurfaceType dominantSurface_ = ESurfaceType::PackedRoad;
         std::array<ESurfaceType, kWheelCount> wheelSurfaces_{};
         std::array<float, kWheelCount> wheelSlips_{};
+        FRutField ruts_;
+        float rutDepth_ = 0.f;
+        std::array<float, kWheelCount> wheelRuts_{};
         std::array<float, kWheelCount> wheelSinks_{};
         std::array<bool, kWheelCount> wheelContacts_{};
     };

@@ -67,6 +67,7 @@ namespace NextWandering::Ui
             switch (surface)
             {
             case ESurfaceType::DeepSnow: return IM_COL32(150, 200, 235, 255);
+            case ESurfaceType::Mud: return IM_COL32(190, 123, 72, 255);
             case ESurfaceType::Gravel: return IM_COL32(196, 163, 112, 255);
             case ESurfaceType::BareIce: return IM_COL32(101, 215, 235, 255);
             case ESurfaceType::BlackIce: return IM_COL32(168, 150, 255, 255);
@@ -850,11 +851,17 @@ namespace NextWandering::Ui
         // Controls reference hint, quiet.
         const char* helpKey = "Esc";
         const char* helpText = s.CanPause ? "暂停" : "操作说明";
-        const float hw = KeyHintWidth(helpKey, helpText);
+        const bool cabHint = driving && !northSample;
+        const float hw = KeyHintWidth(helpKey, helpText) + (cabHint ? Px(18.0f) + KeyHintWidth("E", "下车") : 0.0f);
         const ImVec2 h0(vp->Pos.x + (vp->Size.x - hw) * 0.5f, vp->Pos.y + vp->Size.y - Px(kMargin) - Px(24.0f));
         Plate(dl, ImVec2(h0.x - Px(6.0f), h0.y - Px(5.0f)), ImVec2(h0.x + hw + Px(10.0f), h0.y + Px(29.0f)), 1.0f,
               FPlateStyle{.Chamfer = 6.0f});
         KeyHint(dl, h0, helpKey, helpText, 0.9f, Col::TextDim);
+        if (cabHint)
+        {
+            KeyHint(dl, ImVec2(h0.x + KeyHintWidth(helpKey, helpText) + Px(18.0f), h0.y),
+                    "E", "下车", 0.9f, Col::TextDim);
+        }
     }
 
     void DrawControlsOverlay(ImDrawList* dl, const ImGuiViewport* vp, const FHudSnapshot& s, float alpha)
@@ -870,15 +877,15 @@ namespace NextWandering::Ui
             groups = {
                 {"驾驶", {{"W / S", "油门 / 刹车"}, {"A / D", "转向"}, {"Space", "手刹"}, {"C", "切换视角"}, {"右键拖动", "环视"}, {"滚轮", "相机距离"}, {"R", "原地扶正"}}},
                 {"分动箱", {{"1 / 2 / 3", "低速 L / 自动 A / 高速 H"}, {"4 / 5", "倒挡 R / 空挡 N"}, {"Up / Down", "升挡 / 降挡"}, {"Q", "全轮驱动 AWD"}, {"X", "差速锁（L / R 挡）"}}},
-                {"绞盘", {{"F", "挂钩，按住绞收"}, {"V", "换挂点"}, {"G", "脱钩"}, {"R", "附近扶正保货"}, {"Z", "后视镜"}}},
-                {"运输", {{"T", "装货 / 卸货 / 退回"}, {"J", "切换追踪的合同"}, {"M", "轨道全图"}, {"B", "呼叫救援回车库"}, {"E", "下车"}, {"Tab", "返回长镜头"}}},
+                {"绞盘", {{"F", "挂钩，按住绞收"}, {"V", "换挂点"}, {"G", "脱钩"}, {"P", "车队救援"}, {"R", "轻度扶正"}, {"Z", "后视镜"}}},
+                {"运输", {{"T", "装货 / 卸货 / 退回"}, {"J", "切换追踪的合同"}, {"M", "轨道全图"}, {"B", "呼叫救援回车库"}, {"E", "下车"}, {"F8", "返回长镜头"}}},
             };
         }
         else
         {
             groups = {
                 {"步行", {{"W A S D", "移动（默认慢跑）"}, {"Ctrl", "慢走"}, {"Shift", "冲刺"}, {"Space", "跳跃"}, {"右键拖动", "环视"}, {"滚轮", "相机距离"}}},
-                {"运输", {{"E", "登上附近的运载车"}, {"J", "切换追踪的合同"}, {"M", "轨道全图"}, {"Tab", "返回长镜头"}}},
+                {"运输", {{"E", "登上附近的运载车"}, {"J", "切换追踪的合同"}, {"M", "轨道全图"}, {"F8", "返回长镜头"}}},
             };
         }
         dl->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y), Alpha(IM_COL32(4, 6, 10, 150), alpha));

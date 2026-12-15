@@ -48,6 +48,12 @@ namespace NextWandering
         bool Light() const { return Chassis == EChassis::Light; }
         bool Service() const { return Module != EModule::None; }
         bool Repair() const { return Module == EModule::Repair; }
+        glm::vec3 EmptyCenter(glm::vec3 heavy) const
+        {
+            // All chassis use the same 1.45 m body origin, even the smaller scout.
+            heavy.y -= Scout() ? 0.53f : Light() ? 0.13f : 0.f;
+            return heavy;
+        }
         float Tare(float heavyKg) const { return Scout() ? 3600.f : Light() ? 10800.f : std::max(4000.f, heavyKg); }
         int Wheels() const { return Scout() ? 4 : Light() ? 6 : 8; }
         const char* ModuleId() const { return Repair() ? "repair" : Service() ? "tank" : "none"; }
@@ -69,6 +75,8 @@ namespace NextWandering
 
         float Grip(ESurfaceType surface) const
         {
+            if (surface == ESurfaceType::Mud)
+                return Tire == ETire::Snow ? 1.26f : Tire == ETire::Studded ? 0.79f : 1.f;
             if (surface == ESurfaceType::Gravel)
                 return Tire == ETire::Snow ? 1.09f : Tire == ETire::Studded ? 0.95f : 1.f;
             if (surface == ESurfaceType::BareIce)
@@ -92,7 +100,7 @@ namespace NextWandering
             auto spec = FSurfaceQuery::ParamsFor(surface);
             spec.LongitudinalFriction *= Grip(surface);
             spec.LateralFriction *= Grip(surface);
-            if (surface == ESurfaceType::DeepSnow)
+            if (surface == ESurfaceType::DeepSnow || surface == ESurfaceType::Mud)
             {
                 const float sink = Tire == ETire::Snow ? 0.56f : Tire == ETire::Studded ? 1.18f : 1.0f;
                 spec.ViscousDragPerWheel *= sink;

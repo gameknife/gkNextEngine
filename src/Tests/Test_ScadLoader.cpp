@@ -2344,6 +2344,27 @@ TEST_CASE("Scene and rig meshes carry baked occlusion and macro variation", "[Un
 }
 } // namespace ScadSculptTest
 
+TEST_CASE("SCAD decal detail scales keep distinct material buckets", "[Unit][Scad][ProceduralTexture]")
+{
+    const auto scene = ScadSculptTest::EvalScene(R"(
+module apron() {
+    for (n=[0,8,16])
+        gk_texture("tiles", scale=16, decal_repeat=n)
+            gk_material([1,0.6,0.1]) translate([n,0,0]) cube([1,1,1]);
+}
+apron();
+)");
+    REQUIRE(scene.warningCount == 0);
+    REQUIRE(scene.roots.size() == 1);
+    std::vector<float> repeats;
+    for (const auto& mesh : scene.roots.front().meshes)
+    {
+        repeats.push_back(mesh.material.decalRepeat);
+    }
+    std::sort(repeats.begin(), repeats.end());
+    CHECK(repeats == std::vector<float>{0, 8, 16});
+}
+
 TEST_CASE("Cylindrical prints wrap seamlessly in their SCAD projection frame", "[Unit][Scad][ProceduralTexture]")
 {
     const auto scene = ScadSculptTest::EvalScene(R"(

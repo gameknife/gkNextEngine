@@ -45,6 +45,8 @@ namespace NextWandering
         // Cycle active body hook point (front / rear / left / right) and refresh best candidate.
         void CycleHook(const FTransporterVehicle& vehicle);
         // Attach to best in-range anchor (returns false if none within range).
+        void AttachSupport(const FTransporterVehicle& vehicle, glm::vec3 anchor, const std::string& code);
+        bool HasSupport() const { return attached_ && support_; }
         bool TryAttach(const FTransporterVehicle& vehicle, std::string* outStatus = nullptr);
         void Detach();
 
@@ -77,6 +79,9 @@ namespace NextWandering
         float maxRange_ = 32.0f;
 
         int hookIndex_ = 0;
+        bool support_ = false;
+        bool righting_ = false;
+        float previousTilt_ = 0.f;
         bool attached_ = false;
         bool reeling_ = false;
         int attachedAnchorIdx_ = -1;

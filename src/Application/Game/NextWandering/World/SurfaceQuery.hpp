@@ -24,6 +24,7 @@ namespace NextWandering
         DeepSnow = 3,
         Gravel,
         BareIce,
+        Mud,
         Count,
     };
 

@@ -28,7 +28,7 @@ namespace NextWandering
         {
             return ESurfaceType::BlackIce;
         }
-        // Frozen channels stay DeepSnow even where a road fords them.
+        // Frozen channels remain snow. Mud forms only on the loose banks.
         if ((surfaceFlags & Runtime::TerrainComponent::kFlagWater) != 0 || biomeId == kBiomeBed)
         {
             return ESurfaceType::DeepSnow;
@@ -59,6 +59,8 @@ namespace NextWandering
             return {ESurfaceType::PackedRoad, "packed_road", "压实冻土路", 1.20f, 1.25f, 35.0f, 0.0f, 1.0f};
         case ESurfaceType::BlackIce:
             return {ESurfaceType::BlackIce, "black_ice", "冻结黑冰", 0.30f, 0.22f, 30.0f, 0.0f, 1.25f};
+        case ESurfaceType::Mud:
+            return {surface, "mud", "融水泥滩", 0.40f, 0.48f, 3550.f, 0.24f, 1.68f};
         case ESurfaceType::Gravel:
             return {surface, "gravel", "冰碛砾石", 0.92f, 0.81f, 345.f, 0.022f, 1.14f};
         case ESurfaceType::BareIce:
@@ -78,7 +80,16 @@ namespace NextWandering
 
     ESurfaceType FSurfaceQuery::SampleTerrain(const Runtime::TerrainComponent& terrain, float worldX, float worldZ)
     {
-        return ClassifyTerrain(terrain.SurfaceFlags(worldX, worldZ), terrain.BiomeId(worldX, worldZ), false);
+        const auto surface = ClassifyTerrain(terrain.SurfaceFlags(worldX, worldZ), terrain.BiomeId(worldX, worldZ), false);
+        if (surface != ESurfaceType::Gravel) return surface;
+        // The thaw band is the strip of loose moraine bordering snow-filled meltwater channels.
+        for (const auto delta : {glm::vec2(12,0), glm::vec2(-12,0), glm::vec2(0,12), glm::vec2(0,-12)})
+        {
+            const float x = worldX + delta.x, z = worldZ + delta.y;
+            if (terrain.ContainsWorld(x, z) && ClassifyTerrain(terrain.SurfaceFlags(x,z), terrain.BiomeId(x,z), false) == ESurfaceType::DeepSnow)
+                return ESurfaceType::Mud;
+        }
+        return surface;
     }
 
     ESurfaceType FSurfaceQuery::SampleWheel(const std::vector<Runtime::TerrainComponent*>& terrains,

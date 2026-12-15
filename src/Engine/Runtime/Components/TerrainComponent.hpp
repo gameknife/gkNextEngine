@@ -38,7 +38,7 @@ namespace Runtime
             // Per cell, row-major.
             std::vector<uint8_t> diagFlip; // 1 => cell splits along b-d
             std::vector<uint8_t> biome;
-            std::vector<uint8_t> flags; // kFlagWater / kFlagRoad / kFlagPad
+            std::vector<uint8_t> flags; // kFlagWater / kFlagRoad / kFlagPad / kFlagLooseSnow
             std::vector<double> waterLevel;
 
             glm::dmat4 localToWorld{1.0};
@@ -52,6 +52,7 @@ namespace Runtime
         static constexpr uint8_t kFlagWater = 1u << 0;
         static constexpr uint8_t kFlagRoad = 1u << 1;
         static constexpr uint8_t kFlagPad = 1u << 2;
+        static constexpr uint8_t kFlagLooseSnow = 1u << 3; // Visual wheel displacement, independent of grip.
 
         TerrainComponent() = default;
 

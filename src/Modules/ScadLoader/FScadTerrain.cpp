@@ -534,15 +534,9 @@ namespace Assets::Scad
                 return false;
             }
 
-            bool OnPad(const glm::dvec2& p) const
-            {
-                int surface = -1;
-                return PadSurfaceAt(p, surface);
-            }
-
             // Rendered surface of the pad that owns p: the last pad covering it
             // wins, matching the height order. outSurface < 0 means grey paving.
-            bool PadSurfaceAt(const glm::dvec2& p, int& outSurface) const
+            bool PadSurfaceAt(const glm::dvec2& p, int& outSurface, bool* looseSnow = nullptr) const
             {
                 for (auto it = compiled_.rbegin(); it != compiled_.rend(); ++it)
                 {
@@ -553,6 +547,7 @@ namespace Assets::Scad
                     if (std::abs(local.x) <= f.size.x * 0.5 && std::abs(local.y) <= f.size.y * 0.5)
                     {
                         outSurface = f.biome;
+                        if (looseSnow) *looseSnow = f.looseSnow;
                         return true;
                     }
                 }
@@ -560,7 +555,7 @@ namespace Assets::Scad
             }
 
             // Land cover painted over natural ground; the last polygon wins.
-            int PaintAt(const glm::dvec2& p) const
+            int PaintAt(const glm::dvec2& p, bool& snowBed) const
             {
                 for (auto it = compiled_.rbegin(); it != compiled_.rend(); ++it)
                 {
@@ -577,6 +572,7 @@ namespace Assets::Scad
                         }
                     }
                     if (!inside) continue;
+                    snowBed = f.snowBed;
                     if (f.stripeBiome >= 0 && f.stripePeriod > 0.0)
                     {
                         const double a = f.stripeAngle * kDeg2Rad;
@@ -654,6 +650,7 @@ namespace Assets::Scad
                 case FTerrainFeature::EType::Ridge:
                 case FTerrainFeature::EType::River:
                 case FTerrainFeature::EType::Road:
+                case FTerrainFeature::EType::RoadOverlay:
                 {
                     c.pts = ChaikinRefine(f.pts, 2);
                     glm::dvec2 lo(1e30), hi(-1e30);
@@ -881,6 +878,7 @@ namespace Assets::Scad
                     }
                     return;
                 }
+                case FTerrainFeature::EType::RoadOverlay:
                 case FTerrainFeature::EType::Paint:
                     return; // surface only
                 }
@@ -1392,12 +1390,17 @@ namespace Assets::Scad
                     if (!f.dry) outWarnings.push_back("river option '" + fv.vec[4].str + "' unknown (expected \"dry\")");
                 }
             }
-            else if (kind == "road")
+            else if (kind == "road" || kind == "road_overlay")
             {
-                f.type = FTerrainFeature::EType::Road;
+                f.type = kind == "road" ? FTerrainFeature::EType::Road : FTerrainFeature::EType::RoadOverlay;
                 ok = fv.vec.size() >= 3 && ReadPoints(fv.vec[1], f.pts);
                 f.width = num(2, 0.0);
                 ok = ok && f.width > 0.0;
+                if (fv.vec.size() > 3 && fv.vec[3].IsVec())
+                {
+                    for (const Value& alert : fv.vec[3].vec)
+                        if (alert.IsNumber()) f.roadAlerts.push_back(alert.num);
+                }
             }
             else if (kind == "pad")
             {
@@ -1411,6 +1414,11 @@ namespace Assets::Scad
                 {
                     if (fv.vec[i].type == Value::Type::Str)
                     {
+                        if (fv.vec[i].str == "loose_snow")
+                        {
+                            f.looseSnow = true;
+                            continue;
+                        }
                         f.biome = PaintableBiome(fv.vec[i].str);
                         if (f.biome < 0) outWarnings.push_back("pad surface '" + fv.vec[i].str + "' unknown (using pad)");
                     }
@@ -1433,6 +1441,8 @@ namespace Assets::Scad
                         outWarnings.push_back("paint biome '" + fv.vec[2].str + "' unknown; skipped");
                         continue;
                     }
+                    f.snowBed = f.biome == static_cast<int>(ETerrainBiome::Road) && fv.vec.size() >= 4 &&
+                                fv.vec[3].type == Value::Type::Str && fv.vec[3].str == "snow_bed";
                     // Optional ["alt", period, angleDeg]: parallel bands.
                     if (fv.vec.size() >= 4 && fv.vec[3].type == Value::Type::Vec && fv.vec[3].vec.size() >= 2 &&
                         fv.vec[3].vec[0].type == Value::Type::Str)
@@ -1573,6 +1583,13 @@ namespace Assets::Scad
             AppendKeyNumber(key, f.width);
             AppendKeyNumber(key, f.rugged);
             // Appended only when set, so existing TERR literals keep their keys.
+            for (double alert : f.roadAlerts)
+            {
+                key += 'a';
+                AppendKeyNumber(key, alert);
+            }
+            if (f.looseSnow) key += 'l';
+            if (f.snowBed) key += 's';
             if (f.dry)
             {
                 key += 'd';
@@ -1728,7 +1745,13 @@ namespace Assets::Scad
                     data->cellWater[cell] = level;
                 }
                 if (field.OnRoad(center)) flags |= FTerrainData::kFlagRoad;
-                if (field.OnPad(center)) flags |= FTerrainData::kFlagPad;
+                int padSurface = -1;
+                bool looseSnow = false;
+                if (field.PadSurfaceAt(center, padSurface, &looseSnow))
+                {
+                    flags |= FTerrainData::kFlagPad;
+                    if (looseSnow) flags |= FTerrainData::kFlagLooseSnow;
+                }
                 data->cellFlags[cell] = flags;
             }
         }
@@ -1775,7 +1798,7 @@ namespace Assets::Scad
         // road claims keeps this as its "natural" biome, so the detailed look
         // can show grass under a smooth road ribbon instead of a staircase.
         auto naturalFace = [&](int i, int j, const glm::dvec3& a, const glm::dvec3& b,
-                               const glm::dvec3& c) -> ETerrainBiome
+                               const glm::dvec3& c, bool& snowBed) -> ETerrainBiome
         {
             const size_t cell = static_cast<size_t>(j) * cx + i;
             const uint8_t flags = data->cellFlags[cell];
@@ -1803,7 +1826,7 @@ namespace Assets::Scad
             }
             if (snowEligible && centroid.z > snowLine) return ETerrainBiome::Snow;
 
-            const int painted = field.PaintAt(centroidXY);
+            const int painted = field.PaintAt(centroidXY, snowBed);
             if (painted >= 0) return static_cast<ETerrainBiome>(painted);
 
             double waterLevel = 0.0;
@@ -1820,7 +1843,14 @@ namespace Assets::Scad
         auto classifyFace = [&](int i, int j, const glm::dvec3& a, const glm::dvec3& b,
                                 const glm::dvec3& c, ETerrainBiome& outNatural) -> ETerrainBiome
         {
-            outNatural = naturalFace(i, j, a, b, c);
+            bool snowBed = false;
+            outNatural = naturalFace(i, j, a, b, c, snowBed);
+            if (snowBed)
+            {
+                // Keep road classification and cell queries, only change the detailed substrate.
+                outNatural = ETerrainBiome::Snow;
+                return ETerrainBiome::Road;
+            }
             if (outNatural == ETerrainBiome::Bed) return ETerrainBiome::Bed;
             // Road and pad masks are sampled per face, like the natural
             // biomes.  Using the cell-center flags here made both
@@ -2003,7 +2033,7 @@ namespace Assets::Scad
             // per-corner lift interpolated across it.
             const auto drape = [&](FTerrainData::ColoredTris& out, const glm::dvec2& p0, const glm::dvec2& p1,
                                    const glm::dvec2& p2, double l0, double l1, double l2,
-                                   const glm::dvec2& uv0, const glm::dvec2& uv1, const glm::dvec2& uv2)
+                                   const glm::dvec3& uv0, const glm::dvec3& uv1, const glm::dvec3& uv2)
             {
                 const double minX = std::min({p0.x, p1.x, p2.x});
                 const double maxX = std::max({p0.x, p1.x, p2.x});
@@ -2028,7 +2058,7 @@ namespace Assets::Scad
                 const auto append = [&](const glm::dvec3& point)
                 {
                     out.tris.push_back(point);
-                    if (out.materialName != "terrain_road_snow") return;
+                    if (out.materialName != "terrain_road_snow" && out.materialName != "terrain_road_approach") return;
                     const glm::dvec2 d = glm::dvec2(point) - p0;
                     const double w1 = cross2(d, p2 - p0) / ribbonArea;
                     const double w2 = cross2(p1 - p0, d) / ribbonArea;
@@ -2106,12 +2136,14 @@ namespace Assets::Scad
             size_t roadIndex = 0;
             for (const FCompiledFeature& road : field.Features())
             {
-                if (road.src->type != FTerrainFeature::EType::Road || road.pts.size() < 2) continue;
+                const bool overlay = road.src->type == FTerrainFeature::EType::RoadOverlay;
+                if ((!overlay && road.src->type != FTerrainFeature::EType::Road) || road.pts.size() < 2) continue;
                 const double half = road.src->width * 0.5;
                 const ESurface surface = road.src->width >= 5.5 && !pal.unpavedRoads ? ESurface::Asphalt
                                        : road.src->width >= 3.6 ? ESurface::Gravel : ESurface::Track;
                 std::vector<FLayer> layers;
-                layers.push_back({"terrain_road_verge", verge, 1.12, surface == ESurface::Asphalt ? 0.08 : 0.16, 0.02});
+                if (!overlay)
+                    layers.push_back({"terrain_road_verge", verge, 1.12, surface == ESurface::Asphalt ? 0.08 : 0.16, 0.02});
                 if (surface == ESurface::Asphalt) layers.push_back({"terrain_road_asphalt", asphalt, 0.94, 0.03, 0.05});
                 if (surface == ESurface::Gravel)
                     layers.push_back({pal.roadColorTracks ? "terrain_road_snow" : "terrain_road_gravel", gravel, 0.90, 0.10, 0.04});
@@ -2172,9 +2204,24 @@ namespace Assets::Scad
                 for (size_t layerIndex = 0; layerIndex < layers.size(); ++layerIndex)
                 {
                     const FLayer& layer = layers[layerIndex];
-                    FTerrainData::ColoredTris& out = ribbons[layer.name];
-                    out.color = layer.color;
-                    out.materialName = layer.name;
+                    auto& regular = ribbons[layer.name];
+                    regular.color = layer.color;
+                    regular.materialName = layer.name;
+                    std::vector<double> alerts;
+                    FTerrainData::ColoredTris* approach = nullptr;
+                    if (regular.materialName == "terrain_road_snow" && !road.src->roadAlerts.empty())
+                    {
+                        // Switch prints in the quiet margins of the 12 m repeat to keep dash phase.
+                        for (double offset : road.src->roadAlerts)
+                        {
+                            const double s = offset < 0 ? travelled + offset : offset;
+                            const double centre = std::round(s / 12.0) * 12.0;
+                            if (centre >= 6 && centre <= travelled - 6) alerts.push_back(centre);
+                        }
+                        approach = &ribbons["terrain_road_approach"];
+                        approach->materialName = "terrain_road_approach";
+                        approach->color = layer.color;
+                    }
                     const uint64_t seedL = HashMix(ribbonSeed + roadIndex * 131 + layerIndex * 17);
                     const uint64_t seedR = HashMix(seedL ^ 0xA5A5A5ULL);
                     // Cross-section, right edge to left: buried edge, full lift
@@ -2183,15 +2230,16 @@ namespace Assets::Scad
                     const double lifts[4] = {bury, layer.lift, layer.lift, bury};
                     bool havePrevious = false;
                     glm::dvec2 previous[4];
-                    glm::dvec2 previousUv[4];
+                    glm::dvec3 previousUv[4];
                     for (const FSample& sample : samples)
                     {
                         const glm::dvec2 n(-sample.t.y, sample.t.x); // left
                         const double radius = half * layer.halfScale;
                         const double taper = std::sqrt(std::max(0.0, 1.0 - sample.cap * sample.cap));
                         const glm::dvec2 centre = sample.p + sample.t * (sample.cap * radius);
-                        const double hl = radius * taper * (1.0 + layer.wobble * ValueNoise(seedL, sample.s / 9.0, 0.5));
-                        const double hr = radius * taper * (1.0 + layer.wobble * ValueNoise(seedR, sample.s / 9.0, 0.5));
+                        const double wobble = overlay ? 0.0 : layer.wobble;
+                        const double hl = radius * taper * (1.0 + wobble * ValueNoise(seedL, sample.s / 9.0, 0.5));
+                        const double hr = radius * taper * (1.0 + wobble * ValueNoise(seedR, sample.s / 9.0, 0.5));
                         const glm::dvec2 left = centre + n * hl;
                         const glm::dvec2 right = centre - n * hr;
                         // Water breaks the strip: a bridge carries the road there.
@@ -2203,9 +2251,17 @@ namespace Assets::Scad
                         const double inset = std::min(0.3, 0.3 * std::min(hl, hr));
                         const glm::dvec2 current[4] = {right, right + n * inset, left - n * inset, left};
                         const double along = sample.s + sample.cap * radius;
-                        const glm::dvec2 uv[4] = {{-hr, along}, {inset - hr, along}, {hl - inset, along}, {hl, along}};
+                        // Interpolate a signed cross-section coordinate through the clipping.
+                        // Unlike the metric print, the snow must reach both irregular edges.
+                        const double inner = 1.0 - 2.0 * inset / (hl + hr);
+                        const glm::dvec3 uv[4] = {{-hr, along, -1}, {inset - hr, along, -inner},
+                                                 {hl - inset, along, inner}, {hl, along, 1}};
                         if (havePrevious)
                         {
+                            const double at = (previousUv[0].y + along) * 0.5;
+                            const bool alert = std::any_of(alerts.begin(), alerts.end(),
+                                [at](double centre) { return std::abs(at - centre) < 6.0; });
+                            auto& out = alert ? *approach : regular;
                             // Counter-clockwise from above.
                             for (int k = 0; k < 3; ++k)
                             {

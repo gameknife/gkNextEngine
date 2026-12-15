@@ -19,10 +19,11 @@
     { "type": "assert", "query": "game.tracked", "op": "eq", "value": "first_flint" },
 
     { "type": "log", "message": "2. Board the lead CN171: it leaves the yard with a hopper of bulk flint" },
-    { "type": "key", "code": "TAB" },
+    { "type": "key", "code": "F8" },
     { "type": "wait-frames", "n": 55 },
     { "type": "assert", "query": "game.nearTransporter", "op": "eq", "value": true },
     { "type": "key", "code": "e" },
+    {"type":"wait-until","query":"game.mode","op":"eq","value":"drive","timeoutMs":15000,"fatal":true},
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "drive" },
     { "type": "assert", "query": "game.bayCargo", "op": "contains", "value": "flint_bulk" },
     { "type": "assert", "query": "game.bayUsed", "op": "eq", "value": 4 },
@@ -175,7 +176,7 @@
     { "type": "key", "code": "w", "action": "up" },
 
     { "type": "log", "message": "11. Back to the film; frame the restored pylon and the new bridge from above" },
-    { "type": "key", "code": "TAB" },
+    { "type": "key", "code": "F8" },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },
     { "type": "cvar", "name": "nw.debugWarp", "set": "pylon_e2" },
     { "type": "wait-until", "query": "game.mode", "op": "eq", "value": "freecam" },

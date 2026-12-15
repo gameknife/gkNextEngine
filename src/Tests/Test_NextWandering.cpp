@@ -1,6 +1,7 @@
 #include <catch2/catch_all.hpp>
 
 #include "Application/Game/NextWandering/NextWanderingConfig.hpp"
+#include "Application/Game/NextWandering/Player/SuitDynamics.hpp"
 #include "Application/Game/NextWandering/Shot/CameraRail.hpp"
 #include "Application/Game/NextWandering/Shot/CameraShake.hpp"
 #include "Application/Game/NextWandering/Shot/OrbitalMap.hpp"
@@ -1281,6 +1282,229 @@ namespace
     }
 }
 
+TEST_CASE("NextWandering palms face inward and gaze tracks the camera forward axis", "[Unit][NextWandering][ScadRig]")
+{
+    Assets::FRigAsset asset;
+    std::string error;
+    REQUIRE(Assets::FScadRigLoader::LoadRig("assets/scad/characters/we_suit.scad", Assets::ScadRigLoadOptions{},
+                                           asset, error));
+    NextWandering::FSuitDynamics dynamics;
+    REQUIRE(dynamics.Bind(asset));
+    const int left = asset.FindBone("bone_hand_l");
+    const int right = asset.FindBone("bone_hand_r");
+    REQUIRE(std::min(left, right) >= 0);
+    const glm::vec3 forward(0, 0, 1);
+    for (const auto& clip : asset.clips)
+    {
+        CAPTURE(clip.name);
+        float inward = 1.0f;
+        for (int i = 0; i <= 32; ++i)
+        {
+            const auto pose = SampleSuitClip(asset, clip, clip.duration * i / 32);
+            // Palm normal in the forearm frame, before shoulder and elbow swing.
+            inward = std::min({inward, -(pose.bones[left].r * forward).x, (pose.bones[right].r * forward).x});
+        }
+        CHECK(inward > 0.95f);
+    }
+
+    NextGameplay::FRigPose pose;
+    std::vector<glm::mat4> transforms;
+    const auto look = [&](const glm::vec3& direction, int frames)
+    {
+        for (int i = 0; i < frames; ++i)
+        {
+            pose.Reset(asset.bones.size());
+            NextGameplay::ComputeRigComponentTransforms(asset, pose, transforms);
+            dynamics.LookAt(asset, pose, transforms, 1.0f / 60, direction, 1.0f);
+            dynamics.Update(asset, pose, transforms, 1.0f / 60, 0.0f, glm::vec3(0));
+        }
+    };
+    const auto facing = [&](const char* name)
+    {
+        return NextGameplay::RigBoneRotation(transforms, asset.FindBone(name)) * forward;
+    };
+    look({1, 0, 1}, 1);
+    CHECK(facing("bone_head").x < 0.07f);
+    look({1, 0, 1}, 90);
+    CHECK(glm::dot(facing("bone_head"), glm::normalize(glm::vec3(1, 0, 1))) > 0.999f);
+    CHECK(facing("bone_helmet").x > facing("bone_yoke").x);
+    CHECK(facing("bone_yoke").x > 0.1f);
+    look({-1, -2, 0}, 90);
+    const glm::vec3 side = facing("bone_head");
+    CHECK(std::atan2(side.x, side.z) == Catch::Approx(glm::radians(-65.0f)).margin(0.005f));
+    CHECK(side.y == Catch::Approx(-std::sin(glm::radians(22.0f))).margin(0.005f));
+    look({0, 0, -1}, 90);
+    CHECK(facing("bone_head").z > 0.999f);
+    CHECK(facing("bone_helmet").z > 0.999f);
+}
+
+TEST_CASE("NextWandering cab access clears each sill and returns to ground", "[Unit][NextWandering][ScadRig]")
+{
+    Assets::FRigAsset asset;
+    std::string error;
+    REQUIRE(Assets::FScadRigLoader::LoadRig("assets/scad/characters/we_suit.scad", Assets::ScadRigLoadOptions{},
+                                           asset, error));
+    const int left = asset.FindBone("bone_foot_l");
+    const int right = asset.FindBone("bone_foot_r");
+    REQUIRE(std::min(left, right) >= 0);
+    std::vector<glm::mat4> transforms;
+    const std::array<std::pair<const char*, float>, 3> cabs = {{{"", 1.97f}, {"_light", 1.72f}, {"_scout", 0.96f}}};
+    for (const auto& [suffix, sill] : cabs)
+    {
+        for (const bool boarding : {true, false})
+        {
+            const std::string name = std::string(boarding ? "board" : "exit") + suffix;
+            CAPTURE(name);
+            const auto* clip = asset.FindClip(name);
+            REQUIRE(clip != nullptr);
+            CHECK_FALSE(clip->loop);
+            CHECK(clip->duration > 1.5f);
+            for (const bool end : {false, true})
+            {
+                const float height = end == boarding ? sill : 0.0f;
+                const auto pose = SampleSuitClip(asset, *clip, end ? clip->duration : 0.0f);
+                NextGameplay::ComputeRigComponentTransforms(asset, pose, transforms);
+                CHECK(std::abs(SuitSoleHeight(transforms, left) - height) < 0.02f);
+                CHECK(std::abs(SuitSoleHeight(transforms, right) - height) < 0.02f);
+            }
+        }
+    }
+}
+
+TEST_CASE("NextWandering gloves counter the boots on the same stride", "[Unit][NextWandering][ScadRig]")
+{
+    Assets::FRigAsset asset;
+    std::string error;
+    REQUIRE(Assets::FScadRigLoader::LoadRig("assets/scad/characters/we_suit.scad", Assets::ScadRigLoadOptions{},
+                                           asset, error));
+    const int handL = asset.FindBone("bone_hand_l");
+    const int handR = asset.FindBone("bone_hand_r");
+    const int footL = asset.FindBone("bone_foot_l");
+    const int footR = asset.FindBone("bone_foot_r");
+    REQUIRE(std::min({handL, handR, footL, footR}) >= 0);
+
+    // Compare opposing pairs in component space. Pair differences cancel
+    // common translation and the twice-per-stride vertical loading motion.
+    constexpr int samples = 128;
+    std::vector<glm::mat4> transforms;
+    for (const char* gait : {"walk", "run", "sprint"})
+    {
+        for (const char* direction : {"_f", "_b", "_l", "_r"})
+        {
+            const std::string name = std::string(gait) + direction;
+            CAPTURE(name);
+            const auto* clip = asset.FindClip(name);
+            REQUIRE(clip != nullptr);
+            const bool lateral = direction[1] == 'l' || direction[1] == 'r';
+            const float sign = direction[1] == 'r' ? -1.0f : 1.0f;
+            std::array<float, samples> hands{}, feet{};
+            float handMean = 0, footMean = 0;
+            for (int i = 0; i < samples; ++i)
+            {
+                auto pose = SampleSuitClip(asset, *clip, clip->duration * i / samples);
+                NextGameplay::ComputeRigComponentTransforms(asset, pose, transforms);
+                hands[i] = transforms[handR][3].z - transforms[handL][3].z;
+                const auto stride = transforms[footL][3] - transforms[footR][3];
+                feet[i] = lateral ? sign * stride.x : stride.z;
+                handMean += hands[i] / samples;
+                footMean += feet[i] / samples;
+            }
+            float hh = 0, ff = 0, hf = 0;
+            int crossings = 0;
+            for (int i = 0; i < samples; ++i)
+            {
+                const float h = hands[i] - handMean;
+                const float f = feet[i] - footMean;
+                hh += h * h;
+                ff += f * f;
+                hf += h * f;
+                crossings += (h > 0) != (hands[(i + 1) % samples] > handMean);
+            }
+            const float correlation = hf / std::sqrt(std::max(hh * ff, 1.0e-8f));
+            CHECK(crossings == 2);
+            CHECK(correlation > 0.98f);
+            for (float polarity : {-1.0f, 1.0f})
+            {
+                const auto less = [polarity](float a, float b) { return polarity * a < polarity * b; };
+                const auto h = std::max_element(hands.begin(), hands.end(), less) - hands.begin();
+                const auto f = std::max_element(feet.begin(), feet.end(), less) - feet.begin();
+                const int offset = static_cast<int>(std::abs(h - f));
+                CHECK(std::min(offset, samples - offset) <= samples / 32);
+            }
+        }
+    }
+}
+
+TEST_CASE("NextWandering suit spine and equipment follow the harness", "[Unit][NextWandering][ScadRig]")
+{
+    Assets::FRigAsset asset;
+    std::string error;
+    REQUIRE(Assets::FScadRigLoader::LoadRig("assets/scad/characters/we_suit.scad", Assets::ScadRigLoadOptions{},
+                                           asset, error));
+    NextWandering::FSuitDynamics dynamics;
+    REQUIRE(dynamics.Bind(asset));
+    const int lumbar = asset.FindBone("bone_torso");
+    const int chest = asset.FindBone("bone_chest");
+    const int yoke = asset.FindBone("bone_yoke");
+    const int pack = asset.FindBone("bone_pack");
+    const int foot = asset.FindBone("bone_foot_l");
+    REQUIRE(foot >= 0);
+    CHECK(asset.bones[chest].parent == lumbar);
+    CHECK(asset.bones[yoke].parent == chest);
+    CHECK(asset.bones[pack].parent == chest);
+
+    NextGameplay::FRigPose rest;
+    rest.Reset(asset.bones.size());
+    std::vector<glm::mat4> bind, transforms;
+    NextGameplay::ComputeRigComponentTransforms(asset, rest, bind);
+    float referencePeak = 0.0f;
+    for (int fps : {30, 60, 120})
+    {
+        CAPTURE(fps);
+        dynamics.Reset();
+        float peak = 0.0f;
+        float gap = 0.0f;
+        const float dt = 1.0f / fps;
+        const glm::quat bend = glm::angleAxis(0.24f, glm::vec3(1, 0, 0));
+        for (int i = 0; i <= 2 * fps; ++i)
+        {
+            auto pose = rest;
+            pose.bones[lumbar].r = bend;
+            NextGameplay::ComputeRigComponentTransforms(asset, pose, transforms);
+            const float t = i * dt;
+            const glm::vec3 velocity(0, t < 0.2f ? -3.0f : 0.0f, 0);
+            dynamics.Update(asset, pose, transforms, dt, std::min(t, 0.45f), velocity);
+            const float travel = glm::length(pose.bones[pack].t);
+            peak = std::max(peak, travel);
+            if (i == 0 || i == 2 * fps)
+            {
+                CHECK(travel < 0.0001f);
+                CHECK(glm::angle(pose.bones[pack].r) < 0.001f);
+                CHECK(glm::angle(pose.bones[lumbar].r) > 0.01f);
+                CHECK(glm::angle(pose.bones[chest].r) > 0.01f);
+                CHECK(glm::angle(pose.bones[yoke].r) > 0.01f);
+                CHECK(glm::abs(glm::dot(NextGameplay::RigBoneRotation(transforms, yoke), bend)) > 0.99999f);
+                CHECK(glm::length(transforms[foot][3] - bind[foot][3]) < 0.00001f);
+            }
+            for (const char* suffix : {"l", "r", "neck"})
+            {
+                const int hose = asset.FindBone(std::string("bone_hose_") + suffix);
+                const int socket = asset.FindBone(std::string("bone_socket_") + suffix);
+                const glm::vec4 end = transforms[hose] * glm::inverse(bind[hose]) * bind[socket][3];
+                gap = std::max(gap, glm::length(end - transforms[socket][3]));
+            }
+        }
+        CHECK(peak > 0.003f);
+        CHECK(peak < 0.025f);
+        if (fps == 30)
+        {
+            referencePeak = peak;
+        }
+        CHECK(std::abs(peak - referencePeak) < 0.0015f);
+        CHECK(gap < 0.00001f);
+    }
+}
+
 TEST_CASE("NextWandering surface suit rig plants every gait and wears a glass helmet",
           "[Unit][NextWandering][ScadRig]")
 {
@@ -1295,7 +1519,7 @@ TEST_CASE("NextWandering surface suit rig plants every gait and wears a glass he
     }
     CHECK(warnings.empty());
 
-    REQUIRE(asset.bones.size() == 16);
+    REQUIRE(asset.bones.size() == 26);
     for (const char* bone : {"bone_root", "bone_pelvis", "bone_torso", "bone_head", "bone_upperarm_l", "bone_forearm_l",
                              "bone_hand_l", "bone_upperarm_r", "bone_forearm_r", "bone_hand_r", "bone_thigh_l",
                              "bone_calf_l", "bone_foot_l", "bone_thigh_r", "bone_calf_r", "bone_foot_r"})
@@ -1359,8 +1583,10 @@ TEST_CASE("NextWandering surface suit rig plants every gait and wears a glass he
         }
     }
 
-    // The bubble is real glass on the torso (the head turns inside it), and the suit fabric is tintable.
-    const int32_t torso = asset.FindBone("bone_torso");
+    // The visor turns with the outer helmet.
+    const int32_t helmet = asset.FindBone("bone_helmet");
+    REQUIRE(helmet >= 0);
+    CHECK(asset.bones[helmet].parent == asset.FindBone("bone_yoke"));
     int glassSections = 0;
     int tintableSections = 0;
     std::vector<Assets::FMaterial> materials;
@@ -1371,7 +1597,7 @@ TEST_CASE("NextWandering surface suit rig plants every gait and wears a glass he
             tintableSections += part.sectionTintable[section] ? 1 : 0;
             if (part.sectionColors[section].a < 0.99f)
             {
-                CHECK(part.bone == torso);
+                CHECK(part.bone == helmet);
                 CHECK_FALSE(part.castShadows);
                 const uint32_t index = Assets::SceneBuilder::AddRigSectionMaterial(materials, part, section);
                 CHECK(materials[index].gpuMaterial_.MaterialModel == Assets::Material::Enum::Dielectric);
@@ -1857,4 +2083,33 @@ TEST_CASE("N-017 scout patrol recovers two disabled rigs and persists field supp
     CHECK(book.LoadJson(std::string(bytes.begin(), bytes.end())));
     CHECK_FALSE(book.Expedition());
     CHECK(book.Setup(0).Wheels() == 8);
+}
+
+TEST_CASE("Soft ground retains local rut depth and hard surfaces cannot be excavated", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FRutField field;
+    const glm::vec2 contact(-12.3f, 1.7f);
+    const auto rate = [](ESurfaceType surface, float spin, float speed, float throttle, float gear)
+    {
+        return FRutField::DigRate(surface, spin, speed, throttle, gear, 1.f, 0.6f);
+    };
+    const auto snow = ESurfaceType::DeepSnow;
+    CHECK(rate(snow, 0, 0, 1, 3) == 0.f);
+    CHECK(rate(snow, 5, 0, 0, 3) == 0.f);
+    CHECK(rate(snow, 5, 6, 1, 3) == 0.f);
+    for (const auto hard : {ESurfaceType::PackedRoad, ESurfaceType::BlackIce, ESurfaceType::BareIce, ESurfaceType::Gravel})
+        CHECK(rate(hard, 6, 0, 1, 3) == 0.f);
+    const float churn = rate(snow, 5, 0, 1, 1);
+    CHECK(rate(ESurfaceType::Mud, 5, 0, 1, 1) > churn);
+    CHECK(rate(snow, 5, 0, 1, 0.28f) < churn);
+    CHECK(field.Sample(contact) == 0.f);
+    for (int i = 0; i < 240; ++i) field.Sample(contact, churn / 60.f);
+    CHECK(field.Sample(contact) > 0.8f);
+    CHECK(field.Sample(contact + glm::vec2(0.1f, 0)) > 0.7f);
+    CHECK(field.Sample(contact + glm::vec2(3, 0)) == 0.f);
+    const auto rig = FTransporterVehicle::BuildVehicleSettings({}, {1,0,0,0}, {});
+    CHECK(rig.maxPitchRollDegrees == 180.f);
+    CHECK(FNextVehicleSettings{}.maxPitchRollDegrees == 85.f);
+    CHECK(rig.centerOfMassOffset.y > 0.f);
 }

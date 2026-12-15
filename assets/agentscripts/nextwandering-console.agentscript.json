@@ -13,7 +13,7 @@
   },
   "steps": [
     { "type": "log", "message": "1. On foot, M lifts the camera into the map console (contracts tab, nothing selected)" },
-    { "type": "key", "code": "TAB" },
+    { "type": "key", "code": "F8" },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "foot" },
     { "type": "wait-frames", "n": 30 },
     { "type": "key", "code": "m" },

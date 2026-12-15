@@ -221,25 +221,104 @@ namespace Common
                     lerp(LoadGroundMark(pixels, pageZ, int2(local.x, z1)), LoadGroundMark(pixels, pageXZ, int2(x1, z1)), f.x), f.y);
     }
 
+    // SCAD paint uses a nonmetal Mixture. -1 is reserved for mountain snow.
+    bool HasPaintDecal(Material m)
+    {
+        return m.MaterialModel == MaterialMixture && m.Reserved3 < -1.0f;
+    }
+
+    // ScadLoader reserves a second range for polar roads with signed shoulder data.
+    static const float snowRoadOffset = 512.0f;
+    bool HasSnowShoulder(Material m)
+    {
+        return HasPaintDecal(m) && m.Reserved3 < -snowRoadOffset;
+    }
+
+    float2 DetailUV(Material m, float2 uv)
+    {
+        const float repeat = -1.0f - m.Reserved3 - (HasSnowShoulder(m) ? snowRoadOffset : 0.0f);
+        return HasPaintDecal(m) ? uv * repeat : uv;
+    }
+
+    public struct FSurfaceSample
+    {
+        public float4 Albedo;
+        public float Roughness;
+        public float Metalness;
+        public float PaintCoverage;
+    };
+
+    // Keep color, roughness and relief on the same chipped contour.
+    public FSurfaceSample SampleSurfaceMaterial(Material m, Vertex vertex)
+    {
+        const float2 uv = vertex.TexCoord;
+        float4 base = float4(1.0f);
+        if (m.DiffuseTextureId >= 0)
+            base = Bindless.GetSampleTexture(m.DiffuseTextureId).SampleLevel(uv, 0);
+        float4 mra = float4(1.0f);
+        if (m.MRATextureId >= 0)
+            mra = Bindless.GetSampleTexture(m.MRATextureId).SampleLevel(uv, 0);
+
+        FSurfaceSample result;
+        result.Albedo = m.Diffuse * base;
+        result.Roughness = m.Fuzziness * mra.g;
+        result.Metalness = m.Metalness * mra.b;
+        result.PaintCoverage = 0.0f;
+        if (!HasPaintDecal(m) || m.DiffuseTextureId < 0 || m.MRATextureId < 0) return result;
+
+        // The distance field stores 0.5 on the contour, increasing by 3 per metre outside.
+        const float distance = (mra.b - 0.5f) / 3.0f;
+        const float3 grain = Bindless.GetSampleTexture(m.DiffuseTextureId).SampleLevel(DetailUV(m, uv), 0).rgb;
+        // Limit subpixel grain and soften the contour by the projected pixel width.
+        let camera = Bindless.GetGpuscene().Camera;
+        const float3 toEye = mul(camera[0].ModelViewInverse, float4(0, 0, 0, 1)).xyz - vertex.Position;
+        const float range = max(length(toEye), 0.001f);
+        const float facing = max(abs(dot(vertex.Normal, toEye / range)), 0.2f);
+        const float pixelsPerRadian = 0.5f * camera[0].ViewportRect.w * abs(camera[0].ProjectionUnJit[1][1]);
+        const float footprint = range / max(pixelsPerRadian * facing, 1.0f);
+        const float aa = clamp(0.5f * footprint, 0.002f, 0.065f);
+        const float fine = 1.0f - smoothstep(0.012f, 0.080f, footprint);
+        const float contrast = (base.g - grain.g) / max(base.g + grain.g, 0.001f);
+        const float chip = saturate(0.5f + contrast * 2.0f);
+        const float edge = distance + (chip - 0.40f) * (0.025f + 0.055f * fine);
+        const float paint = (1.0f - smoothstep(-aa, aa, edge)) * (1.0f - smoothstep(0.86f, 1.0f, chip) * fine);
+        const float3 substrate = lerp(base.rgb, grain, 0.30f + 0.45f * fine);
+        result.Albedo.rgb = lerp(substrate, m.Diffuse.rgb * (0.94f - 0.36f * chip), paint);
+        // The binder fills pores. Wear gradually breaks up its specular highlight.
+        result.PaintCoverage = paint;
+        result.Roughness = lerp(m.Fuzziness, mra.g, paint);
+        if (HasSnowShoulder(m))
+        {
+            const float across = abs(2.0f * vertex.Occlusion / VERTEX_MAX_OCCLUSION - 1.0f);
+            if (across > 0.43f)
+            {
+                // World-space drifts cross print seams and junction warning bars.
+                const float2 p = vertex.Position.xz;
+                const float drift = MacroNoise(p / 5.7f) * 0.19f + MacroNoise(p / 1.3f) * 0.12f;
+                const float flecks = MacroNoise(p / 0.32f) * 0.065f + contrast * (0.10f + 0.22f * fine);
+                const float edgeSnow = smoothstep(0.43f, 0.95f, across);
+                const float snow = smoothstep(0.12f, 0.94f, edgeSnow + (drift + flecks) * 4.0f * edgeSnow * (1.0f - edgeSnow));
+                const float3 powder = float3(0.59f, 0.64f, 0.69f) * (1.0f + 0.21f * drift + 0.26f * flecks);
+                result.Albedo.rgb = lerp(result.Albedo.rgb, powder, snow);
+                result.Roughness = lerp(result.Roughness, 0.79f, snow);
+                result.PaintCoverage *= 1.0f - snow;
+            }
+        }
+        result.Metalness = 0.0f;
+        return result;
+    }
+
     public bool FetchGBuffer(inout Vertex inVertex, in Material inMaterial, in NodeProxy proxy, float3 rayDir, out float4 outAlbedo, out float4 outNormal)
     {
-        outAlbedo = inMaterial.Diffuse;
-
-        if (inMaterial.DiffuseTextureId >= 0)
-        {
-            float4 tex = Bindless.GetSampleTexture(inMaterial.DiffuseTextureId).SampleLevel(inVertex.TexCoord, 0);
-            outAlbedo *= tex;
-        }
+        const FSurfaceSample sampled = SampleSurfaceMaterial(inMaterial, inVertex);
+        outAlbedo = sampled.Albedo;
         if (inMaterial.MaterialModel != MaterialDiffuseLight)
         {
-            outAlbedo.rgb = ApplyVertexShading(inVertex, outAlbedo.rgb);
+            Vertex shadingVertex = inVertex;
+            if (HasSnowShoulder(inMaterial)) shadingVertex.Occlusion = 0.0f;
+            outAlbedo.rgb = ApplyVertexShading(shadingVertex, outAlbedo.rgb);
         }
-        float roughness = inMaterial.Fuzziness;
-        if (inMaterial.MRATextureId >= 0)
-        {
-            float4 mra = Bindless.GetSampleTexture(inMaterial.MRATextureId).SampleLevel(inVertex.TexCoord, 0);
-            roughness = roughness * mra.g;
-        }
+        float roughness = sampled.Roughness;
         if (HasMountainSnow(inMaterial))
         {
             const FMountainSnowSample surface = SampleMountainSnow(inVertex, rayDir);
@@ -267,14 +346,15 @@ namespace Common
         if (inMaterial.NormalTextureId >= 0)
         {
             // normal mapping use interpolated normal
-            float3 vNt = Bindless.GetSampleTexture(inMaterial.NormalTextureId).SampleLevel(inVertex.TexCoord, 0).rgb;
+            float3 vNt = Bindless.GetSampleTexture(inMaterial.NormalTextureId).SampleLevel(DetailUV(inMaterial, inVertex.TexCoord), 0).rgb;
             // Normal maps are sampled without mips: toward grazing view the
             // texels under one pixel average away, so fade the perturbation
             // there instead of letting it alias into moire and dark speckle.
             // On a floor the view angle tracks distance, which is where it bites.
             const float3 toEye = -rayDir;
             const float facing = abs(dot(inVertex.Normal.rgb, toEye));
-            const float detail = saturate(facing * 5.0f) * (1.0f - 0.90f * snowPolish);
+            const float detail = saturate(facing * 5.0f) * (1.0f - 0.90f * snowPolish)
+                               * lerp(1.0f, 0.35f, sampled.PaintCoverage);
             vNt.xy = (vNt.xy * 2.0f - 1.0f) * detail * 0.5f + 0.5f;
             // here we need local space normal and tangent
             float3 mapped = normalize(TransformAffineNormal(

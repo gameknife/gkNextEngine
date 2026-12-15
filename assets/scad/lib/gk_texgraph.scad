@@ -318,6 +318,38 @@ function tex_moraine() =
                height = tx_add(0.13,tx_mul(body,0.59),tx_mul(grit,0.41)),
                rough = tx_mix(0.96,0.49,tx_mul(body,chip)), tilt = 14, blur = 0);
 
+// ~1 m detail tile (4 mm/texel). Keep grit out of the distance field so it
+// erodes the reconstructed paint contour at detail resolution, not layout resolution.
+function tx_painted_concrete(stencil, tint=[0.185,0.205,0.225]) =
+    let(aggregate = tx_fbm(26,21,3,411),
+        grain = tx_fbm(96,86,2,412),
+        dust = tx_fbm(7,4,3,413),
+        pores = tx_smoothstep(tx_hash(171,171,414),0.88,0.98),
+        tone = tx_add(0.24,tx_mul(aggregate,0.67),tx_mul(grain,0.56),tx_mul(dust,0.34)),
+        concrete = tx_mul(tint,tone,tx_invert(tx_mul(pores,0.64))),
+        relief = tx_add(tx_mul(aggregate,0.46),tx_mul(grain,0.31),tx_mul(pores,-0.22)),
+        // Gloss traffic paint, with duller scuffed patches. The shader masks it by coverage.
+        rough = tx_mix(0.08,0.16,tx_smoothstep(dust,0.32,0.68)))
+    tx_surface(concrete, height=relief, rough=rough, metal=tx_add(0.5,tx_mul(stencil,3)), tilt=11, blur=0);
+
+// Road ribbon UVs are in metres / 12. Use two 2.4 m dashes per repeat.
+// Keep the original 3.1 m wheel pair, with less contrast than the unmarked road.
+function tex_haul_marked() = _haul_paint(false);
+function tex_haul_approach() = _haul_paint(true);
+function _haul_paint(approach) =
+    let(u = tx_mul(12,tx_min(tx_u(),tx_invert(tx_u()))),
+        v = tx_mul(6,tx_abs(tx_sub(tx_fract(tx_mul(tx_v(),2)),0.5))),
+        dash = tx_max(tx_sub(u,0.115),tx_sub(v,1.2)),
+        wheel = tx_band(u,1.55,0.76),
+        tint = tx_mul([0.32,0.34,0.37],tx_invert(tx_mul(wheel,0.16))))
+    // Three paired rumble bars with swept tips. Leave the centre and shoulders open.
+    let(y = tx_mul(12,tx_min(tx_v(),tx_invert(tx_v()))),
+        sweep = tx_mul(0.52,tx_max(0,tx_sub(u,1.52))),
+        d = tx_sub(y,sweep),
+        bars = tx_max(tx_sub(tx_abs(tx_sub(u,1.42)),0.94),
+                      tx_sub(tx_min(d,tx_abs(tx_sub(d,1.24))),0.15)))
+    tx_painted_concrete(approach ? tx_min(dash,bars) : dash,tint);
+
 // Across and along the road in a 12 metre repeat. The main wheel pair is
 // 3.1 m apart; feathered shoulders, lateral drift and faint tread vary the wear.
 function _haul_slab(tracks) =

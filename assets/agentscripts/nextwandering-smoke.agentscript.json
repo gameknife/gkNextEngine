@@ -36,9 +36,9 @@
     { "type": "assert", "query": "game.vehicle0Travel", "op": "le", "value": 28.1 },
     { "type": "screenshot", "out": "screenshots/nw_smoke_beat2_shot", "ui": true },
 
-    { "type": "log", "message": "3. Tab freeze-roam on foot in winter suit" },
+    { "type": "log", "message": "3. F8 freeze-roam on foot in winter suit" },
     { "type": "cvar", "name": "nw.shotTime", "set": -1.0 },
-    { "type": "key", "code": "TAB" },
+    { "type": "key", "code": "F8" },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "foot" },
     { "type": "wait-frames", "n": 55 },
     { "type": "assert", "query": "game.nearTransporter", "op": "eq", "value": true },
@@ -47,6 +47,7 @@
 
     { "type": "log", "message": "4. Board CN171-11 8x8 transporter and verify DiffLock gear interlock" },
     { "type": "key", "code": "e" },
+    {"type":"wait-until","query":"game.mode","op":"eq","value":"drive","timeoutMs":15000,"fatal":true},
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "drive" },
     { "type": "assert", "query": "game.gearMode", "op": "eq", "value": "A" },
     { "type": "key", "code": "x" },
@@ -83,8 +84,8 @@
     { "type": "key", "code": "ESCAPE" },
     { "type": "assert", "query": "game.controlsOpen", "op": "eq", "value": false },
 
-    { "type": "log", "message": "7. Lossless Tab return to cinema long-take rail" },
-    { "type": "key", "code": "TAB" },
+    { "type": "log", "message": "7. Lossless F8 return to cinema long-take rail" },
+    { "type": "key", "code": "F8" },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },
     { "type": "assert", "query": "game.winchAttached", "op": "eq", "value": false },
     { "type": "assert", "query": "game.shotTime", "op": "ge", "value": 5.6 },
@@ -104,7 +105,7 @@
 
     { "type": "log", "message": "8. Suit 3C: white suit, walk -> jog -> sprint on the measured speed, then a running jump" },
     { "type": "cvar", "name": "nw.suitColor", "set": "white" },
-    { "type": "key", "code": "TAB" },
+    { "type": "key", "code": "F8" },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "foot" },
     { "type": "assert", "query": "game.suitColor", "op": "eq", "value": "white" },
     { "type": "wait-frames", "n": 20 },
@@ -133,7 +134,7 @@
     { "type": "screenshot", "out": "screenshots/nw_smoke_suit_idle", "ui": true },
 
     { "type": "log", "message": "9. Back on the rail: the closing station title card" },
-    { "type": "key", "code": "TAB" },
+    { "type": "key", "code": "F8" },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },
     { "type": "cvar", "name": "nw.shotTime", "set": 52.5 },
     { "type": "wait-until", "query": "game.cinemaUi", "op": "eq", "value": false },

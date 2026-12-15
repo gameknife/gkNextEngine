@@ -47,7 +47,7 @@ namespace NextWandering::Ui
                   ImU32 actionColour = Col::Text);
     float KeyHintWidth(std::string_view key, std::string_view action);
 
-    // A row of key hints, e.g. [Space] 暂停   [Tab] 下车勘路.
+    // A row of key hints, e.g. [Space] 暂停   [F8] 步行勘路.
     struct FKeyHintItem
     {
         std::string_view Key;

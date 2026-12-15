@@ -32,7 +32,7 @@
   "vehicle": {
     "massKg": 16500.0,
     "chassisHalfExtent": [5.85, 0.95, 1.65],
-    "centerOfMassOffset": [0.0, -0.52, 0.0],
+    "centerOfMassOffset": [0.0, 0.23, 0.0],
     "maxSteerAngleDeg": 30.0,
     "secondAxleSteerScale": 0.58,
     "steerRate": 2.0,

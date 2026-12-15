@@ -14,7 +14,7 @@ python tools/nextwandering/ui_glyphs.py
 
 ## 原版演示
 
-`NextWandering` 是基于 `gkNextEngine` 纯原生 C++ 与 SCAD 工作流打造的极地科幻交互式 Demo：将 54 秒"暴雪露天矿场 8×8 运矿重卡车队 → 堆取料机与塔吊 → 巨型斗轮挖掘机与履带拱门 → 红光斜坡传送带与北侧工业区 → 行星发动机基座巨构城、贴装甲塔身穿云 → 12 辐炽橙喷口与主光柱白屏 → 地球顶冠云海与成片发动机光针 → 整颗地球转入背阳面、太阳从边缘升起、星海银河 → 穿过四环领航员国际空间站并定格"一镜到底实时光追长镜头（逐秒对照参考片排布），与 ***SnowRunner* 风格 8×8 重型极地卡车越野（分动箱 `L/A/H/R` + `AWD` + `DiffLock` 互锁 + 多挂点物理绞盘 + 六类极地路况）与火石保障区 N-017 的合同运输地图** 融为一体，并支持任意时刻 `Tab` 定格下车探索与一键无损回轨。
+`NextWandering` 是基于 `gkNextEngine` 纯原生 C++ 与 SCAD 工作流打造的极地科幻交互式 Demo：将 54 秒"暴雪露天矿场 8×8 运矿重卡车队 → 堆取料机与塔吊 → 巨型斗轮挖掘机与履带拱门 → 红光斜坡传送带与北侧工业区 → 行星发动机基座巨构城、贴装甲塔身穿云 → 12 辐炽橙喷口与主光柱白屏 → 地球顶冠云海与成片发动机光针 → 整颗地球转入背阳面、太阳从边缘升起、星海银河 → 穿过四环领航员国际空间站并定格"一镜到底实时光追长镜头（逐秒对照参考片排布），与 ***SnowRunner* 风格 8×8 重型极地卡车越野（分动箱 `L/A/H/R` + `AWD` + `DiffLock` 互锁 + 多挂点物理绞盘 + 七类极地路况）与火石保障区 N-017 的合同运输地图** 融为一体，并支持任意时刻 `F8` 定格步行探索与一键无损回轨。
 
 相关设计文档：[NextWandering 设计与 MVP](../projects/nextwandering/nextwandering-mvp-design.md)、
 [货运任务地图（SnowRunner 式合同运输）](../projects/nextwandering/nextwandering-haul-design.md)、
@@ -84,6 +84,13 @@ python tools/nextwandering/ui_glyphs.py
 
 存档中车辆上次安全站点为车库时，未入位记录为 `apron: true`，读档在前场恢复。旧档缺省时使用同号工位。独立车库试驾使用 `NW_TRIAL=garage`。
 
+### 翻覆、泥雪车辙与车队救援
+
+- 雪坡先用 **1** 低挡，检查 AWD 灯，未亮再按 **Q**，按 **X** 锁差速。高挡起步、关闭全驱、带载原地空转会挖深松软地面。仪表显示当前轮下最深的车辙百分比。浅陷时及时收油、低挡绕行或倒出。切换车辆不会填平坑，换区或重新读档后地面重置。
+- 翻覆或陷深达到 72% 且车速低于 4 km/h 时，可用 **M** 调另一辆已入队的车。与受困车相距 **10–26 米** 停稳，按 **P** 接索，系统自动切回受困车，支援车留在原地作锚点。深车辙建议在车头或车尾方向拉开约 23 米，给受困车留出驶离旧辙的距离。按住 **F** 绞收，**G** 脱钩。翻正或距离过近自动脱索。车队有可用援车时重度受困不能靠 R 免费移位。没有援车时仍可 R 自救，**B** 保留回库选项。
+- 快速体验可在独立档控制台输入 `nw.debugWarp @222,-403,0`。满载公路胎重卡关全驱，按 3 挂高挡后按住 W。对照组请在新鲜地面用 1、全驱和差速锁。西脊泥滩用 `nw.debugWarp @-465,155,0`。翻覆演练用 `nw.debugWarp @222,-403,0,96`，最后一项是初始横滚角。换车后用 `nw.debugWarp @222,-422,-90` 布置援车。
+- `nextwandering-crawl`、`nextwandering-ruts`、`nextwandering-rescue` 分别覆盖低挡通行和泥地识别、高挡陷车和拖出、倒扣后的双车扶正。调试传送只用于布置现场，车辙、翻滚与救援都走实际物理更新。
+
 ### NW-10E 重载试驾
 
 PowerShell 可用 `$env:NW_TRIAL='load'` 选择 `load-trial`，未准备存档时按新档开局。正常启动用 `work`。右下角地表旁显示载荷吨数，挂车上的货物只计在挂车。按 4 后用 W 倒车，按 2 恢复自动挡。Z 常开后视镜，I 切挂接俯视，Y 摘挂。折角变红时向前拉直。停稳后 R 尝试就近扶正保货，若空间不足，用 F 绞盘或 B 回库。
@@ -100,7 +107,7 @@ PowerShell 可用 `$env:NW_TRIAL='load'` 选择 `load-trial`，未准备存档�
 
 1. 正式班次空车停稳在车库，按 **K → 5 → Enter** 换牵引座。牵引座自身没有货位。引擎与轮胎仍可单独选配。散装矿和渣土必须用带框斗。
 2. 北区综合仓库、南区物资总库各有 **S04** 和 **S05**。按 **M** 看挂车位置、载货和牵引车。靠近目标挂车，按 **I** 切俯视，**4 → W** 倒车，空格停稳。主销水平距离 ≤1.5 米、偏角 ≤18°、高度差 ≤0.65 米时按 **Y** 接挂。再按 **2** 回自动挡，**I** 退出俯视。按 **T** 每次装一件，到站一次卸下本站所需货物。
-3. 在平地拉直停稳，**Y** 摘挂。货物留在原挂车，开走车头后，用 **M → 2** 接管另一台装好牵引座的车来接。**R** 扶正车组保货。**B** 整组救援会退回实物并将挂车送回仓库。只救车头请先摘挂。**Esc → 5 → 6 / 7 → Enter** 单独召回已摘下的短挂或长挂，实物退库。已交进度保留。
+3. 在平地拉直停稳，**Y** 摘挂。货物留在原挂车，开走车头后，用 **M → 2** 接管另一台装好牵引座的车来接。**R** 轻度扶正保货，重度受困时优先派车支援。**B** 整组救援会退回实物并将挂车送回仓库。只救车头请先摘挂。**Esc → 5 → 6 / 7 → Enter** 单独召回已摘下的短挂或长挂，实物退库。已交进度保留。
 4. 独立试玩可先在 PowerShell 设置 `$env:NW_TRIAL='semi'` 再启动游戏，使用 `semi-trial` 目录。新北区班次在控制台输入 `nw.debugWarp relay3`，停稳按 T 交完首班，再用 `nw.debugWarp garage` 改装。`nw.debugWarp S04` 或 `nw.debugWarp S05` 只把未挂接车头放到主销前，需要自行倒车接挂。要快速验货可用 `nw.debugWarp @-300,54,-90` 到西桥。先装两段梁，再给长挂装电缆，西桥交完应剩一格。
 5. [四格接挂](../../assets/agentscripts/nextwandering-semi-couple.agentscript.json)、[混装接力](../../assets/agentscripts/nextwandering-semi-relay.agentscript.json)、[南区分站](../../assets/agentscripts/nextwandering-semi-south.agentscript.json)均用 `gnb validate --script`。跨进程复测用 `python tools/nextwandering/verify_save.py --trailers`，原有直车回归仍用无参数版本。
 
@@ -125,7 +132,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 
 - 从首页按 Enter 进入的班次和独立北风线样板都使用地面暂停菜单。地面按 Esc 或游戏失焦时暂停。全图或调度台打开时，Esc 先收图。交班回看沿用原先的跳过与返回。首页数字键进入的演示保留原有 Esc 操作说明和 B 快速救援。
 - 暂停后可鼠标点击或按键选择。Enter / Esc 继续，2 看操作，3 切换本次运行的驾驶音效、飘雪和界面，设置页再按 4 回到游戏并打开画质面板。可存档班次按 4 选工区，F6 保存并继续。驾驶时按 5 查看救援说明。6 进入退出确认，Enter 退出，原版可按 1 返回首页。退出前提示续玩停车点，无法保存时保留现场，可重试或二次确认停止写档。操作系统强制终止进程不会经过这个确认页。
-- 行车中有货按 B 先确认，Enter 退货回库，Esc 取消。空车直接救援。R 原地扶正保留货物。关卡加载失败后可按 Enter 重试，Esc 返回原版首页或退出单趟样板。
+- 行车中有货按 B 先确认，Enter 退货回库，Esc 取消。空车直接救援。R 轻度扶正保留货物，深陷和翻覆按 P 发起车队救援。关卡加载失败后可按 Enter 重试，Esc 返回原版首页或退出单趟样板。
 - [ShiftPause.cpp](../../src/Application/Game/NextWandering/ShiftPause.cpp) 在进入和离开时清理输入，只恢复自己暂停的物理。暂停期间跳过游戏更新、驾驶循环音效和鼠标镜头。验证命令为 `.\gnb.bat validate --script assets/agentscripts/nextwandering-pause.agentscript.json`。脚本用坡上挂绞盘 30 秒检查物理步数、车位、油量、货舱和恢复输入。仅自动验证注册 `nw.testFocusLost` 和 `nw.testSaveError`，用于模拟失焦和写盘失败。人工仍要验证实际窗口切换。
 
 ## 按站存档与验证
@@ -143,7 +150,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
   - `NextWanderingGameInstance.{hpp,cpp}`：主状态机（`Shot` / `FreeCam` / `Foot` / `Drive`）、CVar 注册、`RegisterAgentQueries` 与输入分发；下车留车、换车停车、每车油量与货运按键（`T`/`B`/`J`/`M`）。
   - `Shot/`：`FShotClock`（`shotTime` 与 `decorTime` 双时钟分离，定格时尾焰持续脉动）、`FCameraRail`（路径形状与节奏分离求解：向心 Catmull-Rom 定形状，弧长对时间做 PCHIP 单调插值定节奏，速度 C1 连续、中途 key 不刹车；朝向用按时间加权角速度的四元数 Bezier）、`FCameraShake`（确定性气浪/斗轮机共振/点火冲击波微震，太空 `t >= 30.5 s` 严格归零）、`FCameraHandoff`（模式间平滑飞镜）、`FFreeCam`（`F9` 自由调镜 + `K` 追加关键帧至 `.scad`）、`FOrbitalMap`（`M` 轨道全图：见 §8）。
   - `Level/`：`FLevelIndex`（扫描 `camkey_*`、`we_veh_transport`、`we_part_portal_gate`、`we_part_plume`、`we_road_ice_bridge` 物理体、`we_bldg_relay_pad`、`we_veh_fuel_tanker`、宇宙阶段节点 `we_sky_cloud_ring`/`we_mega_nozzle`/`we_sky_earth_arc`/`we_sky_earth_limb`/`we_sky_sun`/`we_sky_stars`/`we_sky_station_hero`、地面层可见性隔离集合 `GroundStageNodes`、全部 `winch = true` 锚点，以及货运地图的 `nw_site` / `nw_cargo` / `nw_state` / `deck` 节点与 `nw_bridge_wreck` 冰体）、`FLiveScadWatcher`（0.25 s 轮询源码改动并经 `FindSceneSourceCheck` 预检后热重建）。
-  - `World/`：`FAtmosphere`（`ApplyForShot` 按 `Shot/ShotStages.hpp` 的阶段时间做暴雪白屏、工业区浓雾、穿云白屏、等离子白屏、地球侧光、入夜与空间站补光的平滑过渡，同时驱动三段电影 ASC CDL / Split-Toning 调色与分段自动曝光导演曲线）、`FRuntimeLights`（`BeforeSceneRebuild` 预分配固定动态光源槽位：活跃运载车双前照灯/刹车尾灯/火石芯背光、近距照明塔投光、喷口点火脉冲主光，并向大气合成输出 4 路车头解析体积光锥）、`FEnginePlume`、`FSnowfall`（三层世界空间风雪 + 8 轮动态卷雪尾流）、`FConvoySystem`（按载具编排朝向 `baseRot * +X` 驱动车队/闸门/8 轮与 `RestoreTransporter` 无损复原）、`FSurfaceQuery`（六类极地路况逐轮分类）、`FHaulBook`（纯逻辑合同簿：合同前置与状态、各车货舱、装卸 / 退回 / 救援规则、易碎货物抗震，读 `contracts.json`，单测直接覆盖）、`FHaulWorld`（把合同簿绑到场景：判定圈、货物道具随车与交付后摆放、`nw_state` 结构切换并停放其静态碰撞体、加油点、中继台信标、小地图）、`FSceneMotion`（按 SCAD 里声明的 `anim_*` 参数驱动场景里会动的机器：斗轮、塔吊、矿料流、空间站轮盘与沿路线行驶的矿卡，见 §2"会动的部件"）。
+  - `World/`：`FAtmosphere`（`ApplyForShot` 按 `Shot/ShotStages.hpp` 的阶段时间做暴雪白屏、工业区浓雾、穿云白屏、等离子白屏、地球侧光、入夜与空间站补光的平滑过渡，同时驱动三段电影 ASC CDL / Split-Toning 调色与分段自动曝光导演曲线）、`FRuntimeLights`（`BeforeSceneRebuild` 预分配固定动态光源槽位：活跃运载车双前照灯/刹车尾灯/火石芯背光、近距照明塔投光、喷口点火脉冲主光，并向大气合成输出 4 路车头解析体积光锥）、`FEnginePlume`、`FSnowfall`（三层世界空间风雪 + 8 轮动态卷雪尾流）、`FConvoySystem`（按载具编排朝向 `baseRot * +X` 驱动车队/闸门/8 轮与 `RestoreTransporter` 无损复原）、`FSurfaceQuery`（七类极地路况逐轮分类）、`FHaulBook`（纯逻辑合同簿：合同前置与状态、各车货舱、装卸 / 退回 / 救援规则、易碎货物抗震，读 `contracts.json`，单测直接覆盖）、`FHaulWorld`（把合同簿绑到场景：判定圈、货物道具随车与交付后摆放、`nw_state` 结构切换并停放其静态碰撞体、加油点、中继台信标、小地图）、`FSceneMotion`（按 SCAD 里声明的 `anim_*` 参数驱动场景里会动的机器：斗轮、塔吊、矿料流、空间站轮盘与沿路线行驶的矿卡，见 §2"会动的部件"）。
   - `Player/`：`FSuitPlayer`（`BeforeSceneRebuild` 注入 `we_suit.scad` 防寒服 Rig；步行 3C 移植自 NextDayz：加速度积分移动、读实测速度的混合空间、倾斜弹簧、头部看向镜头、起跳 / 滞空 / 落地三段、相机臂防穿墙，见 §7；作业边界提示与夹紧，边界是 `gameplay.json` 的 `bounds` 矩形）。
   - `Vehicle/`：`FTransporterVehicle`（16.5 t 8×8 双前桥阿克曼转向、8 轮空间最近邻映射、分动箱 `R/N/L/A/H` 与 `DiffLock` 互锁、深雪 `-0.22 m` 车轮视觉下陷与雪阻）、`FVehicleCamera`（SnowRunner 低角度看胎视角 + `C` 键通透驾驶室球形方向盘视角）、`FWinchSystem`（4 车身挂点、射程锚点评分、`AddForceAtPosition` 受控偏心拉拔 `<= 1.4*m*g` + 绷紧防溜索 + 3D 拉伸钢缆渲染）。
   - `UI/`（视觉语言与布局见 [UI 设计](../projects/nextwandering/nextwandering-ui-design.md)）：`Kit/` 是工业硬科幻 UI kit（`UiTheme` 颜色与字体、`UiDraw` 切角面板 / 键帽 / 仪表、`UiAnim` 动效、`NotificationFeed` 通知与里程碑横幅、`UiGlyphs.inl` 预烘焙字形）；`WanderingHud` 只按模式分发；`CinemaHud` 是长镜头的电影模式（遮幅、时间轴、节拍标题牌、关键帧条）；`GroundHud` 是驾驶 / 步行 HUD（双底角仪表、合同面板、交互提示、追踪目标的世界标记、`Esc` 操作说明、绞盘锚点圆标）；`MapConsole` 是 `M` 轨道全图上的管理主界面（见 §8）。
@@ -172,9 +179,9 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
   - 空间站是静止中轴 + 旋转轮盘 `we_sky_station_wheel`。`spin_phase` 选得让 45 s 镜头穿过轮盘平面（中轴局部 r ≈ 46.6、
     方位 −23°）时正好落在两根辐条之间；改转速要同时改相位。中轴上加东西避开镜头飞入扇区（方位 −45°..15°、
     z ≈ −90..215），轮盘上 r = 38..54 的环带只能有辐条。
-- **角色 Rig**：`assets/scad/characters/we_suit.scad`，`rig_humanoid.scad` 的 16 骨骼人形（无下颌、无武器骨骼），契约见 §7。
+- **角色 Rig**：`assets/scad/characters/we_suit.scad`，沿用 `rig_humanoid.scad` 的 16 根人体骨骼，另有胸椎、肩架、头盔、背包、三根气管和三个接口，共 26 根骨骼，契约见 §7。
 - **主场景**：`assets/scad/source/wandering/longtake_surface.scad`（1.6 km 冰川盆地 `gk_terrain` 加 4.8 km 中景支脊和 12.8 km 远景雪峰，高度场与布局 include `n017_layout.scad` 都由 `tools/nextwandering/n017_map.py` 生成，见 [货运地图设计](../projects/nextwandering/nextwandering-haul-design.md) §2 + `y = 1120` 的行星发动机与基座巨构城 + 沿拉远轴 `PULL_DIR` 共线排布的地球（`EARTH_R = 4600`，顶冠正对主光柱）、太阳、星壳与空间站（离地心 144 km）。游戏把 `r.camera.farPlane` 默认设为 `2,000,000 m`；运行期由 `UpdateShotStageVisuals` 按纯函数 `f(shotTime)` 切换各层可见性，地面层在等离子白屏中换成地球层，深空不会穿帮）。
-  - **六类地表编码**（`FSurfaceQuery::ClassifyTerrain`，按顺序）：`we_road_ice_bridge` / `nw_bridge_wreck` 物理体 → `BlackIce`（侧向摩擦 `0.22`）；水面或 `Bed (7)`（冰封河床）→ `DeepSnow`；`kFlagRoad | kFlagPad` → `PackedRoad`（含雪面压实作业台）；`GrassDark (1)`（深粉雪：河槽、雪垄、雪窝）→ `DeepSnow`（高阻 + `-0.22 m` 车轮下陷）；冰湖、冰舌的 `DryGrass (2)` 对应 `BareIce`，冰碛带 `Sand (3)` 对应 `Gravel`，陡坡 `Rock (4)` 对应 `BlackIce`，其余风壳雪和新雪对应 `ShallowSnow`；`deck = true` 结构的物理体 → `PackedRoad`。地表由生成器的 paint 决定，不再看局部洼地；外观见 [ScadTerrain](ScadTerrain.md) 的 `polar` 调色板。悬空车轮沿用上次接触的路况、不参与整车路况投票（否则桥面一颠就读到桥下地形）。
+  - **七类地表编码**（`FSurfaceQuery::ClassifyTerrain`，按顺序）：`we_road_ice_bridge` / `nw_bridge_wreck` 物理体 → `BlackIce`（侧向摩擦 `0.22`）；水面或 `Bed (7)`（冰封河床）→ `DeepSnow`；`kFlagRoad | kFlagPad` → `PackedRoad`（含雪面压实作业台）；`GrassDark (1)`（深粉雪：河槽、雪垄、雪窝）→ `DeepSnow`（高阻 + `-0.22 m` 车轮下陷）；冰湖、冰舌的 `DryGrass (2)` 对应 `BareIce`，冰碛带 `Sand (3)` 默认对应 `Gravel`，`SampleTerrain` 对距深雪沟约 12 米的松散滩地按 `Mud` 判定，陡坡 `Rock (4)` 对应 `BlackIce`，其余风壳雪和新雪对应 `ShallowSnow`；`deck = true` 结构的物理体 → `PackedRoad`。地表由生成器的 paint 决定，不再看局部洼地；外观见 [ScadTerrain](ScadTerrain.md) 的 `polar` 调色板。悬空车轮沿用上次接触的路况、不参与整车路况投票（否则桥面一颠就读到桥下地形）。
 - **第二段长镜头（`antarctic`，78 s）**：`assets/scad/source/wandering/longtake_antarctic.scad`——纪念碑广场人群 →
   雪原与车队 → 山顶 03 号雷达站 → 竖井台地与挖掘机 → 垂直俯视井壁城市 → 拉升穿云 → 1:1000 地球的日出、极光与
   夜面 → 南极发动机阵列按同心环点火 → 地球远去。kit 是 `kit_wandering_antarctic.scad`（`wa_` 前缀），地形与布局
@@ -182,7 +189,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
   `Shot/AntarcticTake.cpp` 与 `NextWanderingTakes.cpp`。镜头表在 `gameplay.json` 的 `takes`；`--scene` 指向某段的
   场景文件即选中那段。对位用 `python3 tools/nextwandering/align.py --take antarctic --times ...`，设计、尺度和
   已知差距见 [第二段长镜头设计](../projects/nextwandering/nextwandering-longtake2-design.md)。
-  `Tab` 定格后这段也是一张货运地图：S-1 竖井南工区（9 个站点、8 份合同，合同在 `contracts_antarctic.json`，
+  `F8` 定格后这段也是一张货运地图：S-1 竖井南工区（9 个站点、8 份合同，合同在 `contracts_antarctic.json`，
   站点与服务道路由 `antarctic_map.py` 的 `HAUL_SITES` / `HAUL_ROADS` 压平铺路，建筑在场景第 4.7 节），见
   [南极货运地图设计](../projects/nextwandering/nextwandering-antarctic-haul-design.md)。
   **地形块一块一个 module 调用**：同一 module 里的内建几何会合并成一个模型，超过 10 × 65535 个三角形就会丢光栅
@@ -195,7 +202,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
   - `nw_winch_post` 与 `winch = true`：绞盘锚点，取节点包围盒中心，所以大件残骸不要标 `winch`。荒野散布的漂砾（`we_prop_boulder`）也是锚点。
   - `we_veh_transport(..., fleet = false)`：只演电影、不进漫游车队的运载车（第二段广场的 3 台、S-1 抛锚车）：不能上车，不在车队列表、不占舷号。
   - `nw_prop(kind, seed, site)`：生成器 `SITE_PROPS` 摆的地点建筑与摆件（旧城楼块、钟楼、营地、钻机、观测站、中继塔、抛锚车、油罐车…），带 `site` 的会跟着该地点合同的 `nw_state` 切换（钻机开钻、塔亮灯）。
-- **每段镜头自己的货运地图**：`gameplay.json` 每个 take 写 `contracts`（合同文件）、`roamStart`（没有在开的车时 `Tab` 落在哪个站点旁的车队车边上）、
+- **每段镜头自己的货运地图**：`gameplay.json` 每个 take 写 `contracts`（合同文件）、`roamStart`（没有在开的车时 `F8` 落在哪个站点旁的车队车边上）、
   `map`（全图范围 `min` / `max`，以及井 / 坑：`pitCenter`、`pitRadius`、`pitBelowY`，小地图把这里画成坑谷、全图地面均高不算它）和
   `bounds.floorY`（车或人掉到这个高度以下就吊回调度站）。合同文件的 `area` 给出地图名（`code` / `label` / `caption` / `title` /
   `systemsLabel` / `finale`），全图卡片和 HUD 都读它。
@@ -210,7 +217,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 | 模式 | 按键 | 功能 |
 |---|---|---|
 | 地图选择 | 左键点选 / `1` / `2` | 进入火石保障区 N-017 或 S-1 竖井南工区 |
-| 全局 | `Tab` | 电影播放 ⇄ 定格步行勘路 / 任意时刻一键无损回归长镜头轨道 |
+| 全局 | `F8` | 电影播放 ⇄ 定格步行勘路 / 任意时刻一键无损回归长镜头轨道 |
 | 全局 | `H` | 显隐 HUD |
 | `Shot` | `Space` / `Left`/`Right` / `1`–`9` | 暂停 / 步进 ±1 s / 跳至第 1–9 节拍 |
 | `Shot` | `PageUp` / `PageDown` | 切到另一段长镜头（重载场景，见 §2 "第二段长镜头"） |
@@ -266,7 +273,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
   - 验证：`.\gnb.bat validate --script assets/agentscripts/nextwandering-graphics.agentscript.json`（从暂停菜单打开、F5 开关、预设、单行左右键、切轻量路径追踪再切回）。
     脚本按 1080p 布局点击，改了面板尺寸要同步脚本里的坐标。
 - **动态模糊**：播放长镜头时默认开启 `r.motionBlur`，`r.motionBlur.shutterMs` 按标准 180° 电影快门校准为 `20.8 ms`，空间站收尾从 49.8 秒起平滑收至 `14 ms`；`Drive` 模式采用随转向角速度衰减的克制快门（经 `RenderView::SetMotionBlurMaxPixelsScale` 抑制镜头急转眩晕）。`r.motionBlur.maxPixels` 默认将拖影全长限制在 1080p 下 96 px，并按输出高度缩放。暂停、锁定时间轴与切换首帧会跳过运动模糊。
-- **雪、车轮卷雪与雾**：雪花以世界坐标生成，在升采样、景深与场景动态模糊之后、Bloom 之前绘入 HDR，按场景深度遮挡并随镜头运动拉出拖影；活跃移动或打滑的 CN171 运载车额外在 8 轮后方喷出受暴风雪切变与前照灯/刹车尾灯染色的软体积卷雪尾流（`nw.wheelSpray`）。开场和坑底雪势最强，贴塔爬升时逐渐退出。`Tab` 切换玩法时，雾从当前密度过渡到 `gameplayFogDensity`，`gameplayFogStartDistance` 给路面近处留出视距。`game.snowIntensity` / `game.fogDensity` 可用于验证。
+- **雪、车轮卷雪与雾**：雪花以世界坐标生成，在升采样、景深与场景动态模糊之后、Bloom 之前绘入 HDR，按场景深度遮挡并随镜头运动拉出拖影；活跃移动或打滑的 CN171 运载车额外在 8 轮后方喷出受暴风雪切变与前照灯/刹车尾灯染色的软体积卷雪尾流（`nw.wheelSpray`）。开场和坑底雪势最强，贴塔爬升时逐渐退出。`F8` 切换玩法时，雾从当前密度过渡到 `gameplayFogDensity`，`gameplayFogStartDistance` 给路面近处留出视距。`game.snowIntensity` / `game.fogDensity` 可用于验证。
 - **动态车辙**由玩家车逐轮的物理接触写入场景分块，浅雪、深雪和压实雪路分别留痕。浅雪和深雪在近处用共享网格摆出隆起的雪脊，远处保留地表材质压痕。后轴沿旧辙行驶时复用已摆好的雪脊，横切旧雪脊会局部压低，桥面和裸冰跳过。车辙保留到场景重建，整套效果只参与渲染。`nw.wheelTrackGeometry=false` 可查看纯材质效果，`game.wheelTrackTiles`、`game.wheelTrackStrokes`、`game.wheelTrackRidges` 与 `game.wheelTrackCutRidges` 可用于验证。为后续泥地准备的 `track_surface="mud"` 模块元数据可让该模块下的 `gk_terrain` 使用泥槽材质和泥脊。
 - **Agent Queries**（`game.*`）：`mode`、`shotTime`、`beat`、`paused`、`camKeyCount`、`convoyCount`、`liveRebuilds`、`nearTransporter`、`gearMode`、`awd`、`diffLock`、`surface`、`speedKmh`、`fuel`、`winchAttached`、`winchHook`、`winchCandidates`、`winchTargetZ`（F 此刻会挂上的锚点世界 Z，射程内没有时为 0）、`cameraView`、`playerX`、`playerZ`、`groundY`（脚下地面高度），以及当前相机世界坐标 `camX`、`camY`、`camZ`（对位时确认机位）；场景动态有 `motionParts`（会动的部件数）、
   `motionVehicles`（沿路线行驶的车数）、`vehicle0Travel`（第一辆车的里程，长镜头里等于 `anim_phase + anim_speed × shotTime`）。
@@ -379,14 +386,17 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
   （`SITES` 的 pad），E2 当初没有，停在圈里的车顺 23° 的坡溜走，装卸全部失败。
 - **地图扩大后要改的脚本坐标**：全图焦点是区域中心向西偏 5% 宽度（±800 时 `mapFocusX = -80`），站牌、站点列表行的
   屏幕位置都会变，`nextwandering-console` / `nextwandering-haul` 里的 `norm` 坐标要跟着改。
-- **路况断言看整车投票**：`game.surface` 由当前车型的接地轮投票。优先取至少两轮接触的深雪、黑冰、裸冰、砾石、浅雪，最后取压实路。
+- **路况断言看整车投票**：`game.surface` 由当前车型的接地轮投票。优先取至少两轮接触的泥地、深雪、黑冰、裸冰、砾石、浅雪，最后取压实路。
   路面只有 6.8 m 宽、地形格 6.25 m，轮子压到路边的露岩或裸冰就会报 `black_ice`，断言路况要选整车都在同一种表面上的位置。
 
 ## 7. 步行角色与 3C
 
+- **上下车**：地面按 `E`。12 m 内登车，车速超过 1 km/h 时先停稳。角色从近侧接近踏板、交替攀梯并转身进驾驶室。下车沿原侧下梯，退开后恢复步行控制。期间车辆拉手刹，重复按键无效。`F8` 切换电影和勘路，车库仍用 Tab 切换页签。
+- `Player/CabAccess.cpp` 负责路径、机位和交接。`we_suit.scad` 提供重卡、轻卡和侦察车各自的 `board` / `exit` 片段。用 `nextwandering-cab-access` 验证，查询 `game.cabAccess`（idle / boarding / exiting）及 `game.footAnim`。
+
 - **防寒服资产契约**（`we_suit.scad`）：1 单位 = 1 m、Z 向上、面朝 −Y，`_r` 骨骼在 −X。
   - 服装主色写 `ROLECOLOR`（`[1, 0, 1]` 占位色），运行时按 `nw.suitColor` 换成红或白；黑色侧片、护膝、靴子等不写占位色。
-  - 头罩挂在 torso 上、半径 0.205，头在里面自由转。玻璃写 `gk_material(半透明色, shadow = false)`：
+  - 硬壳头盔和前置玻璃面罩挂在肩架下的 `bone_helmet` 上，内部的防寒头套、护目镜和呼吸器随 head 转动。玻璃写 `gk_material(半透明色, shadow = false)`：
     ScadRig 把它拆成单独的部件，不投影、不进光追场景和 GI 烘焙（与场景里的玻璃节点一致）。
     少了 `shadow = false`，头罩会挡住头部的阴影和 GI，脸在头罩里是黑的。
   - 运行时要的 clip：`idle`、`walk_` / `run_` / `sprint_` × `f` / `b` / `l` / `r`、`jump_up` / `jump_air_loop` / `jump_down`。
@@ -400,9 +410,10 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
   动画读的是实测速度（位置差分后平滑），撞墙时指令速度被吃掉，不会贴墙原地跑。
 - **朝向与混合空间**：身体限速转向移动方向（慢走 420°/s，冲刺 220°/s，空中 ×0.35）；混合空间在身体坐标系下读速度，
   急转身时看到的是侧步、后撤步的过渡。播放速率按混合后的步频算，同一 `locomotion` 同步组保证换步态不错脚。
-- **程序化层**：整体按加速度倾斜（阻尼弹簧，侧倾最大 9°、前后 7°，绕 root 也就是脚底转）；头和躯干看向镜头看的方向
-  （躯干分 25%），镜头从正面看过来时头转向镜头，侧面时回正；冲刺和跳跃时减弱。
-- **跳跃**：按下当帧起跳，三段 `up`（0.26 s）/ `air`（循环）/ `down`（0.40 s，带速落地缩短到 55%）。
+- **脊柱与装备**：`Player/SuitDynamics.hpp` 把动作中的 `bone_torso` 旋转分配给腰、胸和肩架，胸部延迟跟随，肩架保留原有朝向。背包按背带挂点的世界速度变化和转向回弹，气管沿两端连线摆动。修改管线时让 `bone_hose_*` 和 `bone_socket_*` 的原点分别对准管线起点和终点。运行 `[NextWandering][ScadRig]` 测试检查接头和不同帧率下的回弹。
+- **程序化层**：躯干按加速度倾斜（阻尼弹簧，目标侧倾最大 9°、前后 7°），双脚保持步态姿势，头部抵消 70% 的倾斜。
+- **LookAt**：跟随相机碰撞修正后的拍摄方向。头先转，肩架慢跟，头盔在颈环上小幅转动，随后解算颈部气管。视线目标相对身体左右最多 65°、上仰 18°、下俯 22°。水平夹角从 100° 到 155° 时逐步回正，冲刺和跳跃时减弱。
+- **跳跃**：按下当帧起跳，三段 `up`（0.26 s）/ `air`（循环）/ `down`（原地 0.40 s）。接地时速度超过 1.5 m/s 则直接接回步态，0.30 s 内通过腿部 IK 屈膝缓冲。
   走下台阶等非跳跃离地先给 0.15 s 宽限，不会一碰坎就进滞空姿势。
 - **相机**：焦点在脚上 1.5 m（竖直方向平滑跟随），冲刺时后拉 0.7 m、FOV +6°。相机臂按 NextDayz 打 3×3 条射线，
   被挡立即收回、只缓慢放出（5 m/s），视点不低于地面 0.4 m。`Spawn` 的 yaw 是视角朝向，身体面朝同一方向；
@@ -424,7 +435,7 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
   后平移（`0.22..1`），朝向按偏航 / 俯仰分别插值，不产生滚转。
 - **地面相机一直在更新**：步行 / 驾驶相机在全图打开时照常计算，`Compose` 叠在它上面，所以关闭时落回的是玩家
   此刻的视角。
-- **打开期间**：驾驶输入换成手刹，步行输入清零，`OnMapKey` 只处理地图按键；进入长镜头（`Tab`）和场景重建会
+- **打开期间**：驾驶输入换成手刹，步行输入清零，`OnMapKey` 只处理地图按键；进入长镜头（`F8`）和场景重建会
   立即关闭全图（`Reset`）。
 - **雾**：全图打开时 `UpdateShotStageVisuals` 按进度把漫游雾的密度降 80%、最大不透明度降 55%，否则从一公里
   高处整片盆地是灰的。

@@ -167,11 +167,11 @@ CN171 的料斗 `x -4.85..0.72`（车长方向）分 4 个货位，每个约 1.4
 - `tools/nextwandering/n017_map.py`：地图的唯一来源。生成内圈高度场 `n017_terrain.hmap`（1.6 km / 256 格）、外圈群山
   `n017_outer.hmap`（4.8 km / 192 格，玩区内整体下沉 30 m 藏在内圈下面）、远景雪峰
   `n017_far.hmap`（12.8 km / 256 格，与南极竖井共用 `polar_terrain.py` 的山脊与接缝算法）、`n017_layout.scad`（道路、作业台、
-  地表 paint、地点位置、地点摆件、货物、电塔、路标杆、灯杆、荒野散布），以及 `out/nextwandering/` 下的预览图。
+  地表 paint、地点位置、地点摆件、货物、电塔、灯杆、荒野散布），以及 `out/nextwandering/` 下的预览图。
   改布局就改这个脚本再运行，然后重新构建 NextWandering（游戏读的是构建目录里的 assets 副本）。
 - `assets/configs/nextwandering/contracts.json`：货物类型、地点名称与功能（加油、前置条件）、合同。合同文件按镜头选：
   `gameplay.json` 每个 take 的 `contracts`。
-- 地点的位置和半径来自场景里的 `nw_site(id, kind, r)`：它同时画出地面上的发光圈桩和站牌，
+- 地点的位置和半径来自场景里的 `nw_site(id, kind, r)`：它同时画出地面上的虚线圆框，
   玩家看到的圈就是判定圈。每个交付 / 装货点都要有压平的作业台（生成器 `SITES` 的 pad），否则停在圈里的车会溜坡。
 - 货物道具 `nw_cargo(type, home, idx)`、世界状态 `nw_state(contract, when)` 和车库、仓库、装车站等共用建筑在
   `kit_wandering_haul.scad`（两段镜头共用）；地点摆件 `nw_prop(kind, seed, site)` 在 `longtake_surface.scad`。

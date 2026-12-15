@@ -255,9 +255,10 @@ public FBSDFContext BuildBSDFContext(Vertex vertex, Material material, float3 in
     context.FrontFace = dot(incomingRayDirection, vertex.Normal) <= 0.0f;
     context.Normal = normalize(context.FrontFace ? vertex.Normal : -vertex.Normal);
     context.Wo = normalize(-incomingRayDirection);
-    context.BaseColor = material.Diffuse.rgb;
-    context.PerceptualRoughness = material.Fuzziness;
-    context.Metalness = saturate(material.Metalness);
+    const Common.FSurfaceSample sampled = Common.SampleSurfaceMaterial(material, vertex);
+    context.BaseColor = sampled.Albedo.rgb;
+    context.PerceptualRoughness = sampled.Roughness;
+    context.Metalness = saturate(sampled.Metalness);
     context.EtaOutside = 1.0f;
     // Mixture is an opaque dielectric/metal blend and stores its surface IOR in
     // RefractionIndex. RefractionIndex2 is the transmitted medium used by Dielectric.
@@ -276,18 +277,6 @@ public FBSDFContext BuildBSDFContext(Vertex vertex, Material material, float3 in
         context.BaseColor = surface.Albedo;
         context.PerceptualRoughness = surface.Roughness;
         context.Normal = context.FrontFace ? surface.Normal : -surface.Normal;
-    }
-    if (material.DiffuseTextureId >= 0)
-    {
-        context.BaseColor *= Bindless.GetSampleTexture(material.DiffuseTextureId)
-                                     .SampleLevel(vertex.TexCoord, 0).rgb;
-    }
-    if (material.MRATextureId >= 0)
-    {
-        const float4 mra = Bindless.GetSampleTexture(material.MRATextureId)
-                                   .SampleLevel(vertex.TexCoord, 0);
-        context.PerceptualRoughness *= mra.g;
-        context.Metalness *= mra.b;
     }
     if (material.MaterialModel == MaterialMetallic)
     {

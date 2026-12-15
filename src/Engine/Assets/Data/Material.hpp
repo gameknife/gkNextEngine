@@ -68,6 +68,9 @@ namespace Assets
             return material;
         }
 
+        // Nonmetal Mixture with an SDF decal in MRA.b. Reserved3 = -1 - detail UV repeats.
+        bool HasPaintDecal() const { return MaterialModel == Enum::Mixture && Reserved3 < -1.0f; }
+
         bool HasMountainSnow() const { return MaterialModel == Enum::Mixture && Reserved3 == mountainSnowProfile; }
 
         // The opaque surface every SCAD-authored colour becomes. Without a style it is the

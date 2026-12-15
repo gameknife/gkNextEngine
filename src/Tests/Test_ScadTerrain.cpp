@@ -1153,6 +1153,114 @@ TEST_CASE("ScadTerrain scene: non-terrain geometry keeps default flags", "[Unit]
     CHECK(result.terrains.empty());
 }
 
+TEST_CASE("ScadTerrain: loose snow on pads is opt-in and follows pad precedence", "[Unit][Scad][ScadTerrain]")
+{
+    const auto result = EvalTerrainSceneProgram(R"(
+        for (cover = [[], ["loose_snow"]])
+            gk_terrain(["gkterr1",[80,80],[40,40],42,[0,0,0,50],undef,"polar",[
+                concat(["pad",[0,0],[60,40],0,4,"snow"],cover),
+                ["pad",[0,0],[10,10],0,4,"snow"],
+                ["road",[[-34,12],[34,12]],6]
+            ]]);
+    )");
+    REQUIRE(result.warningCount == 0);
+    REQUIRE(result.terrains.size() == 2);
+    const auto& packed = *result.terrains[0].data;
+    const auto& loose = *result.terrains[1].data;
+    CHECK(packed.verts == loose.verts);
+    CHECK(packed.cellBiome == loose.cellBiome);
+    const auto yard = loose.CellIndexAt(16, 0);
+    const auto overlap = loose.CellIndexAt(0, 0);
+    const auto road = loose.CellIndexAt(16, 12);
+    CHECK(packed.cellFlags[yard] == packed.kFlagPad);
+    CHECK(loose.cellFlags[yard] == (loose.kFlagPad | loose.kFlagLooseSnow));
+    CHECK(loose.cellFlags[overlap] == loose.kFlagPad);
+    CHECK((loose.cellFlags[road] & loose.kFlagRoad) != 0);
+}
+
+TEST_CASE("ScadTerrain: detailed snow bed preserves the painted driving surface", "[Unit][Scad][ScadTerrain]")
+{
+    const auto result = EvalTerrainSceneProgram(R"(
+        P = [[-36,-12],[36,-12],[36,12],[-36,12]];
+        for (bed = ["", "snow_bed"])
+            gk_terrain(["gkterr1",[80,80],[32,32],42,[0,0,0,50],undef,"polar",
+                        [["paint",P,"road",bed]]],detail=true);
+    )");
+    REQUIRE(result.warningCount == 0);
+    REQUIRE(result.terrains.size() == 2);
+    const auto& plain = *result.terrains[0].data;
+    const auto& snow = *result.terrains[1].data;
+    CHECK(plain.cellBiome == snow.cellBiome);
+    CHECK(plain.cellFlags == snow.cellFlags);
+    // Boundary regularization can create extra bed faces outside the painted strip.
+    const auto hasSnowInterior = [](const auto& terrain)
+    {
+        for (const auto& bed : terrain.roadBedGeom)
+            if (bed.materialName == "terrain_snow")
+                for (const auto& p : bed.tris)
+                    if (std::abs(p.x) < 4 && std::abs(p.y) < 4) return true;
+        return false;
+    };
+    CHECK_FALSE(hasSnowInterior(plain));
+    CHECK(hasSnowInterior(snow));
+}
+
+TEST_CASE("ScadTerrain: painted road overlay leaves the field unchanged", "[Unit][Scad][ScadTerrain]")
+{
+    const auto result = EvalTerrainSceneProgram(R"(
+        T = ["gkterr1",[80,80],[32,32],42,[0,2,0.45,50],undef,"polar",[]];
+        U = concat([for (i=[0:6]) T[i]], [[["road_overlay",[[-28,0],[26,0]],7,[12,-16]]]]);
+        gk_terrain(T,detail=true);
+        gk_terrain(U,detail=true,snow_cover=true,road_paint=[0.9,0.6,0.1]);
+    )");
+    REQUIRE(result.warningCount == 0);
+    REQUIRE(result.terrains.size() == 2);
+    const auto& plain = *result.terrains[0].data;
+    const auto& marked = *result.terrains[1].data;
+    CHECK(plain.cellFlags == marked.cellFlags);
+    CHECK(plain.cellBiome == marked.cellBiome);
+    CHECK(plain.verts == marked.verts);
+    REQUIRE(marked.roadDecalGeom.size() == 2);
+    bool start = false, end = false;
+    for (const auto& ribbon : marked.roadDecalGeom)
+    {
+        if (ribbon.materialName != "terrain_road_approach") continue;
+        REQUIRE(ribbon.roadUvs.size() == ribbon.tris.size());
+        for (auto uv : ribbon.roadUvs)
+        {
+            CHECK(std::min(std::abs(uv.y - 12), std::abs(uv.y - 36)) < 7.0f);
+            start |= uv.y < 24;
+            end |= uv.y > 24;
+        }
+    }
+    CHECK(start);
+    CHECK(end);
+    bool found = false;
+    for (const auto& root : result.roots)
+    {
+        for (const auto& mesh : root.meshes)
+        {
+            if (mesh.materialName != "terrain_road_snow" && mesh.materialName != "terrain_road_approach") continue;
+            REQUIRE(mesh.material.texture);
+            CHECK(mesh.material.decalRepeat == 12.0f);
+            CHECK(mesh.material.snowShoulder);
+            float left = -1.0f, right = 1.0f;
+            for (const auto uv : mesh.roadUvs)
+            {
+                left = std::max(left, uv.z);
+                right = std::min(right, uv.z);
+                if (uv.y > 0 && uv.y < 54)
+                    CHECK(std::abs(uv.x - 3.15f * uv.z) < 0.001f);
+            }
+            CHECK(left == 1.0f);
+            CHECK(right == -1.0f);
+            CHECK(mesh.roadUvs.size() == mesh.tris.size());
+            found = true;
+        }
+    }
+    CHECK(found);
+}
+
 TEST_CASE("ScadTerrain polar: lake override and road print follow the ribbon", "[Unit][Scad][ScadTerrain]")
 {
     const std::string terrain = R"(

@@ -487,6 +487,9 @@ namespace Assets::Scad::EvalDetail
         // and roads are drawn as smooth draped ribbons instead of a staircase
         // of road-coloured cells. Without it the terrain renders as before.
         const bool detail = Arg(inst, "detail", -1).IsTruthy();
+        glm::dvec4 roadPaint(1.0);
+        const Value paintArg = Arg(inst, "road_paint", -1);
+        const bool paintRoad = paintArg.IsVec() && paintArg.AsVec4(roadPaint);
         const bool snowCover = data->spec.palette == "polar" && Arg(inst, "snow_cover", -1).IsTruthy();
 
         // Use the same slope at shared vertices, including those on a biome boundary.
@@ -560,7 +563,23 @@ namespace Assets::Scad::EvalDetail
                 }
                 else if (detail && (!water || data->spec.palette == "polar"))
                 {
-                    ApplyTerrainPrint(materialName, cs.material);
+                    const bool approach = materialName == "terrain_road_approach";
+                    if (paintRoad && (approach || materialName == "terrain_road_snow") && !cs.roadUvs.empty())
+                    {
+                        std::string error;
+                        if (auto texture = MakeTexturePrint(approach ? "haul_approach" : "haul_marked", error))
+                        {
+                            texture->scale = 12.0f;
+                            cs.material.decalRepeat = texture->scale;
+                            cs.material.snowShoulder = snowCover;
+                            cs.material.texture = std::move(texture);
+                            cs.material.roughness = 0.88f;
+                            cs.color = roadPaint;
+                            continue;
+                        }
+                        Warn("gk_terrain.road_paint", error);
+                    }
+                    ApplyTerrainPrint(approach ? "terrain_road_snow" : materialName, cs.material);
                 }
             }
             AppendMove(out, std::move(part));

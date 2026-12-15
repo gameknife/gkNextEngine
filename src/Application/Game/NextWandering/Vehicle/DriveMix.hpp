@@ -42,9 +42,10 @@ namespace NextWandering
         // Each contacting tyre contributes its share, including on mixed ground.
         void AddContact(ESurfaceType surface, float slip, int wheels = 8)
         {
-            constexpr std::array<ELayer, 6> rolling = {Road, Ice, Snow, Deep, Road, Ice};
-            constexpr std::array<ELayer, 6> sliding = {SkidRoad, SkidIce, SkidSnow, SkidSnow, SkidRoad, SkidIce};
-            constexpr std::array<float, 6> texture = {0.68f, 0.78f, 0.90f, 1.16f, 1.18f, 0.96f};
+            constexpr size_t surfaces = static_cast<size_t>(ESurfaceType::Count);
+            constexpr std::array<ELayer, surfaces> rolling = {Road, Ice, Snow, Deep, Road, Ice, Deep};
+            constexpr std::array<ELayer, surfaces> sliding = {SkidRoad, SkidIce, SkidSnow, SkidSnow, SkidRoad, SkidIce, SkidSnow};
+            constexpr std::array<float, surfaces> texture = {0.68f, 0.78f, 0.90f, 1.16f, 1.18f, 0.96f, 1.28f};
             const size_t index = static_cast<size_t>(surface);
             const float spin = glm::smoothstep(0.13f, 0.72f, std::abs(slip));
             Gain[rolling[index]] += roll_ * texture[index] * (1.0f - 0.45f * spin) / wheels;

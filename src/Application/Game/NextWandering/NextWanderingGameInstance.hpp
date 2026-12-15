@@ -102,7 +102,27 @@ private:
 
     void EnterFootRoam();
     void TryBoardNearestTransporter();
-    void ExitVehicleToFoot();
+    void BeginCabAccess(int truck, bool boarding);
+    NextWandering::FCameraSample TickCabAccess(float dt);
+    struct FCabAccess
+    {
+        int truck = -1;
+        bool boarding = false;
+        float elapsed = 0;
+        float side = -1;
+        float startYaw = 0;
+        glm::vec3 start{0};
+        glm::vec3 corner{0};
+        float firstLeg = 0;
+        float distance = 0;
+        float ladderX = 0;
+        float ladderZ = 0;
+        float sillHeight = 0;
+        const Assets::FRigClip* climb = nullptr;
+        const Assets::FRigClip* approach = nullptr;
+    };
+    FCabAccess access_;
+    float cabSide_ = -1.0f;
     void ReturnToShotLossless();
     bool IsShotPlaying() const;
     void UpdateShotStageVisuals(float shotTime, float dt);
@@ -204,6 +224,10 @@ private:
     bool ReverseView() const;
     void DrawMirror();
     void RecoverUpright();
+    bool NeedsSupport(int index) const;
+    void RigSupport();
+    std::vector<bool> bogged_;
+    float tractionLogTime_ = 0.f;
     void SelectSemi();
     void StopSemi(int index);
     void ParkSemi(int index);

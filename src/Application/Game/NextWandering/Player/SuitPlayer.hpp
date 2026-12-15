@@ -3,6 +3,7 @@
 #include "Engine/Assets/AssetsFwd.hpp"
 #include "Engine/Assets/Data/RigAsset.hpp"
 #include "Engine/Common/CoreMinimal.hpp"
+#include "Application/Game/NextWandering/Player/SuitDynamics.hpp"
 #include "Application/Game/NextWandering/Shot/CameraRail.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 #include "Gameplay/Character/NextCharacterController.h"
@@ -83,6 +84,9 @@ namespace NextWandering
 
         void Spawn(NextPhysics* physics, const glm::vec3& worldFootPos, float yawRad);
         void Despawn();
+        const Assets::FRigClip* AccessClip(const char* name) const;
+        void BeginAccess();
+        void PoseAccess(const Assets::FRigClip& clip, float phase, glm::vec3 position, float yaw, float dt, float railSide);
 
         void AddLookDelta(float deltaX, float deltaY);
         void AdjustZoom(float wheelDelta);
@@ -140,7 +144,15 @@ namespace NextWandering
         const Assets::FRigClip* jumpUp_ = nullptr;
         const Assets::FRigClip* jumpAir_ = nullptr;
         const Assets::FRigClip* jumpDown_ = nullptr;
-        int32_t rootBone_ = -1;
+        struct FLegBones
+        {
+            int32_t thigh = -1;
+            int32_t calf = -1;
+            int32_t foot = -1;
+        };
+        std::array<FLegBones, 2> legs_{};
+        FSuitDynamics dynamics_;
+        int32_t pelvisBone_ = -1;
         int32_t torsoBone_ = -1;
         int32_t headBone_ = -1;
         std::vector<glm::mat4> transforms_;
@@ -162,6 +174,7 @@ namespace NextWandering
         ESurfaceType surface_ = ESurfaceType::ShallowSnow;
         float visualSink_ = 0.0f;
         EFootJump jumpPhase_ = EFootJump::None;
+        bool movingLanding_ = false;
         float jumpElapsed_ = 0.0f;
         float airTime_ = 0.0f; // off the ground without a jump: a short grace before the fall pose
 
@@ -170,8 +183,6 @@ namespace NextWandering
         glm::vec2 moveDirection_{0.0f, 1.0f}; // smoothed body-frame direction for the blend space
         glm::vec2 lean_{0.0f};                // roll, pitch degrees
         glm::vec2 leanVelocity_{0.0f};
-        float lookYaw_ = 0.0f;   // radians, head + torso twist
-        float lookPitch_ = 0.0f; // radians
 
         // Camera.
         float cameraYaw_ = 0.0f;

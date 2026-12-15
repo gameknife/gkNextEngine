@@ -309,7 +309,7 @@ SITE_SUB = wa_site("substation");
 SITE_SURVEY = wa_site("survey");
 SITE_STRANDED = wa_site("stranded");
 
-// 判定圈：kind 只决定圈桩颜色；+X 是车库回收时的车头朝向
+// 判定圈：kind 只决定贴地虚线颜色；+X 是车库回收时的车头朝向
 for (s = WA_HAUL_SITES)
     translate([s[1], s[2], s[3]]) rotate([0, 0, s[5]])
         nw_site(id = s[0], r = s[4],

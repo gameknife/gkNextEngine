@@ -17,7 +17,7 @@
     { "type": "screenshot", "out": "screenshots/nw_snow_convoy_fog_only" },
     { "type": "cvar", "name": "nw.snow", "set": true },
 
-    { "type": "key", "code": "TAB" },
+    { "type": "key", "code": "F8" },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "foot" },
     { "type": "assert", "query": "game.fogDensity", "op": "gt", "value": 0.018 },
     { "type": "wait-until", "query": "game.fogDensity", "op": "le", "value": 0.0121 },
@@ -26,6 +26,7 @@
     { "type": "screenshot", "out": "screenshots/nw_snow_foot", "ui": true },
 
     { "type": "key", "code": "e" },
+    {"type":"wait-until","query":"game.mode","op":"eq","value":"drive","timeoutMs":15000,"fatal":true},
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "drive" },
     { "type": "assert", "query": "game.fogDensity", "op": "ge", "value": 0.0119 },
     { "type": "wait-ms", "ms": 1000 },
@@ -35,7 +36,7 @@
     { "type": "wait-frames", "n": 15 },
     { "type": "screenshot", "out": "screenshots/nw_snow_cab", "ui": true },
 
-    { "type": "key", "code": "TAB" },
+    { "type": "key", "code": "F8" },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },
     { "type": "wait-until", "query": "game.fogDensity", "op": "ge", "value": 0.035 },
     { "type": "cvar", "name": "nw.shotTime", "set": 14.75 },

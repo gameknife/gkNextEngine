@@ -113,6 +113,7 @@ struct FNextVehicleSettings
     std::vector<FNextWheelSettings> wheels;
     glm::vec3 initialPosition{0.0f, 1.2f, 0.0f};
     glm::quat initialRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    float maxPitchRollDegrees = 85.f; // 180 disables the upright constraint.
 };
 
 struct FNextVehicleInput

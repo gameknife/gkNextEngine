@@ -45,9 +45,9 @@
     { "type": "assert", "query": "game.earthLayer", "op": "eq", "value": true },
     { "type": "screenshot", "out": "screenshots/nw_antarctic_ignition" },
 
-    { "type": "log", "message": "6. Tab leaves the shot for free roam on the plaza" },
+    { "type": "log", "message": "6. F8 leaves the shot for free roam on the plaza" },
     { "type": "cvar", "name": "nw.shotTime", "set": -1.0 },
-    { "type": "key", "code": "TAB" },
+    { "type": "key", "code": "F8" },
     { "type": "wait-frames", "n": 20 },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "foot" }
   ]

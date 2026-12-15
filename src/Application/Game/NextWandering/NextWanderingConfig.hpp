@@ -69,7 +69,7 @@ namespace NextWandering
     {
         float MassKg = 16500.0f;
         glm::vec3 ChassisHalfExtent{5.85f, 0.95f, 1.65f};
-        glm::vec3 CenterOfMassOffset{0.0f, -0.52f, 0.0f};
+        glm::vec3 CenterOfMassOffset{0.0f, 0.23f, 0.0f};
         float MaxSteerAngleDeg = 30.0f;
         float SecondAxleSteerScale = 0.58f;
         float SteerRate = 2.0f;

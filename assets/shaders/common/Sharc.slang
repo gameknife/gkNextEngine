@@ -216,13 +216,7 @@ float3 SharcComputeSegmentThroughput(float3 rayColorBefore, float3 rayColorAfter
 float SharcMaterialRoughness(Vertex vertex)
 {
     Material mat = Bindless.GetGpuscene().GetMaterial(vertex.MaterialIndex);
-    float roughness = mat.Fuzziness;
-    if (mat.MRATextureId >= 0)
-    {
-        float4 mra = Bindless.GetSampleTexture(mat.MRATextureId).SampleLevel(vertex.TexCoord, 0);
-        roughness = roughness * mra.g;
-    }
-    return roughness;
+    return Common.SampleSurfaceMaterial(mat, vertex).Roughness;
 }
 
 // IRadianceCache implementation feeding the SHARC update pass.

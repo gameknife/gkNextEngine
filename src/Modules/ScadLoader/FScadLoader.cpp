@@ -63,6 +63,18 @@ namespace Assets
             const FProceduralTextureIds maps =
                 properties.texture ? ProceduralTexture::AcquireMaps(*properties.texture)
                                    : FProceduralTextureIds{};
+            // Nonmetal paint uses the unused metal channel for the decal distance field.
+            // Keep the sign tag separate from mountain snow (-1) and sheen (>= 0).
+            if (properties.decalRepeat > 0.0f && maps.albedo >= 0 && maps.mra >= 0 &&
+                metalness == 0.0f && properties.style.IsDefault())
+            {
+                Material paint = Material::Mixture(rgb, roughness, maps.albedo);
+                // Ordinary decal repeats are clamped to 1..256. Match SceneSampling.slang.
+                paint.Reserved3 = -1.0f - properties.decalRepeat - (properties.snowShoulder ? 512.0f : 0.0f);
+                paint.MRATextureId = maps.mra;
+                paint.NormalTextureId = maps.normal;
+                return paint;
+            }
             Material material = Material::Surface(rgb, roughness, metalness, properties.style, maps.albedo);
             if (material.MaterialModel != Material::Enum::DiffuseLight)
             {
@@ -222,7 +234,7 @@ namespace Assets
             {
                 if (road)
                 {
-                    uvs[i] = bucket.roadUvs[i] * inverseScale;
+                    uvs[i] = glm::vec2(bucket.roadUvs[i]) * inverseScale;
                     continue;
                 }
                 const glm::vec2 xy(bucket.tris[i]);
@@ -259,6 +271,20 @@ namespace Assets
                 tangent = glm::normalize(tangent);
                 for (size_t j = i; j < i + 3; ++j)
                 {
+                    // GPUVertex stores half positions. Evaluate the road print at the actual
+                    // rasterized XZ so metre-scale clipping triangles cannot kink the stripe.
+                    if (road && bucket.material.decalRepeat > 0.0f)
+                    {
+                        const glm::vec2 a(edge1.x, edge1.z), b(edge2.x, edge2.z);
+                        const float area = a.x * b.y - a.y * b.x;
+                        if (std::abs(area) > 1e-6f)
+                        {
+                            const glm::vec2 p(positions[j].x, positions[j].z);
+                            const glm::vec2 delta = glm::unpackHalf2x16(glm::packHalf2x16(p)) - p;
+                            uvs[j] += (uv1 * (delta.x * b.y - delta.y * b.x) +
+                                       uv2 * (a.x * delta.y - a.y * delta.x)) / area;
+                        }
+                    }
                     uvs[j] -= origin;
                     tangents[j] = glm::vec4(tangent, handedness);
                 }
@@ -338,6 +364,13 @@ namespace Assets
                     for (size_t i = 0; i < tangents.size(); ++i)
                     {
                         float shade = occlusion[i];
+                        if (bucket.material.snowShoulder)
+                        {
+                            // Draped ribbons have no baked AO. Reuse its five interpolated bits
+                            // for signed lateral position, leaving the metric paint UV intact.
+                            const float across = bucket.roadUvs[i].z * 0.5f + 0.5f;
+                            shade = 1.0f - across * kVertexMaxOcclusion;
+                        }
                         if (bucket.materialName == "terrain_moraine")
                         {
                             // Embed the long-wave dark fines in the vertex shading channel so

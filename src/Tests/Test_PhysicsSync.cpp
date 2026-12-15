@@ -728,6 +728,32 @@ TEST_CASE_METHOD(EngineTestFixture, "NextWandering 8x8 heavy truck grips road/sh
     physics->RemoveBody(floor);
 }
 
+TEST_CASE_METHOD(EngineTestFixture, "NextWandering rollover is unconstrained after leaving a ledge",
+                 "[GPU][Integration][Physics][Vehicle][Wandering]")
+{
+    using namespace NextWandering;
+    auto* physics = engine_->GetPhysicsEngine();
+    REQUIRE(physics != nullptr);
+    physics->OnSceneStarted();
+    const auto truck = physics->CreateWheeledVehicle(
+        FTransporterVehicle::BuildVehicleSettings({0, 14, 0}, glm::quat(1,0,0,0), {}));
+    REQUIRE(truck != invalidNextVehicleId);
+    // Start upright, with roll momentum and no ground contact. The old 85 degree
+    // cone arrested rotation even in free fall.
+    physics->SetBodyVelocity(physics->GetVehicleBodyID(truck), {}, {3.f,0,0});
+    float minUp = 1.f;
+    for (int step = 0; step < 63; ++step)
+    {
+        physics->Tick(1.0 / 60.0);
+        glm::vec3 position;
+        glm::quat rotation;
+        REQUIRE(physics->GetVehicleBodyTransform(truck, position, rotation));
+        minUp = std::min(minUp, (rotation * glm::vec3(0,1,0)).y);
+    }
+    CHECK(minUp < -0.8f);
+    physics->RemoveVehicle(truck);
+}
+
 TEST_CASE_METHOD(EngineTestFixture, "Wheeled vehicle render pose interpolates smoothly across 120Hz and 45Hz frames",
                  "[GPU][Integration][Physics][Vehicle][Wandering]")
 {

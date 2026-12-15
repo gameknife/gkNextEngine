@@ -359,9 +359,9 @@ public struct FPathTracingRenderer{
         }
         else if (mat.MRATextureId >= 0)
         {
-            float4 mra = Bindless.GetSampleTexture(mat.MRATextureId).SampleLevel(inVertex.TexCoord, 0);
-            roughness = roughness * mra.g;
-            metalness = metalness * mra.b;
+            const Common.FSurfaceSample sampled = Common.SampleSurfaceMaterial(mat, inVertex);
+            roughness = sampled.Roughness;
+            metalness = sampled.Metalness;
         }
 
         // --- Lobe selection + outgoing direction (RNG order is load-bearing) ---
@@ -501,11 +501,7 @@ public struct FPathTracingRenderer{
 
         // --- Classify the hit surface ---
         Material hitMat = Bindless.GetGpuscene().GetMaterial(inVertex.MaterialIndex);
-        float4 hitAlbedo = hitMat.Diffuse;
-        if (hitMat.DiffuseTextureId >= 0)
-        {
-            hitAlbedo *= Bindless.GetSampleTexture(hitMat.DiffuseTextureId).SampleLevel(inVertex.TexCoord, 0);
-        }
+        float4 hitAlbedo = Common.SampleSurfaceMaterial(hitMat, inVertex).Albedo;
         if (hitMat.MaterialModel == MaterialDiffuseLight || !chanceReflect)
         {
             if (HasMountainSnow(hitMat))

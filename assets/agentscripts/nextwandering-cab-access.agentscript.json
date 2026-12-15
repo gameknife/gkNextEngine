@@ -1,0 +1,57 @@
+{
+  "name": "nextwandering-cab-access",
+  "target": "NextWandering",
+  "scene": "assets/scad/source/wandering/longtake_surface.scad",
+  "tags": [
+    "nextwandering"
+  ],
+  "defaults": {
+    "waitFrames": 2,
+    "stepTimeoutMs": 22000
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "steps": [
+    {"type": "cvar", "name": "nw.shotTime", "set": 0.75},
+    {"type": "key", "code": "F8"},
+    {"type": "wait-until", "query": "game.nearTransporter", "op": "eq", "value": true},
+    {"type": "key", "code": "TAB"},
+    {"type": "assert", "query": "game.mode", "op": "eq", "value": "foot"},
+    {"type": "key", "code": "e"},
+    {"type": "assert", "query": "game.cabAccess", "op": "eq", "value": "boarding"},
+    {"type": "key", "code": "e"},
+    {"type": "wait-ms", "ms": 560},
+    {"type": "assert", "query": "game.footAnim", "op": "eq", "value": "sprint_f"},
+    {"type": "screenshot", "out": "screenshots/approach"},
+    {"type": "wait-until", "query": "game.footAnim", "op": "eq", "value": "board", "timeoutMs": 16000, "fatal": true},
+    {"type": "wait-ms", "ms": 650},
+    {"type": "screenshot", "out": "screenshots/climb"},
+    {"type": "wait-ms", "ms": 690},
+    {"type": "assert", "query": "game.footAnim", "op": "eq", "value": "board"},
+    {"type": "screenshot", "out": "screenshots/sill"},
+    {"type": "wait-until", "query": "game.mode", "op": "eq", "value": "drive", "timeoutMs": 16000, "fatal": true},
+    {"type": "assert", "query": "game.cabAccess", "op": "eq", "value": "idle"},
+    {"type": "key", "code": "TAB"},
+    {"type": "assert", "query": "game.mode", "op": "eq", "value": "drive"},
+    {"type": "wait-ms", "ms": 1200},
+    {"type": "key", "code": "e"},
+    {"type": "assert", "query": "game.cabAccess", "op": "eq", "value": "exiting"},
+    {"type": "wait-ms", "ms": 720},
+    {"type": "assert", "query": "game.footAnim", "op": "eq", "value": "exit"},
+    {"type": "screenshot", "out": "screenshots/descend"},
+    {"type": "wait-ms", "ms": 850},
+    {"type": "screenshot", "out": "screenshots/step"},
+    {"type": "wait-until", "query": "game.footAnim", "op": "eq", "value": "run_b", "timeoutMs": 2000, "fatal": true},
+    {"type": "wait-ms", "ms": 180},
+    {"type": "screenshot", "out": "screenshots/retreat"},
+    {"type": "wait-until", "query": "game.mode", "op": "eq", "value": "foot", "timeoutMs": 16000, "fatal": true},
+    {"type": "assert", "query": "game.cabAccess", "op": "eq", "value": "idle"},
+    {"type": "wait-ms", "ms": 900},
+    {"type": "screenshot", "out": "screenshots/foot"},
+    {"type": "assert", "query": "game.nearTransporter", "op": "eq", "value": true},
+    {"type": "key", "code": "e"},
+    {"type": "wait-until", "query": "game.mode", "op": "eq", "value": "drive", "timeoutMs": 16000, "fatal": true}
+  ]
+}

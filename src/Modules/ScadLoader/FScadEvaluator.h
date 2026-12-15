@@ -62,6 +62,8 @@ namespace Assets::Scad
         bool castShadows = true;
         std::shared_ptr<const FCylindricalTextureProjection> cylindricalProjection;
         bool mountainSnow = false;
+        bool snowShoulder = false;
+        float decalRepeat = 0.0f; // Detail UV multiplier. Zero keeps ordinary print sampling.
     };
 
     // Folds a gk_texture() print and a surface style into a color/surface bucket
@@ -79,6 +81,11 @@ namespace Assets::Scad
         if (material.texture)
         {
             mix(material.texture->Hash() ^ (static_cast<uint64_t>(material.texture->scale * 4096.0f) << 1u));
+        }
+        if (material.snowShoulder) mix(0x534E4F57524F4144ULL);
+        if (material.decalRepeat > 0.0f)
+        {
+            mix(0xDECAB10000000000ULL | std::bit_cast<uint32_t>(material.decalRepeat));
         }
         if (!material.castShadows)
         {
@@ -161,7 +168,7 @@ namespace Assets::Scad
         // know their exact surface). Empty when nothing in the bucket authored
         // any; a zero entry means "compute this corner".
         std::vector<glm::dvec3> normals;
-        std::vector<glm::vec2> roadUvs;
+        std::vector<glm::vec3> roadUvs;
         bool terrainDecal = false; // draped overlay (road ribbons): own node, no collision / raycast
         bool terrainWater = false; // translucent terrain water surface (split to a
                                    // dedicated node, no raycast visibility)

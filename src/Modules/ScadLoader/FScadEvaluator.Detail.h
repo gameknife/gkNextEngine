@@ -51,7 +51,7 @@ namespace Assets::Scad
             // Authored per-corner normals parallel to soup (empty = computed by
             // the loader). Only sculpt primitives author them; CSG results drop them.
             TriSoup normals;
-            std::vector<glm::vec2> roadUvs;
+            std::vector<glm::vec3> roadUvs;
         };
         using GeomList = std::vector<ColoredSoup>;
 
@@ -895,6 +895,7 @@ namespace Assets::Scad
                         if (!materialPropertiesStack_.empty())
                         {
                             material.texture = materialPropertiesStack_.back().texture;
+                            material.decalRepeat = materialPropertiesStack_.back().decalRepeat;
                             material.cylindricalProjection = materialPropertiesStack_.back().cylindricalProjection;
                         }
                         materialNameStack_.push_back(ResolveColorName(inst));
@@ -986,6 +987,9 @@ namespace Assets::Scad
                     ScadMaterialProperties material =
                         materialPropertiesStack_.empty() ? ScadMaterialProperties{} : materialPropertiesStack_.back();
                     material.texture = std::move(texture);
+                    const double repeat = Arg(inst, "decal_repeat", -1).AsNumber(0.0);
+                    material.decalRepeat = std::isfinite(repeat) && repeat > 0.0
+                        ? static_cast<float>(std::clamp(repeat, 1.0, 256.0)) : 0.0f;
                     material.cylindricalProjection.reset();
                     const double radius = Arg(inst, "cylinder_radius", 5).AsNumber(0.0);
                     if (radius > 0.0 && std::isfinite(radius))

@@ -1424,7 +1424,7 @@ NextVehicleID FJoltPhysicsBackend::CreateWheeledVehicle(const FNextVehicleSettin
     VehicleConstraintSettings vehicleSettings;
     vehicleSettings.mUp = Vec3::sAxisY();
     vehicleSettings.mForward = Vec3::sAxisX();
-    vehicleSettings.mMaxPitchRollAngle = DegreesToRadians(85.0f);
+    vehicleSettings.mMaxPitchRollAngle = DegreesToRadians(std::clamp(settings.maxPitchRollDegrees, 0.f, 180.f));
     auto* controller = new WheeledVehicleControllerSettings();
     const float maxTorque = settings.engine.maxTorque > 0.0f ? settings.engine.maxTorque : settings.maxEngineTorque;
     controller->mEngine.mMaxTorque = maxTorque;

@@ -1,0 +1,40 @@
+{
+  "name": "nextwandering-crawl",
+  "target": "NextWandering",
+  "defaults": {
+    "waitFrames": 2,
+    "stepTimeoutMs": 20000
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "steps": [
+    {"type":"cvar","name":"nw.classicFleet","set":true},
+    {"type":"wait-frames","n":18,"readyQuery":"scene.ready"},
+    {"type":"assert","query":"game.mode","op":"eq","value":"menu"},
+    {"type":"screenshot","out":"screenshots/nw_shift_menu","ui":true},
+    {"type":"key","code":"RETURN"},
+    {"type":"wait-until","query":"game.mode","op":"eq","value":"drive","timeoutMs":120000,"fatal":true},
+    {"type":"wait-frames","n":65,"readyQuery":"scene.ready"},
+    {"type":"assert","query":"game.tracked","op":"eq","value":"first_flint"},
+    {"type":"assert","query":"game.bayUsed","op":"eq","value":2,"fatal":true},
+    {"type":"assert","query":"game.bayCapacity","op":"eq","value":2,"fatal":true},
+    {"type":"assert","query":"game.frameVisible","op":"eq","value":true,"fatal":true},
+    {"type":"wait-until","query":"game.payloadKg","op":"eq","value":4150,"timeoutMs":6000,"fatal":true},
+    {"type":"cvar","name":"nw.debugWarp","set":"@222,-403,0"},
+    {"type":"wait-frames","n":100},
+    {"type":"assert","query":"game.surface","value":"deep_snow","op":"eq","fatal":true},
+    {"type":"key","code":"1"},
+    {"type":"key","code":"x"},
+    {"type":"key","code":"w","action":"down"},
+    {"type":"wait-until","query":"game.playerX","value":240,"op":"gt","fatal":true,"timeoutMs":16000},
+    {"type":"key","code":"w","action":"up"},
+    {"type":"assert","query":"game.rutDepth","value":0.25,"op":"lt","fatal":true},
+    {"type":"screenshot","out":"screenshots/nw_crawl","ui":true},
+    {"type":"cvar","name":"nw.debugWarp","set":"@-465,155,0"},
+    {"type":"wait-frames","n":90},
+    {"type":"screenshot","out":"screenshots/nw_mud","ui":true},
+    {"type":"assert","query":"game.surface","value":"mud","op":"eq","fatal":true}
+  ]
+}

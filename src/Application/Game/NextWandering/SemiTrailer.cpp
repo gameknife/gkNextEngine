@@ -144,6 +144,7 @@ bool NextWanderingGameInstance::StartSemi()
     const auto anchor = Pin(focus_) - offset;
     cfg.initialPosition = vehicle_.BodyPosition() + vehicle_.BodyRotation() * hitch - semis_[focus_].Rot * anchor;
     cfg.initialRotation = semis_[focus_].Rot;
+    cfg.maxPitchRollDegrees = 180.f;
     cfg.mass = 5200.0f + 900.0f * focus_;
     cfg.chassisHalfExtent = HalfSize(focus_);
     cfg.centerOfMassOffset = {0.8f, -0.2f, 0};
@@ -209,6 +210,15 @@ void NextWanderingGameInstance::ToggleSemi()
 
 void NextWanderingGameInstance::RecoverUpright()
 {
+    if (NeedsSupport(ActiveTruck()))
+    {
+        for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
+        {
+            if (i == ActiveTruck() || !IsFleetTruck(i) || NeedsSupport(i)) continue;
+            PushToast("重度受困 · M 换车靠近后按 P 救援，或 B 回库");
+            return;
+        }
+    }
     if (!vehicle_.Overturned() && std::abs(vehicle_.ForwardSpeedMs()) > 2.f)
     {
         PushToast("请停稳再扶正");

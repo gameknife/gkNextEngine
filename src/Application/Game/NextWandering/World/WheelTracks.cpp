@@ -197,6 +197,7 @@ namespace NextWandering
         }
         const uint8_t flags = terrain.SurfaceFlags(position.x, position.y);
         const auto biome = static_cast<Runtime::ETerrainBiome>(terrain.BiomeId(position.x, position.y));
+        if (FSurfaceQuery::SampleTerrain(terrain, position.x, position.y) == ESurfaceType::Mud) return EProfile::Mud;
         if ((flags & Runtime::TerrainComponent::kFlagWater) != 0 || biome == Runtime::ETerrainBiome::Bed)
         {
             return EProfile::Off;
@@ -205,8 +206,17 @@ namespace NextWandering
         {
             return EProfile::Mud;
         }
-        if ((flags & (Runtime::TerrainComponent::kFlagRoad | Runtime::TerrainComponent::kFlagPad)) != 0 ||
-            biome == Runtime::ETerrainBiome::Road || biome == Runtime::ETerrainBiome::Pad)
+        // Roads crossing a snow-covered pad stay packed. Only the wheel marks
+        // use the loose surface layer, leaving vehicle traction unchanged.
+        if ((flags & Runtime::TerrainComponent::kFlagRoad) != 0 || biome == Runtime::ETerrainBiome::Road)
+        {
+            return EProfile::PackedSnow;
+        }
+        if ((flags & Runtime::TerrainComponent::kFlagLooseSnow) != 0)
+        {
+            return EProfile::ShallowSnow;
+        }
+        if ((flags & Runtime::TerrainComponent::kFlagPad) != 0 || biome == Runtime::ETerrainBiome::Pad)
         {
             return EProfile::PackedSnow;
         }
@@ -284,9 +294,10 @@ namespace NextWandering
             history.Last = now;
             const float slip = vehicle.WheelSlips()[i];
             const float slipStrength = std::clamp(slip, 0.0f, 1.0f);
-            const float strength = (profile == EProfile::PackedSnow ? 0.57f : 0.78f) + 0.07f * slipStrength;
+            const float rut = vehicle.WheelRuts()[i];
+            const float strength = (profile == EProfile::PackedSnow ? 0.57f : 0.78f) + 0.07f * slipStrength + 0.15f * rut;
             const auto kind = profile == EProfile::Mud ? Assets::FGroundMarkAtlas::EKind::Mud : Assets::FGroundMarkAtlas::EKind::Snow;
-            const float width = wheelWidth * (profile == EProfile::DeepSnow ? 1.60f :
+            const float width = wheelWidth * (1.f + 0.30f * rut) * (profile == EProfile::DeepSnow ? 1.60f :
                                                profile == EProfile::ShallowSnow ? 1.35f : 1.0f);
             const float length = glm::distance(now, history.Anchor);
             if (length < ridgeSpacing)

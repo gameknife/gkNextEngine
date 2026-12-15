@@ -3,7 +3,7 @@
 //
 // 纯零件库：只含 module 定义，无顶层几何；前缀 "nw_"。游戏按模块名与参数绑定（见
 // docs/projects/nextwandering/nextwandering-haul-design.md）：
-//   nw_site(id, kind, r)          判定圈 = 地面发光圈桩；局部 +X 是车库回收时的车头朝向
+//   nw_site(id, kind, r)          判定圈 = 贴地虚线；局部 +X 是车库回收时的车头朝向
 //   nw_cargo(type, home, idx)     货物道具，局部原点在底面中心、+X 沿车长；游戏把它搬上车 / 摆到交付点
 //   nw_state(contract, when)      when = "pending" | "done"：合同完成前 / 后才存在的结构（含碰撞）
 //   nw_winch_post                 绞盘锚桩（winch = true）
@@ -23,44 +23,15 @@ module nw_site(id = "site", kind = "load", r = 18, collision = "none")
       : kind == "garage" ? [0.35, 1.00, 0.55]
       : kind == "fuel" ? [1.00, 0.80, 0.22]
       : we_FLINT_GLW();
-    n = max(10, round(r * 0.7));
-    // Keep the garage approach clear, including the old ring of bollards.
-    if (kind == "garage")
-        gk_flatten() we_m_emit(c, e=4) for (s=[-1,1]) translate([2,s*18.5,0.08]) we_boxc([2.4,0.16,0.03]);
-    else gk_flatten()
-    {
-        // 判定圈边界装甲界桩：法兰底座 + 钢桩体 + 顶部遮雪帽 + 发光环（带金属护框、不爆白）
-        we_m_grime([0.16, 0.17, 0.19], s = 1.4)
-        {
-            for (k = [0 : n - 1])
-                rotate([0, 0, k * 360 / n]) translate([r, 0, 0])
-                {
-                    cylinder(r = 0.24, h = 0.12, $fn = 8);
-                    translate([0, 0, 0.12]) cylinder(r1 = 0.14, r2 = 0.12, h = 0.72, $fn = 8);
-                    translate([0, 0, 1.04]) cylinder(r = 0.17, h = 0.08, $fn = 8);
-                }
-            // 站点站牌底座与格构支杆
-            translate([r + 2.2, 0, 0]) we_slab([0.95, 0.95, 0.45]);
-            translate([r + 2.2, 0, 0.45]) cylinder(r1 = 0.16, r2 = 0.12, h = 4.2, $fn = 8);
-            // 站牌装甲外框与遮雪檐 + 顶部鞭状信标天线
-            translate([r + 2.2, 0, 4.95]) gk_round_box([0.38, 2.55, 0.96], r = 0.04, segs = 1);
-            translate([r + 2.2, 0, 5.48]) we_boxc([0.62, 2.66, 0.08]);
-            translate([r + 2.2, 1.05, 5.48]) cylinder(r = 0.025, h = 1.25, $fn = 4);
-        }
-        we_m_hazard(0.5)
-        {
-            translate([r + 2.2, 0, 1.25]) cylinder(r = 0.17, h = 0.38, $fn = 8);
-            translate([r + 2.2, 0, 4.56]) we_boxc([0.42, 2.48, 0.14]);
-        }
-        we_m_emit(c, e = 11.0)
-        {
-            for (k = [0 : n - 1])
-                rotate([0, 0, k * 360 / n]) translate([r, 0, 0.84]) cylinder(r = 0.14, h = 0.20, $fn = 8);
-            // 双面嵌入站牌框内的信号识别灯条（受控亮度避免过曝成大白块）
-            for (sx = [-0.20, 0.20])
-                translate([r + 2.2 + sx, 0, 5.02]) we_boxc([0.04, 2.15, 0.46]);
-        }
-    }
+    // 在判定半径上铺单面虚线，略高于压实雪面。每段约 2 m，间隔约 1 m。
+    n = max(12, round(2 * PI * r / 3));
+    halfLength = 2 * PI * r / (3 * n);
+    gk_flatten() we_m_emit(c, e = 4.0)
+        for (k = [0 : n - 1])
+            rotate([0, 0, k * 360 / n]) translate([r, 0, 0.08])
+                polyhedron(points = [[-0.15, -halfLength, 0], [-0.15, halfLength, 0],
+                                     [ 0.15,  halfLength, 0], [ 0.15,-halfLength, 0]],
+                           faces = [[0, 1, 2, 3]]);
 }
 
 // ---- 货物道具（collision = "none"：装上车后直接摆在 CN171 料斗里，按载具级细节标准精雕） ----
@@ -821,6 +792,7 @@ module nw_garage_heat()
 //   严格维持 sx = ±5.5、sy = ±6.2 支腿间距与 z >= 5.3 m 溜槽净空，保证 CN171（高 4.1 m）无障碍驶入装货！
 module nw_flint_loader()
 {
+    nw_work_apron(kind="loader");
     gk_flatten()
     {
         // 混凝土腿墩 + 车道两侧斜纹防撞导向埂
@@ -965,6 +937,7 @@ module nw_flint_loader()
 //   货物队列停在本地 y = -10，站点判定圈在本地 y = -7：保持门式吊支腿在 sx = -26, 18 且梁下净高 >= 10.5 m！
 module nw_warehouse()
 {
+    nw_work_apron(kind="warehouse");
     gk_flatten()
     {
         // 1. 后排重载极地物流库房（混凝土勒脚 + 瓦楞钢墙体 + H 型钢壁柱 + 双坡雪顶 + 3 座带框卷帘门 + 侧调度室）
@@ -1192,65 +1165,133 @@ module nw_semi_wheel(side=1, collision="none")
     gk_flatten() we_truck_wheel(r=0.78,w=0.54,side=side,n=16,fn=24);
 }
 
-// +Y faces the yard. GaragePose uses the same four centres and heading.
-module nw_parking_lines(collision="none")
+// Paint and concrete share a single surface. Distances are in metres, negative inside the stencil.
+function _nw_strip(x, centre, half) = tx_sub(tx_abs(tx_sub(x, centre)), half);
+function _nw_box(x, y, cx, cy, w, h) = tx_max(_nw_strip(x,cx,w/2), _nw_strip(y,cy,h/2));
+function _nw_local(uv, centre, period) =
+    tx_mul(period, tx_sub(tx_fract(tx_add(uv, 0.5-centre/period)), 0.5));
+
+// Two 9 m bays per tile. Keep the centre clear for the steel inspection grating.
+function _nw_bays(dy) =
+    let(x = tx_abs(_nw_local(tx_mul(tx_u(),2),4.5,9)),
+        y = _nw_local(tx_v(),dy-4.5,18),
+        sides = _nw_box(x,y,3.5,0,0.23,15.2),
+        stop = _nw_box(x,y,0,-7.5,7.2,0.22),
+        corners = _nw_box(x,y,2.84,7.5,1.52,0.22),
+        stripe = _nw_local(tx_add(tx_mul(tx_v(),24),tx_mul(x,0.86)),dy,0.75),
+        hatch = tx_max(_nw_box(x,y,2.63,0,0.52,14.5),_nw_strip(stripe,0,0.14)))
+    tx_painted_concrete(tx_min(sides,stop,corners,hatch));
+
+// Stencilled numbers read from the yard (+Y). Segment order: top, middle, bottom, TL, TR, BL, BR.
+function _nw_digit(x,y,d) =
+    let(h = [for (i=[0:2]) _nw_box(x,y,0,0.96-i*0.96,1.14,0.21)],
+        v = [for (j=[0:1], i=[0:1]) _nw_box(x,y,i-0.5,0.48-j*0.96,0.21,0.77)],
+        mask = [[1,0,1,1,1,1,1],[0,0,0,0,1,0,1],[1,1,1,0,1,1,0],
+                [1,1,1,0,1,0,1],[0,1,0,1,1,0,1]][d],
+        parts = concat(h,v),
+        p = [for (i=[0:6]) mask[i] ? parts[i] : 1])
+    tx_min(tx_min(p[0],p[1],p[2]),tx_min(p[3],p[4],p[5],p[6]));
+
+function _nw_bay_id(k,dy) =
+    let(x = _nw_local(tx_u(),4.5,9),
+        y = tx_mul(-1,_nw_local(tx_v(),dy+6,9)),
+        id = tx_min(_nw_digit(tx_sub(0.8,x),y,0),_nw_digit(tx_sub(-0.8,x),y,k+1)))
+    tx_painted_concrete(id);
+
+function _nw_trailer_strip(dy) =
+    let(x = tx_abs(_nw_local(tx_u(),0,22)),
+        y = _nw_local(tx_v(),dy+17,22),
+        dash = _nw_local(tx_mul(tx_v(),7),dy+17,22/7),
+        sides = tx_max(_nw_box(x,y,3,0,0.21,20),_nw_strip(dash,0,1)),
+        ends = _nw_box(x,tx_abs(y),0,10,6.2,0.2),
+        arrow = tx_max(_nw_strip(tx_add(y,tx_mul(x,0.65)),0.6,0.15),tx_sub(x,1.55)))
+    tx_painted_concrete(tx_min(sides,ends,arrow));
+
+// Single-sided sheets on the flat apron. Leave clearance for the road surface, below the grating.
+module _nw_floor_sheet(w=9,h=3)
+{
+    polyhedron(points=[[-w/2,-h/2,0.024],[-w/2,h/2,0.024],[w/2,h/2,0.024],[w/2,-h/2,0.024]],
+               faces=[[0,1,2,3]]);
+}
+
+// Keep the turning area open. Short broken guides lead into the four numbered bays.
+function _nw_forecourt(dy) =
+    let(x = tx_abs(_nw_local(tx_mul(tx_u(),2),4.5,9)),
+        y = _nw_local(tx_v(),dy+16.5,18),
+        guide = tx_max(_nw_box(x,y,3.5,-4.5,0.22,7.6),_nw_strip(_nw_local(tx_mul(tx_v(),6),dy,3),0,0.85)),
+        tip = tx_max(_nw_strip(tx_sub(y,tx_mul(x,0.78)),-6.5,0.18),tx_sub(x,1.36)),
+        stem = _nw_box(x,y,0,-4.9,0.34,3.2),
+        yield = tx_max(_nw_strip(y,6.9,0.14),_nw_strip(_nw_local(tx_mul(tx_u(),6),1.5,3),0,0.94)))
+    tx_painted_concrete(tx_min(guide,tip,stem,yield));
+
+// Three 10.5 m door axes at x = -14.5, -4, 6.5. Leave the cargo row and crane rails clear.
+function _nw_dock() =
+    let(x = tx_abs(_nw_local(tx_mul(tx_u(),2),-4,10.5)),
+        y = _nw_local(tx_v(),-7.5,21),
+        sides = _nw_box(x,y,3.55,2.5,0.24,9.5),
+        stop = _nw_box(x,y,0,7.1,7.3,0.32),
+        foot = _nw_box(x,y,2.96,-2.25,1.42,0.25),
+        bars = _nw_local(tx_add(tx_mul(tx_v(),21),tx_mul(x,0.80)),0,1),
+        buffer = tx_max(_nw_box(x,y,4.46,2.55,1.18,8.8),_nw_strip(bars,0,0.18)))
+    tx_painted_concrete(tx_min(sides,stop,foot,buffer));
+
+// The hopper can be approached from either end. Paired chevrons point at the loading centre.
+function _nw_hopper_lane() =
+    let(x = tx_abs(_nw_local(tx_u(),0,28)),
+        y = tx_abs(_nw_local(tx_v(),0,28)),
+        edge = _nw_box(x,y,0,3.6,26,0.26),
+        target = _nw_box(x,y,0,3.15,0.42,1.12),
+        v = tx_sub(x,tx_mul(y,0.72)),
+        guides = tx_max(tx_min(_nw_strip(v,8,0.20),_nw_strip(v,10.1,0.20)),tx_sub(y,1.65)))
+    tx_painted_concrete(tx_min(edge,target,guides));
+
+module nw_work_apron(kind="warehouse", collision="none")
+{
+    // Clear the draped road surface (+4 cm) but stay below the task boundary (+8 cm).
+    gk_flatten() translate([0,0,0.032]) gk_material([0.96,0.58,0.11],roughness=0.88)
+        if (kind=="warehouse")
+        {
+            gk_texture(_nw_dock(),scale=21,decal_repeat=21)
+                translate([-4,-7.5,0]) _nw_floor_sheet(31.5,17);
+            // Keep the two outer cargo positions inside the rails, clear of the door markings.
+            gk_texture(tx_painted_concrete(1),scale=21,decal_repeat=21)
+                for (side=[-1,1])
+                    translate([-4+side*18.375,-7.5,0]) _nw_floor_sheet(5.25,17);
+        }
+        else if (kind=="loader")
+            gk_texture(_nw_hopper_lane(),scale=28,decal_repeat=28)
+                _nw_floor_sheet(28,10.6);
+}
+
+// The refit copy is flattened into its parent, so its local box projection includes the 4.5 m shift.
+module nw_parking_lines(collision="none", dy=0)
 {
     gk_flatten()
     {
         nw_shed_equipment();
-        for (k=[0:3]) translate([nw_garage_lane_x(k),-4.5,0])
-        {
-            we_m_paint([0.98,0.68,0.13])
-            {
-                for (s=[-1,1])
-                {
-                    translate([s*3.5,0,0.055]) we_boxc([0.22,15,0.038]);
-                    translate([s*2.75,7.45,0.055]) we_boxc([1.68,0.22,0.038]);
-                    translate([s*0.7,4.8,0.055]) rotate([0,0,s*44]) we_boxc([0.23,2.1,0.038]);
-                }
-                translate([0,-7.4,0.055]) we_boxc([7,0.22,0.038]);
-            }
-            we_m_emit([0.22,0.93,0.86],e=4)
-                for (s=[-1,1],y=[-6:3:6]) translate([s*3.28,y,0.07]) we_boxc([0.13,1.2,0.03]);
-            we_m_paint([0.92,0.93,0.84])
-                translate([0,9.6,0.065]) rotate([0,0,180]) linear_extrude(height=0.022)
-                    text(str("0",k+1),size=2.6,halign="center",valign="center");
-        }
-        // Two pull-through trailer strips flank a clear 36 m manoeuvring area.
-        for (s=[-1,1]) translate([s*22,17,0])
-        {
-            we_m_paint([0.85,0.91,0.92])
-            {
-                for (x=[-3,3],y=[-9:3:9]) translate([x,y,0.065]) we_boxc([0.18,1.94,0.035]);
-                for (y=[-10,10]) translate([0,y,0.065]) we_boxc([6,0.16,0.035]);
-                translate([0,0,0.075]) rotate([0,0,90]) linear_extrude(height=0.02)
-                    text("TRAILER",size=1.3,halign="center",valign="center");
-            }
-        }
+        gk_material([0.88,0.86,0.70],roughness=0.88)
+            gk_texture(_nw_forecourt(dy),scale=18,decal_repeat=18)
+                translate([0,16.5,0.032]) _nw_floor_sheet(36,18);
+        gk_material([0.93,0.55,0.085],roughness=0.88)
+            gk_texture(_nw_bays(dy),scale=18,decal_repeat=18)
+                translate([0,-4.5,0]) _nw_floor_sheet(36,18);
+        gk_material([0.88,0.89,0.79],roughness=0.88)
+            for (k=[0:3])
+                gk_texture(_nw_bay_id(k,dy),scale=9,decal_repeat=9)
+                    translate([nw_garage_lane_x(k),6,0]) _nw_floor_sheet(9,3);
+        gk_material([0.82,0.86,0.86],roughness=0.88)
+            gk_texture(_nw_trailer_strip(dy),scale=22,decal_repeat=22)
+                for (s=[-1,1]) translate([s*22,17,0]) _nw_floor_sheet(8,22);
     }
 }
 
 module nw_repair_bay(lane)
 {
-    // Recessed inspection trench, flush grating and wheel stops.
+    // Only the inspection trench and steel grating have relief.
     we_m_grime([0.052,0.068,0.081],s=1.3)
-    {
         translate([0,0,0.009]) we_boxc([15,1.98,0.04]);
-        for (s=[-1,1]) translate([0,s*2.55,0]) we_boxc([15,0.42,0.06]);
-    }
     we_m_metal([0.27,0.31,0.35],r=0.32)
         for (x=[-7.4:0.24:7.4]) translate([x,0,0.039]) we_boxc([0.12,1.9,0.04]);
-    we_m_paint(we_HAZARD())
-    {
-        for (s=[-1,1])
-        {
-            translate([0,s*2.94,0]) we_boxc([16.4,0.12,0.04]);
-            for (x=[-8,8]) translate([x,s*2.31,0]) we_boxc([0.2,1.28,0.05]);
-            for (x=[-7.2:0.66:7.2]) translate([x,s*2.55,0.036]) rotate([0,0,32]) we_boxc([0.24,0.41,0.012]);
-        }
-    }
-    for (s=[-1,1]) we_m_emit([0.54,0.84,1],e=9)
-            for (x=[-6:3:6]) translate([x,s*1.04,0.014]) we_boxc([2.67,0.06,0.025]);
 
     // Rolling drawer cabinet and a mobile task lamp, kept below the orbit sightline.
     translate([-8.68,2.58,0]) rotate([0,0,90])

@@ -49406,7 +49406,7 @@
           "category": "flint",
           "params": "",
           "paramList": [],
-          "line": 822,
+          "line": 793,
           "footprint": [
             36.76,
             51.76
@@ -49417,8 +49417,8 @@
             1.59,
             -18.81
           ],
-          "triangles": 4168,
-          "colors": 216,
+          "triangles": 4170,
+          "colors": 217,
           "warnings": 0,
           "ok": true
         },
@@ -49427,7 +49427,7 @@
           "category": "fuel",
           "params": "",
           "paramList": [],
-          "line": 460,
+          "line": 431,
           "footprint": [
             9.2,
             8.11
@@ -49448,7 +49448,7 @@
           "category": "garage",
           "params": "",
           "paramList": [],
-          "line": 806,
+          "line": 777,
           "footprint": [
             9.73,
             11.17
@@ -49477,7 +49477,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 447,
+          "line": 418,
           "footprint": [
             0.18,
             0.19
@@ -49515,7 +49515,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 67,
+          "line": 38,
           "footprint": [
             2.76,
             2.24
@@ -49536,19 +49536,19 @@
           "category": "misc",
           "params": "",
           "paramList": [],
-          "line": 625,
+          "line": 596,
           "footprint": [
             81.8,
-            49.86
+            50.78
           ],
           "height": 35.82,
           "zMin": -0.3,
           "center": [
             -3.5,
-            2.15
+            2.61
           ],
-          "triangles": 46218,
-          "colors": 1707,
+          "triangles": 39804,
+          "colors": 1361,
           "warnings": 0,
           "ok": true
         },
@@ -49562,7 +49562,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1179,
+          "line": 1152,
           "footprint": [
             0.55,
             2.69
@@ -49592,7 +49592,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1140,
+          "line": 1113,
           "footprint": [
             10.92,
             3.32
@@ -49632,17 +49632,17 @@
           ],
           "line": 20,
           "footprint": [
-            38.38,
-            36.21
+            36.3,
+            36.34
           ],
-          "height": 6.73,
-          "zMin": 0.0,
+          "height": 0.08,
+          "zMin": 0.08,
           "center": [
-            1.48,
-            -0.0
+            0.0,
+            0.0
           ],
-          "triangles": 1912,
-          "colors": 8,
+          "triangles": 76,
+          "colors": 1,
           "warnings": 0,
           "ok": true
         },
@@ -49655,7 +49655,7 @@
               "name": "lane"
             }
           ],
-          "line": 1297,
+          "line": 1338,
           "footprint": [
             7.76,
             1.63
@@ -49693,7 +49693,7 @@
           "category": "misc",
           "params": "",
           "paramList": [],
-          "line": 966,
+          "line": 938,
           "footprint": [
             54.8,
             33.67
@@ -49704,34 +49704,68 @@
             -2.0,
             0.84
           ],
-          "triangles": 12310,
-          "colors": 519,
+          "triangles": 12316,
+          "colors": 522,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "_nw_floor_sheet",
+          "category": "nw",
+          "params": "w=9,h=3",
+          "paramList": [
+            {
+              "name": "w",
+              "default": "9"
+            },
+            {
+              "name": "h",
+              "default": "3"
+            }
+          ],
+          "line": 1211,
+          "footprint": [
+            9.0,
+            3.0
+          ],
+          "height": 0.02,
+          "zMin": 0.02,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 2,
+          "colors": 1,
           "warnings": 0,
           "ok": true
         },
         {
           "name": "nw_parking_lines",
           "category": "parking",
-          "params": "collision=\"none\"",
+          "params": "collision=\"none\", dy=0",
           "paramList": [
             {
               "name": "collision",
               "default": "\"none\""
+            },
+            {
+              "name": "dy",
+              "default": "0"
             }
           ],
-          "line": 1196,
+          "line": 1267,
           "footprint": [
-            50.18,
-            45.44
+            52.0,
+            46.36
           ],
           "height": 9.94,
-          "zMin": -0.03,
+          "zMin": -0.01,
           "center": [
             0.0,
-            4.36
+            4.82
           ],
-          "triangles": 28584,
-          "colors": 1076,
+          "triangles": 22170,
+          "colors": 730,
           "warnings": 0,
           "ok": true
         },
@@ -49744,19 +49778,19 @@
               "name": "lane"
             }
           ],
-          "line": 1233,
+          "line": 1288,
           "footprint": [
-            17.35,
+            16.66,
             7.22
           ],
           "height": 2.78,
-          "zMin": -0.03,
+          "zMin": -0.01,
           "center": [
-            -0.48,
+            -0.83,
             -0.05
           ],
-          "triangles": 2980,
-          "colors": 149,
+          "triangles": 2236,
+          "colors": 87,
           "warnings": 0,
           "ok": true
         },
@@ -49774,7 +49808,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1190,
+          "line": 1163,
           "footprint": [
             1.56,
             0.57
@@ -49795,7 +49829,7 @@
           "category": "service",
           "params": "",
           "paramList": [],
-          "line": 556,
+          "line": 527,
           "footprint": [
             43.51,
             19.83
@@ -49816,19 +49850,19 @@
           "category": "shed",
           "params": "",
           "paramList": [],
-          "line": 1328,
+          "line": 1369,
           "footprint": [
             38.0,
-            22.06
+            21.36
           ],
           "height": 9.94,
-          "zMin": -0.03,
+          "zMin": -0.01,
           "center": [
             0.0,
-            -7.33
+            -7.68
           ],
-          "triangles": 25130,
-          "colors": 970,
+          "triangles": 22154,
+          "colors": 722,
           "warnings": 0,
           "ok": true
         },
@@ -49842,7 +49876,7 @@
               "default": "true"
             }
           ],
-          "line": 421,
+          "line": 392,
           "footprint": [
             1.55,
             1.55
@@ -49855,6 +49889,36 @@
           ],
           "triangles": 404,
           "colors": 14,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "nw_work_apron",
+          "category": "work",
+          "params": "kind=\"warehouse\", collision=\"none\"",
+          "paramList": [
+            {
+              "name": "kind",
+              "default": "\"warehouse\""
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1248,
+          "footprint": [
+            42.0,
+            17.0
+          ],
+          "height": 0.06,
+          "zMin": 0.06,
+          "center": [
+            -4.0,
+            -7.5
+          ],
+          "triangles": 6,
+          "colors": 3,
           "warnings": 0,
           "ok": true
         }

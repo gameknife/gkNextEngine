@@ -1,0 +1,50 @@
+{
+  "name": "nextwandering-yard-tracks",
+  "target": "NextWandering",
+  "scene": "assets/scad/source/wandering/longtake_surface.scad",
+  "tags": [
+    "nextwandering"
+  ],
+  "defaults": {
+    "waitFrames": 2,
+    "stepTimeoutMs": 22000
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "steps": [
+    {"type": "cvar", "name": "nw.shotTime", "set": 0.75},
+    {"type": "key", "code": "F8"},
+    {"type": "wait-until", "query": "game.nearTransporter", "op": "eq", "value": true},
+    {"type": "key", "code": "e"},
+    {"type": "wait-until", "query": "game.mode", "op": "eq", "value": "drive", "timeoutMs": 15000, "fatal": true},
+    {"type": "assert", "query": "game.mode", "op": "eq", "value": "drive"},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "@12,353,0"},
+    {"type": "wait-frames", "n": 32},
+    {"type": "wait-until", "query": "game.surface", "op": "eq", "value": "packed_road"},
+    {"type": "key", "code": "w", "action": "down"},
+    {"type": "wait-until", "query": "game.playerX", "op": "ge", "value": 30, "timeoutMs": 30000},
+    {"type": "key", "code": "w", "action": "up"},
+    {"type": "assert", "query": "game.surface", "op": "eq", "value": "packed_road"},
+    {"type": "assert", "query": "game.wheelTrackStrokes", "op": "ge", "value": 12},
+    {"type": "assert", "query": "game.wheelTrackRidges", "op": "eq", "value": 0},
+    {"type": "screenshot", "out": "screenshots/concrete"},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "@-92,-292,0"},
+    {"type": "wait-frames", "n": 32},
+    {"type": "wait-until", "query": "game.surface", "op": "eq", "value": "packed_road"},
+    {"type": "key", "code": "w", "action": "down"},
+    {"type": "wait-until", "query": "game.playerX", "op": "ge", "value": -74, "timeoutMs": 30000},
+    {"type": "key", "code": "w", "action": "up"},
+    {"type": "assert", "query": "game.surface", "op": "eq", "value": "packed_road"},
+    {"type": "assert", "query": "game.wheelTrackStrokes", "op": "ge", "value": 12},
+    {"type": "assert", "query": "game.wheelTrackRidges", "op": "ge", "value": 10},
+    {"type": "screenshot", "out": "screenshots/yard"},
+    {"type": "key", "code": "F8"},
+    {"type": "cvar", "name": "nw.snow", "set": false},
+    {"type": "cvar", "name": "nw.wheelSpray", "set": false},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "#-95,-284,5>-78,-292,0"},
+    {"type": "wait-frames", "n": 35},
+    {"type": "screenshot", "out": "screenshots/yard_side"}
+  ]
+}

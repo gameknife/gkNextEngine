@@ -287,7 +287,7 @@ PULLOUTS = {
 # Site furniture in the site's frame (local +x along the pad's rotation): (kind, lx, ly, yaw, seed).
 # Kinds map to scene modules (nw_prop in longtake_surface.scad); radius = road clearance check.
 PROP_RADIUS = dict(hut=4, container=4, barrels=2, fence=9, mast=2, dome=9, drill=8, block=11, bell=5, lamp=1,
-                   radio=3, ne_tower=7, boulder=3, stranded=7, fuel_tanker=7, fuel_station=6, lake_lit=8,
+                   radio=3, ne_tower=7, boulder=3, stranded=7, fuel_tanker=7, fuel_station=6,
                    glacier_lit=8, tower_lit=7, shelter=4, crates=3)
 SITE_PROPS = {
     # buried old town: blocks snowed in to the second or third floor, a bell tower, street lamps
@@ -296,7 +296,7 @@ SITE_PROPS = {
                 ("lamp", 28, 26, 0, 3), ("shelter", -10, -27, 0, 7), ("hut", 10, -31, 0, 8), ("crates", -30, -12, 0, 9)],
     # ice drilling camp on the lake shore: rig out on the ice, dome and huts on the bank
     "lake_camp": [("hut", -32, 16, 0, 11), ("hut", -32, -4, 0, 12), ("dome", 42, 8, 0, 13), ("mast", 26, -24, 0, 14),
-                  ("barrels", -26, -24, 0, 15), ("fence", 52, 40, 30, 16), ("lake_lit", 0, 0, 0, 17),
+                  ("barrels", -26, -24, 0, 15), ("fence", 52, 40, 30, 16),
                   ("fuel_station", -44, 6, 90, 18)],
     # glacier survey station on the moraine: dome, radio mast, containers
     "glacier_st": [("dome", 0, 32, 0, 21), ("radio", 30, 22, 0, 22), ("container", -28, 27, 90, 23),
@@ -1362,32 +1362,18 @@ def east_pylons(poly):
 
 
 def roadside(roads, h):
-    """Snow poles along the roads, light masts on the main lines' bends, and the east power line."""
+    """Light masts on the main lines' bends, and the east power line."""
     out = {}
-    marks, lights = [], []
+    lights = []
     main = {"east_line", "west_line", "ind_line"}
     for rd in roads:
         if rd["name"] in ("garage_spur", "warehouse_spur", "bridgehead"):
             continue
         poly = rd["poly"]
         s = arclen(poly)
-        step = 30.0 if rd["name"] in main else 36.0
-        off = rd["width"] * 0.5 + 1.7
         tan = np.gradient(poly, axis=0)
         tan /= np.linalg.norm(tan, axis=1)[:, None]
         nrm = np.c_[-tan[:, 1], tan[:, 0]]
-        for t in np.arange(step * 0.5, s[-1] - 4, step):
-            k = int(np.searchsorted(s, t))
-            k = min(k, len(poly) - 1)
-            if not (rd["keep"][k] or rd["ford"][k]):
-                continue
-            for sd in (-1, 1):
-                q = poly[k] + nrm[k] * sd * off
-                if abs(q[0]) < 140 and -330 < q[1] < -255:
-                    continue  # the yard
-                if min(np.hypot(q[0] - v[0][0], q[1] - v[0][1]) for v in SITES.values()) < 30:
-                    continue
-                marks.append([q[0], q[1], float(bilinear(h, q[0], q[1]))])
         if rd["name"] in main:
             # light masts on the outside of the sharper bends: local maxima of the turning angle
             turn = np.zeros(len(poly))
@@ -1406,7 +1392,6 @@ def roadside(roads, h):
                     continue
                 chosen.append(k)
                 lights.append([q[0], q[1], float(bilinear(h, q[0], q[1]))])
-    out["marks"] = np.array(marks)
     out["lights"] = np.array(lights)
 
     # East power line: towers every ~112 m on the outside of the east line, 26 m off the road (the E2
@@ -1578,7 +1563,7 @@ def site_props(h, roads):
         for (kind, lx, ly, yaw, seed) in items:
             x, y, a = place(sid, lx, ly, yaw)
             clear = min(float(poly_dist(np.array([x]), np.array([y]), poly)[0][0]) - w * 0.5 for poly, w in polys)
-            if clear < PROP_RADIUS[kind] and kind not in ("lake_lit", "glacier_lit", "tower_lit", "fuel_tanker"):
+            if clear < PROP_RADIUS[kind] and kind not in ("glacier_lit", "tower_lit", "fuel_tanker"):
                 print(f"  warning: {sid}/{kind} sits {clear:.1f} m from a road (needs {PROP_RADIUS[kind]})")
             z = float(bilinear(h, x, y))
             if kind == "drill":
@@ -1611,8 +1596,12 @@ def write_layout(path, h, roads, paints, sc, rs):
     w("// TERR features: paved road runs (fords and the broken bridge left out), pads, land cover")
     feats = []
     for rd in roads:
-        for run in road_runs(rd):
-            feats.append(f'    ["road", {_pts2(run)}, {_f(rd["width"])}]')
+        # Approach bars on the main lines before the depot, garage and glacier forks.
+        alerts = {"ind_line": [36], "west_line": [36, 84], "east_line": [120, 168],
+                  "warehouse_spur": [12], "south_road": [24, -24], "lake_road": [24, -24]}
+        for i, run in enumerate(road_runs(rd)):
+            extra = f', {alerts[rd["name"]]}' if i == 0 and rd["name"] in alerts else ""
+            feats.append(f'    ["road", {_pts2(run)}, {_f(rd["width"])}{extra}]')
     w("N017_ROAD_FEATURES = [\n" + ",\n".join(feats) + "\n];")
     pads = []
     for sid, (m, pc, size, rot) in SITES.items():
@@ -1620,7 +1609,7 @@ def write_layout(path, h, roads, paints, sc, rs):
             apron = 14 if sid == "relay3" else 12 if sid == "garage" else 10
             pads.append(f'    ["pad", [{_f(pc[0])}, {_f(pc[1])}], [{_f(size[0])}, {_f(size[1])}], {_f(rot)}, {apron}, "snow"]')
     for (pc, size, rot) in EXTRA_PADS:
-        pads.append(f'    ["pad", [{_f(pc[0])}, {_f(pc[1])}], [{_f(size[0])}, {_f(size[1])}], {_f(rot)}, 14, "snow"]')
+        pads.append(f'    ["pad", [{_f(pc[0])}, {_f(pc[1])}], [{_f(size[0])}, {_f(size[1])}], {_f(rot)}, 14, "snow", "loose_snow"]')
     w("N017_PAD_FEATURES = [\n" + ",\n".join(pads) + "\n];")
     pf = [f'    ["paint", [[{-HALF:.0f}, {-HALF:.0f}], [{HALF:.0f}, {-HALF:.0f}], [{HALF:.0f}, {HALF:.0f}], [{-HALF:.0f}, {HALF:.0f}]], "grass"]']
     for biome, poly in paints:
@@ -1656,8 +1645,7 @@ def write_layout(path, h, roads, paints, sc, rs):
     w("// East power line towers [x, y, z]; N017_PYLON_E2 is the tower the east_power contract rebuilds")
     w(f"N017_PYLONS = {_rows(rs['pylons'], (1, 1, 2))};")
     w(f"N017_PYLON_E2 = {rs['e2']};")
-    w("// Snow poles beside the roads and light masts on the main lines' bends: [x, y, z]")
-    w(f"N017_MARKS = {_rows(rs['marks'], (1, 1, 2))};")
+    w("// Light masts on the main lines' bends: [x, y, z]")
     w(f"N017_LIGHTS = {_rows(rs['lights'], (1, 1, 2))};")
     w("")
     w("// Scatter, ground heights baked in. Chunked: one Model per chunk.")

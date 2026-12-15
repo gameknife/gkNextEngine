@@ -38,6 +38,7 @@ namespace NextWandering
         float Steer = 0.0f;    // -1 (left) .. +1 (right)
         bool Handbrake = false;
         float HitchAngle = -1.f; // degrees, negative when uncoupled
+        float ServiceBrake = 0.f; // braking only, never engages Auto reverse
     };
 
     // Pure transfer-case state machine (tested directly in Catch2 unit tests).
@@ -168,6 +169,7 @@ namespace NextWandering
         uint32_t PoseRevision() const { return poseRevision_; }
 
         // Body-space winch hook points (front bumper, rear hitch, left rail, right rail).
+        static glm::vec3 HookOffset(int hookIndex, bool scout);
         glm::vec3 WinchHookWorldPos(int hookIndex) const;
         glm::vec3 RenderWinchHookWorldPos(int hookIndex) const;
         static const char* WinchHookName(int hookIndex);

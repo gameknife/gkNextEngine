@@ -48,16 +48,22 @@ namespace NextWandering
         void AttachSupport(const FTransporterVehicle& vehicle, glm::vec3 anchor, const std::string& code);
         bool HasSupport() const { return attached_ && support_; }
         bool TryAttach(const FTransporterVehicle& vehicle, std::string* outStatus = nullptr);
+        void SelectHook(const FTransporterVehicle& vehicle, int hook);
+        void Attach(const FTransporterVehicle& vehicle, const FWinchAnchorCandidate& chosen);
         void Detach();
 
-        void Tick(float deltaSeconds, NextPhysics* physics, const FTransporterVehicle& vehicle, bool reelHeld);
+        void Tick(float deltaSeconds, NextPhysics* physics, const FTransporterVehicle& vehicle, bool reelHeld,
+                  const FTransporterVehicle* target, int targetHook);
 
         bool IsAttached() const { return attached_; }
         bool IsReeling() const { return attached_ && reeling_; }
         int HookIndex() const { return hookIndex_; }
         const char* HookName() const { return FTransporterVehicle::WinchHookName(hookIndex_); }
         const std::string& AttachedAnchorLabel() const { return attachedLabel_; }
+        float LockedLength() const { return lockedLength_; }
         float CableLength() const { return currentLength_; }
+        bool InRange(float distance) const { return distance >= 2.2f && distance <= maxRange_; }
+        FWinchAnchorCandidate Candidate(size_t index, float distance) const;
         float MaxRange() const { return maxRange_; }
         glm::vec3 HookWorldPos() const { return lastHookWorld_; }
         glm::vec3 AnchorWorldPos() const { return attachedAnchorPos_; }

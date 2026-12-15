@@ -79,7 +79,7 @@ void NextWanderingGameInstance::BeginCabAccess(int truck, bool boarding)
     else
     {
         a.distance = 1.55f;
-        winch_.Detach();
+        ReleaseWinch();
     }
     ClearInputState();
     suitPlayer_.BeginAccess();

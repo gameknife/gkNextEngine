@@ -247,7 +247,7 @@ void NextWanderingGameInstance::DrawBreak()
         line("R 原地扶正并保留货物     B 救援回库");
         if (!NextWandering::northSample)
         {
-            line("F 挂接并收缆     G 断开绞盘     V 切换挂点");
+            line("按住 Tab 鼠标选点     F 快挂收缆     G 脱钩     V 换点");
             line("E 上下车     C 切换视角     M 全图     J 切换合同");
         }
         else line("M 地面调度台");

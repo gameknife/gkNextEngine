@@ -577,6 +577,14 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("rutDepth", [this]() { return static_cast<double>(vehicle_.RutDepth()); });
     reg.Add("overturned", [this]() { return vehicle_.Overturned(); });
     reg.Add("support", [this]() { return winch_.HasSupport(); });
+    reg.Add("winchPicker", [this]() { return winchPicker_; });
+    reg.Add("towTruck", [this]() { return static_cast<int64_t>(towVehicle_.TransporterIndex()); });
+    reg.Add("towDrive", [this]() { return driveTogether_; });
+    reg.Add("cableLength", [this]() { return static_cast<double>(winch_.CableLength()); });
+    reg.Add("followError", [this]() { return static_cast<double>(follow_.MaxError()); });
+    reg.Add("frontSteer", [this]() { return static_cast<double>((towHook_ == 0 ? vehicle_ : towVehicle_).CurrentSteer()); });
+    reg.Add("rearSteer", [this]() { return static_cast<double>((towHook_ == 0 ? towVehicle_ : vehicle_).CurrentSteer()); });
+    reg.Add("towSpeed", [this]() { return static_cast<double>(towVehicle_.SpeedKmh()); });
     reg.Add("winchAttached", [this]() { return winch_.IsAttached(); });
     reg.Add("winchHook", [this]() -> std::string { return winch_.HookName(); });
     reg.Add("winchCandidates", [this]() { return static_cast<int64_t>(winch_.InRangeCandidates().size()); });
@@ -865,7 +873,7 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
 {
     sceneReady_ = false;
     access_ = {};
-    winch_.Detach();
+    ReleaseWinch();
     for (int i = 0; i < 2; ++i) StopSemi(i);
     vehicle_.Exit(GetEngine().GetPhysicsEngine());
     suitPlayer_.Despawn();
@@ -1101,6 +1109,7 @@ void NextWanderingGameInstance::OnSceneUnloaded()
     CloseReview();
     UpdateDriveAudio(0.0f, false);
     UpdateShotMusic(false);
+    ReleaseWinch();
     winch_.OnSceneUnloaded();
     vehicle_.Exit(GetEngine().GetPhysicsEngine());
     access_ = {};
@@ -1126,6 +1135,7 @@ void NextWanderingGameInstance::OnDestroy()
 
 void NextWanderingGameInstance::ClearInputState()
 {
+    winchPicker_ = false;
     keyForward_ = false;
     keyBack_ = false;
     keyLeft_ = false;
@@ -1225,7 +1235,7 @@ void NextWanderingGameInstance::ParkActiveTruck()
     {
         return;
     }
-    winch_.Detach();
+    ReleaseWinch();
     if (static_cast<size_t>(idx) < truckFuel_.size())
     {
         truckFuel_[static_cast<size_t>(idx)] = vehicle_.FuelLiters();
@@ -1288,20 +1298,26 @@ void NextWanderingGameInstance::RigSupport()
     const float reach = haul_.Book().Setup(helper).Scout() ? 2.65f : 5.6f;
     const auto anchor = pose.Position + glm::vec3(0,1.1f,0) +
         nose * (glm::dot(vehicle_.BodyPosition() - pose.Position, nose) >= 0.f ? reach : -reach);
+    ReleaseWinch();
     winch_.AttachSupport(vehicle_, anchor, TruckCode(helper));
     PushToast(fmt::format("{} 驻车支援 · 已接管 {} · 按住 F 绞收", TruckCode(helper), TruckCode(ActiveTruck())), 4.f);
 }
 
 void NextWanderingGameInstance::SyncCargoLoad()
 {
-    if (const int idx = ActiveTruck(); idx >= 0)
+    SyncCargoLoad(vehicle_);
+}
+
+void NextWanderingGameInstance::SyncCargoLoad(NextWandering::FTransporterVehicle& rig)
+{
+    if (const int idx = rig.TransporterIndex(); idx >= 0)
     {
         const auto& book = haul_.Book();
         const auto payload = book.Payload(idx);
         const float hauled = book.Towing(idx) ? book.Payload(book.Carrier(idx)).Kg : payload.Kg;
         const float reference = book.Setup(idx).Scout() ? 1500.f : 4150.f;
         const float factor = std::min(1.f, hauled / reference) - (book.Flatbed(idx) ? 0.10f : 0.f);
-        vehicle_.SetCargoLoad(factor, payload);
+        rig.SetCargoLoad(factor, payload);
     }
 }
 
@@ -1556,7 +1572,7 @@ void NextWanderingGameInstance::RecoverToGarage()
     {
         return;
     }
-    winch_.Detach();
+    ReleaseWinch();
     slippingSeconds_ = 0.0f;
     if (haul_.Book().BedSwapEnabled()) pos = GaragePose(truck).Position;
     const int returned = haul_.Book().ReturnTruckCargo(truck);
@@ -1656,7 +1672,7 @@ void NextWanderingGameInstance::UpdateTruckBounds()
     const glm::vec2 dir = glm::normalize(centre - back);
     // Truck forward is local +X: yaw it onto (dir.x, 0, dir.y).
     const glm::quat facing = glm::angleAxis(std::atan2(-dir.y, dir.x), glm::vec3(0.0f, 1.0f, 0.0f));
-    winch_.Detach();
+    ReleaseWinch();
     vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos, facing);
     MoveSemi();
     haul_.ResetShockTracking();
@@ -1904,7 +1920,7 @@ void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
         }
         glm::vec3 pos(sx, 0.0f, -sy);
         pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, 0.0f);
-        winch_.Detach();
+        ReleaseWinch();
         vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos,
                          glm::angleAxis(glm::radians(heading), glm::vec3(0.0f, 1.0f, 0.0f)) *
                          glm::angleAxis(glm::radians(std::isfinite(roll) ? roll : 0.f), glm::vec3(1,0,0)));
@@ -1934,7 +1950,7 @@ void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
         if (siteId == haul_.Book().GarageSite() && haul_.Book().BedSwapEnabled())
             pos = GaragePose(ActiveTruck()).Position;
         pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
-        winch_.Detach();
+        ReleaseWinch();
         vehicle_.Recover(physics, pos, site->Rotation);
         MoveSemi();
         haul_.ResetShockTracking();
@@ -2407,7 +2423,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     const bool roaming = (mode_ == EMode::Foot || mode_ == EMode::Drive);
     {
         SCOPED_CPU_TIMER("nw convoy");
-        convoy_.Update(shotTime, ActiveTruck(), roaming);
+        convoy_.Update(shotTime, ActiveTruck(), roaming, towVehicle_.TransporterIndex());
     }
     {
         SCOPED_CPU_TIMER("nw scene motion");
@@ -2517,7 +2533,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     else if (mode_ == EMode::Drive)
     {
         NextWandering::FDriveInput driveIn{};
-        const bool mapOpen = northDispatch_ || orbitalMap_.IsOpen() || prologue_.Active;
+        const bool mapOpen = winchPicker_ || northDispatch_ || orbitalMap_.IsOpen() || prologue_.Active;
         if (mapOpen)
         {
             // Looking at the map: the truck holds where it is.
@@ -2548,6 +2564,16 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         const bool winchReel = keyWinchReel_ && !mapOpen;
         vehicle_.SetDamage(haul_.Book().Damage(ActiveTruck()));
         if (semis_[focus_].Body) driveIn.HitchAngle = PinAngle();
+        NextWandering::FDriveInput towIn{};
+        if (driveTogether_)
+        {
+            towIn = driveIn;
+            // The nose-to-tail order determines who leads, regardless of the occupied cab.
+            const bool activeInFront = winch_.HookIndex() == 1;
+            follow_.Update(activeInFront ? vehicle_ : towVehicle_, activeInFront ? towVehicle_ : vehicle_,
+                           activeInFront ? driveIn : towIn, activeInFront ? towIn : driveIn,
+                           vehicle_.Drivetrain().Gear, winch_.LockedLength(), winch_.CableLength());
+        }
         {
             SCOPED_CPU_TIMER("nw vehicle tick");
             vehicle_.Tick(dt, physics, levelIndex_.Terrains, driveIn, infiniteFuel_,
@@ -2585,7 +2611,13 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         {
             SCOPED_CPU_TIMER("nw winch");
             const bool supported = winch_.HasSupport();
-            winch_.Tick(dt, physics, vehicle_, winchReel);
+            if (towVehicle_.IsActive()) TickTow(dt, towIn);
+            winch_.Tick(dt, physics, vehicle_, winchReel, towVehicle_.IsActive() ? &towVehicle_ : nullptr, towHook_);
+            if (towVehicle_.IsActive() && !winch_.IsAttached())
+            {
+                ReleaseWinch();
+                PushToast("牵引索已自动脱开");
+            }
             if (supported && !winch_.IsAttached()) PushToast("救援索已自动脱开");
         }
         int spinning = 0;
@@ -3003,6 +3035,7 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
         snap.WinchReeling = winch_.IsReeling();
         snap.WinchHookName = winch_.HookName();
         snap.WinchTargetLabel = winch_.AttachedAnchorLabel();
+        if (towVehicle_.IsActive()) snap.WinchTargetLabel += driveTogether_ ? " · 联动" : " · 牵引";
         snap.WinchLength = winch_.CableLength();
         snap.WinchCandidates = winch_.InRangeCandidates();
 
@@ -3032,12 +3065,13 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
         snap.CameraFovDeg = tmpCam.FieldOfView;
     }
 
-    if (mode_ == EMode::Drive && showHud_ && !orbitalMap_.IsVisible() && !review_.Open() && !showControls_)
+    if (!winchPicker_ && mode_ == EMode::Drive && showHud_ && !orbitalMap_.IsVisible() && !review_.Open() && !showControls_)
         DrawMirror();
     else mirrorReady_ = false;
     {
         SCOPED_CPU_TIMER("nw hud draw");
-        ApplyHudActions(hud_.Draw(snap));
+        if (winchPicker_ && snap.HasCamera) DrawWinchPicker(snap);
+        else ApplyHudActions(hud_.Draw(snap));
     }
     qualityPanel_.Draw(GetEngine());
     return {NextWandering::northSample ? Runtime::EUiDeveloperLayer::None : Runtime::EUiDeveloperLayer::Console};
@@ -3160,6 +3194,25 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         if (down && !repeat && (key == SDLK_SPACE || key == SDLK_ESCAPE || key == SDLK_RETURN || key == SDLK_KP_ENTER))
         {
             EndPrologue();
+        }
+        return true;
+    }
+    if (winchPicker_)
+    {
+        if ((!down && key == SDLK_TAB) || (down && key == SDLK_ESCAPE))
+        {
+            ClearInputState();
+        }
+        else if (down && !repeat && key == SDLK_G)
+        {
+            ReleaseWinch();
+            winchPicker_ = true;
+            hookPicked_ = draggingHook_ = false;
+        }
+        else if (down && !repeat && key == SDLK_V && CanDriveTogether())
+        {
+            follow_.Reset();
+            driveTogether_ = !driveTogether_;
         }
         return true;
     }
@@ -3542,8 +3595,22 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             vehicleCamera_.ToggleViewMode();
             return true;
         }
+        if (key == SDLK_TAB)
+        {
+            ClearInputState();
+            showControls_ = false;
+            winchPicker_ = true;
+            hookPicked_ = draggingHook_ = false;
+            if (!winch_.IsAttached()) winch_.SelectHook(vehicle_, winch_.HookIndex());
+            return true;
+        }
         if (key == SDLK_V)
         {
+            if (towVehicle_.IsActive())
+            {
+                PushToast("先按 G 脱钩再换挂点");
+                return true;
+            }
             winch_.CycleHook(vehicle_);
             return true;
         }
@@ -3551,7 +3618,7 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         {
             if (winch_.IsAttached())
             {
-                winch_.Detach();
+                ReleaseWinch();
             }
             return true;
         }
@@ -3643,6 +3710,7 @@ bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat
 
 bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 {
+    if (winchPicker_ && event.button.button != SDL_BUTTON_RIGHT) return true;
     if (access_.truck >= 0 && break_ == EBreak::None) return true;
     if (break_ != EBreak::None || review_.Open() || prologue_.Active)
     {

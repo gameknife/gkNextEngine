@@ -110,7 +110,13 @@ std::string NextWanderingGameInstance::SaveLabel() const
 
 void NextWanderingGameInstance::UpdateStation()
 {
-    const int truck = ActiveTruck();
+    UpdateStation(vehicle_);
+    if (towVehicle_.IsActive() && IsFleetTruck(towVehicle_.TransporterIndex())) UpdateStation(towVehicle_);
+}
+
+void NextWanderingGameInstance::UpdateStation(const NextWandering::FTransporterVehicle& rig)
+{
+    const int truck = rig.TransporterIndex();
     if (truck < 0) return;
     if (stations_[truck] == "@spawn")
     {
@@ -124,8 +130,8 @@ void NextWanderingGameInstance::UpdateStation()
         saveDirty_ = true;
     }
     // A drive-through should not move the next spawn away from the last stop.
-    if (vehicle_.SpeedKmh() > 2.0f) return;
-    const auto* site = haul_.SiteAt(vehicle_.GroundPosition());
+    if (rig.SpeedKmh() > 2.0f) return;
+    const auto* site = haul_.SiteAt(rig.GroundPosition());
     if (site && stations_[truck] != site->Id)
     {
         stations_[truck] = site->Id;

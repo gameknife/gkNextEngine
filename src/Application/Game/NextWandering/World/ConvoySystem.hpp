@@ -38,7 +38,8 @@ namespace NextWandering
 
         // Update all non-detached transporters and portal gate as pure functions of shotTime. With
         // useParked (roaming), trucks the player has parked stay where they were left instead.
-        void Update(float shotTimeSeconds, int detachedIndex = -1, bool useParked = false);
+        void Update(float shotTimeSeconds, int detachedIndex = -1, bool useParked = false, int towed = -1);
+        void TrackTow(int index, const FConvoyPose& pose);
 
         // Leave a transporter at a play pose; it keeps that pose while roaming, the film ignores it.
         void Park(int index, const FConvoyPose& pose);

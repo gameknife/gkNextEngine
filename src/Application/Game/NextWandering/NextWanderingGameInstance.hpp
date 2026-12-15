@@ -18,6 +18,7 @@
 #include "Application/Game/NextWandering/Vehicle/DriveMix.hpp"
 #include "Application/Game/NextWandering/Vehicle/TransporterVehicle.hpp"
 #include "Application/Game/NextWandering/Vehicle/VehicleCamera.hpp"
+#include "Application/Game/NextWandering/Vehicle/ConvoyFollow.hpp"
 #include "Application/Game/NextWandering/Vehicle/WinchSystem.hpp"
 #include "Application/Game/NextWandering/World/Atmosphere.hpp"
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
@@ -161,6 +162,19 @@ private:
     int FindNearestTruck(const glm::vec3& worldPos, float maxDistance, float& outDistance) const;
     bool BoardTruck(int index);
     void ParkActiveTruck();
+    void ReleaseWinch();
+    void DrawWinchPicker(const NextWandering::FHudSnapshot& snap);
+    void ConnectWinch(const NextWandering::FWinchAnchorCandidate& anchor, int truck, int hook);
+    void TickTow(float dt, const NextWandering::FDriveInput& input);
+    bool CanDriveTogether() const;
+    void UpdateStation(const NextWandering::FTransporterVehicle& truck);
+    NextWandering::FTransporterVehicle towVehicle_;
+    NextWandering::FConvoyFollow follow_;
+    int towHook_ = 0;
+    bool driveTogether_ = false;
+    bool winchPicker_ = false;
+    bool hookPicked_ = false;
+    bool draggingHook_ = false;
     struct FGaragePreset
     {
         NextWandering::FTruckSetup Setup;
@@ -300,6 +314,7 @@ private:
     // Board a truck from the console: the map closes and the camera descends onto its chase view.
     void DriveTruckFromMap(int index);
     void SyncCargoLoad();
+    void SyncCargoLoad(NextWandering::FTransporterVehicle& rig);
     // Truck whose bay the HUD and queries show: the one in play, else the one driven last.
     int HaulTruck() const;
     // Ground position of the player: the truck while driving, the suit on foot.

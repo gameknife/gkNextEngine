@@ -70,6 +70,7 @@ namespace NextWandering
 
         const char* FriendlyAnchorLabel(const std::string& raw)
         {
+            if (raw == "nw_winch_post") return "绞盘桩";
             if (raw == "we_prop_pylon") return "高压铁塔";
             if (raw == "we_prop_light_mast") return "极地灯塔";
             if (raw == "we_prop_boulder") return "冰封冻岩";
@@ -166,7 +167,12 @@ namespace NextWandering
 
     void FWinchSystem::CycleHook(const FTransporterVehicle& vehicle)
     {
-        hookIndex_ = (hookIndex_ + 1) % FTransporterVehicle::kWinchHookCount;
+        SelectHook(vehicle, (hookIndex_ + 1) % FTransporterVehicle::kWinchHookCount);
+    }
+
+    void FWinchSystem::SelectHook(const FTransporterVehicle& vehicle, int hook)
+    {
+        hookIndex_ = hook;
         if (attached_)
         {
             // Keep anchor locked while moving attachment hook around the chassis (e.g. side-righting).
@@ -174,6 +180,12 @@ namespace NextWandering
             lockedLength_ = glm::length(attachedAnchorPos_ - lastHookWorld_);
         }
         RefreshCandidates(vehicle);
+    }
+
+    FWinchAnchorCandidate FWinchSystem::Candidate(size_t index, float distance) const
+    {
+        const auto& anchor = anchors_.at(index);
+        return {static_cast<int>(index), FriendlyAnchorLabel(anchor.Label), anchor.WorldPos, distance};
     }
 
     void FWinchSystem::RefreshCandidates(const FTransporterVehicle& vehicle)
@@ -200,18 +212,14 @@ namespace NextWandering
         {
             const glm::vec3 delta = anchors_[i].WorldPos - hookPos;
             const float dist = glm::length(delta);
-            if (dist < 2.2f || dist > maxRange_)
+            if (!InRange(dist))
             {
                 continue;
             }
             const float align = glm::dot(delta / dist, prefDir);
             const float score = align * 1.4f - (dist / maxRange_) * 0.6f;
 
-            FWinchAnchorCandidate cand{};
-            cand.AnchorIndex = static_cast<int>(i);
-            cand.Label = FriendlyAnchorLabel(anchors_[i].Label);
-            cand.WorldPos = anchors_[i].WorldPos;
-            cand.Distance = dist;
+            auto cand = Candidate(i, dist);
             cand.IsAttached = attached_ && attachedAnchorIdx_ == static_cast<int>(i);
             const int candIdx = static_cast<int>(candidates_.size());
             candidates_.push_back(std::move(cand));
@@ -240,6 +248,18 @@ namespace NextWandering
             return false;
         }
         const FWinchAnchorCandidate& chosen = candidates_[static_cast<size_t>(bestCandidateIdx_)];
+        Attach(vehicle, chosen);
+        if (outStatus)
+        {
+            *outStatus = fmt::format("绞盘已挂钩 [{} -> {} ({:.1f} m)] 按住 [F] 绞收 / [G] 脱钩",
+                                     HookName(), attachedLabel_, currentLength_);
+        }
+        return true;
+    }
+
+    void FWinchSystem::Attach(const FTransporterVehicle& vehicle, const FWinchAnchorCandidate& chosen)
+    {
+        Detach();
         attached_ = true;
         attachedAnchorIdx_ = chosen.AnchorIndex;
         attachedLabel_ = chosen.Label;
@@ -248,13 +268,6 @@ namespace NextWandering
         lockedLength_ = glm::length(attachedAnchorPos_ - lastHookWorld_);
         currentLength_ = lockedLength_;
         UpdateCableVisual(true, vehicle.RenderWinchHookWorldPos(hookIndex_), attachedAnchorPos_);
-
-        if (outStatus)
-        {
-            *outStatus = fmt::format("绞盘已挂钩 [{} -> {} ({:.1f} m)] 按住 [F] 绞收 / [G] 脱钩",
-                                     HookName(), attachedLabel_, currentLength_);
-        }
-        return true;
     }
 
     void FWinchSystem::AttachSupport(const FTransporterVehicle& vehicle, glm::vec3 anchor, const std::string& code)
@@ -292,7 +305,8 @@ namespace NextWandering
         UpdateCableVisual(false, glm::vec3(0.0f), glm::vec3(0.0f));
     }
 
-    void FWinchSystem::Tick(float deltaSeconds, NextPhysics* physics, const FTransporterVehicle& vehicle, bool reelHeld)
+    void FWinchSystem::Tick(float deltaSeconds, NextPhysics* physics, const FTransporterVehicle& vehicle, bool reelHeld,
+                  const FTransporterVehicle* target, int targetHook)
     {
         if (!vehicle.IsActive())
         {
@@ -314,8 +328,10 @@ namespace NextWandering
         }
 
         lastHookWorld_ = vehicle.WinchHookWorldPos(hookIndex_);
+        if (target) attachedAnchorPos_ = target->WinchHookWorldPos(targetHook);
         currentLength_ = glm::length(attachedAnchorPos_ - lastHookWorld_);
-        reeling_ = reelHeld;
+        if (target && target->Overturned()) righting_ = true;
+        reeling_ = reelHeld && (!target || righting_ || currentLength_ > 2.5f);
 
         if (currentLength_ > maxRange_ * 1.35f || (support_ && !righting_ && currentLength_ < 2.5f))
         {
@@ -338,45 +354,69 @@ namespace NextWandering
                 {
                     vel = body->velocity;
                 }
-                // A parked support truck acts as a braced anchor. Simulate the
-                // righting bridle with a force couple, then revert to a normal pull.
-                const auto up = vehicle.BodyRotation() * glm::vec3(0,1,0);
-                if (righting_ && up.y > 0.70f)
+                NextBodyID other;
+                if (target)
                 {
-                    Detach();
-                    return;
+                    other = target->BodyId(physics);
+                    const auto* body = physics->GetBody(other);
+                    if (!body)
+                    {
+                        Detach();
+                        return;
+                    }
+                    vel -= body->velocity;
+                }
+                // P braces the helper. With two live bodies the casualty is the remote truck.
+                const auto& casualty = target ? *target : vehicle;
+                const auto casualtyId = target ? other : bid;
+                const auto up = casualty.BodyRotation() * glm::vec3(0,1,0);
+                if (righting_ && up.y > 0.94f)
+                {
+                    // Arrest residual roll before releasing the bridle, preserving travel.
+                    if (const auto* body = physics->GetBody(casualtyId))
+                        physics->SetBodyVelocity(casualtyId, body->velocity, glm::vec3(0.f));
+                    righting_ = false;
+                    if (support_)
+                    {
+                        Detach();
+                        return;
+                    }
                 }
                 if (righting_ && reeling_)
                 {
                     const glm::vec3 vertical(0,1,0);
-                    const auto right = vehicle.BodyRotation() * glm::vec3(0,0,1);
-                    const auto forward = vehicle.BodyRotation() * glm::vec3(1,0,0);
+                    const auto right = casualty.BodyRotation() * glm::vec3(0,0,1);
+                    const auto forward = casualty.BodyRotation() * glm::vec3(1,0,0);
                     const auto arm = std::abs(forward.y) > std::abs(right.y) + 0.2f ? forward : right;
                     const float tilt = std::atan2(-arm.y, up.y);
                     const float rate = previousTilt_ == 0.f ? 0.f :
                         std::remainder(tilt - previousTilt_, 6.2831853f) / std::max(0.005f, deltaSeconds);
                     previousTilt_ = tilt;
-                    const float moment = vehicle.MassKg() * std::clamp(18.f * tilt + 7.f * rate, -26.f, 26.f);
+                    const float moment = casualty.MassKg() * std::clamp(18.f * tilt + 7.f * rate, -26.f, 26.f);
                     const auto lift = vertical * (moment * 0.5f);
-                    const auto center = vehicle.BodyPosition();
+                    const auto center = casualty.BodyPosition();
                     const auto lever = glm::normalize(glm::cross(arm, up));
                     const auto offset = glm::cross(vertical, lever);
-                    physics->AddForceToBody(bid, vertical * (vehicle.MassKg() * 2.5f));
-                    physics->AddForceAtPosition(bid, lift, center + offset);
-                    physics->AddForceAtPosition(bid, -lift, center - offset);
+                    physics->AddForceToBody(casualtyId, vertical * (casualty.MassKg() * 2.5f));
+                    physics->AddForceAtPosition(casualtyId, lift, center + offset);
+                    physics->AddForceAtPosition(casualtyId, -lift, center - offset);
                 }
                 else previousTilt_ = 0.f;
                 const glm::vec3 force = ComputeWinchForce(
                     lastHookWorld_, attachedAnchorPos_, vel, lockedLength_, reeling_,
-                    vehicle.MassKg(), config_.MaxForceNewtons, config_.HoldDamping);
+                    target ? std::min(vehicle.MassKg(), target->MassKg()) : vehicle.MassKg(),
+                    config_.MaxForceNewtons, config_.HoldDamping);
                 if (glm::length(force) > 1.0f)
                 {
-                    physics->AddForceAtPosition(bid, righting_ ? force * 0.18f : force, lastHookWorld_);
+                    const auto tension = righting_ ? force * 0.18f : force;
+                    if (target) physics->AddForceAtPosition(other, -tension, attachedAnchorPos_);
+                    physics->AddForceAtPosition(bid, tension, lastHookWorld_);
                 }
             }
         }
 
-        UpdateCableVisual(true, vehicle.RenderWinchHookWorldPos(hookIndex_), attachedAnchorPos_);
+        UpdateCableVisual(true, vehicle.RenderWinchHookWorldPos(hookIndex_),
+                          target ? target->RenderWinchHookWorldPos(targetHook) : attachedAnchorPos_);
     }
 
     void FWinchSystem::UpdateCableVisual(bool visible, const glm::vec3& a, const glm::vec3& b) const

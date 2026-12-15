@@ -255,7 +255,7 @@ void NextWanderingGameInstance::RecoverUpright()
             const float ground = levelIndex_.SampleGroundHeight(rear.x, rear.z, -9999.f);
             if (std::abs(ground - pos.y) > 0.85f || !clear(rear + rot * BodyOffset(focus_), HalfSize(focus_))) continue;
         }
-        winch_.Detach();
+        ReleaseWinch();
         vehicle_.Recover(physics, pos, rot);
         MoveSemi();
         haul_.ResetShockTracking();

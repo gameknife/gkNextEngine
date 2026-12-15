@@ -643,6 +643,11 @@ namespace NextWandering
         FNextVehicleInput physInput =
             drivetrain_.BuildPhysicsInput(input, forwardSpeed_, hasFuel, effectiveReverse, brakeHoldUntilRelease_);
 
+        if (input.ServiceBrake > 0.f)
+        {
+            physInput.throttle = 0.f;
+            physInput.brake = std::max(physInput.brake, input.ServiceBrake);
+        }
         physInput.steer = currentSteer_;
 
         // Smooth diesel throttle ramp on press, immediate cut on release or brake.
@@ -925,29 +930,23 @@ namespace NextWandering
         nodes_.Root->RecalcTransform(true);
     }
 
-    glm::vec3 FTransporterVehicle::WinchHookWorldPos(int hookIndex) const
+    glm::vec3 FTransporterVehicle::HookOffset(int hookIndex, bool scout)
     {
-        // Local offsets relative to physics chassis body center (hull sits at y = -kChassisOriginHeight).
-        static constexpr glm::vec3 kHooks[kWinchHookCount] = {
-            {5.98f, 1.12f - kChassisOriginHeight, 0.0f},   // 0: Front bumper
-            {-5.70f, 1.16f - kChassisOriginHeight, 0.0f},  // 1: Rear hitch
-            {0.20f, 1.48f - kChassisOriginHeight, -1.72f}, // 2: Left rail (engine -Z)
-            {0.20f, 1.48f - kChassisOriginHeight, 1.72f},  // 3: Right rail (engine +Z)
+        static constexpr glm::vec3 hooks[kWinchHookCount] = {
+            {5.98f, 1.12f, 0.f}, {-5.70f, 1.16f, 0.f}, {0.20f, 1.48f, -1.72f}, {0.20f, 1.48f, 1.72f}
         };
         const int idx = ((hookIndex % kWinchHookCount) + kWinchHookCount) % kWinchHookCount;
-        return bodyPos_ + bodyRot_ * (kHooks[idx] * (setup_.Scout() ? glm::vec3(0.47f, 1.f, 0.65f) : glm::vec3(1.f)));
+        return hooks[idx] * (scout ? glm::vec3(0.47f, 1.f, 0.65f) : glm::vec3(1.f));
+    }
+
+    glm::vec3 FTransporterVehicle::WinchHookWorldPos(int hookIndex) const
+    {
+        return GroundPosition() + bodyRot_ * HookOffset(hookIndex, setup_.Scout());
     }
 
     glm::vec3 FTransporterVehicle::RenderWinchHookWorldPos(int hookIndex) const
     {
-        static constexpr glm::vec3 kHooks[kWinchHookCount] = {
-            {5.98f, 1.12f - kChassisOriginHeight, 0.0f},
-            {-5.70f, 1.16f - kChassisOriginHeight, 0.0f},
-            {0.20f, 1.48f - kChassisOriginHeight, -1.72f},
-            {0.20f, 1.48f - kChassisOriginHeight, 1.72f},
-        };
-        const int idx = ((hookIndex % kWinchHookCount) + kWinchHookCount) % kWinchHookCount;
-        return renderBodyPos_ + renderBodyRot_ * (kHooks[idx] * (setup_.Scout() ? glm::vec3(0.47f, 1.f, 0.65f) : glm::vec3(1.f)));
+        return RenderGroundPosition() + renderBodyRot_ * HookOffset(hookIndex, setup_.Scout());
     }
 
     const char* FTransporterVehicle::WinchHookName(int hookIndex)

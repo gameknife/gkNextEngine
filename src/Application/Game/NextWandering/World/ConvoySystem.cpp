@@ -184,7 +184,13 @@ namespace NextWandering
         return index >= 0 && static_cast<size_t>(index) < entries_.size() && entries_[static_cast<size_t>(index)].Parked;
     }
 
-    void FConvoySystem::Update(float shotTimeSeconds, int detachedIndex, bool useParked)
+    void FConvoySystem::TrackTow(int index, const FConvoyPose& pose)
+    {
+        // The live chassis owns the render nodes, including suspension and wheel spin.
+        entries_.at(index).Pose = pose;
+    }
+
+    void FConvoySystem::Update(float shotTimeSeconds, int detachedIndex, bool useParked, int towed)
     {
         // Blast gate starts partially cracked (3.2 m) so beat 1 already reveals arctic daylight
         // under the heavy steel shutter, then rises smoothly to full clearance over 0..4.5 s.
@@ -199,7 +205,7 @@ namespace NextWandering
 
         for (size_t i = 0; i < entries_.size(); ++i)
         {
-            if (static_cast<int>(i) == detachedIndex)
+            if (static_cast<int>(i) == detachedIndex || static_cast<int>(i) == towed)
             {
                 continue;
             }

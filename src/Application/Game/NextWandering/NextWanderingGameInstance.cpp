@@ -1616,6 +1616,7 @@ void NextWanderingGameInstance::AnnounceHaul(const NextWandering::FHaulResult& r
                 const auto dest = haul_.Destination(truck, vehicle_.GroundPosition());
                 if (book.Expedition() && (def.Id == "recover_light" || def.Id == "recover_heavy"))
                 {
+                    haul_.BeginService(def.Id == "recover_light" ? book.Light() : book.Heavy(), false);
                     hud_.Notify(NextWandering::Ui::ENoticeKind::Handoff, def.Reward,
                                 "按 M 再按 Enter 接管 · " + next.Title, 10.f);
                     continue;

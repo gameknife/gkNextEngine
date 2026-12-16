@@ -254,3 +254,37 @@ ter_place(TERR,-294,59)
     nw_state(contract="west_bridge",when="half") rotate([0,0,-30]) nw_worker(action="inspect",role=1);
     nw_state(contract="west_bridge",when="done") rotate([0,0,222]) nw_worker(action="guide",role=1);
 }
+
+// Non-colliding work props. HaulWorld positions these from the live cargo pose.
+module nw_lifting_block(collision="none")
+{
+    gk_flatten()
+    {
+        for (x=[-1.2,1.2], y=[-0.98,0.98])
+        {
+            we_m_steel() we_link([x,y,1.48],[0,0,3.36],0.036,8);
+            we_m_hazard() translate([x,y,1.5]) we_boxc([0.23,0.16,0.2]);
+        }
+        we_m_hazard() translate([0,0,3.55]) we_boxc([0.54,0.36,0.46]);
+        for (y=[-0.12,0.12]) we_m_steel() we_link([0,y,3.75],[0,y,14],0.036,8);
+    }
+}
+module nw_falling_ore(collision="none")
+{
+    gk_flatten() for (i=[0:4]) we_m_plate([0.16,0.11,0.09])
+        translate([0.29*sin(i*140),0.23*cos(i*140),i*0.18])
+        rotate([33*i,72*i,0]) we_boxc([0.21,0.17,0.16]);
+}
+module nw_field_case(collision="none")
+{
+    gk_flatten()
+    {
+        we_m_paint([0.89,0.29,0.035]) translate([0,0,0.31]) gk_round_box([0.94,1.54,0.59],r=0.06,segs=3);
+        we_m_steel() translate([0,0,0.53]) we_boxc([0.96,1.56,0.05]);
+        for (y=[-0.52,0.52]) we_m_hose() translate([0,y,0.32]) we_boxc([0.98,0.095,0.62]);
+        for (x=[-0.47,0.47]) we_m_steel() translate([x,0,0.32]) we_boxc([0.07,0.44,0.12]);
+    }
+}
+translate([0,0,-900]) nw_lifting_block();
+translate([0,0,-920]) nw_field_case();
+for (i=[0:7]) translate([i,0,-940]) nw_falling_ore();

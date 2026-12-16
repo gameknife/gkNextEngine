@@ -392,6 +392,7 @@ namespace NextWandering
         semiRoot_ = {};
         trucks_.clear();
         wear_.clear();
+        work_ = {};
         ResetShockTracking();
         terrains_.clear();
         relayBeacon_.reset();
@@ -408,6 +409,17 @@ namespace NextWandering
         sites_ = index.Sites;
         trucks_ = index.Transporters;
         wear_.resize(trucks_.size());
+        for (const auto& node : scene.Nodes())
+        {
+            if (!node) continue;
+            if (node->GetName() == "nw_lifting_block") work_.Sling = node;
+            else if (node->GetName() == "nw_field_case") work_.Case = node;
+            else if (node->GetName() == "nw_falling_ore") work_.Stones.push_back(node);
+            else continue;
+            Assets::NodeUtils::SetVisibleRecursive(node, false);
+        }
+        if (work_.Sling || work_.Case || !work_.Stones.empty())
+            SPDLOG_INFO("[NextWandering] work props: sling={} case={} stones={}", !!work_.Sling, !!work_.Case, work_.Stones.size());
         for (int i = 0; i < 2; ++i) semiRoot_[i] = index.Semi[i].Root;
         terrains_ = index.Terrains;
         relayBeacon_ = index.RelayBeaconNode;
@@ -791,12 +803,113 @@ namespace NextWandering
         if (rig.Root) rig.Root->RecalcTransform(true);
     }
 
+    void FHaulWorld::BeginService(int truck, bool refit)
+    {
+        if (truck < 0 || truck >= static_cast<int>(trucks_.size())) return;
+        if (!book_.Expedition()) return;
+        if (work_.Part)
+        {
+            work_.Part->SetTranslation(work_.Base);
+            work_.Part->RecalcTransform(true);
+        }
+        auto& rig = trucks_[truck];
+        const auto setup = book_.Setup(truck);
+        work_.Part = !refit ? rig.Chassis : setup.Service() ? rig.Modules[setup.Repair() ? 0 : 1] :
+            book_.Saddle(truck) ? rig.Saddle : rig.FlintCore;
+        if (work_.Part) work_.Base = work_.Part->Translation();
+        work_.ServiceTruck = truck;
+        work_.Refit = refit;
+        work_.Elapsed = 0.f;
+    }
+
+    void FHaulWorld::UpdateWorkProps(float dt, bool visible, bool reset)
+    {
+        auto& w = work_;
+        if (!book_.Expedition())
+        {
+            if (w.Case && w.Carrier >= 0) Assets::NodeUtils::SetVisibleRecursive(w.Case, false);
+            if (w.Pouring)
+                for (const auto& stone : w.Stones) Assets::NodeUtils::SetVisibleRecursive(stone, false);
+            w.Carrier = -1;
+            w.Pouring = false;
+            return;
+        }
+        bool pouring = false;
+        int carrier = -1;
+        for (int i = 0; i < static_cast<int>(trucks_.size()); ++i)
+        {
+            const auto& hull = trucks_[i].FlintCore;
+            if (!hull) continue;
+            for (const auto& item : book_.Bay(i))
+                if (item.Type == "survey" || item.Type == "spares" || item.Type == "rebuild") carrier = i;
+            const float level = wear_[i].Ore;
+            if (!visible || reset || !wear_[i].Filled || level < 0.f || level >= 1.f) continue;
+            pouring = true;
+            const auto rot = hull->WorldRotation();
+            for (size_t k = 0; k < w.Stones.size(); ++k)
+            {
+                const float phase = glm::fract(3.7f * level + float(k) * 0.137f);
+                const float height = glm::mix(6.5f, 1.84f + level, phase * phase);
+                const auto point = ScadOffset(-2.f + std::sin(11.f * level + k * 2.f),
+                                              0.64f * std::cos(k * 4.f), height);
+                SetWorldPose(w.Stones[k], hull->WorldTranslation() + rot * point, rot);
+            }
+        }
+        if (pouring != w.Pouring)
+        {
+            for (const auto& stone : w.Stones) Assets::NodeUtils::SetVisibleRecursive(stone, pouring);
+            w.Pouring = pouring;
+        }
+
+        if (carrier != w.Carrier)
+        {
+            w.CaseLift = reset || !visible ? 0.f : 1.f;
+            w.Carrier = carrier;
+        }
+        w.CaseLift = std::max(0.f, w.CaseLift - dt);
+        w.Elapsed += dt;
+        if (!visible || reset || w.Elapsed >= (w.Refit ? 1.f : 2.8f)) w.ServiceTruck = -1;
+        if (w.Part)
+        {
+            float lift = 0.f;
+            if (w.ServiceTruck >= 0)
+            {
+                if (w.Refit)
+                    lift = 1.15f * (1.f - glm::smoothstep(0.f, 0.83f, w.Elapsed))
+                         + 0.04f * std::sin(18.f * std::max(0.f, w.Elapsed - 0.83f));
+                else
+                    lift = 0.038f * std::sin(w.Elapsed * 49.f) * glm::smoothstep(1.2f, 1.55f, w.Elapsed)
+                         * (1.f - glm::smoothstep(1.9f, 2.8f, w.Elapsed));
+            }
+            w.Part->SetTranslation(w.Base + glm::vec3(0.f, lift, 0.f));
+            w.Part->RecalcTransform(true);
+            if (w.ServiceTruck < 0) w.Part.reset();
+        }
+        const bool repair = w.ServiceTruck >= 0 && !w.Refit;
+        const int target = repair ? w.ServiceTruck : carrier;
+        if (w.Case)
+        {
+            const bool show = visible && target >= 0 && trucks_[target].FlintCore;
+            Assets::NodeUtils::SetVisibleRecursive(w.Case, show);
+            if (show)
+            {
+                const auto& hull = trucks_[target].FlintCore;
+                const auto rot = hull->WorldRotation();
+                const float lift = glm::smoothstep(0.f, 1.f, w.CaseLift);
+                const auto point = repair ? ScadOffset(2.4f, -2.7f, 0.08f + lift) :
+                    ScadOffset(-2.f, 0.f, (book_.Setup(target).Scout() ? 1.98f : 3.8f) + 1.4f * lift);
+                SetWorldPose(w.Case, hull->WorldTranslation() + rot * point, rot);
+            }
+        }
+    }
+
     void FHaulWorld::UpdateVisuals(Assets::Scene& scene, NextPhysics* physics, bool film, bool groundVisible,
                                    bool forceVisibility, float deltaSeconds)
     {
         const bool changed = forceVisibility || book_.Revision() != appliedRevision_ || film != appliedFilm_ ||
                              groundVisible != appliedGround_;
 
+        bool sling = false;
         // Props riding on a truck follow it every frame; the rest only move when their state changes.
         for (FCargoBinding& binding : cargo_)
         {
@@ -811,7 +924,7 @@ namespace NextWandering
                 binding.Progress = 0.f;
                 // Arms, not a crane: a short low swing in or out of the hands.
                 const bool byHand = handed || binding.WasHeld || FootSite(inst.Site);
-                binding.Duration = byHand ? 0.45f : 1.25f;
+                binding.Duration = byHand ? 0.45f : (book_.Expedition() && work_.Sling && inst.Type == "girder" ? 2.35f : 1.25f);
                 binding.Lift = byHand ? 0.25f : 3.6f;
             }
             binding.WasHeld = held;
@@ -828,15 +941,29 @@ namespace NextWandering
                     binding.Progress = 1.f;
                 binding.Progress = std::min(1.f, binding.Progress + deltaSeconds / binding.Duration);
                 const float t = binding.Progress;
-                const float slide = glm::smoothstep(0.22f, 0.78f, t);
+                const bool crane = book_.Expedition() && work_.Sling && inst.Type == "girder";
+                const float travel = crane ? glm::clamp((t - 0.09f) / 0.82f, 0.f, 1.f) : t;
+                const float slide = glm::smoothstep(0.22f, 0.78f, travel);
                 auto pos = glm::mix(binding.Start, end, slide);
                 const float lift = std::max(binding.Start.y, end.y) + binding.Lift;
-                pos.y = glm::mix(binding.Start.y, lift, glm::smoothstep(0.f, 0.27f, t))
-                      + (end.y - lift) * glm::smoothstep(0.73f, 1.f, t);
-                SetWorldPose(node, pos, glm::slerp(binding.Facing, facing, slide));
+                pos.y = glm::mix(binding.Start.y, lift, glm::smoothstep(0.f, 0.27f, travel))
+                      + (end.y - lift) * glm::smoothstep(0.73f, 1.f, travel);
+                const auto rotation = glm::slerp(binding.Facing, facing, slide);
+                if (crane && t < 1.f && groundVisible && !film)
+                {
+                    sling = true;
+                    const float tension = glm::smoothstep(0.f, 0.1f, t) - glm::smoothstep(0.9f, 1.f, t);
+                    SetWorldPose(work_.Sling, pos + glm::vec3(0, 0.55f * (1.f - tension), 0), rotation);
+                }
+                SetWorldPose(node, pos, rotation);
             }
         }
 
+        if (sling != work_.SlingVisible)
+        {
+            Assets::NodeUtils::SetVisibleRecursive(work_.Sling, sling);
+            work_.SlingVisible = sling;
+        }
         if (changed)
         {
             for (FCargoBinding& binding : cargo_)
@@ -857,7 +984,7 @@ namespace NextWandering
                     const bool loaded = film || std::any_of(bay.begin(), bay.end(), [this](const FBayItem& item)
                     {
                         const auto* type = book_.CargoType(item.Type);
-                        return type && type->Bulk && type->Id != "rebuild";
+                        return type && type->Bulk && (!book_.Expedition() || item.Type == "flint_bulk");
                     });
                     wear_[t].Filled = loaded;
                     if (wear_[t].Ore < 0.f || forceVisibility || film) wear_[t].Ore = loaded ? 1.f : 0.f;
@@ -897,13 +1024,13 @@ namespace NextWandering
             appliedGround_ = groundVisible;
         }
 
-        // Relay beacon: surges once per beacon contract delivered.
+        UpdateWorkProps(deltaSeconds, groundVisible && !film, forceVisibility);
         for (int i = 0; i < static_cast<int>(trucks_.size()); ++i)
         {
             auto& wear = wear_[i];
             const auto& ore = trucks_[i].OreLoad;
             if (!ore || !trucks_[i].Saddle) continue;
-            const float level = std::clamp(wear.Ore + deltaSeconds * (wear.Filled ? 1.1f : -1.35f), 0.f, 1.f);
+            const float level = std::clamp(wear.Ore + deltaSeconds * (wear.Filled ? (book_.Expedition() ? 0.62f : 1.1f) : -1.35f), 0.f, 1.f);
             if (!changed && level == wear.Ore) continue;
             wear.Ore = level;
             const float scale = std::max(0.01f, level);

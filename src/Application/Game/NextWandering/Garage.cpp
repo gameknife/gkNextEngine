@@ -358,6 +358,7 @@ void NextWanderingGameInstance::GarageKey(SDL_Keycode key)
         if (Checkpoint())
         {
             SetBreak(Page::None);
+            haul_.BeginService(truck, true);
             PushToast(fmt::format("已安装 · {} · {} · {}", book.BedName(truck), previewSetup_.EngineName(),
                                   previewSetup_.TireName()));
         }

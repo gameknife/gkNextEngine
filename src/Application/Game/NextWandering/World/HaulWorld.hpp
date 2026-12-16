@@ -294,6 +294,7 @@ namespace NextWandering
         // Place props and toggle structures. film = the long take is playing (every hopper full, props
         // on trucks hidden); groundVisible = the ground layer is shown; forceVisibility after anything
         // else (stage switches) touched node visibility.
+        void BeginService(int truck, bool refit);
         void SetTruckAppearance(int truck, bool flat, bool saddle, FTruckSetup setup, bool groundVisible);
         void UpdateVisuals(Assets::Scene& scene, NextPhysics* physics, bool film, bool groundVisible,
                            bool forceVisibility, float deltaSeconds);
@@ -343,6 +344,20 @@ namespace NextWandering
             float Ore = -1.f;
             bool Filled = false;
         };
+        struct FWorkProps
+        {
+            std::shared_ptr<Assets::Node> Sling, Case, Part;
+            glm::vec3 Base{0.f};
+            std::vector<std::shared_ptr<Assets::Node>> Stones;
+            int ServiceTruck = -1;
+            bool Refit = false;
+            float Elapsed = 0.f;
+            float CaseLift = 0.f;
+            int Carrier = -1;
+            bool SlingVisible = false;
+            bool Pouring = false;
+        } work_;
+        void UpdateWorkProps(float dt, bool visible, bool reset);
         std::vector<FRoadWear> wear_;
         glm::vec3 cargoOffset_{0.f}, cargoSpeed_{0.f};
         int movingCarrier_ = -1;

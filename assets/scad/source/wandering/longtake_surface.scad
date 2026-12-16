@@ -1808,6 +1808,8 @@ module nw_prop(kind = "", seed = 1, site = "")
     if (kind == "tower_lit") nw_state(contract = "ne_relay", when = "done") nw_ne_tower_lit(h = 42);
 }
 
+include <n017_shift.scad>
+
 // ---- 场景摆放（位置、地面高度都来自 n017_layout.scad） ----
 // 地点（判定圈）：kind 只决定贴地虚线的颜色，游戏里的图标、名字在 contracts.json
 NW_SITE_RING = [["garage", "garage", 24], ["loader", "load", 15], ["warehouse", "load", 18], ["relay3", "deliver", 20],

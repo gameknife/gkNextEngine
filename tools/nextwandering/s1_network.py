@@ -69,24 +69,31 @@ SMOOTH_ZONES = [
 ]
 
 # ---------------------------------------------------------------------------------------------
-# Sites of the new regions. id, x, y, pad radius, ring radius, heading (deg ccw from east).
+# Sites of the new regions. id, x, y, pad radius, ring radius, heading (deg ccw from east; None =
+# along the road through the pad, in the road's direction, so the scene can build beside it).
 # The plateau's sites stay in antarctic_map.HAUL_SITES. On-road sites sit on a road once routed.
 # ---------------------------------------------------------------------------------------------
 S1_SITES = [
     ("base",          40.0, -440.0, 56.0, 22.0,  90.0),
+    ("base_depot",   230.0, -365.0, 40.0, 18.0,  None),
     ("radome02",    -150.0,   70.0, 20.0, 14.0,  20.0),
-    ("valley_camp", -430.0,  860.0, 40.0, 18.0,   0.0),
-    ("pass_gate",    985.0,  790.0, 34.0, 16.0,  40.0),
-    ("pass_hut",    2430.0, 2420.0, 32.0, 16.0,  90.0),
-    ("glacier_camp",-1150.0, 760.0, 34.0, 16.0, 150.0),
+    ("valley_camp", -430.0,  860.0, 40.0, 18.0,  None),
+    ("pass_gate",    985.0,  790.0, 34.0, 16.0,  None),
+    ("pass_hut",    2430.0, 2420.0, 32.0, 16.0,  None),
+    ("glacier_camp",-1150.0, 760.0, 34.0, 16.0,  None),
 ]
-# id -> (road, (x, y) near the spot, lateral offset m (+ left of travel), ring radius, pad radius or 0)
+# id -> (road, (x, y) near the spot, lateral offset m (+ left of travel), ring radius, pad radius or 0,
+#        landing (m before, m after) along the road)
+# A site on the road gets a landing: the road eases to LANDING_GRADE over that stretch, so a loaded
+# truck stopped there holds still (on the 12 % ramps it creeps away while the crew unloads). The gully's
+# landing stops short of the bridge gap, whose deck keeps its own slope.
 ON_ROAD_SITES = {
-    "slide":    ("sky_road", (1560, 1180), 0.0, 16.0, 0.0),
-    "gully":    ("sky_road", (2362, 1955), 0.0, 16.0, 0.0),
-    "crevasse": ("glacier_road", (-1560, 1760), 0.0, 16.0, 0.0),
-    "icefall":  ("glacier_road", (-1600, 2560), 0.0, 18.0, 0.0),
+    "slide":    ("sky_road", (1560, 1180), 0.0, 16.0, 0.0, (26.0, 26.0)),
+    "gully":    ("sky_road", (2362, 1955), 0.0, 16.0, 0.0, (34.0, 6.0)),
+    "crevasse": ("glacier_road", (-1560, 1760), 0.0, 16.0, 0.0, (26.0, 26.0)),
+    "icefall":  ("glacier_road", (-1600, 2560), 0.0, 18.0, 0.0, (26.0, 26.0)),
 }
+LANDING_GRADE = 0.02
 
 # ---------------------------------------------------------------------------------------------
 # Road network, built in order (a later road meets the ground an earlier one left).
@@ -105,7 +112,7 @@ S1_ROADS = [
     dict(name="base_west", label="西环路", width=8.0, grade=0.08,
          pts=[(10, -398), (-260, -380), (-520, -160), (-700, 220), (-760, 620)]),
     dict(name="base_east", label="东环路", width=8.0, grade=0.08,
-         pts=[(76, -398), (380, -330), (640, -60), (800, 330), (900, 700)]),
+         pts=[(76, -398), (230, -365), (380, -330), (640, -60), (800, 330), (900, 700)]),
     dict(name="radome_spur", label="02 站支路", width=6.5, grade=0.10, attach="base_west", bed="snow_bed",
          pts=[(-420, -260), (-300, -60), (-150, 70)]),
     # in the long take's valley shot (13 s): a snowy bed, so it reads as a track, not a stripe
@@ -480,24 +487,28 @@ def hairpin_path(start, centres, end, R, step=4.0):
     return np.array(out)
 
 
-def grade_profile(g, poly, grade, sigma=20.0):
+def grade_profile(g, poly, grade, sigma=20.0, landings=()):
     """Road heights along the polyline: the smoothed ground within the grade limit, ends pinned
-    (the limit relaxes when the ends are further apart than it allows)."""
+    (the limit relaxes when the ends are further apart than it allows). `landings` [(s0, s1)] are
+    stretches (arc length, m) held to LANDING_GRADE."""
     s = arclen(poly)
     ds = max(1e-6, np.diff(s).mean())
     t = g.sample(poly[:, 0], poly[:, 1])
     grade = max(grade, abs(t[-1] - t[0]) / max(1.0, s[-1]) * 1.02)
     want = gauss_smooth_1d(t, sigma / ds)
-    gstep = grade * ds
-    G = np.r_[0.0, np.cumsum(np.full(len(poly) - 1, gstep))]
+    step = np.full(len(poly) - 1, grade * ds)
+    mid = 0.5 * (s[:-1] + s[1:])
+    for s0, s1 in landings:
+        step[(mid > s0) & (mid < s1)] = min(grade, LANDING_GRADE) * ds
+    G = np.r_[0.0, np.cumsum(step)]
     lo = np.maximum(t[0] - G, t[-1] - (G[-1] - G))
     hi = np.minimum(t[0] + G, t[-1] + (G[-1] - G))
     prof = np.clip(want, lo, hi)
     for _ in range(4):
         for k in range(1, len(prof)):
-            prof[k] = np.clip(prof[k], prof[k - 1] - gstep, prof[k - 1] + gstep)
+            prof[k] = np.clip(prof[k], prof[k - 1] - step[k - 1], prof[k - 1] + step[k - 1])
         for k in range(len(prof) - 2, -1, -1):
-            prof[k] = np.clip(prof[k], prof[k + 1] - gstep, prof[k + 1] + gstep)
+            prof[k] = np.clip(prof[k], prof[k + 1] - step[k], prof[k + 1] + step[k])
         prof = np.clip(gauss_smooth_1d(prof, 4.0 / ds), lo, hi)
     prof[0], prof[-1] = t[0], t[-1]
     return prof
@@ -659,7 +670,12 @@ def build_network(fine, x0, y0, cell, protect=(), service=(), verbose=True):
             k = _nearest_index(poly, (gx, gy))
             keep &= np.abs(sl - sl[k]) > half
         ground = g.sample(poly[:, 0], poly[:, 1])
-        prof = grade_profile(g, poly, rd["grade"])
+        landings = []
+        for rname, hint, _off, _ring, _pr, (before, after) in ON_ROAD_SITES.values():
+            if rname == rd["name"]:
+                sk = sl[_nearest_index(poly, hint)]
+                landings.append((sk - before, sk + after))
+        prof = grade_profile(g, poly, rd["grade"], landings=landings)
         if not keep.all():
             # across a gap the deck runs straight between the abutments
             idx = np.nonzero(~keep)[0]
@@ -693,8 +709,17 @@ def build_network(fine, x0, y0, cell, protect=(), service=(), verbose=True):
         apply_disc(g, (x, y), pr, z=pad_z[sid], apron=20.0)
     for x, y, r, z, apron in protect:
         apply_disc(g, (x, y), r, z=z, apron=apron)
-    sites = [(sid, x, y, round(pad_z[sid], 1), ring, hd, pr) for sid, x, y, pr, ring, hd in S1_SITES]
-    for sid, (rname, hint, off, ring, pr) in ON_ROAD_SITES.items():
+    sites = []
+    for sid, x, y, pr, ring, hd in S1_SITES:
+        if hd is None:
+            best = min((float(np.min(np.hypot(rd["poly"][:, 0] - x, rd["poly"][:, 1] - y))), name)
+                       for name, rd in roads.items())
+            poly = roads[best[1]]["poly"]
+            k = _nearest_index(poly, (x, y))
+            t = poly[min(k + 3, len(poly) - 1)] - poly[max(k - 3, 0)]
+            hd = round(math.degrees(math.atan2(t[1], t[0])), 1)
+        sites.append((sid, x, y, round(pad_z[sid], 1), ring, hd, pr))
+    for sid, (rname, hint, off, ring, pr, _landing) in ON_ROAD_SITES.items():
         poly, prof = roads[rname]["poly"], roads[rname]["prof"]
         k = _nearest_index(poly, hint)
         t = poly[min(k + 1, len(poly) - 1)] - poly[max(k - 1, 0)]
@@ -716,6 +741,21 @@ def _road_runs(rd):
     poly, keep = rd["poly"], rd["keep"]
     idx = np.nonzero(keep)[0]
     return [poly[r] for r in np.split(idx, np.nonzero(np.diff(idx) > 1)[0] + 1) if len(r) >= 2]
+
+
+def bridges(roads):
+    """[(road, (x, y, z) start abutment, (x, y, z) end abutment)] for every gap left in a road."""
+    out = []
+    for name, rd in roads.items():
+        keep = rd["keep"]
+        idx = np.nonzero(~keep)[0]
+        if not len(idx):
+            continue
+        for r in np.split(idx, np.nonzero(np.diff(idx) > 1)[0] + 1):
+            a, b = max(0, r[0] - 1), min(len(keep) - 1, r[-1] + 1)
+            out.append((name, tuple(map(float, (*rd["poly"][a], rd["prof"][a]))),
+                        tuple(map(float, (*rd["poly"][b], rd["prof"][b])))))
+    return out
 
 
 def _road_around(rd, hint, half_len):

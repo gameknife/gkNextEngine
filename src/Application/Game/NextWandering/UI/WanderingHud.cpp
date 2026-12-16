@@ -130,7 +130,7 @@ namespace NextWandering
                     if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                 }
                 Plate(draw, a, b, 1.0f, {.Fill = Mix(Col::PlateRaised, Col::Nav, hot ? 0.22f : 0.09f), .AccentBar = Col::Nav});
-                Text(draw, EFont::Bold, {a.x + Px(20), a.y + Px(18)}, Col::Nav, lastSouth ? "北区 · 西线复通" : "南区 · 两翼接力", 1);
+                Text(draw, EFont::Bold, {a.x + Px(20), a.y + Px(18)}, Col::Nav, lastSouth ? "北区 · 西线复通" : "南区 · 南极远征", 1);
                 KeyHint(draw, {a.x + Px(20), a.y + Px(55)}, lastSouth ? "PgUp" : "PgDn", lastSouth ? "进入北区" : "进入南区", 1);
             }
         }
@@ -140,9 +140,9 @@ namespace NextWandering
             const bool surface = take.Id == "surface";
             const bool antarctic = take.Id == "antarctic";
             const std::string_view title = surface ? "火石保障区 N-017"
-                : antarctic ? "S-1 竖井南工区" : std::string_view(take.Id);
+                : antarctic ? "S-1 南极远征" : std::string_view(take.Id);
             const std::string_view description = surface ? "从暴雪矿场飞向领航员空间站"
-                : antarctic ? "穿过南极竖井，见证发动机阵列点火" : "";
+                : antarctic ? "穿过南极竖井，见证发动机阵列点火；翻天路、下冰川，把物资送上竖井台地" : "";
             const ImU32 accent = antarctic ? Col::Nav : Col::Amber;
             const ImVec2 min(left + (i % columns) * (cardWidth + gap),
                              top + headerHeight + (i / columns) * (cardHeight + gap));

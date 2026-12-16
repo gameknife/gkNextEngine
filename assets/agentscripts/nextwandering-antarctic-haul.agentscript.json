@@ -12,12 +12,15 @@
     "height": 720
   },
   "steps": [
-    { "type": "log", "message": "1. The second take binds the S-1 haul map: 8 contracts, muck_first tracked" },
+    { "type": "log", "message": "1. The second take binds the S-1 expedition: 18 contracts, the first chapter tracked; the shaft chapter is tracked by hand" },
     { "type": "assert", "query": "game.take", "op": "eq", "value": "antarctic" },
     { "type": "assert", "query": "game.mode", "op": "eq", "value": "shot" },
     { "type": "assert", "query": "game.areaCode", "op": "eq", "value": "S-1" },
-    { "type": "assert", "query": "game.contractsTotal", "op": "eq", "value": 8 },
+    { "type": "assert", "query": "game.contractsTotal", "op": "eq", "value": 18 },
     { "type": "assert", "query": "game.contractsDone", "op": "eq", "value": 0 },
+    { "type": "assert", "query": "game.tracked", "op": "eq", "value": "radio_02" },
+    { "type": "cvar", "name": "nw.testTrack", "set": "muck_first" },
+    { "type": "wait-frames", "n": 2 },
     { "type": "assert", "query": "game.tracked", "op": "eq", "value": "muck_first" },
 
     { "type": "log", "message": "2. F8: on foot at the dispatch yard beside the S-1 fleet; board a CN171" },
@@ -73,12 +76,12 @@
     { "type": "wait-frames", "n": 20 },
     { "type": "screenshot", "out": "screenshots/nw_s1_dump", "ui": true },
 
-    { "type": "log", "message": "6. Orbital map over the shaft: S-1 at 2/8" },
+    { "type": "log", "message": "6. Orbital map over the shaft: S-1 at 2/18" },
     { "type": "key", "code": "m" },
     { "type": "assert", "query": "game.mapOpen", "op": "eq", "value": true },
     { "type": "wait-until", "query": "game.mapSettled", "op": "eq", "value": true },
-    { "type": "assert", "query": "game.areaProgress", "op": "ge", "value": 0.24 },
-    { "type": "assert", "query": "game.areaProgress", "op": "le", "value": 0.26 },
+    { "type": "assert", "query": "game.areaProgress", "op": "ge", "value": 0.10 },
+    { "type": "assert", "query": "game.areaProgress", "op": "le", "value": 0.12 },
     { "type": "key", "code": "n" },
     { "type": "wait-frames", "n": 20 },
     { "type": "screenshot", "out": "screenshots/nw_s1_map", "ui": true },

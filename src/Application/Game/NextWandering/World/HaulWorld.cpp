@@ -582,6 +582,11 @@ namespace NextWandering
                 return launching || (!done && book_.Delivered(book_.FindContract(state.Contract), 0) > 0);
             done &= !launching;
         }
+        else if (state.Phase == "half")
+        {
+            // A two-part delivery (a bridge of two girders): shown once the first part is in.
+            return !done && book_.Delivered(book_.FindContract(state.Contract), 0) > 0;
+        }
         if (state.Contract == "ridge_station" && Reveal == EReveal::Ridge)
         {
             const float delay = state.Phase == "door" ? 1.1f : state.Phase == "window" ? 2.5f : 4.1f;

@@ -215,7 +215,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 - **货运地图节点契约**（模块在 `kit_wandering_haul.scad`，两段的场景都 `use` 它；`FLevelIndex` / `FHaulWorld` 按名字和 metadata 绑定）：
   - `nw_site(id, kind, r)`：站点判定圈，地上画发光圈桩和站牌，玩家看到的圈就是判定圈；`id` 对应 `contracts.json` 的 `sites`。
   - `nw_cargo(type, home, idx)`：一件非散装货物的道具。开局在 `home` 仓库，装车后跟车，交付后摆在交付点。散装火石没有道具，显示为料斗里的 `we_part_ore_load`。
-  - `nw_state(contract, when = "pending" | "done")`：随合同状态切换的结构（断桥 / 新桥、倒塔 / 立塔、供暖塔、观测站灯、加油岛）。不该存在的一侧整棵子树隐藏，静态碰撞体移到地下 400 m。西脊观测站的油岛常驻，交付只切换无碰撞的灯光与加油资格，避免在停车位置生成实体。
+  - `nw_state(contract, when = "pending" | "half" | "done")`（`half`：两段货交了第一段）：随合同状态切换的结构（断桥 / 新桥、倒塔 / 立塔、供暖塔、观测站灯、加油岛）。不该存在的一侧整棵子树隐藏，静态碰撞体移到地下 400 m。西脊观测站的油岛常驻，交付只切换无碰撞的灯光与加油资格，避免在停车位置生成实体。
   - `deck = true` 元数据：结构表面按压实路面算（新钢桥）。
   - `nw_winch_post` 与 `winch = true`：绞盘锚点，取节点包围盒中心，所以大件残骸不要标 `winch`。荒野散布的漂砾（`we_prop_boulder`）也是锚点。
   - `we_veh_transport(..., fleet = false)`：只演电影、不进漫游车队的运载车（第二段广场的 3 台、S-1 抛锚车）：不能上车，不在车队列表、不占舷号。

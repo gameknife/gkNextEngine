@@ -2,7 +2,7 @@
   "project": "nextwandering",
   "language": "zh-CN",
   "characters": "assets/configs/nextwandering/characters.json",
-  "sources": ["assets/configs/nextwandering/contracts.json"],
+  "sources": ["assets/configs/nextwandering/contracts.json", "assets/configs/nextwandering/contracts_antarctic.json"],
   "lock": "assets/configs/nextwandering/voices.lock.json",
   "refs": "assets/sounds/nextwandering/vo_refs",
   "output": "assets/sounds/nextwandering/vo",

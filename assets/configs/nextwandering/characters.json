@@ -239,6 +239,90 @@
           "style": "平淡、严谨的数据汇报"
         }
       }
+    },
+    {
+      "id": "ma_xiao",
+      "name": "马骁",
+      "labels": ["马骁"],
+      "role": "南麓 7 号升降井转运站调度长，南区远征的主线电台",
+      "gender": "male",
+      "age": "三十九岁",
+      "profile": "雪地救援队出身，在南麓干了九年调度。从井下提上来的每一件货都要经他的手，再派车拉上山。天路塌方以后，他把转运站的床搬进了调度室。",
+      "personality": "冷静、利落、讲效率；压力越大话越短，不轻易表扬人，但会记得每台车回来没有。",
+      "speech": "短句、条理清楚，常用“先……再……”；下指令干脆，宣布好消息时反而压着声音。",
+      "voice": {
+        "brief": "近四十岁的男声，中低音，干净有力，标准普通话略带西北口音；语速中快，字句清楚，像训练有素的调度员。",
+        "design": "A composed Chinese man in his late thirties, a former snow-rescue team leader now running a dispatch office, speaking Mandarin with a faint northwestern accent; a clean, firm mid-low voice, brisk and orderly.",
+        "gender": "male",
+        "pitch": "medium",
+        "reference": {
+          "text": "转运站调度，收到。先把车停稳，货的事一会儿再说。东环路今天有风，你从西边绕。油加满了再出门，路上有什么情况随时报。",
+          "style": "平稳、利落的调度口吻"
+        }
+      }
+    },
+    {
+      "id": "lao_he",
+      "name": "老何",
+      "labels": ["老何"],
+      "role": "天路养护队老队长，雪崩、架桥两段的现场声音",
+      "gender": "male",
+      "age": "六十一岁",
+      "profile": "何满江，天路是他带着养护队一锹一锹修出来的，十道回头弯每一道他都能闭着眼开。腿脚不如从前，还是每次塌方都第一个上去。",
+      "personality": "豪爽、乐观、爱开玩笑，带徒弟严；说起路就停不下来。",
+      "speech": "嗓门大、口语化，带一点川味的语气词；叮嘱人时爱用玩笑收尾。",
+      "voice": {
+        "brief": "六十岁上下的男声，洪亮、略沙，胸腔共鸣足，普通话带一点西南口音；语速中等，爽朗。",
+        "design": "A hearty Chinese road-crew foreman around sixty speaking Mandarin with a light southwestern accent; a loud, slightly gravelly chest voice, warm and jovial.",
+        "gender": "male",
+        "pitch": "low",
+        "reference": {
+          "text": "这条路啊，我修了二十年。哪道弯冰厚，哪道弯背风，我心里都有本账。年轻人开车就是急，上坡挂低挡，下坡也挂低挡，听我的准没错。",
+          "style": "爽朗、絮叨的老师傅口吻"
+        }
+      }
+    },
+    {
+      "id": "su_rui",
+      "name": "苏芮",
+      "labels": ["苏芮", "03 号雷达站"],
+      "role": "山顶 03 号雷达站气象员，雪崩预警",
+      "gender": "female",
+      "age": "二十九岁",
+      "profile": "一个人守在主峰顶的 03 号雷达站，盯着东坡的积雪和风。中继坏了以后，她的报告只能断断续续地漏下来，字幕上显示为“03 号雷达站”。",
+      "personality": "专注、倔强、话不多，报数据一丝不苟。",
+      "speech": "简短的气象播报，句子常被信号切断。",
+      "voice": {
+        "brief": "近三十岁的女声，清亮偏薄，标准普通话；语速中等，气息稳，播报感强。",
+        "design": "A focused Chinese woman in her late twenties, a lone weather observer on a mountain-top radar station, speaking standard Mandarin; a clear, light voice with steady breath and a crisp reporting cadence.",
+        "gender": "female",
+        "pitch": "medium",
+        "reference": {
+          "text": "零三号雷达站，气象报告。山顶风速每秒二十二米，东坡新增积雪四十厘米。未来六小时风向偏西，雪层暂时稳定。下一次报告在整点。",
+          "style": "平稳、简洁的气象播报"
+        }
+      }
+    },
+    {
+      "id": "aji",
+      "name": "阿吉",
+      "labels": ["阿吉"],
+      "role": "冰川测量营测量员，冰川一线的声音",
+      "gender": "male",
+      "age": "二十四岁",
+      "profile": "大学一毕业就从地下城申请上地表，在冰川测量营守了一个冬天。每天量冰川走了多远，记在一本被冻得卷了边的本子上。",
+      "personality": "热情、有礼貌、容易紧张，遇事强作镇定；对冰川有点着迷。",
+      "speech": "语速偏快，客气话多，兴奋时声音往上扬。",
+      "voice": {
+        "brief": "二十出头的男声，明亮、略高，标准普通话；语速偏快，年轻有朝气。",
+        "design": "An eager young Chinese man in his mid twenties, a junior glacier surveyor, speaking standard Mandarin; a bright, slightly high voice, quick and earnest.",
+        "gender": "male",
+        "pitch": "medium",
+        "reference": {
+          "text": "冰川测量营，今天的测量做完了。冰舌比昨天往前挪了三十多公分，冰瀑那边还算安静。天快黑了，我先把仪器收起来，明天一早再去看看标桩。",
+          "style": "认真、轻快的汇报"
+        }
+      }
     }
   ]
 }

@@ -9,7 +9,7 @@
 //   nw_state(contract, when)      when = "pending" | "done"：合同完成前 / 后才存在的结构（含碰撞）
 //   nw_winch_post                 绞盘锚桩（winch = true）
 //   nw_trail(path, gauge, age)    旧车辙：预铺轮印与雪垄，提示可越野的路线（无几何）
-// 另有两张地图都用得上的站点建筑：加油岛、地表站（车库）、装车溜槽、综合仓库。
+// 另有两张地图都用得上的站点建筑：加油岛、地表站（车库）、装车溜槽、综合仓库、断桥与钢桥。
 // ============================================================================
 
 use <kit_wandering.scad>
@@ -218,6 +218,56 @@ module nw_cargo(type = "girder", home = "warehouse", idx = 0, collision = "none"
                     translate([sx, sy, z]) we_boxc([0.03, 0.16, 0.06]);
             we_m_snow(we_SNOW(), s = 1.0)
                 translate([0, 0, 1.40]) scale([0.50, 0.84, 0.04]) sphere(r = 1, $fn = 8);
+        }
+        else if (type == "charge")
+        {
+            // 爆破器材（1 货位，易碎）：钢托盘 + 两只红色防爆箱（橡胶护角、危化菱形标、铅封锁扣）+ 雷管小箱 + 捆扎带
+            we_m_grime([0.15, 0.16, 0.18], s = 1.0)
+            {
+                translate([0, 0, 0.06]) we_boxc([1.24, 1.86, 0.12]);
+                for (sy = [-0.84, 0.84]) translate([0, sy, 0.16]) we_boxc([1.24, 0.10, 0.08]);
+            }
+            we_m_plate([0.46, 0.08, 0.05], s = 1.0, rows = 1, cols = 2, chip = 0.05, frost = 0.03, seed = 321)
+                for (sy = [-0.46, 0.46])
+                    translate([0, sy, 0.50]) gk_round_box([1.08, 0.82, 0.68], r = 0.05, segs = 2);
+            we_m_paint(we_HAZARD())
+                for (sy = [-0.46, 0.46])
+                    translate([0.545, sy, 0.56]) rotate([45, 0, 0]) we_boxc([0.02, 0.30, 0.30]);
+            we_m_hose([0.04, 0.045, 0.05])
+            {
+                for (sy = [-0.46, 0.46], sx = [-0.52, 0.52], sz = [0.18, 0.82])
+                    translate([sx, sy, sz]) we_boxc([0.10, 0.86, 0.06]);
+                translate([0, 0, 0.86]) we_boxc([0.07, 1.80, 0.03]);
+            }
+            we_m_plate(we_ARMOR(), s = 1.0, rows = 1, cols = 1, chip = 0.04, frost = 0.02, seed = 322)
+                translate([0.10, 0, 0.98]) gk_round_box([0.52, 0.40, 0.24], r = 0.03, segs = 1);
+            we_m_chrome()
+                for (sy = [-0.46, 0.46]) translate([-0.545, sy, 0.62]) we_boxc([0.02, 0.12, 0.08]);
+            we_m_snow(we_SNOW(), s = 1.0)
+                translate([-0.18, 0, 0.86]) scale([0.36, 0.80, 0.03]) sphere(r = 1, $fn = 8);
+        }
+        else if (type == "poles")
+        {
+            // 冰川标桩（1 货位）：钢架托上一捆橙色玻璃钢标杆（顶端反光帽）+ 一箱太阳能频闪灯头 + 两根捆扎带
+            we_m_grime([0.15, 0.16, 0.18], s = 1.0)
+            {
+                translate([0, 0, 0.06]) we_boxc([2.30, 1.10, 0.12]);
+                for (sx = [-0.85, 0.85]) translate([sx, 0, 0.30]) we_boxc([0.10, 1.10, 0.48]);
+            }
+            we_m_paint(we_TANKER())
+                for (k = [0 : 11])
+                    translate([0, -0.40 + (k % 6) * 0.16, 0.24 + floor(k / 6) * 0.15])
+                        rotate([0, 90, 0]) cylinder(r = 0.055, h = 2.20, center = true, $fn = 6);
+            we_m_paint(we_TANKERW())
+                for (k = [0 : 11])
+                    translate([1.12, -0.40 + (k % 6) * 0.16, 0.24 + floor(k / 6) * 0.15])
+                        rotate([0, 90, 0]) cylinder(r = 0.06, h = 0.10, center = true, $fn = 6);
+            we_m_plate(we_ARMOR(), s = 1.0, rows = 1, cols = 1, chip = 0.04, frost = 0.02, seed = 331)
+                translate([0, 0, 0.66]) gk_round_box([0.70, 0.86, 0.36], r = 0.04, segs = 1);
+            we_m_hose([0.04, 0.045, 0.05])
+                for (sx = [-0.55, 0.55]) translate([sx, 0, 0.42]) we_boxc([0.06, 1.12, 0.04]);
+            we_m_snow(we_SNOW(), s = 1.0)
+                translate([0, 0, 0.85]) scale([0.34, 0.42, 0.03]) sphere(r = 1, $fn = 8);
         }
         else if (type == "drill_pipe")
         {
@@ -1509,5 +1559,224 @@ module nw_shed_equipment()
         we_m_grime([0.045,0.07,0.08],s=0.7) translate([1.12,0.25,2.07]) we_boxc([1.45,0.3,1.17]);
         we_m_emit([0.26,0.71,1],e=4) translate([1.12,0.09,2.13]) we_boxc([1.24,0.04,0.81]);
         we_m_emit([0.92,0.82,0.54],e=13) translate([0,0,2.94]) we_boxc([4.5,0.12,0.1]);
+    }
+}
+
+// ---- 断桥与钢桥（N-017 西线断桥、S-1 断涧桥）：塌落的旧冰桥（南半跨斜插沟底，北半跨斜靠北岸）、
+// 架设中的半跨钢梁、两岸封路架与重载华伦钢桁梁新桥；局部 +X 沿桥向，原点在桥面中点 ----
+// N-017：严格保持南北两跨黑冰坡面几何与沟底中线通畅，确保 nextwandering-haul 第 8 段下沟+绞盘爬出一次通过！
+module nw_bridge_wreck(length = 64, depth = 7)
+{
+    sa = atan2(depth - 0.4, length * 0.5);
+    sl = norm([length * 0.5, depth - 0.4]) + 1.0;
+    nr = length * 0.4 - 2;
+    na = atan2(depth - 0.2, nr);
+    nl = norm([nr, depth - 0.2]) + 1.5;
+    gk_flatten()
+    {
+        // 南北两跨坍塌黑冰桥面（与原版完全一致的可行车顶面）
+        we_m_ice(we_ICE(), s = 4.0)
+        {
+            translate([-length * 0.5, 0, 0]) rotate([0, sa, 0]) translate([sl * 0.5, 0, -0.45]) we_boxc([sl, 11.6, 0.9]);
+            translate([length * 0.5 - 2, 0, -0.6]) rotate([0, -na, 0]) translate([-nl * 0.5, 0, -0.45]) we_boxc([nl, 11.6, 0.9]);
+        }
+        // 桥底断裂的混凝土纵梁 + 残存混凝土防撞护栏 + 倒伏在通道两侧之外的残墩 + 带八字翼墙的破损两岸桥台
+        we_m_conc(we_CONC(), s = 3.6)
+        {
+            translate([-length * 0.5, 0, 0]) rotate([0, sa, 0])
+            {
+                translate([sl * 0.48, 0, -1.25]) we_boxc([sl * 0.95, 9.6, 0.75]);
+                translate([sl * 0.35, 5.85, 0.55]) we_boxc([sl * 0.70, 0.55, 0.92]);
+                translate([sl * 0.18, -5.85, 0.55]) we_boxc([sl * 0.36, 0.55, 0.92]);
+            }
+            translate([length * 0.5 - 2, 0, -0.6]) rotate([0, -na, 0])
+            {
+                translate([-nl * 0.48, 0, -1.25]) we_boxc([nl * 0.95, 9.6, 0.75]);
+                translate([-nl * 0.32, -5.85, 0.50]) we_boxc([nl * 0.62, 0.55, 0.92]);
+                translate([-nl * 0.16, 5.85, 0.50]) we_boxc([nl * 0.32, 0.55, 0.92]);
+            }
+            // 倒在沟底两侧、桥宽之外（|y| >= 10.5）：严格不挡中央深雪车道
+            translate([-3, 10.5, -depth + 0.4]) rotate([0, 78, 20]) we_boxc([2.2, 2.2, 8]);
+            translate([4, -10.5, -depth + 0.2]) rotate([10, 84, -14]) we_boxc([2.2, 2.2, 7]);
+            // 两岸桥台与八字挡土翼墙
+            for (sx = [-1, 1])
+            {
+                translate([sx * (length * 0.5 + 1.5), 0, -4.5]) we_boxc([3.6, 13.4, 9.0]);
+                for (sy = [-1, 1])
+                    translate([sx * (length * 0.5 + 3.2), sy * 7.8, -2.5]) rotate([0, 0, sx * sy * 22]) we_boxc([4.5, 0.9, 5.2]);
+            }
+        }
+        // 断口处裸露弯曲的锈蚀钢筋束 + 桥底断钢纵梁与歪斜护栏立柱（严格置于桥面下侧或护栏外缘，不侵入中央行车道）
+        we_m_grime([0.16, 0.12, 0.09], s = 1.2)
+        {
+            translate([-length * 0.5, 0, 0]) rotate([0, sa, 0])
+            {
+                for (sy = [-4.4, -2.2, 0, 2.2, 4.4])
+                    translate([sl * 0.96, sy, -0.65]) rotate([0, 82 + sy * 2, sy * 4]) cylinder(r = 0.075, h = 2.6, $fn = 5);
+                for (sy = [-4.6, 4.6])
+                    translate([sl * 0.92, sy, -1.25]) rotate([0, 12, sy * 2]) we_boxc([3.2, 0.42, 0.52]);
+                for (dx = [4, 10, 16, 22])
+                    translate([dx, 5.85, 1.15]) rotate([6, dx * 0.6, 0]) we_boxc([0.14, 0.14, 0.62]);
+                translate([sl * 0.70, 5.85, 0.82]) rotate([14, 24, 8]) we_boxc([2.4, 0.16, 0.18]);
+            }
+            translate([length * 0.5 - 2, 0, -0.6]) rotate([0, -na, 0])
+            {
+                for (sy = [-4.2, -2.0, 0.2, 2.4, 4.4])
+                    translate([-nl * 0.95, sy, -0.65]) rotate([0, -80 + sy * 2, sy * 3]) cylinder(r = 0.075, h = 2.5, $fn = 5);
+                for (sy = [-4.6, 4.6])
+                    translate([-nl * 0.91, sy, -1.25]) rotate([0, -10, sy * 2]) we_boxc([3.0, 0.42, 0.52]);
+                for (dx = [-4, -10, -16])
+                    translate([dx, -5.85, 1.10]) rotate([-8, dx * 0.5, 0]) we_boxc([0.14, 0.14, 0.60]);
+            }
+        }
+    }
+}
+
+// Launch girders sit outside the broken approaches. No drivable deck before closure.
+module nw_launch_span(length, collision = "none")
+{
+    gk_flatten()
+    {
+        bay = length / 5;
+        we_m_grime([0.16, 0.17, 0.18], s = 2.0)
+            for (i = [0:5])
+                translate([i * bay, 0, -0.16]) we_boxc([0.35, 11.4, 0.38]);
+        for (y = [-5.5, 5.5])
+        {
+            we_m_grime([0.61, 0.39, 0.09], s = 2.5)
+            {
+                translate([length / 2, y, 0.28]) we_boxc([length, 0.56, 0.52]);
+                translate([length * 0.4, y, 5.85]) we_boxc([length * 0.8, 0.56, 0.52]);
+                for (i = [0:4])
+                    we_link([i * bay, y, i % 2 == 0 ? 5.85 : 0.28],
+                            [(i + 1) * bay, y, i % 2 == 0 ? 0.28 : 5.85], 0.22, 6);
+            }
+            we_m_emit(we_LAMP_WARM(), e = 14) translate([0, y, 6.2]) cylinder(r = 0.2, h = 0.32);
+        }
+    }
+}
+
+module nw_bridge_closed(length = 64, collision = "none")
+{
+    // 两岸路肩便携式封路警示架与双红闪灯（collision = "none"，放在 sy = ±6.5 不挡行车道）
+    gk_flatten()
+    {
+        for (sx = [-1, 1], sy = [-1, 1])
+            translate([sx * (length * 0.5 + 4), sy * 6.6, 0])
+            {
+                we_m_grime([0.14, 0.15, 0.16], s = 1.0)
+                {
+                    for (dy = [-0.65, 0.65])
+                    {
+                        we_link([-0.45, dy, 0], [0, dy, 1.45], 0.05, 5);
+                        we_link([ 0.45, dy, 0], [0, dy, 1.45], 0.05, 5);
+                    }
+                    translate([0, 0, 1.45]) we_boxc([0.14, 1.45, 0.12]);
+                }
+                we_m_hazard(0.45)
+                {
+                    translate([0, 0, 1.12]) we_boxc([0.10, 1.65, 0.34]);
+                    translate([0, 0, 0.62]) we_boxc([0.10, 1.55, 0.24]);
+                }
+                translate([0, 0, 1.52]) we_beacon_lamp(r = 0.20, c = we_LAMP_RED(), e = 22.0);
+            }
+    }
+}
+
+// 重载极地模块化华伦钢桁梁新桥（deck = true）：严格保持平直 z = 0 顶面与两岸齐平；
+//   高大箱形钢桁架 + 节点夹板 + 高净空顶部风撑龙门（z = 6.2 m，CN171 高 4.1 m 毫无干涉）+ 破冰锥形桥墩 + 航行警示灯
+module nw_steel_bridge(length = 64, depth = 7, deck = true)
+{
+    gk_flatten()
+    {
+        // 桥面混凝土承重板（顶面 z = 0 与两岸路面齐平）+ 压实雪道面 + 伸缩缝钢板 + 桥底横梁
+        we_m_conc(we_CONCD(), s = 3.2)
+            translate([0, 0, -0.45]) we_boxc([length + 6, 11.4, 0.90]);
+        we_m_snow([0.42, 0.45, 0.50], s = 3.0)
+            translate([0, 0, 0.02]) we_boxc([length + 5.6, 9.6, 0.06]);
+        we_m_grime([0.15, 0.16, 0.18], s = 1.8)
+        {
+            for (sx = [-length * 0.5, length * 0.5])
+                translate([sx, 0, 0.03]) we_boxc([0.45, 10.6, 0.05]);
+            for (x = [-length * 0.46 : length / 9 : length * 0.47])
+                translate([x, 0, -1.15]) we_boxc([0.48, 11.6, 0.55]);
+            // 桥面内侧防撞波纹护栏
+            for (sy = [-5.05, 5.05])
+                translate([0, sy, 0.72]) we_boxc([length + 4.0, 0.16, 0.34]);
+        }
+        // 两侧重载铆接对称 10 节华伦钢桁梁（高 5.85 m，首尾内收斜门架 + 节点夹板 + 精确落点顶部抗风龙门）
+        //   span = length - 4（60 m，x = -30..+30），bay = span / 10（6 m）：
+        //   k = 0 从 -30 斜升至 -24，k = 9 从 +24 斜降至 +30，上弦精确贯通 [-24, +24]，零悬臂穿帮！
+        span = length - 4.0;
+        bay = span / 10.0;
+        top_x = span * 0.5 - bay;
+        we_m_plate([0.46, 0.30, 0.07], s = 2.6, rows = 2, cols = 4, chip = 0.10, frost = 0.05, seed = 411)
+        {
+            for (sy = [-5.5, 5.5])
+            {
+                // 下弦工字大梁 + 严格落于首尾顶节点的上弦工字大梁
+                translate([0, sy, 0.28]) we_boxc([span + 1.4, 0.56, 0.52]);
+                translate([0, sy, 5.85]) we_boxc([top_x * 2 + 0.9, 0.56, 0.52]);
+                // 10 节严格对称华伦斜腹杆 + 每个上下节点的铆接钢夹板
+                for (k = [0 : 9])
+                {
+                    x0 = -span * 0.5 + k * bay;
+                    x1 = x0 + bay;
+                    up = (k % 2 == 0);
+                    we_link([x0, sy, up ? 0.30 : 5.85], [x1, sy, up ? 5.85 : 0.30], 0.22, 6);
+                    translate([x0, sy, up ? 0.45 : 5.75]) we_boxc([0.95, 0.66, 0.85]);
+                }
+                // 北端下弦末节点夹板 + 全部 5 个上弦节点对应的竖向吊杆
+                translate([span * 0.5, sy, 0.45]) we_boxc([0.95, 0.66, 0.85]);
+                for (k = [0 : 4])
+                {
+                    ux = -top_x + k * (2 * bay);
+                    we_link([ux, sy, 0.35], [ux, sy, 5.80], 0.15, 5);
+                }
+            }
+            // 顶部高净空横向抗风联结横梁与斜腋撑（精确落在 5 个上弦节点 ux = -24, -12, 0, +12, +24，底面 z >= 5.95 m）
+            for (k = [0 : 4])
+            {
+                bx = -top_x + k * (2 * bay);
+                translate([bx, 0, 6.25]) we_boxc([0.55, 11.5, 0.48]);
+                for (sy = [-1, 1])
+                    we_link([bx, sy * 5.4, 4.95], [bx, sy * 3.85, 6.22], 0.16, 4);
+            }
+            // 顶面 4 跨平联交叉风撑
+            for (k = [0 : 3])
+            {
+                bx0 = -top_x + k * (2 * bay);
+                bx1 = bx0 + 2 * bay;
+                we_link([bx0, -5.4, 6.25], [bx1,  5.4, 6.25], 0.13, 4);
+                we_link([bx0,  5.4, 6.25], [bx1, -5.4, 6.25], 0.13, 4);
+            }
+        }
+        // 桥头端下弦基墩黄黑限宽警示护套（紧贴端节点 x = ±30）
+        we_m_hazard(0.7)
+            for (sx = [-1, 1], sy = [-5.5, 5.5])
+                translate([sx * (span * 0.5), sy, 0.95]) we_boxc([1.05, 0.72, 1.35]);
+        // 破冰锥形双混凝土桥墩 + 两岸带翼墙桥台
+        we_m_conc(we_CONC(), s = 3.6)
+        {
+            for (sx = [-0.22, 0.22])
+            {
+                translate([sx * length, 0, -(depth + 2.2) * 0.5 - 0.8]) we_boxc([2.6, 8.8, depth + 2.2]);
+                // 上下游尖角破冰分水锥
+                for (sy = [-4.6, 4.6])
+                    translate([sx * length, sy, -(depth + 2.2) * 0.5 - 0.8]) cylinder(r = 1.45, h = depth + 1.8, center = true, $fn = 6);
+                translate([sx * length, 0, -1.25]) we_boxc([3.2, 11.4, 0.9]);
+            }
+            for (sx = [-1, 1])
+            {
+                translate([sx * (length * 0.5 + 1.5), 0, -4.5]) we_boxc([3.6, 13.4, 9.0]);
+                for (sy = [-1, 1])
+                    translate([sx * (length * 0.5 + 3.2), sy * 7.8, -2.5]) rotate([0, 0, sx * sy * 22]) we_boxc([4.5, 0.9, 5.2]);
+            }
+        }
+        // 桥头龙门顶四角带护笼暖橙示宽航标灯（精确落在首尾顶节点 x = ±top_x）+ 顶梁向下桥面照明灯
+        for (sx = [-1, 1], sy = [-5.5, 5.5])
+            translate([sx * top_x, sy, 6.15]) we_beacon_lamp(r = 0.24, c = we_LAMP_WARM(), e = 18.0);
+        for (x = [-2 * bay, 0, 2 * bay])
+            translate([x, 0, 5.95]) rotate([0, 90, 0]) we_flood_lamp(w = 0.52, h = 1.35, depth = 0.20, c = we_LAMP_WARM(), e = 16.0);
     }
 }

@@ -1218,6 +1218,43 @@ module wa_shaft_north_gate(collision = "none")
 
 // 台地工棚 / 施工箱房（局部原点 = 地面中心，w 沿 X）：瓦楞钢墙工业机房（窗带、门与雨棚、百叶、屋顶机组），
 //   墙脚下探 4 m 的混凝土裙边贴合坡地，门侧堆两只集装箱和一台柴油发电机
+// 雪崩堆（S-1 天路）：局部 +X 沿路、+Y 横跨路面，原点在路面中心。崩下来的雪是一堆压实的方雪块：
+//   中间一道棱、两头和两侧塌下去，雪块棱角朝外，夹几块冰、碎岩和折断的标杆。
+//   底下垫一个切面粗的雪核，把雪块之间的缝填上；整体带碰撞，堵死车道（L 沿路长、W 横向宽、h 棱高）。
+module wa_avalanche_debris(L = 24, W = 30, h = 7.5, seed = 1)
+{
+    n = max(18, round(L * W / 9));
+    function hgt(u, v) = h * max(0, 1 - u * u) * max(0, 1 - 0.75 * v * v);
+    gk_flatten()
+    {
+        we_m_snow([0.80, 0.83, 0.88], s = 3.0)
+            translate([0, 0, -h * 0.30]) scale([L * 0.48, W * 0.46, h * 0.95]) sphere(r = 1, $fn = 9);
+        we_m_snow(we_SNOW(), s = 2.2)
+            for (k = [0 : n - 1])
+                let (u = we_rndr(seed * 101 + k, -1, 1), v = we_rndr(seed * 103 + k, -1, 1),
+                     c = we_rndr(seed * 107 + k, 0.45, 1.0) * max(0.9, h * 0.42))
+                    translate([u * L * 0.5, v * W * 0.5, hgt(u, v) * 0.82 - c * 0.25])
+                        rotate([we_rndr(seed * 109 + k, -30, 30), we_rndr(seed * 113 + k, -30, 30), we_rndr(seed * 127 + k, 0, 90)])
+                            we_boxc([c * 1.25, c, c * 0.72]);
+        we_m_ice(we_ICE(), s = 2.5)
+            for (k = [0 : 5])
+                let (u = we_rndr(seed * 131 + k, -0.6, 0.6), v = we_rndr(seed * 137 + k, -0.6, 0.6), c = max(0.8, h * 0.22))
+                    translate([u * L * 0.5, v * W * 0.5, hgt(u, v) * 0.85])
+                        rotate([we_rndr(seed * 139 + k, -40, 40), we_rndr(seed * 149 + k, -40, 40), k * 63])
+                            we_boxc([c * 1.4, c, c * 0.8]);
+        we_m_grime([0.13, 0.13, 0.14], s = 1.4)
+            for (k = [0 : 6])
+                let (u = we_rndr(seed * 151 + k, -0.9, 0.9), v = we_rndr(seed * 157 + k, -0.9, 0.9), c = max(0.5, h * 0.14))
+                    translate([u * L * 0.5, v * W * 0.5, hgt(u, v) * 0.8]) rotate([k * 29, k * 41, k * 17])
+                        scale([1.5 * c, 1.1 * c, 0.9 * c]) sphere(r = 1, $fn = 5);
+        we_m_paint(we_TANKER())
+            for (k = [0 : 2])
+                let (u = we_rndr(seed * 163 + k, -0.4, 0.4), v = (k - 1) * 0.5)
+                    translate([u * L * 0.5, v * W * 0.5, hgt(u, v) * 0.9])
+                        rotate([we_rndr(seed * 167 + k, 50, 80), 0, k * 70]) cylinder(r = 0.07, h = 2.6, $fn = 5);
+    }
+}
+
 module wa_work_hut(seed = 1, w = 22, d = 10, h = 7, collision = "none")
 {
     gk_flatten()

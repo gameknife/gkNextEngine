@@ -577,6 +577,9 @@ def write_layout(tiles, h, net):
     L.append("function wa_s1_road(name) = [for (r = WA_S1_ROADS) if (r[0] == name) r][0];")
     hp = [h for rd in roads.values() for h in rd["hairpins"]]
     L.append("WA_S1_HAIRPINS = [" + ", ".join(f"[{x:.1f}, {y:.1f}, {z:.1f}, {r:g}]" for x, y, z, r in hp) + "];")
+    L.append("// Bridge gaps left in the roads: [road, [x, y, deck z] start abutment, [x, y, deck z] end abutment].")
+    L.append("WA_S1_BRIDGES = [" + ", ".join(
+        f'["{n}", [{a[0]:.1f}, {a[1]:.1f}, {a[2]:.2f}], [{b[0]:.1f}, {b[1]:.1f}, {b[2]:.2f}]]' for n, a, b in s1.bridges(roads)) + "];")
     L += [
         "// [centre x, centre y, hmap, cells, extra_features]",
         "WA_TILES = [",

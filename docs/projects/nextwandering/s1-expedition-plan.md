@@ -1,6 +1,6 @@
 # S-1 南极远征实施计划
 
-设计见 [S-1 南极远征](nextwandering-s1-expedition-design.md)。S2-1（生成器：地貌、路网、导航路网）、S2-2（边界、双车库与起点）已合入。一步一个提交，提交信息带编号（如
+设计见 [S-1 南极远征](nextwandering-s1-expedition-design.md)。S2-1（生成器：地貌、路网、导航路网）、S2-2（边界、双车库与起点）、S2-3/S2-4（据点、障碍与四章任务线，两步合成一个提交：场景里的 `nw_state` 引用未知合同不会绑定，场景和合同书必须一起落地）已合入。一步一个提交，提交信息带编号（如
 `NextWandering: ... (S2-2)`）。每步合入前都要跑：
 
 - `.\gnb.bat build NextWandering`（改了 `World/` 或单测的步骤加 `gkNextUnitTests`，再跑
@@ -10,22 +10,6 @@
 - 动了生成器或场景：`python tools/nextwandering/align.py --take antarctic --times 4,9,13,16,20,26,31,36`，
   长镜头不能变样
 
-## S2-3 场景：据点、障碍与车队
-
-- `longtake_antarctic.scad` 第 4.8 节（转运站车库与车队已在）按 `wa_s1_site` / `WA_S1_HAIRPINS` 摆：转运站物资库、
-  02 站中继台、雪谷营地、天路关口、避险屋、冰川测量营；雪崩堆与残雪（`nw_state("pass_clear")`）、断涧
-  钢桥（`nw_state("gully_bridge", "done")`，`deck = true`）、被困测量车与绞盘桩、冰瀑标桩、回头弯灯杆与
-  路边标杆；各站 `nw_site` 和新货物 `nw_cargo`。
-- 完成标准：长镜头不变样；自由相机勘路截图里每个站点可辨；场景加载无警告。
-
-## S2-4 任务线、角色与配音来源
-
-- `contracts_antarctic.json`：新货物 `charge`、`girder`、`poles`；新站点；四章 11 份新合同（含 `requires`、
-  `fuelRequires`、`radio`、`story`、`chapter`）；班次必做清单；`area` 文案改为远征。
-- `characters.json` 加马骁、老何、苏芮、彭工、阿吉；`voiceover.json` 加南区来源，
-  `python tools/voiceover/vo.py check` 通过。
-- 完成标准：合同书加载无错；每份合同的取货点和交付点都在路网上能到。
-
 ## S2-5 路网导航
 
 - 新增 `World/RoadGraph.{hpp,cpp}`：读 `roads_antarctic.json`，端点与交叉成节点，Dijkstra 求路线；
@@ -33,11 +17,13 @@
 - 单测：建图、交叉点、断涧缺口在桥通前不连通、最短路。
 - 完成标准：南区每份新合同 HUD 都有路线，桥未通时路线走冰川。
 
-## S2-6 远征回归脚本
+## S2-6 远征回归脚本与班次
 
-- 新增 `nextwandering-s1-skyroad`（清雪崩 → 架桥 → 避险屋，含一段实驾回头弯）、`nextwandering-s1-glacier`
-  （测量 → 救援 → 标桩，含冰瀑下坡实驾）、`nextwandering-s1-garages`（两处车库救援与存读档）。
-- 完成标准：三份脚本与原 S-1 回归全部通过，`gnb validate --lint` 无错。
+- `nextwandering-s1-chapters`（传送跑完 9 份新合同）已在。再补 `nextwandering-s1-drive`（天路两道回头弯
+  与冰瀑下坡的实驾段）、`nextwandering-s1-garages`（两处车库救援与存读档）。
+- 班次必做改为设计 §6 的远征清单，同步 `shift-south`、`south-solo`、单测 "South shift permits relay…"
+  （`RequiredCount() == 4`），HUD 的"两翼接力"改名。
+- 完成标准：新脚本与原 S-1 回归全部通过，`gnb validate --lint` 无错。
 
 ## S2-7 文档收尾
 

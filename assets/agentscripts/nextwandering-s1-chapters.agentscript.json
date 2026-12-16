@@ -1,0 +1,1161 @@
+{
+ "name": "nextwandering-s1-chapters",
+ "description": "S-1 南极远征：从南麓转运站开局，按章节完成南麓、天路、冰川的 9 份新合同（站点间用 debugWarp 跳转），检查装货、雪崩堆清除、断涧半跨与合龙、加油开放和冰川补给线。",
+ "target": "NextWandering",
+ "defaults": {
+  "waitFrames": 2,
+  "stepTimeoutMs": 20000
+ },
+ "viewport": {
+  "width": 1280,
+  "height": 720
+ },
+ "steps": [
+  {
+   "type": "wait-frames",
+   "n": 10,
+   "readyQuery": "scene.ready",
+   "timeoutMs": 120000
+  },
+  {
+   "type": "assert",
+   "query": "game.mode",
+   "op": "eq",
+   "value": "menu",
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "PAGEDOWN"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.take",
+   "op": "eq",
+   "value": "antarctic",
+   "timeoutMs": 120000,
+   "fatal": true
+  },
+  {
+   "type": "wait-until",
+   "query": "game.mode",
+   "op": "eq",
+   "value": "drive",
+   "timeoutMs": 120000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 65
+  },
+  {
+   "type": "assert",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "base",
+   "fatal": true
+  },
+  {
+   "type": "assert",
+   "query": "game.inGarageBay",
+   "op": "eq",
+   "value": false,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 20
+  },
+  {
+   "type": "screenshot",
+   "out": "screenshots/s1_start",
+   "ui": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.testTrack",
+   "set": "radio_02"
+  },
+  {
+   "type": "wait-frames",
+   "n": 2
+  },
+  {
+   "type": "assert",
+   "query": "game.tracked",
+   "op": "eq",
+   "value": "radio_02",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "base_depot"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "base_depot",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "assert",
+   "query": "game.bayCargo",
+   "op": "contains",
+   "value": "relay_module",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "radome02"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "radome02",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "wait-until",
+   "query": "game.completed",
+   "op": "contains",
+   "value": "radio_02",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.testTrack",
+   "set": "valley_heat"
+  },
+  {
+   "type": "wait-frames",
+   "n": 2
+  },
+  {
+   "type": "assert",
+   "query": "game.tracked",
+   "op": "eq",
+   "value": "valley_heat",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "base_depot"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "base_depot",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "assert",
+   "query": "game.bayCargo",
+   "op": "contains",
+   "value": "pipe",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "valley_camp"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "valley_camp",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "base_depot"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "base_depot",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "assert",
+   "query": "game.bayCargo",
+   "op": "contains",
+   "value": "pipe",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "valley_camp"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "valley_camp",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "wait-until",
+   "query": "game.completed",
+   "op": "contains",
+   "value": "valley_heat",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "assert",
+   "query": "game.fuelOpen",
+   "op": "contains",
+   "value": "valley_camp",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.testTrack",
+   "set": "pass_clear"
+  },
+  {
+   "type": "wait-frames",
+   "n": 2
+  },
+  {
+   "type": "assert",
+   "query": "game.tracked",
+   "op": "eq",
+   "value": "pass_clear",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "base_depot"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "base_depot",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "assert",
+   "query": "game.bayCargo",
+   "op": "contains",
+   "value": "charge",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "slide"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "slide",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "wait-until",
+   "query": "game.completed",
+   "op": "contains",
+   "value": "pass_clear",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.testTrack",
+   "set": "gully_bridge"
+  },
+  {
+   "type": "wait-frames",
+   "n": 2
+  },
+  {
+   "type": "assert",
+   "query": "game.tracked",
+   "op": "eq",
+   "value": "gully_bridge",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "valley_camp"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "valley_camp",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "assert",
+   "query": "game.bayCargo",
+   "op": "contains",
+   "value": "girder",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "gully"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "gully",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "wait-frames",
+   "n": 20
+  },
+  {
+   "type": "screenshot",
+   "out": "screenshots/s1_gully_half",
+   "ui": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "valley_camp"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "valley_camp",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "assert",
+   "query": "game.bayCargo",
+   "op": "contains",
+   "value": "girder",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "gully"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "gully",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "wait-until",
+   "query": "game.completed",
+   "op": "contains",
+   "value": "gully_bridge",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 20
+  },
+  {
+   "type": "screenshot",
+   "out": "screenshots/s1_gully_done",
+   "ui": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.testTrack",
+   "set": "pass_hut"
+  },
+  {
+   "type": "wait-frames",
+   "n": 2
+  },
+  {
+   "type": "assert",
+   "query": "game.tracked",
+   "op": "eq",
+   "value": "pass_hut",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "base_depot"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "base_depot",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "assert",
+   "query": "game.bayCargo",
+   "op": "contains",
+   "value": "supply",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "pass_hut"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "pass_hut",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "wait-until",
+   "query": "game.completed",
+   "op": "contains",
+   "value": "pass_hut",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.testTrack",
+   "set": "glacier_survey"
+  },
+  {
+   "type": "wait-frames",
+   "n": 2
+  },
+  {
+   "type": "assert",
+   "query": "game.tracked",
+   "op": "eq",
+   "value": "glacier_survey",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "base_depot"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "base_depot",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "assert",
+   "query": "game.bayCargo",
+   "op": "contains",
+   "value": "survey_kit",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "glacier_camp"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "glacier_camp",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "wait-until",
+   "query": "game.completed",
+   "op": "contains",
+   "value": "glacier_survey",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.testTrack",
+   "set": "crevasse_rescue"
+  },
+  {
+   "type": "wait-frames",
+   "n": 2
+  },
+  {
+   "type": "assert",
+   "query": "game.tracked",
+   "op": "eq",
+   "value": "crevasse_rescue",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "glacier_camp"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "glacier_camp",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "assert",
+   "query": "game.bayCargo",
+   "op": "contains",
+   "value": "cell",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "crevasse"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "crevasse",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "wait-until",
+   "query": "game.completed",
+   "op": "contains",
+   "value": "crevasse_rescue",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 20
+  },
+  {
+   "type": "screenshot",
+   "out": "screenshots/s1_crevasse_done",
+   "ui": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.testTrack",
+   "set": "icefall_poles"
+  },
+  {
+   "type": "wait-frames",
+   "n": 2
+  },
+  {
+   "type": "assert",
+   "query": "game.tracked",
+   "op": "eq",
+   "value": "icefall_poles",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "glacier_camp"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "glacier_camp",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "assert",
+   "query": "game.bayCargo",
+   "op": "contains",
+   "value": "poles",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "icefall"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "icefall",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "wait-until",
+   "query": "game.completed",
+   "op": "contains",
+   "value": "icefall_poles",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 20
+  },
+  {
+   "type": "screenshot",
+   "out": "screenshots/s1_icefall_done",
+   "ui": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.testTrack",
+   "set": "glacier_supply"
+  },
+  {
+   "type": "wait-frames",
+   "n": 2
+  },
+  {
+   "type": "assert",
+   "query": "game.tracked",
+   "op": "eq",
+   "value": "glacier_supply",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "depot"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "depot",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "assert",
+   "query": "game.bayCargo",
+   "op": "contains",
+   "value": "supply",
+   "fatal": true
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "glacier_camp"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "glacier_camp",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 34
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "t"
+  },
+  {
+   "type": "wait-frames",
+   "n": 6
+  },
+  {
+   "type": "wait-until",
+   "query": "game.completed",
+   "op": "contains",
+   "value": "glacier_supply",
+   "timeoutMs": 15000,
+   "fatal": true
+  },
+  {
+   "type": "assert",
+   "query": "game.contractsDone",
+   "op": "eq",
+   "value": 9,
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 20
+  },
+  {
+   "type": "screenshot",
+   "out": "screenshots/s1_glacier_done",
+   "ui": true
+  }
+ ]
+}

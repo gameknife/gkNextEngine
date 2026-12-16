@@ -141,7 +141,7 @@
 ## 剩余计划
 
 - [NextWandering 独立游戏开发计划](projects/nextwandering/nextwandering-indie-plan.md)（试驾中，先验证北区三单实路，再做续玩、南区接力与独立出包）
-- [S-1 南极远征实施计划](projects/nextwandering/s1-expedition-plan.md)（S2-1 生成器、S2-2 边界与车库已完成；S2-3 场景 → S2-4 任务线 → S2-5 路网导航 → S2-6 回归脚本）
+- [S-1 南极远征实施计划](projects/nextwandering/s1-expedition-plan.md)（S2-1 生成器、S2-2 边界与车库、S2-3/S2-4 据点与四章任务线已完成；S2-5 路网导航 → S2-6 回归脚本与班次 → S2-7 文档收尾）
 - [NextDayz 皮克斯感 Low-Poly 视觉升级](projects/nextdayz/nextdayz-visual-upgrade-plan.md)（待实施；`V0-1` 微缩样板间 → `V1` SCAD 圆角/扫掠与 SSS/Sheen/Foliage 底座 → `V2–V5` 光影、角色、植被与地域建筑重塑）
 - [大地图 GI 覆盖：Voxel / AmbientCube clipmap](plans/ambientcube-clipmap-plan.md)（阶段 1–4 已实施：
   5 级贴合场景布局、probe 发布规则、DDA 多级行走、环形寻址、brick 粒度管线、近场跟随滚动、级间过渡、pong

@@ -339,7 +339,7 @@ translate(wa_at(SITE_DEPOT, DEPOT_ROT, [0, 7])) rotate([0, 0, DEPOT_ROT]) nw_war
 translate(wa_at(SITE_DEPOT, DEPOT_ROT, [-8, -14], 1.84)) rotate([0,0,DEPOT_ROT-90]) nw_semi(slots=4);
 translate(wa_at(SITE_DEPOT, DEPOT_ROT, [8, -14], 1.84)) rotate([0,0,DEPOT_ROT-90]) nw_semi(slots=5);
 DEPOT_CARGO = [["lining", 0], ["lining", 1], ["lining", 2], ["lining", 3], ["transformer", 0],
-               ["cable", 0], ["pipe", 0], ["pipe", 1], ["survey_kit", 0], ["relay_module", 0]];
+               ["cable", 0], ["pipe", 0], ["pipe", 1], ["survey_kit", 0], ["relay_module", 0], ["supply", 0]];
 for (k = [0 : len(DEPOT_CARGO) - 1])
     translate(wa_at(SITE_DEPOT, DEPOT_ROT, [-21 + k * 3.8, -7])) rotate([0, 0, DEPOT_ROT + 90])
         nw_cargo(type = DEPOT_CARGO[k][0], home = "depot", idx = DEPOT_CARGO[k][1]);
@@ -441,6 +441,144 @@ translate([SITE_BASE[1], SITE_BASE[2], SITE_BASE[3]]) rotate([0, 0, SITE_BASE[5]
     nw_garage(label = "LIFT 07");
     nw_garage_heat();
 }
+
+// 站点局部坐标 p = [沿行车方向, 左侧]（有路穿过的站点，朝向就是那条路的方向）→ 世界坐标
+function s1_at(s, p, dz = 0) = wa_at(s, s[5], p, dz);
+// 路旁两侧哪边是上坡（挖方一侧）：+1 左、-1 右
+function s1_uphill(s, d = 14) = wa_ground(s1_at(s, [0, d])[0], s1_at(s, [0, d])[1]) >
+                                wa_ground(s1_at(s, [0, -d])[0], s1_at(s, [0, -d])[1]) ? 1 : -1;
+module s1_place(s, p, rot = 0, dz = 0) translate(s1_at(s, p, dz)) rotate([0, 0, s[5] + rot]) children();
+
+// 判定圈（天路关口只有建筑，不是任务站点）
+for (s = WA_S1_SITES)
+    if (s[0] != "base" && s[0] != "pass_gate")
+        translate([s[1], s[2], s[3]]) rotate([0, 0, s[5]])
+            nw_site(id = s[0], r = s[4],
+                    kind = (s[0] == "base_depot" || s[0] == "valley_camp" || s[0] == "glacier_camp") ? "load" : "deliver");
+
+// 南麓物资库：东环路从站前穿过，库房在路北侧、敞口朝路；路与库门之间一排货物（远征前三章的物资都从这里出）
+SITE_BDEPOT = wa_s1_site("base_depot");
+s1_place(SITE_BDEPOT, [0, 14]) nw_warehouse();
+BASE_DEPOT_CARGO = [["relay_module", 0], ["pipe", 0], ["pipe", 1], ["charge", 0], ["supply", 0],
+                    ["cell", 0], ["survey_kit", 0], ["lining", 0], ["lining", 1]];
+for (k = [0 : len(BASE_DEPOT_CARGO) - 1])
+    s1_place(SITE_BDEPOT, [-19 + k * 3.8, 8], 90)
+        nw_cargo(type = BASE_DEPOT_CARGO[k][0], home = "base_depot", idx = BASE_DEPOT_CARGO[k][1]);
+s1_place(SITE_BDEPOT, [24, -10]) we_prop_light_mast(winch = false);
+
+// 02 号雷达站中继台：支路尽头的八角坪台，车开上去卸模块；坪台边一间设备棚和天线桅，接通后桅顶信标亮起
+module s1_relay_pad(r = 14.5)
+{
+    gk_flatten()
+    {
+        we_m_conc(we_CONC(), s = 3.6)
+        {
+            cylinder(r1 = r, r2 = r - 0.9, h = 0.42, $fn = 8);
+            translate([0, 0, -0.6]) cylinder(r = r, h = 0.62, $fn = 8);
+        }
+        we_m_hazard(0.8)
+            for (k = [0 : 7]) rotate([0, 0, k * 45 + 22.5]) translate([r - 2.2, 0, 0.43]) we_boxc([0.5, 4.2, 0.03]);
+    }
+}
+SITE_R02 = wa_s1_site("radome02");
+s1_place(SITE_R02, [0, 0]) s1_relay_pad();
+s1_place(SITE_R02, [4, 15], -90) we_prop_hut(seed = 31, winch = false);
+s1_place(SITE_R02, [-11, 11], 40) wa_antenna_mast(h = 14, seed = 7, collision = "mesh");
+nw_state(contract = "radio_02", when = "done")
+    s1_place(SITE_R02, [-11, 11], 40, 14.3) we_beacon_lamp(r = 0.34, c = we_LAMP_RED(), e = 40.0);
+
+// 雪谷施工营地：雪谷路从营地中间穿过；左侧两栋工棚，右侧钢梁堆放场；供暖后右侧加油岛开放、锅炉冒汽
+SITE_VALLEY = wa_s1_site("valley_camp");
+s1_place(SITE_VALLEY, [-13, 16]) wa_work_hut(seed = 311, w = 20, d = 9, h = 7, collision = "mesh");
+s1_place(SITE_VALLEY, [13, 17]) wa_work_hut(seed = 314, w = 18, d = 9, h = 6, collision = "mesh");
+for (k = [0 : 1])
+    s1_place(SITE_VALLEY, [-21 + k * 4.2, -13], 90) nw_cargo(type = "girder", home = "valley_camp", idx = k);
+s1_place(SITE_VALLEY, [22, -14]) we_prop_light_mast(winch = false);
+nw_state(contract = "valley_heat", when = "done")
+{
+    s1_place(SITE_VALLEY, [4, -12]) nw_fuel_station();
+    s1_place(SITE_VALLEY, [-8, 16], 0, 7.2) we_boiler_vent(seed = 41);
+}
+
+// 天路关口：路左侧岗亭、右侧红绿灯；雪崩堆清掉之前一直亮红灯
+SITE_GATE = wa_s1_site("pass_gate");
+s1_place(SITE_GATE, [6, 12]) we_prop_hut(seed = 17, winch = false);
+s1_place(SITE_GATE, [-14, 12]) we_prop_light_mast(winch = false);
+nw_state(contract = "pass_clear", when = "pending") s1_place(SITE_GATE, [-6, -6.5], 180) we_prop_signal(go = false, winch = false);
+nw_state(contract = "pass_clear", when = "done") s1_place(SITE_GATE, [-6, -6.5], 180) we_prop_signal(go = true, winch = false);
+
+// 东坡雪崩点：雪崩堆横在判定圈上坡 32 m 处（带碰撞，堵死路面），堆身偏向挖方一侧、靠着山坡，
+// 不悬在下坡的填方外；爆破清理后只剩上坡一侧路肩的残雪
+SITE_SLIDE = wa_s1_site("slide");
+nw_state(contract = "pass_clear", when = "pending")
+    s1_place(SITE_SLIDE, [32, s1_uphill(SITE_SLIDE) * 5]) wa_avalanche_debris(L = 24, W = 30, h = 7.0, seed = 3);
+nw_state(contract = "pass_clear", when = "done")
+    for (k = [0 : 1])
+        s1_place(SITE_SLIDE, [22 + k * 16, s1_uphill(SITE_SLIDE) * 14]) wa_avalanche_debris(L = 12, W = 8, h = 3.0, seed = 7 + k);
+
+// 断涧桥：天路在融水冲沟两岸断开（各自按路坡压平），桥按两头路面高度带纵坡；
+// 交第一段钢梁后南岸推出半跨，两段交齐合龙成钢桥（桥面按压实路面算）
+S1_BR = [for (b = WA_S1_BRIDGES) if (b[0] == "sky_road") b][0];
+S1_BR_A = S1_BR[1];
+S1_BR_B = S1_BR[2];
+S1_BR_LEN = norm([S1_BR_B[0] - S1_BR_A[0], S1_BR_B[1] - S1_BR_A[1]]);
+S1_BR_MID = (S1_BR_A + S1_BR_B) / 2;
+S1_BR_DEPTH = S1_BR_MID[2] - wa_ground(S1_BR_MID[0], S1_BR_MID[1]);
+translate(S1_BR_MID) rotate([0, 0, atan2(S1_BR_B[1] - S1_BR_A[1], S1_BR_B[0] - S1_BR_A[0])])
+    rotate([0, asin((S1_BR_A[2] - S1_BR_B[2]) / S1_BR_LEN), 0])
+{
+    nw_state(contract = "gully_bridge", when = "pending") nw_bridge_closed(length = S1_BR_LEN);
+    nw_state(contract = "gully_bridge", when = "half") translate([-S1_BR_LEN / 2, 0, 0]) nw_launch_span(length = S1_BR_LEN / 2 - 2);
+    nw_state(contract = "gully_bridge", when = "done") nw_steel_bridge(length = S1_BR_LEN, depth = S1_BR_DEPTH, deck = true);
+}
+
+// 天路避险屋：东缘台地上的穹顶屋 + 电台天线；补给送到后开放加油
+SITE_HUT = wa_s1_site("pass_hut");
+s1_place(SITE_HUT, [-2, 17]) we_bldg_dome_habitat(r = 7);
+s1_place(SITE_HUT, [-14, 15], 30) wa_antenna_mast(h = 12, seed = 9, collision = "mesh");
+s1_place(SITE_HUT, [14, 14]) we_prop_light_mast(winch = false);
+nw_state(contract = "pass_hut", when = "done") s1_place(SITE_HUT, [0, -12]) nw_fuel_station();
+
+// 冰川测量营：冰川末端的两间测量小屋 + 形变监测桅；右侧备用电池与标桩；测量仪送到后监测桅上线、开放加油
+SITE_GCAMP = wa_s1_site("glacier_camp");
+s1_place(SITE_GCAMP, [-10, 14]) we_prop_hut(seed = 23, winch = false);
+s1_place(SITE_GCAMP, [3, 15]) we_prop_hut(seed = 26, winch = false);
+s1_place(SITE_GCAMP, [16, 15]) wa_survey_post(h = 16);
+s1_place(SITE_GCAMP, [-18, -12], 90) nw_cargo(type = "cell", home = "glacier_camp", idx = 0);
+s1_place(SITE_GCAMP, [-13, -12], 90) nw_cargo(type = "poles", home = "glacier_camp", idx = 0);
+nw_state(contract = "glacier_survey", when = "done")
+{
+    s1_place(SITE_GCAMP, [16, 15]) wa_survey_lit(h = 16);
+    s1_place(SITE_GCAMP, [4, -12]) nw_fuel_station();
+}
+
+// 下冰川裂缝区：测量车一头扎进便道边的裂缝雪桥；送去电池后它自己爬出来，停在路肩上
+SITE_CREV = wa_s1_site("crevasse");
+nw_state(contract = "crevasse_rescue", when = "pending")
+    s1_place(SITE_CREV, [4, 15], 70, -1.2) rotate([0, 24, 0]) wa_polar_suv(seed = 41, collision = "mesh");
+nw_state(contract = "crevasse_rescue", when = "done")
+    s1_place(SITE_CREV, [-16, -8]) wa_polar_suv(seed = 41, collision = "mesh");
+for (sx = [-7, 9]) s1_place(SITE_CREV, [sx, 9]) nw_winch_post();
+
+// 冰瀑：阶梯顶端红灯（标桩插好前不建议满载下行）；插好后沿冰瀑阶梯两侧一路亮起频闪标桩
+SITE_FALL = wa_s1_site("icefall");
+nw_state(contract = "icefall_poles", when = "pending") s1_place(SITE_FALL, [0, -7], 180) we_prop_signal(go = false, winch = false);
+S1_GLACIER = wa_s1_road("glacier_road");
+nw_state(contract = "icefall_poles", when = "done")
+    nw_marker_poles(pts = s1_road_edge(S1_GLACIER, 2050, 2560, 2, S1_GLACIER[1] / 2 + 1.4));
+
+// 回头弯：每个弯心小岛上一座照明桅
+for (h = WA_S1_HAIRPINS) translate([h[0], h[1], h[2]]) we_prop_light_mast(winch = false);
+
+// 山路两侧橙色标杆（每 40 m 一对），雪天和夜里看得出路肩
+function s1_road_edge(r, y0 = -1e9, y1 = 1e9, every = 4, off = 5) =
+    let (P = r[2], n = len(P))
+    [for (i = [1 : every : n - 2]) if (P[i][1] >= y0 && P[i][1] <= y1)
+        let (t = [P[i + 1][0] - P[i - 1][0], P[i + 1][1] - P[i - 1][1]], l = max(norm(t), 1e-3),
+             nx = -t[1] / l, ny = t[0] / l)
+        for (sd = [-1, 1]) [P[i][0] + nx * sd * off, P[i][1] + ny * sd * off, P[i][2]]];
+for (name = ["valley_road", "sky_road", "glacier_road", "col_road"])
+    let (r = wa_s1_road(name)) nw_marker_poles(pts = s1_road_edge(r, -1e9, 1e9, 4, r[1] / 2 + 2.2));
 
 // ============================================================================
 // 5. 竖井：宽阔井口环 36 扇区 + 高密度井壁城市 36 扇区 × 6 深度带 + 井底

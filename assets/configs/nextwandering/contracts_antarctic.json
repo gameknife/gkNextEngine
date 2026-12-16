@@ -6,11 +6,11 @@
   "beaconContracts": ["lining_ring", "lining_second"],
   "area": {
     "code": "S-1",
-    "label": "S-1 工区",
-    "caption": "S-1 SHAFT SOUTH WORKS",
-    "title": "S-1 地心发动机竖井南工区",
-    "systemsLabel": "工区系统",
-    "finale": "全部系统就位后，S-1 竖井转入连续衬砌，向地心发动机仓室掘进。"
+    "label": "S-1 远征",
+    "caption": "S-1 ANTARCTIC EXPEDITION",
+    "title": "S-1 南极远征：南麓 · 天路 · 竖井 · 冰川",
+    "systemsLabel": "远征系统",
+    "finale": "天路与冰川两条路都通了，S-1 竖井转入连续衬砌，向地心发动机仓室掘进。"
   },
   "cargo": [
     { "id": "muck_bulk", "name": "散装掘进渣土", "slots": 4, "massKg": 4750, "bulk": true },
@@ -20,10 +20,24 @@
     { "id": "pipe", "name": "保温管段", "slots": 2, "massKg": 1630 },
     { "id": "flint_core", "name": "火石点火芯", "slots": 1, "massKg": 840, "fragile": true },
     { "id": "survey_kit", "name": "形变监测仪箱", "slots": 1, "massKg": 185, "fragile": true },
-    { "id": "relay_module", "name": "数传中继模块", "slots": 1, "massKg": 920 }
+    { "id": "relay_module", "name": "数传中继模块", "slots": 1, "massKg": 920 },
+    { "id": "charge", "name": "爆破器材", "slots": 1, "massKg": 640, "fragile": true, "desc": "两箱乳化炸药和一盒雷管。养护队用它们把塌下来的雪堆炸开，路上磕一下就得退回去重新检查。" },
+    { "id": "girder", "name": "桥梁钢桁梁段", "slots": 2, "massKg": 3250, "desc": "从 7 号升降井提上来的标准桁梁段，一段就占满整个货斗。两段在断涧上对接合龙。" },
+    { "id": "poles", "name": "冰川频闪标桩", "slots": 1, "massKg": 480, "desc": "一捆橙色玻璃钢标杆和太阳能频闪灯头，插在冰瀑两侧，夜里标出路肩。" },
+    { "id": "supply", "name": "防寒给养", "slots": 1, "massKg": 530, "desc": "压缩口粮、加热包和药品。山上的人最缺的是热食。" },
+    { "id": "cell", "name": "聚变电池组", "slots": 1, "massKg": 1250, "fragile": true, "desc": "标准聚变电池，够一间避险屋撑三十天，也能把冻死的测量车重新启动。" }
   ],
   "sites": [
     { "id": "base", "name": "南麓 7 号升降井转运站", "kind": "garage", "code": "S1-BASE", "fuel": true },
+    { "id": "base_depot", "name": "南麓物资库", "kind": "depot", "code": "S1-YARD" },
+    { "id": "radome02", "name": "02 号雷达站中继台", "kind": "relay", "code": "RADAR-02" },
+    { "id": "valley_camp", "name": "雪谷施工营地", "kind": "camp", "code": "VALLEY", "fuel": true, "fuelRequires": "valley_heat" },
+    { "id": "slide", "name": "东坡雪崩点", "kind": "hazard", "code": "SKY-2" },
+    { "id": "gully", "name": "断涧桥头", "kind": "bridge", "code": "SKY-GULLY" },
+    { "id": "pass_hut", "name": "天路避险屋", "kind": "hut", "code": "SKY-HUT", "fuel": true, "fuelRequires": "pass_hut" },
+    { "id": "glacier_camp", "name": "冰川测量营", "kind": "camp", "code": "GLC-CAMP", "fuel": true, "fuelRequires": "glacier_survey" },
+    { "id": "crevasse", "name": "下冰川裂缝区", "kind": "wreck", "code": "GLC-CREV" },
+    { "id": "icefall", "name": "冰瀑顶", "kind": "survey", "code": "GLC-FALL" },
     { "id": "garage", "name": "S-1 南工区调度站", "kind": "shaft", "code": "S1-DISPATCH", "fuel": true },
     { "id": "depot", "name": "南工区物资总库", "kind": "depot", "code": "S1-DEPOT" },
     { "id": "loader", "name": "东翼出渣装车站", "kind": "muck", "code": "MUCK-E" },
@@ -40,11 +54,243 @@
     { "id": "power", "name": "井口供电", "code": "RIM POWER" },
     { "id": "heat", "name": "热融保障", "code": "THAW HEAT" },
     { "id": "fleet", "name": "车队救援", "code": "FLEET RESCUE" },
-    { "id": "watch", "name": "井壁监测", "code": "WALL WATCH" }
+    { "id": "watch", "name": "井壁监测", "code": "WALL WATCH" },
+    { "id": "comms", "name": "气象通信", "code": "WEATHER LINK" },
+    { "id": "camp", "name": "营地保障", "code": "CAMP SUPPORT" },
+    { "id": "road", "name": "天路保通", "code": "SKY ROAD" },
+    { "id": "glacier", "name": "冰川观测", "code": "GLACIER WATCH" }
   ],
   "contracts": [
     {
+      "id": "radio_02",
+      "system": "comms",
+      "chapter": "第一章 · 南麓",
+      "title": "02 站中继",
+      "brief": "02 号雷达站的数传中继坏了，山顶 03 号站的气象数据传不下来。从南麓物资库提一台中继模块，沿西环路和支路送到 02 站中继台。",
+      "story": "天路要翻东坡，东坡的雪什么时候塌，只有山顶的 03 号雷达站看得见。中继一断，转运站就成了瞎子，谁也不敢放车上山。",
+      "reward": "03 号雷达站气象电台接通",
+      "radio": {
+        "start": [
+          {
+            "id": "radio_02_start_01",
+            "speaker": "ma_xiao",
+            "who": "马骁",
+            "emotion": "利落地交代任务，像在点名",
+            "text": "新来的，先熟悉熟悉南麓。物资库提一台中继模块，送到 02 站。",
+            "say": "新来的，先熟悉熟悉南麓。物资库提一台中继模块，送到零二站。"
+          }
+        ],
+        "done": [
+          {
+            "id": "radio_02_done_01",
+            "speaker": "su_rui",
+            "who": "03 号雷达站",
+            "emotion": "压着喘息，努力说清楚每个字",
+            "direction": "山顶信号弱，省略号处停顿",
+            "channel": "radio_weak",
+            "text": "……转运站……这里是 03 号站……听得到吗……东坡积雪很厚……",
+            "say": "……转运站……这里是零三号站……听得到吗……东坡积雪很厚……"
+          },
+          {
+            "id": "radio_02_done_02",
+            "speaker": "ma_xiao",
+            "who": "马骁",
+            "emotion": "松了口气，随即恢复公事公办",
+            "text": "听到了。苏芮，东坡的情况，每小时报一次。"
+          }
+        ]
+      },
+      "tasks": [
+        {
+          "cargo": "relay_module",
+          "count": 1,
+          "from": "base_depot",
+          "to": "radome02"
+        }
+      ]
+    },
+    {
+      "id": "valley_heat",
+      "system": "camp",
+      "chapter": "第一章 · 南麓",
+      "title": "雪谷供暖",
+      "brief": "雪谷施工营地的暖气管冻裂了，工人们轮流在车里过夜。从物资库送两段保温管过去，沿西环路进雪谷。",
+      "story": "雪谷营地是上山前的最后一站。人在这里换班、加油、等天。暖气一停，谁也撑不过一个长夜。",
+      "reward": "雪谷营地恢复供暖，开放加油",
+      "radio": {
+        "start": [
+          {
+            "id": "valley_heat_start_01",
+            "speaker": "ma_xiao",
+            "who": "马骁",
+            "emotion": "平稳地布置，带一点急",
+            "text": "雪谷营地断暖两天了。物资库装两段保温管，沿西环路上雪谷。"
+          }
+        ],
+        "done": [
+          {
+            "id": "valley_heat_done_01",
+            "speaker": "lao_he",
+            "who": "老何",
+            "emotion": "粗声，带着笑意",
+            "text": "管子接上了。营地的油罐也能用了，上山之前在这儿加满。"
+          }
+        ]
+      },
+      "tasks": [
+        {
+          "cargo": "pipe",
+          "count": 2,
+          "from": "base_depot",
+          "to": "valley_camp"
+        }
+      ]
+    },
+    {
+      "id": "pass_clear",
+      "system": "road",
+      "chapter": "第二章 · 天路",
+      "title": "清理雪崩",
+      "requires": [
+        "radio_02"
+      ],
+      "brief": "东坡第二道回头弯往上被雪崩埋了。把爆破器材送到雪崩点，养护队炸开雪堆。器材怕磕，回头弯慢开。",
+      "story": "天路是这片山里唯一能让重卡开上竖井台地的路，十道回头弯，一道比一道高。三天前东坡塌了一片，把路埋到了第二道弯。",
+      "reward": "雪崩堆清除，天路通到断涧",
+      "radio": {
+        "start": [
+          {
+            "id": "pass_clear_start_01",
+            "speaker": "su_rui",
+            "who": "03 号雷达站",
+            "emotion": "急切但克制，信号时断时续",
+            "direction": "山顶信号弱，省略号处停顿",
+            "channel": "radio_weak",
+            "text": "……东坡的雪暂时稳住了……要炸，就趁现在……"
+          },
+          {
+            "id": "pass_clear_start_02",
+            "speaker": "ma_xiao",
+            "who": "马骁",
+            "emotion": "干脆，最后半句放缓",
+            "text": "关口那盏红灯是给别人看的。你去雪崩点，老何在那儿等你。"
+          }
+        ],
+        "done": [
+          {
+            "id": "pass_clear_done_01",
+            "speaker": "lao_he",
+            "who": "老何",
+            "emotion": "爆破后的耳鸣里大声报告，心情好",
+            "text": "炸开了！路通到断涧，再往上，就得架桥了。"
+          }
+        ]
+      },
+      "tasks": [
+        {
+          "cargo": "charge",
+          "count": 1,
+          "from": "base_depot",
+          "to": "slide"
+        }
+      ]
+    },
+    {
+      "id": "gully_bridge",
+      "system": "road",
+      "chapter": "第二章 · 天路",
+      "title": "断涧架桥",
+      "requires": [
+        "pass_clear"
+      ],
+      "brief": "断涧上的旧雪桥融塌了。雪谷营地堆着两段钢桁梁，一趟只拉得动一段，沿天路送到断涧桥头。",
+      "story": "断涧是台地上的融水冲出来的。地心发动机点火以后，山里一年比一年暖，旧雪桥撑了十一年，今年春天塌了。",
+      "reward": "断涧钢桥合龙，天路全线贯通",
+      "radio": {
+        "start": [
+          {
+            "id": "gully_bridge_start_01",
+            "speaker": "lao_he",
+            "who": "老何",
+            "emotion": "老师傅叮嘱徒弟，半开玩笑",
+            "text": "两段钢梁，一段一趟。回头弯别贪快，钢梁甩出去，咱俩都得在这儿过年。"
+          }
+        ],
+        "done": [
+          {
+            "id": "gully_bridge_done_01",
+            "speaker": "lao_he",
+            "who": "老何",
+            "emotion": "长出一口气，声音发沉",
+            "text": "合龙了。从这儿到竖井，路是通的。"
+          },
+          {
+            "id": "gully_bridge_done_02",
+            "speaker": "ma_xiao",
+            "who": "马骁",
+            "emotion": "对全线频道正式通报",
+            "text": "台地调度站，天路全线贯通，准备接车。"
+          }
+        ]
+      },
+      "tasks": [
+        {
+          "cargo": "girder",
+          "count": 2,
+          "from": "valley_camp",
+          "to": "gully"
+        }
+      ]
+    },
+    {
+      "id": "pass_hut",
+      "system": "camp",
+      "chapter": "第二章 · 天路",
+      "title": "避险屋补给",
+      "requires": [
+        "gully_bridge"
+      ],
+      "brief": "天路避险屋断了补给。送一箱防寒给养、一组聚变电池上去。回头弯上遇上白毛风，那是唯一能躲的地方。",
+      "story": "避险屋修在东缘台地上，离断涧不远。屋里有暖气、电台和两张床，十一年里救过四十多个司机。",
+      "reward": "避险屋恢复值守，开放加油",
+      "radio": {
+        "start": [
+          {
+            "id": "pass_hut_start_01",
+            "speaker": "ma_xiao",
+            "who": "马骁",
+            "emotion": "平静地交代，语气里有关心",
+            "text": "避险屋的电池撑不过这个礼拜。给养和电池一起送上去。"
+          }
+        ],
+        "done": [
+          {
+            "id": "pass_hut_done_01",
+            "speaker": "lao_he",
+            "who": "老何",
+            "emotion": "暖和下来的满足",
+            "text": "屋里亮了。以后跑天路的，半道上有个地方喝口热水。"
+          }
+        ]
+      },
+      "tasks": [
+        {
+          "cargo": "supply",
+          "count": 1,
+          "from": "base_depot",
+          "to": "pass_hut"
+        },
+        {
+          "cargo": "cell",
+          "count": 1,
+          "from": "base_depot",
+          "to": "pass_hut"
+        }
+      ]
+    },
+    {
       "id": "muck_first",
+      "chapter": "第三章 · 竖井",
       "system": "muck",
       "title": "首车出渣",
       "brief": "掘进机一夜没停，东翼转载站的料仓满了。去出渣装车站装一车渣土，爬上东台地倒进排土场。上坡有一段黑冰，满载挂低速挡。",
@@ -53,6 +299,7 @@
     },
     {
       "id": "lining_ring",
+      "chapter": "第三章 · 竖井",
       "system": "lining",
       "title": "第一环井壁环片",
       "brief": "竖井又往下掘了一段，井壁要赶在冻胀前衬砌。把两块环片从物资总库运到西井口吊装台。",
@@ -61,6 +308,7 @@
     },
     {
       "id": "rim_power",
+      "chapter": "第三章 · 竖井",
       "system": "power",
       "title": "井口复电",
       "brief": "东井口变电站的主变烧了，东侧井沿一片漆黑。从总库运一台箱式变压器和一盘高压电缆过去。",
@@ -72,6 +320,7 @@
     },
     {
       "id": "thaw_heat",
+      "chapter": "第三章 · 竖井",
       "system": "heat",
       "title": "热融站供管",
       "brief": "井下热融站的回水管冻裂了，掘进面的冻土化不开。从总库送两段保温管过去。",
@@ -80,6 +329,7 @@
     },
     {
       "id": "muck_quota",
+      "chapter": "第三章 · 竖井",
       "system": "muck",
       "title": "本班出渣配额",
       "brief": "这一班还差两车渣土。装车站和排土场之间来回跑两趟，排土场已经能加油了。",
@@ -89,6 +339,7 @@
     },
     {
       "id": "stranded_core",
+      "chapter": "第三章 · 竖井",
       "system": "fleet",
       "title": "深雪窝抛锚车",
       "brief": "CN171-07 在东翼雪窝里抛锚，司机卸下了点火芯等救援。下雪窝把点火芯取回调度站，进出都用得上绞盘，路上别磕碰。",
@@ -97,6 +348,7 @@
     },
     {
       "id": "lining_second",
+      "chapter": "第三章 · 竖井",
       "system": "lining",
       "title": "第二环井壁环片",
       "brief": "井口通了电，吊装台可以连班作业。再送两块环片过去，衬砌转入连续施工。",
@@ -106,6 +358,7 @@
     },
     {
       "id": "wall_watch",
+      "chapter": "第三章 · 竖井",
       "system": "watch",
       "title": "井壁形变监测",
       "brief": "东北段井壁出现了冻融裂缝。沿井沿便道把形变监测仪和数传中继模块送到监测站，仪器箱别磕。",
@@ -114,6 +367,221 @@
       "tasks": [
         { "cargo": "survey_kit", "count": 1, "from": "depot", "to": "survey" },
         { "cargo": "relay_module", "count": 1, "from": "depot", "to": "survey" }
+      ]
+    },
+    {
+      "id": "lining_haul",
+      "system": "lining",
+      "chapter": "第三章 · 竖井",
+      "title": "环片上山",
+      "requires": [
+        "lining_second",
+        "gully_bridge"
+      ],
+      "brief": "台地总库的环片用完了，7 号升降井又提上来两块。走天路或冰川，把它们拉上西井口吊装台。",
+      "story": "S-1 竖井要一直挖到地心发动机的仓室。每往下一段，井壁就要衬一环。环片在井下的地下城造好，经 7 号升降井提到南麓，再一块一块拉上山。",
+      "reward": "第三环衬砌开工",
+      "radio": {
+        "start": [
+          {
+            "id": "lining_haul_start_01",
+            "speaker": "ma_xiao",
+            "who": "马骁",
+            "emotion": "郑重，压着分量",
+            "text": "最后两块环片，转运站到吊装台。这一趟，整个工区都在等你。"
+          }
+        ],
+        "done": [
+          {
+            "id": "lining_haul_done_01",
+            "speaker": "ma_xiao",
+            "who": "马骁",
+            "emotion": "克制的欣慰",
+            "text": "吊装台收到了。第三环开工。"
+          }
+        ]
+      },
+      "tasks": [
+        {
+          "cargo": "lining",
+          "count": 2,
+          "from": "base_depot",
+          "to": "rim_lift"
+        }
+      ]
+    },
+    {
+      "id": "glacier_survey",
+      "system": "glacier",
+      "chapter": "第四章 · 冰川",
+      "title": "冰川测量",
+      "requires": [
+        "valley_heat"
+      ],
+      "brief": "冰川测量营的形变监测仪坏了，测不出冰川一天走多远。从物资库送一箱新仪器过去，箱子怕磕。",
+      "story": "西冰川从竖井台地一直流到南麓。它要是走快了，冰瀑就会塌，冰川便道就得废掉。阿吉在测量营守了一个冬天。",
+      "reward": "冰川监测上线，测量营开放加油",
+      "radio": {
+        "start": [
+          {
+            "id": "glacier_survey_start_01",
+            "speaker": "aji",
+            "who": "阿吉",
+            "emotion": "年轻、客气，有点紧张",
+            "text": "转运站，我是冰川测量营的阿吉。仪器箱一磕就不准了，路上……慢点开。"
+          }
+        ],
+        "done": [
+          {
+            "id": "glacier_survey_done_01",
+            "speaker": "aji",
+            "who": "阿吉",
+            "emotion": "兴奋地报数",
+            "text": "仪器上线了！冰川今天走了四十公分，还算老实。"
+          }
+        ]
+      },
+      "tasks": [
+        {
+          "cargo": "survey_kit",
+          "count": 1,
+          "from": "base_depot",
+          "to": "glacier_camp"
+        }
+      ]
+    },
+    {
+      "id": "crevasse_rescue",
+      "system": "fleet",
+      "chapter": "第四章 · 冰川",
+      "title": "裂缝救援",
+      "requires": [
+        "glacier_survey"
+      ],
+      "brief": "测量车下冰川时扎进了裂缝雪桥，电池冻没了。从测量营带一组电池去裂缝区，路边有绞盘桩。",
+      "story": "冰裂缝藏在新雪下面，看着和路面一样。测量车的司机还在车里，暖气靠一块快耗尽的电池撑着。",
+      "reward": "测量车脱困",
+      "radio": {
+        "start": [
+          {
+            "id": "crevasse_rescue_start_01",
+            "speaker": "aji",
+            "who": "阿吉",
+            "emotion": "强作镇定，语速快",
+            "text": "我们的车卡在下冰川的裂缝里了。人没事，就是电快没了。"
+          },
+          {
+            "id": "crevasse_rescue_start_02",
+            "speaker": "ma_xiao",
+            "who": "马骁",
+            "emotion": "冷静地下指令",
+            "text": "带电池过去。裂缝那段贴着路肩开，别碰深雪。"
+          }
+        ],
+        "done": [
+          {
+            "id": "crevasse_rescue_done_01",
+            "speaker": "aji",
+            "who": "阿吉",
+            "emotion": "如释重负，带点哭腔的笑",
+            "text": "车自己爬出来了！谢谢你。"
+          }
+        ]
+      },
+      "tasks": [
+        {
+          "cargo": "cell",
+          "count": 1,
+          "from": "glacier_camp",
+          "to": "crevasse"
+        }
+      ]
+    },
+    {
+      "id": "icefall_poles",
+      "system": "glacier",
+      "chapter": "第四章 · 冰川",
+      "title": "冰瀑标桩",
+      "requires": [
+        "glacier_survey"
+      ],
+      "brief": "冰瀑那段弯急冰多。把一捆频闪标桩送上冰瀑顶，测量营沿安全线插好。",
+      "story": "冰瀑是冰川陡下来的那一段。便道在那里拐四道弯，有一条腿整个压在裸冰上。没有标桩，夜里谁也看不出路肩在哪。",
+      "reward": "冰瀑标出安全线",
+      "radio": {
+        "start": [
+          {
+            "id": "icefall_poles_start_01",
+            "speaker": "aji",
+            "who": "阿吉",
+            "emotion": "认真地提醒",
+            "text": "冰瀑顶上风大。桩子插好之前，别满载往下走。"
+          }
+        ],
+        "done": [
+          {
+            "id": "icefall_poles_done_01",
+            "speaker": "aji",
+            "who": "阿吉",
+            "emotion": "轻声，有点出神",
+            "text": "标桩亮了。从上面往下看，像一串灯笼。"
+          }
+        ]
+      },
+      "tasks": [
+        {
+          "cargo": "poles",
+          "count": 1,
+          "from": "glacier_camp",
+          "to": "icefall"
+        }
+      ]
+    },
+    {
+      "id": "glacier_supply",
+      "system": "glacier",
+      "chapter": "第四章 · 冰川",
+      "title": "冰川补给线",
+      "requires": [
+        "icefall_poles"
+      ],
+      "brief": "测量营的给养见底了。从台地物资总库装一箱防寒给养，顺冰川便道一路下到测量营。满载下冰瀑，挂低速挡。",
+      "story": "天路是上山的路，冰川是下山的路。有了标桩，冰川便道终于能当一条正经的路用了。",
+      "reward": "冰川便道定为第二条上山路",
+      "radio": {
+        "start": [
+          {
+            "id": "glacier_supply_start_01",
+            "speaker": "ma_xiao",
+            "who": "马骁",
+            "emotion": "叮嘱，句尾压低",
+            "text": "这一趟从山上往下走。满载下冰瀑，挂低速挡，脚别离刹车。"
+          }
+        ],
+        "done": [
+          {
+            "id": "glacier_supply_done_01",
+            "speaker": "aji",
+            "who": "阿吉",
+            "emotion": "开心",
+            "text": "给养到了！今晚测量营吃顿热的。"
+          },
+          {
+            "id": "glacier_supply_done_02",
+            "speaker": "ma_xiao",
+            "who": "马骁",
+            "emotion": "平稳宣布，压着情绪",
+            "text": "南麓到台地，两条路都通了。"
+          }
+        ]
+      },
+      "tasks": [
+        {
+          "cargo": "supply",
+          "count": 1,
+          "from": "depot",
+          "to": "glacier_camp"
+        }
       ]
     }
   ]

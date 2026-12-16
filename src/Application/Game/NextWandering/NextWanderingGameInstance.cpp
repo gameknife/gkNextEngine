@@ -571,6 +571,10 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("camY", [this]() { return static_cast<double>(activeCamera_.Position.y); });
     reg.Add("camZ", [this]() { return static_cast<double>(activeCamera_.Position.z); });
     reg.Add("convoyCount", [this]() { return static_cast<int64_t>(convoy_.Count()); });
+    for (const std::string phase : {"occupied", "relieved", "crew", "observer"})
+    {
+        reg.Add(phase, [this, phase]() { return static_cast<int64_t>(haul_.ActiveSceneGroups(phase)); });
+    }
     reg.Add("motionParts", [this]() { return static_cast<int64_t>(motion_.PartCount()); });
     reg.Add("motionVehicles", [this]() { return static_cast<int64_t>(motion_.VehicleCount()); });
     reg.Add("vehicle0Travel", [this]() { return static_cast<double>(motion_.VehicleTravel(0)); });

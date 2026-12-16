@@ -277,6 +277,15 @@ namespace NextWandering
         }
         void UpdateRide(int truck, glm::vec3 acceleration, float speed, ESurfaceType surface, float dt);
         bool Transferring() const;
+        int ActiveSceneGroups(std::string_view phase) const
+        {
+            int count = 0;
+            for (const auto& binding : states_)
+            {
+                if (binding.State.Phase == phase && binding.Applied == 1) ++count;
+            }
+            return count;
+        }
         float SnowWear(int truck) const
         {
             return truck >= 0 && truck < static_cast<int>(wear_.size()) ? wear_[truck].Snow : 0.f;

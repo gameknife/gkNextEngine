@@ -443,7 +443,9 @@ namespace NextWandering
 
         for (const FStateNode& state : index.States)
         {
-            if (book_.FindContract(state.Contract) < 0)
+            // BeginExpedition appends the rescue jobs after the common map has bound.
+            const bool rescue = state.Contract == "recover_light" || state.Contract == "recover_heavy";
+            if (!rescue && book_.FindContract(state.Contract) < 0)
             {
                 SPDLOG_WARN("[NextWandering] nw_state refers to unknown contract '{}'", state.Contract);
                 continue;
@@ -611,6 +613,13 @@ namespace NextWandering
     {
         const auto& state = binding.State;
         bool done = book_.IsDone(state.Contract);
+        if (state.Phase == "occupied" || state.Phase == "relieved")
+        {
+            if (!book_.Expedition()) return false;
+            if (state.Phase == "occupied") return !done;
+            // Stand clear of the recovered vehicle until the next dispatch is completed.
+            return done && !book_.IsDone(state.Contract == "recover_light" ? "first_flint" : "west_bridge");
+        }
         if (state.Contract == "west_bridge")
         {
             const bool launching = Reveal == EReveal::Bridge && RevealTime < closureTime;

@@ -21,6 +21,8 @@
     {"type": "screenshot", "out": "screenshots/nw_story_shot1", "ui": true},
     {"type": "wait-until", "query": "game.prologueShot", "op": "eq", "value": 2, "timeoutMs": 40000, "fatal": true},
     {"type": "wait-ms", "ms": 2600},
+    {"type": "assert", "query": "game.fogDensity", "op": "ge", "value": 0.011},
+    {"type": "assert", "query": "game.snowIntensity", "op": "ge", "value": 0.75},
     {"type": "screenshot", "out": "screenshots/nw_story_shot2", "ui": true},
     {"type": "wait-until", "query": "game.prologueShot", "op": "eq", "value": 3, "timeoutMs": 40000, "fatal": true},
     {"type": "wait-ms", "ms": 2600},

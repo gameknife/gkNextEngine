@@ -20,6 +20,8 @@ namespace NextWandering
     class FCameraShake final
     {
     public:
+        static FCameraShakeSample EvaluateHandheld(float seconds, float strength);
+
         // Pure function of shotTimeSeconds: bit-deterministic for align.py captures and replays,
         // and strictly zero from 30.5 s onward for the vacuum-of-space silence contrast.
         static FCameraShakeSample EvaluateShot(float shotTimeSeconds, float strength = 1.0f);

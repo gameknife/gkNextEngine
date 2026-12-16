@@ -397,7 +397,8 @@ namespace NextUI
         frameOverlayStreams_.clear();
 
         PreRender();
-        DrawPipelineWarmupOverlay(engine.GetRenderer().PipelineWarmupProgress());
+        if (startupOverlay_) startupOverlay_();
+        else DrawPipelineWarmupOverlay(engine.GetRenderer().PipelineWarmupProgress());
         ImGui::Render();
         hasPreparedDrawData_ = ImGui::GetDrawData() != nullptr;
     }
@@ -481,7 +482,8 @@ namespace NextUI
             debugProvider->DrawGraphicsPanel(engine, showFlags.DebugGraphicsPanel, topOffset);
         }
 
-        DrawLoadingOrWarmupOverlay(engine);
+        if (startupOverlay_) startupOverlay_();
+        else DrawLoadingOrWarmupOverlay(engine);
 
         ImGui::Render();
         hasPreparedDrawData_ = ImGui::GetDrawData() != nullptr || !frameOverlayStreams_.empty();

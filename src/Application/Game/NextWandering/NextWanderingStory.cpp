@@ -1,6 +1,7 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/NextWanderingGameInstance.hpp"
 
+#include "Application/Game/NextWandering/Shot/CameraShake.hpp"
 #include "Engine/Rendering/VulkanBaseRenderer.hpp"
 #include "Engine/Runtime/Engine.hpp"
 #include "Engine/Runtime/Subsystems/NextAudio.hpp"
@@ -339,16 +340,32 @@ std::optional<NextWandering::FCameraSample> NextWanderingGameInstance::TickProlo
         return TickPrologue(0.0f);
     }
 
-    const auto& now = shots[film.Shot];
-    const float t = glm::smoothstep(0.0f, film.Lengths[film.Shot], film.Time);
-    const glm::vec3 eye = ScadPoint(now.Eye, levelIndex_) + glm::vec3(now.Drift[0], now.Drift[2], -now.Drift[1]) * t;
-    const glm::vec3 target = ScadPoint(now.Target, levelIndex_);
+    const float phase = std::clamp(film.Time / length, 0.f, 1.f);
+    // Carry some dolly speed through the cuts instead of stopping at each end.
+    const float t = glm::mix(phase, glm::smoothstep(0.f, 1.f, phase), 0.45f);
+    const glm::vec3 eye = ScadPoint(shot.Eye, levelIndex_) + glm::vec3(shot.Drift[0], shot.Drift[2], -shot.Drift[1]) * t;
+    glm::vec3 target = ScadPoint(shot.Target, levelIndex_);
+    float focus = glm::distance(eye, target);
+    if (film.Shot + 1 == shots.size() && vehicle_.IsActive())
+    {
+        // Settle on the player's scout as the radio hands over to the drive.
+        const glm::vec3 scout = vehicle_.RenderBodyPosition() + glm::vec3(0.f, 0.5f, 0.f);
+        target = glm::mix(target, scout, 0.85f * t);
+        const float depth = glm::dot(scout - eye, glm::normalize(target - eye));
+        if (depth > 0.f)
+            focus = glm::mix(glm::distance(eye, target), depth, glm::smoothstep(0.12f, 0.72f, phase));
+    }
     NextWandering::FCameraSample camera{};
     camera.Position = eye;
-    const glm::vec3 delta = target - eye;
-    camera.Rotation = glm::quatLookAtRH(glm::normalize(delta), glm::vec3(0.0f, 1.0f, 0.0f));
-    camera.FovDeg = 42.0f;
-    camera.FocalDistance = glm::length(delta);
+    camera.Rotation = glm::quatLookAtRH(glm::normalize(target - eye), glm::vec3(0.f, 1.f, 0.f));
+    camera.FovDeg = shot.FovDeg;
+    camera.FocalDistance = focus;
+    camera.Aperture = autoFocus_ ? shot.Aperture : 0.f;
+    if (film.Shot != 0 && cameraShake_ > 0.f && !GetEngine().GetOptions().ReferenceMode)
+    {
+        const auto sway = NextWandering::FCameraShake::EvaluateHandheld(film.Elapsed, 0.55f * cameraShake_);
+        camera.Rotation = sway.ApplyToRotation(camera.Rotation);
+    }
     return camera;
 }
 

@@ -325,7 +325,9 @@ SnowVertex main(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     const bool near = instance < nearCount;
     const bool far = instance >= nearCount + middleCount;
     const uint gridSize = near ? nearGridSize : (far ? farGridSize : middleGridSize);
-    const float cellSize = near ? 0.82f : (far ? 3.0f : 1.7f);
+    // Concentrate the same instance budget in the first 20 m for close blizzard shots.
+    const float cellSize = lerp(near ? 0.82f : (far ? 3.0f : 1.7f),
+                                near ? 0.63f : (far ? 1.94f : 1.12f), push.Weather.w);
     const uint index = near ? instance : (far ? instance - nearCount - middleCount : instance - nearCount);
     const int3 offset = int3(index % gridSize, (index / gridSize) % gridSize, index / (gridSize * gridSize));
     // Enumerate cells in advected space. Traversing a cell boundary only changes the cells at the
@@ -348,10 +350,12 @@ SnowVertex main(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     const float4 stable = mul(camera.ViewProjectionUnJit, float4(world, 1.0f));
     const float viewDepth = stable.w;
     const float distance = length(world - eye);
-    const float foregroundFade = smoothstep(2.8f, 4.3f, distance);
-    const float middleFade = smoothstep(10.0f, 15.0f, distance);
+    // Fade before the edge of each smaller grid, even on the upwind side.
+    const float layerDistance = distance * lerp(1.0f, 1.65f, push.Weather.w);
+    const float foregroundFade = smoothstep(2.8f, 4.3f, layerDistance);
+    const float middleFade = smoothstep(10.0f, 15.0f, layerDistance);
     const float layer = near ? 1.0f - foregroundFade :
-        (far ? middleFade * (1.0f - smoothstep(26.0f, 35.0f, distance)) : foregroundFade * (1.0f - middleFade));
+        (far ? middleFade * (1.0f - smoothstep(26.0f, 35.0f, layerDistance)) : foregroundFade * (1.0f - middleFade));
     if (viewDepth <= 0.32f || layer <= 0.0f || any(abs(stable.xy) > stable.w * 1.27f))
     {
         return output;
@@ -371,7 +375,8 @@ SnowVertex main(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
 
     const float2 size = push.ColorAndDepthExtent.xy;
     const float displayScale = size.y / 1080.0f;
-    const float physicalRadius = near ? lerp(0.006f, 0.028f, flutter * flutter) : lerp(0.010f, 0.026f, flutter);
+    const float physicalRadius = (near ? lerp(0.006f, 0.028f, flutter * flutter) : lerp(0.010f, 0.026f, flutter))
+                               * lerp(1.0f, 1.58f, push.Weather.w);
     const float projectedRadius = physicalRadius * abs(camera.Projection[1][1]) * (size.y * 0.5f) / viewDepth;
     const float defocus = near ? (1.0f - smoothstep(0.65f, 4.0f, distance)) * 4.8f * displayScale : 0.0f;
     const float radius = clamp(sqrt(projectedRadius * projectedRadius + defocus * defocus), 0.65f, max(0.65f, 17.0f * displayScale));

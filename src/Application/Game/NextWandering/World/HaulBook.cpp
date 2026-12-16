@@ -389,6 +389,9 @@ namespace NextWandering
                 def.Eye = JsonVec3(shot, "eye");
                 def.Target = JsonVec3(shot, "target");
                 def.Drift = JsonVec3(shot, "drift");
+                def.FovDeg = std::clamp(shot.value("fov", def.FovDeg), 15.0f, 90.0f);
+                def.Aperture = std::clamp(shot.value("aperture", def.Aperture), 0.0f, 1.0f);
+                def.Caption = JsonString(shot, "caption");
                 def.Seconds = std::clamp(shot.value("seconds", 7.0f), 1.0f, 30.0f);
                 def.Lines = JsonLines(shot, "lines");
                 story_.Prologue.push_back(std::move(def));

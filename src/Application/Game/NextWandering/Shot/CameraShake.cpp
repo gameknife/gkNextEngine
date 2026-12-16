@@ -43,6 +43,17 @@ namespace NextWandering
         return glm::normalize(baseRotation * yaw * pitch * roll);
     }
 
+    FCameraShakeSample FCameraShake::EvaluateHandheld(float seconds, float strength)
+    {
+        // Handheld breathing at a fixed vantage point. No orbit or zoom.
+        FCameraShakeSample sample{};
+        sample.EulerDeg = glm::vec3(0.095f * HarmonicNoise(seconds, 0.115f, 0.7f),
+                                    0.135f * HarmonicNoise(seconds, 0.076f, 2.4f),
+                                    0.055f * HarmonicNoise(seconds, 0.093f, 4.1f)) *
+                          std::clamp(strength, 0.f, 1.f);
+        return sample;
+    }
+
     FCameraShakeSample FCameraShake::EvaluateShot(float shotTimeSeconds, float strength)
     {
         FCameraShakeSample out{};

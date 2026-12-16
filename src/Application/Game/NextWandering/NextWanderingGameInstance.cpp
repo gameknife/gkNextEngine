@@ -9,6 +9,8 @@
 #include "Application/Game/NextWandering/World/Atmosphere.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 #include "Application/Game/NextWandering/UI/Kit/UiTheme.hpp"
+#include "Modules/NextUI/NextUIModule.hpp"
+#include "Modules/NextUI/UiSystem.hpp"
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
 #include "Engine/Assets/GPU/UniformBuffer.hpp"
@@ -48,6 +50,8 @@ std::unique_ptr<NextGameInstanceBase> CreateGameInstance(Vulkan::WindowConfig& c
 
 namespace
 {
+    // Lead CN171 in snowline_menu.scad, in engine Y-up coordinates.
+    constexpr glm::vec3 menuTruck(-1.2f, 0.f, 1.25f);
     constexpr const char* kConfigPath = NextWandering::northSample ?
         "assets/configs/frostline/north.json" : "assets/configs/nextwandering/gameplay.json";
     // Load / unload only with the truck (nearly) stopped inside the site ring.
@@ -322,7 +326,7 @@ NextWanderingGameInstance::NextWanderingGameInstance(Vulkan::WindowConfig& confi
                                                      Runtime::Config::Options& options, NextEngine* engine)
     : NextGameInstanceBase(config, options, engine)
 {
-    config.Title = "NextWandering";
+    config.Title = "SNOWLINE FREIGHT  |  雪地运输";
     config.Width = 1280;
     config.Height = 720;
     config.ForceSDR = false;
@@ -510,7 +514,7 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     });
     reg.Add("fogDensity", [this]()
     {
-        return sceneReady_ ? static_cast<double>(NextWandering::FHeightFog::Read(GetEngine().GetScene().GetEnvSettings()).Density) : 0.0;
+        return (sceneReady_ || menuLive_) ? static_cast<double>(NextWandering::FHeightFog::Read(GetEngine().GetScene().GetEnvSettings()).Density) : 0.0;
     });
     reg.Add("beat", [this]() { return static_cast<int64_t>(shotClock_.CurrentBeat()); });
     reg.Add("pauseOpen", [this]() { return break_ != EBreak::None; });
@@ -903,7 +907,13 @@ void NextWanderingGameInstance::OnInit()
     const std::string& scene = GetEngine().GetOptions().SceneName;
     if (scene.empty() && !takeRequested_)
     {
+        if (auto* ui = Modules::NextUI::Get(GetEngine()))
+        {
+            startupSplash_ = true;
+            ui->SetStartupOverlay(&NextWandering::FWanderingHud::DrawStartupSplash);
+        }
         OpenStore();
+        LoadMenuScene();
         return;
     }
 
@@ -919,6 +929,13 @@ void NextWanderingGameInstance::OnInit()
         take = 0;
     }
     LoadTake(take, scene);
+}
+
+void NextWanderingGameInstance::LoadMenuScene()
+{
+    hud_.ResetMenu();
+    menuPending_ = true;
+    GetEngine().RequestLoadScene({.filename = "assets/scad/source/wandering/snowline_menu.scad"});
 }
 
 void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<Assets::Node>>& nodes,
@@ -941,6 +958,15 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
     cameraRail_.Clear();
     cameraHandoff_.Cancel();
     mode_ = EMode::Shot;
+
+    if (menuPending_)
+    {
+        NextWandering::FRuntimeLights::AddMenuLights(materials, lights, menuTruck);
+        suitPlayer_.InjectRigAssets(models, materials);
+        EnhancePolarSnowMaterials(materials);
+        wheelTracks_.InjectAssets(nodes, models, materials, 512);
+        return;
+    }
 
     // Strip the loader's default linear campath track for our long-take path so Scene::Update
     // does not overwrite OverrideRenderCamera with its own wall-clock animation playback.
@@ -989,17 +1015,42 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
 
 void NextWanderingGameInstance::OnSceneLoaded()
 {
-    liveWatcher_.OnSceneLoaded();
-    cinemaInputAge_ = 0.0f; // show the cinema key hints once at the start
     Assets::Scene& scene = GetEngine().GetScene();
-    NextWandering::FAtmosphere::Apply(scene, config_.Atmosphere);
-
     levelIndex_ = NextWandering::FLevelIndex::Build(scene, config_.Shot.PathName);
     wheelTracks_.Bind(scene, levelIndex_.Terrains);
     for (const NextWandering::FTrailPath& trail : levelIndex_.Trails)
     {
         wheelTracks_.LayTrail(trail);
     }
+
+    if (menuPending_)
+    {
+        menuPending_ = false;
+        menuLive_ = true;
+        auto sky = config_.Atmosphere;
+        // Use the gameplay daylight rig, with denser drifting snow on the title set.
+        sky.FogRadiance *= 1.12f;
+        sky.FogMaxOpacity = 0.80f;
+        sky.FogHeightFalloff = 0.105f;
+        sky.FogBaseHeight = 1.0f;
+        sky.FogDensity = 0.036f;
+        sky.FogStartDistance = 9;
+        auto& settings = GetEngine().GetUserSettings();
+        const auto exposure = NextWandering::FAtmosphere::ComputeExposureDirector(0.f, false);
+        settings.AutoExposureMinEV = exposure.MinEV;
+        settings.AutoExposureMaxEV = exposure.MaxEV;
+        settings.AutoExposureCompensationEV = exposure.CompensationEV;
+        NextWandering::FAtmosphere::ApplyForShot(scene, sky, 0.f, false, {}, false, cinemaGrade_);
+        suitPlayer_.OnSceneLoaded(scene);
+        UpdateMenuScene(0.f);
+        wheelTracks_.UpdateVisuals(activeCamera_.Position, wheelTrackGeometry_);
+        scene.MarkTransformDirty();
+        return;
+    }
+    liveWatcher_.OnSceneLoaded();
+    cinemaInputAge_ = 0.0f; // show the cinema key hints once at the start
+    NextWandering::FAtmosphere::Apply(scene, config_.Atmosphere);
+
     vehicle_.SetTrailLanes(levelIndex_.TrailLanes);
     cameraRail_.SetKeys(levelIndex_.CameraKeys);
     orbitLayers_.clear();
@@ -1163,6 +1214,7 @@ void NextWanderingGameInstance::OnSceneUnloaded()
     wheelTracks_.Clear();
     shotPlasma_ = {};
     snowfall_ = {};
+    menuLive_ = false;
     sceneReady_ = false;
     CloseReview();
     UpdateDriveAudio(0.0f, false);
@@ -2200,8 +2252,20 @@ void NextWanderingGameInstance::UpdateShotStageVisuals(float shotTime, float dt)
     }
     sky.HasStationAxis = levelIndex_.HasStationAxis;
     sky.StationAxis = levelIndex_.StationAxis;
-    const bool gameplay = mode_ == EMode::Foot || mode_ == EMode::Drive;
+    // Only the aerial establishing shot is above the gameplay fog bank.
+    const bool aerial = prologue_.Active && prologue_.Shot == 0;
+    const bool gameplay = !aerial && (mode_ == EMode::Foot || mode_ == EMode::Drive);
     NextWandering::FAtmosphere::ApplyForShot(scene, config_.Atmosphere, shotTime, inShot, sky, gameplay, cinemaGrade_);
+    if (aerial)
+    {
+        // Keep the engine crown visible above a lower, thinner cloud deck for the wide shot.
+        auto& atmosphere = scene.GetEnvSettings().Atmosphere;
+        atmosphere.LocalClouds[0].Center.y -= 235.0f;
+        atmosphere.LocalClouds[0].Extinction *= 0.42f;
+        atmosphere.LocalClouds[1].Extinction = 0.0f;
+        // Carry the valley haze up to the distant ridgeline.
+        atmosphere.FogHeightFalloff *= 0.65f;
+    }
     {
         auto& userSettings = GetEngine().GetUserSettings();
         const NextWandering::FExposureDirector expDir =
@@ -2321,7 +2385,7 @@ void NextWanderingGameInstance::UpdateSnowfall(float shotTime, float dt, bool re
     using namespace NextWandering::ShotStages;
     const bool inShot = mode_ == EMode::Shot;
     const bool driving = mode_ == EMode::Drive && vehicle_.IsActive();
-    const bool inCab = driving && vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab;
+    const bool inCab = driving && !prologue_.Active && vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab;
     const glm::vec3 eye = activeCamera_.Position;
     const float ground = levelIndex_.SampleGroundHeight(eye.x, eye.z);
     const float lowAltitude = 1.0f - glm::smoothstep(70.0f, 160.0f, eye.y - ground);
@@ -2349,8 +2413,15 @@ void NextWanderingGameInstance::UpdateSnowfall(float shotTime, float dt, bool re
     const float nextTime = inShot ? shotTime : snowfall_.Time + dt;
     const float elapsed = nextTime - snowfall_.Time;
     const bool continuous = !resetMotion && elapsed > 0.0f && elapsed <= dt + 0.001f;
-    const float shutter = inShot ? GetEngine().GetUserSettings().MotionBlurShutterMs * 0.001f :
+    float shutter = inShot ? GetEngine().GetUserSettings().MotionBlurShutterMs * 0.001f :
         (inCab ? 0.009f : 0.015f);
+    if (prologue_.Active)
+    {
+        // Keep the gameplay flake sizes in world space. A longer lens magnifies
+        // their screen velocity, so shorten the exposure by the projection ratio.
+        const float chase = glm::radians(NextWandering::FVehicleCamera::chaseFovDeg);
+        shutter *= std::tan(glm::radians(activeCamera_.FovDeg) * 0.5f) / std::tan(chase * 0.5f);
+    }
     snowfall_.Time = nextTime;
     snowfall_.FrameSeconds = continuous ? elapsed : 0.0f;
     snowfall_.ShutterScale = continuous ? std::min(3.0f, shutter / elapsed) : 0.0f;
@@ -2468,9 +2539,56 @@ uint32_t NextWanderingGameInstance::GetFrameRateLimit() const
     return (lock24fps_ && IsShotPlaying()) ? 24 : 0;
 }
 
+void NextWanderingGameInstance::UpdateMenuScene(float dt)
+{
+    snowfall_.Time += dt;
+    const float t = snowfall_.Time;
+    const float gust = 0.5f + 0.3f * std::sin(t * 0.74f) + 0.2f * std::sin(t * 1.69f);
+    snowfall_.FrameSeconds = dt;
+    snowfall_.Strength = snowEnabled_ ? 0.9f + 0.35f * gust : 0.f;
+    snowfall_.ShutterScale = dt > 0.f ? std::min(3.f, 0.017f / dt) : 0.f;
+    snowfall_.Blizzard = 1.f;
+    snowfall_.HasTruck = true;
+    snowfall_.TruckGround = menuTruck;
+
+    auto& air = GetEngine().GetScene().GetEnvSettings().Atmosphere;
+    air.FogWindTime = t;
+    air.GroundBlizzardStrength = snowEnabled_ ? 0.8f + gust * 0.2f : 0.f;
+    air.LocalClouds[0] = {
+        .Center = {-29.f, 0.3f, -3.f},
+        .OuterRadius = 34.f,
+        .HalfHeight = 2.1f,
+        .EdgeWidth = 10.f,
+        .Extinction = 0.065f + 0.06f * gust,
+        .NoiseOffset = glm::vec3(-0.28f * t, 2.5f, 0.09f * t),
+        .NoiseScale = 0.16f,
+    };
+
+    activeCamera_.Position = {15.7f, 1.32f, 9.0f};
+    const glm::vec3 target(-0.3f, 2.30f, 2.95f);
+    const glm::vec3 forward = glm::normalize(target - activeCamera_.Position);
+    const auto shake = NextWandering::FCameraShake::EvaluateHandheld(t, GetEngine().GetOptions().ReferenceMode ? 0.f : cameraShake_);
+    activeCamera_.Rotation = shake.ApplyToRotation(glm::quatLookAtRH(forward, glm::vec3(0, 1, 0)));
+    activeCamera_.FovDeg = 29.5f;
+    const glm::vec3 feet = menuTruck + glm::vec3(3.12f, 0.56f, 2.32f);
+    // Focus between the door and grille. Keep the focal plane independent of hand tremor.
+    const glm::vec3 cab = menuTruck + glm::vec3(4.55f, 1.9f, 1.60f);
+    activeCamera_.FocalDistance = glm::dot(cab - activeCamera_.Position, forward);
+    activeCamera_.Aperture = 0.20f;
+    suitPlayer_.PoseMenuDriver(t, dt, activeCamera_.Position, feet);
+}
 void NextWanderingGameInstance::OnTick(double deltaSeconds)
 {
     UpdateSoundscape(static_cast<float>(deltaSeconds));
+    const bool menuFailed = menuPending_ && !GetEngine().GetSceneLoadError().empty();
+    if (menuFailed) menuPending_ = false;
+    // Scene commit precedes pipeline warmup and texture uploads. Release on failure too.
+    if (startupSplash_ && (menuFailed || (menuLive_ && GetEngine().IsSceneReady())))
+    {
+        startupSplash_ = false;
+        if (auto* ui = Modules::NextUI::Get(GetEngine())) ui->SetStartupOverlay(nullptr);
+    }
+    if (menuLive_) UpdateMenuScene(static_cast<float>(std::min(deltaSeconds, 0.1)));
     if (loadingTake_)
     {
         if (!GetEngine().GetSceneLoadError().empty())
@@ -2582,7 +2700,8 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     }
     {
         SCOPED_CPU_TIMER("nw plume");
-        plume_.Update(shotClock_.DecorTime());
+        // A narrower jet keeps the partially powered engine legible against the sky.
+        plume_.Update(shotClock_.DecorTime(), prologue_.Active && prologue_.Shot == 0 ? 0.26f : 1.0f);
     }
     refuelingNow_ = false;
 
@@ -2863,7 +2982,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         }
         else if (driveMotionBlur)
         {
-            const bool inCab = vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab;
+            const bool inCab = !prologue_.Active && vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab;
             const float driveShutterMs = inCab ? 9.0f : 12.0f;
             const auto& settings = GetEngine().GetUserSettings();
             const float baseShutterMs = std::max(settings.MotionBlurShutterMs, 1.0f);
@@ -2929,6 +3048,11 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
 
 bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCamera) const
 {
+    if (menuLive_)
+    {
+        NextWandering::FCameraRail::FillEngineCamera(activeCamera_, outRenderCamera);
+        return true;
+    }
     if (!sceneReady_ || (!cameraRail_.HasKeys() && mode_ == EMode::Shot))
     {
         return false;
@@ -3053,6 +3177,7 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
 
 Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::FUiFrameContext&)
 {
+    if (startupSplash_) return {Runtime::EUiDeveloperLayer::None};
     qualityPanel_.Sample(GetEngine());
     if (break_ != EBreak::None)
     {
@@ -3075,12 +3200,21 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
     if (!sceneReady_)
     {
         if (NextWandering::northSample) return {Runtime::EUiDeveloperLayer::None};
-        if (!loadingTake_)
+        const auto* vp = ImGui::GetMainViewport();
+        auto* bg = ImGui::GetBackgroundDrawList();
+        if (loadingTake_)
+        {
+            bg->AddRectFilled(vp->Pos, {vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y}, IM_COL32(0, 6, 16, 175));
+        }
+        else
         {
             const bool hasSave = store_.Status != NextWandering::FShiftStore::EStatus::Empty;
             const int resumeIndex = !store_.Blocked() && store_.Find(store_.LastTake()) ? config_.FindTake(store_.LastTake()) : -1;
             const auto menu = hud_.DrawMapSelection(config_.Takes, !GetEngine().GetSceneLoadError().empty(),
-                resumeIndex, hasSave, menuConfirmNewGame_, SaveLabel());
+                resumeIndex, hasSave, menuConfirmNewGame_, SaveLabel(), qualityPanel_.IsOpen());
+            if (menu.Action == NextWandering::EMenuAction::Settings) qualityPanel_.Toggle(GetEngine());
+            if (menu.Action == NextWandering::EMenuAction::Quit) GetEngine().RequestExit(0);
+            qualityPanel_.Draw(GetEngine());
             if (menu.Action == NextWandering::EMenuAction::NewGame)
             {
                 StartNewGame();
@@ -3141,10 +3275,12 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
         const bool last = film.Shot + 1 >= film.Lengths.size();
         const float open = film.Shot == 0 ? 1.0f - glm::smoothstep(0.4f, 2.0f, film.Time) : 1.0f - glm::smoothstep(0.0f, 0.55f, film.Time);
         const float close = last ? 0.0f : glm::smoothstep(length - 0.55f, length, film.Time);
-        snap.PrologueFilm.Title = haul_.Book().Story().Title;
+        const auto& story = haul_.Book().Story();
+        snap.PrologueFilm.Title = film.Shot == 0 ? story.Title : story.Prologue[film.Shot].Caption;
         snap.PrologueFilm.Black = std::max(open, close);
-        snap.PrologueFilm.TitleAlpha = film.Shot == 0
-            ? glm::smoothstep(0.6f, 1.4f, film.Time) * (1.0f - glm::smoothstep(3.0f, 3.8f, film.Time)) : 0.0f;
+        snap.PrologueFilm.TitleAlpha = snap.PrologueFilm.Title.empty() ? 0.0f : film.Shot == 0
+            ? glm::smoothstep(0.6f, 1.4f, film.Time) * (1.0f - glm::smoothstep(5.2f, 6.4f, film.Time))
+            : glm::smoothstep(0.5f, 1.1f, film.Time) * (1.0f - glm::smoothstep(3.5f, 4.4f, film.Time));
         snap.PrologueFilm.Progress = film.Elapsed / std::max(1.0f, film.Total);
     }
     if (haul_.Reveal != EReveal::None)
@@ -3329,6 +3465,7 @@ void NextWanderingGameInstance::DriveTruckFromMap(int index)
 
 bool NextWanderingGameInstance::OnKey(SDL_Event& event)
 {
+    if (startupSplash_) return true;
     if (event.type != SDL_EVENT_KEY_DOWN && event.type != SDL_EVENT_KEY_UP)
     {
         return false;
@@ -3427,6 +3564,22 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             }
             return true;
         }
+        if (qualityPanel_.IsOpen())
+        {
+            if (down && !repeat && (key == SDLK_ESCAPE || key == SDLK_F5))
+                qualityPanel_.SetOpen(GetEngine(), false);
+            return true;
+        }
+        if (!loadingTake_ && down && !repeat && key == SDLK_F5)
+        {
+            qualityPanel_.SetOpen(GetEngine(), true);
+            return true;
+        }
+        if (!loadingTake_ && down && (key == SDLK_UP || key == SDLK_DOWN))
+        {
+            hud_.MoveMenu(key == SDLK_UP ? -1 : 1);
+            return true;
+        }
         if (!loadingTake_ && down && !repeat && key == SDLK_R)
         {
             if (config_.FindTake("surface") >= 0)
@@ -3460,12 +3613,8 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         }
         if (!loadingTake_ && down && !repeat && (key == SDLK_RETURN || key == SDLK_KP_ENTER))
         {
-            const int resume = config_.FindTake(store_.LastTake());
-            if (resume >= 0)
-            {
-                LoadTake(resume, {}, true);
-                return true;
-            }
+            hud_.ActivateMenu();
+            return true;
         }
         if (!loadingTake_ && down && !repeat && key >= SDLK_1 && key <= SDLK_9)
         {
@@ -3890,6 +4039,7 @@ bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat
 
 bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 {
+    if (startupSplash_) return true;
     if (winchPicker_ && event.button.button != SDL_BUTTON_RIGHT) return true;
     if (access_.truck >= 0 && break_ == EBreak::None) return true;
     if (break_ != EBreak::None || review_.Open() || prologue_.Active || haul_.Reveal != EReveal::None)

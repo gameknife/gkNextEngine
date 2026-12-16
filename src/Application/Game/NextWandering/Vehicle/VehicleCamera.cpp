@@ -184,7 +184,7 @@ namespace NextWandering
         FCameraSample out{};
         out.Position = eye;
         out.Rotation = glm::normalize(glm::quat_cast(glm::inverse(view)));
-        out.FovDeg = 54.0f;
+        out.FovDeg = chaseFovDeg;
         out.FocalDistance = range;
         out.Aperture = 0.0f;
         return out;

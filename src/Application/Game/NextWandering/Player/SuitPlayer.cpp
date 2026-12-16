@@ -634,6 +634,50 @@ namespace NextWandering
         return animator_.IsBound() ? rigAsset_.FindClip(name) : nullptr;
     }
 
+    void FSuitPlayer::PoseMenuDriver(float time, float dt, glm::vec3 eye, glm::vec3 feet)
+    {
+        if (!worldNode_ || !animator_.IsBound() || torsoBone_ < 0 || headBone_ < 0) return;
+
+        // Only the visual rig is live here. Keep the boots planted in the idle clip.
+        const float yaw = glm::radians(21.0f);
+        worldNode_->Translation() = feet;
+        worldNode_->Rotation() = glm::angleAxis(yaw, kAxisY);
+        worldNode_->RecalcTransform(true);
+        animator_.Evaluate(dt);
+        auto& pose = animator_.MutablePose();
+        NextGameplay::ComputeRigComponentTransforms(rigAsset_, pose, transforms_);
+        const float breath = std::sin(time * 1.65f);
+        NextGameplay::RotateRigBoneInComponentSpace(rigAsset_, pose, transforms_, torsoBone_,
+            glm::angleAxis(-0.21f + 0.012f * breath, kAxisX) * glm::angleAxis(0.07f, kAxisZ), 1.f);
+
+        // Alternate short and long pauses. Aim in suit space, including the camera dolly.
+        const float cycle = std::fmod(time, 21.0f);
+        const auto glance = [cycle](float start, float hold)
+        {
+            const float t = cycle - start;
+            return glm::smoothstep(0.f, 0.72f, t) * (1.f - glm::smoothstep(hold, hold + 1.1f, t));
+        };
+        const glm::vec3 toLens = glm::angleAxis(-yaw, kAxisY) * (eye - feet) -
+                                 NextGameplay::RigBonePosition(transforms_, headBone_);
+        const glm::vec3 rest(-0.48f + 0.13f * std::sin(time * 0.72f), -0.20f + 0.04f * breath, 1.f);
+        const float attention = glance(2.8f, 2.25f) + glance(13.7f, 1.56f);
+        dynamics_.LookAt(rigAsset_, pose, transforms_, dt, glm::mix(rest, glm::normalize(toLens), attention), 1.f);
+        dynamics_.Update(rigAsset_, pose, transforms_, dt, yaw, glm::vec3(0));
+
+        // Stack the forearms vertically and tuck each glove under the opposite sleeve.
+        for (int side = 0; side < 2; ++side)
+        {
+            const auto& arm = arms_[side];
+            if (arm.upper < 0 || arm.lower < 0 || arm.hand < 0) continue;
+            const float sign = side == 0 ? 1.f : -1.f;
+            const glm::vec3 shoulder = NextGameplay::RigBonePosition(transforms_, arm.upper);
+            const glm::vec3 wrist(-sign * 0.16f - 0.03f, 1.235f + sign * 0.073f + 0.007f * breath, 0.19f);
+            const glm::vec3 pole = shoulder + glm::vec3(sign * 0.40f, -0.58f, 0.23f);
+            NextGameplay::SolveRigTwoBoneIK(rigAsset_, pose, transforms_, arm.upper, arm.lower, arm.hand, wrist, pole);
+        }
+        animator_.Apply();
+        scene_->MarkTransformDirty();
+    }
     void FSuitPlayer::BeginAccess()
     {
         // Scripted contact points take over from the capsule until both feet are clear.

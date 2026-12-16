@@ -62,7 +62,10 @@ namespace NextWandering
         std::array<float, 3> Eye{};
         std::array<float, 3> Target{};
         std::array<float, 3> Drift{};
+        std::string Caption;
         float Seconds = 7.0f;
+        float FovDeg = 42.0f;
+        float Aperture = 0.0f;
         std::vector<FStoryLine> Lines;
     };
 

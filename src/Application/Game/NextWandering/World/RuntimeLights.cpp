@@ -57,6 +57,25 @@ namespace NextWandering
         }
     }
 
+    void FRuntimeLights::AddMenuLights(std::vector<Assets::FMaterial>& materials, std::vector<Assets::LightObject>& lights,
+                                       glm::vec3 truck)
+    {
+        if (lights.size() + 4 > Assets::Scene::kMaxLightCount) return;
+        const auto lamp = static_cast<uint32_t>(materials.size());
+        materials.push_back({Assets::Material::DiffuseLight(glm::vec3(1.f, 0.88f, 0.68f) * 3200.f), "Menu headlights"});
+        for (float z : {-1.08f, 1.08f})
+            lights.push_back(MakeAreaQuad(truck + glm::vec3(6.14f, 1.42f, z), {0, 0, 1}, {0, 1, 0},
+                                          glm::normalize(glm::vec3(1, -0.22f, 0)), 0.64f, 0.32f, lamp));
+
+        // A warm courtesy light above the cab step and soft fill from the snow.
+        const auto door = static_cast<uint32_t>(materials.size());
+        materials.push_back({Assets::Material::DiffuseLight(glm::vec3(1.f, 0.74f, 0.49f) * 950.f), "Cab step light"});
+        lights.push_back(MakePointLight(truck + glm::vec3(3.75f, 3.05f, 2.28f), door));
+        const auto rim = static_cast<uint32_t>(materials.size());
+        materials.push_back({Assets::Material::DiffuseLight(glm::vec3(1.f, 0.99f, 0.96f) * 3100.f), "Snow bounce"});
+        lights.push_back(MakePointLight(truck + glm::vec3(0.3f, 3.4f, 4.25f), rim));
+    }
+
     void FRuntimeLights::Reset()
     {
         reserved_ = false;

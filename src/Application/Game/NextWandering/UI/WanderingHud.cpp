@@ -16,32 +16,69 @@
 
 namespace NextWandering
 {
+    namespace
+    {
+        constexpr ImU32 freightOrange = IM_COL32(255, 57, 3, 255);
+
+        void DrawWordmark(ImDrawList* dl, float x, float y, float u)
+        {
+            using namespace Ui;
+            // Stretch and shear only the two new Latin runs, keeping the CJK type upright.
+            auto line = [&](const char* word, float top, float width)
+            {
+                const int first = dl->VtxBuffer.Size;
+                const float scale = 108 * u / Size(EFont::Numeral);
+                const float stretch = width / Measure(EFont::Numeral, word, scale).x;
+                for (int i = 0; i < 3; ++i)
+                    Text(dl, EFont::Numeral, {x + i * u, top}, IM_COL32_WHITE, word, 1, false, scale);
+                for (int i = first; i < dl->VtxBuffer.Size; ++i)
+                {
+                    ImVec2& pos = dl->VtxBuffer[i].pos;
+                    pos.x = x + (pos.x - x) * stretch + (top + 89 * u - pos.y) * 0.36f;
+                }
+            };
+            line("SNOWLINE", y, 708 * u);
+            line("FREIGHT", y + 89 * u, 616 * u);
+            for (int i = 0; i < 3; ++i)
+            {
+                const float l = x + (626 + i * 29) * u;
+                const float b = y + 178 * u;
+                dl->AddQuadFilled({l, b}, {l + 27 * u, b - 75 * u}, {l + 46 * u, b - 75 * u}, {l + 19 * u, b}, freightOrange);
+            }
+            Text(dl, EFont::Heading, {x + 8 * u, y + 203 * u}, IM_COL32_WHITE, "雪    地    运    输", 1, false, 43 * u / Size(EFont::Heading));
+        }
+    }
+
+    void FWanderingHud::DrawStartupSplash()
+    {
+        using namespace Ui;
+        const auto* vp = ImGui::GetMainViewport();
+        if (vp->Size.x <= 0 || vp->Size.y <= 0) return;
+        BeginFrame(vp);
+        ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+        auto* draw = ImGui::GetForegroundDrawList();
+        draw->AddRectFilled(vp->Pos, {vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y}, IM_COL32_BLACK);
+        constexpr auto name = "gkNextEngine";
+        const float scale = std::min(vp->Size.x / 24.f, vp->Size.y / 15.f) / Size(EFont::Numeral);
+        const ImVec2 size = Measure(EFont::Numeral, name, scale);
+        const ImVec2 center = vp->GetCenter();
+        Text(draw, EFont::Numeral, {center.x - size.x * 0.5f, center.y - size.y * 0.5f},
+             IM_COL32_WHITE, name, 1.f, false, scale);
+    }
+
     FMapSelectionResult FWanderingHud::DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed,
                                                         int resumeIndex, bool hasSave, bool& confirmNewGame,
-                                                        const std::string& label) const
+                                                        const std::string& label, bool settingsOpen)
     {
         using namespace Ui;
         FMapSelectionResult result{};
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         BeginFrame(vp);
-        const float width = std::min(vp->Size.x - Px(48.0f), Px(1000.0f));
-        if (width < Px(200.0f) || vp->Size.y < Px(150.0f))
-        {
-            return result;
-        }
-
-        const int columns = width >= Px(760.0f) && takes.size() > 1 ? 2 : 1;
-        const int rows = (static_cast<int>(takes.size()) + columns - 1) / columns;
-        const float gap = Px(20.0f);
-        const float cardWidth = (width - (columns - 1) * gap) / columns;
-        const float cardHeight = Px(164.0f);
-        const auto north = std::find_if(takes.begin(), takes.end(), [](const auto& take) { return take.Id == "surface"; });
-        const float shiftHeight = north != takes.end() ? Px(124.0f) : 0.0f;
-        const float headerHeight = Px(118.0f) + shiftHeight;
-        const float contentHeight = headerHeight + rows * cardHeight + (rows - 1) * gap + Px(38.0f);
-        const float left = vp->Pos.x + (vp->Size.x - width) * 0.5f;
-        const float top = vp->Pos.y + std::max(Px(16.0f), (vp->Size.y - contentHeight) * 0.5f);
-
+        const float w = vp->Size.x, h = vp->Size.y;
+        if (w < 200 || h < 150) return result;
+        const float u = std::min(w / 1440, h / 1080);
+        const float left = vp->Pos.x + w * 0.045f;
+        const float top = vp->Pos.y + h * 0.135f;
         ImGui::SetNextWindowPos(vp->Pos);
         ImGui::SetNextWindowSize(vp->Size);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -51,135 +88,87 @@ namespace NextWandering
 
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const ImVec2 end(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
-        const ImU32 lower = Mix(Col::Ink, Col::PlateRaised, 0.55f) | IM_COL32_A_MASK;
-        draw->AddRectFilledMultiColor(vp->Pos, end, Col::Ink, Col::Ink, lower, lower);
-        draw->AddRectFilled(ImVec2(left, top), ImVec2(left + Px(36.0f), top + Px(3.0f)), Col::Amber);
-        Text(draw, EFont::Heading, ImVec2(left, top + Px(14.0f)), Col::Text, "NextWandering", 1.0f, false, 1.70f);
-        Text(draw, EFont::Bold, ImVec2(left, top + shiftHeight + Px(74.0f)), Col::TextDim, "长镜头与自由运输", 1.0f);
-
-        const auto south = std::find_if(takes.begin(), takes.end(), [](const auto& take) { return take.Id == "antarctic"; });
-        const int northIndex = north != takes.end() ? static_cast<int>(north - takes.begin()) : -1;
-        if (north != takes.end())
+        const ImU32 shade = IM_COL32(14, 18, 22, 173);
+        // Keep the white wordmark legible where it crosses the bright sky.
+        const float fade = left + 680 * u;
+        const ImU32 skyShade = IM_COL32(14, 18, 22, 102);
+        draw->AddRectFilledMultiColor(vp->Pos, {fade, end.y}, shade, skyShade, 0, shade);
+        draw->AddRectFilledMultiColor({fade, vp->Pos.y}, {fade + 245 * u, end.y}, skyShade, 0, 0, 0);
+        draw->AddRectFilledMultiColor({vp->Pos.x, end.y - 119 * u}, end, 0, 0, shade, shade);
+        const auto find = [&](std::string_view id)
         {
-            const bool resume = resumeIndex >= 0 && resumeIndex < static_cast<int>(takes.size());
-            const bool lastSouth = resume && takes[resumeIndex].Id == "antarctic";
-            const ImVec2 min(left, top + Px(78.0f));
-            const bool hasQuick = south != takes.end() && columns == 2;
-            const float quickWidth = hasQuick ? Px(225.0f) : 0.0f;
-            const float newWidth = columns == 2 ? Px(200.0f) : Px(170.0f);
-            const ImVec2 max(left + width - newWidth - gap - (hasQuick ? quickWidth + gap : 0.0f), min.y + Px(100.0f));
-            bool hovered = false;
-            if (!confirmNewGame)
+            const auto it = std::find_if(takes.begin(), takes.end(), [id](const auto& take) { return take.Id == id; });
+            return it == takes.end() ? -1 : static_cast<int>(it - takes.begin());
+        };
+        const int northIndex = find("surface"), southIndex = find("antarctic");
+        const bool resume = resumeIndex >= 0 && resumeIndex < static_cast<int>(takes.size());
+        const bool enabled = !confirmNewGame && !settingsOpen;
+        const bool activate = std::exchange(activateMenu_, false);
+        if (!settingsOpen)
+        {
+            DrawWordmark(draw, left, top, u);
+            const int count = 2 + (northIndex >= 0) + hasSave + (southIndex >= 0);
+            menuRow_ = (menuRow_ % count + count) % count;
+            int row = 0;
+            auto item = [&](const char* name, EMenuAction action, int take = -1)
             {
-                ImGui::SetCursorScreenPos(min);
-                if (ImGui::InvisibleButton("##westShift", ImVec2(max.x - min.x, max.y - min.y)))
+                const int index = row++;
+                const ImVec2 a(left, top + (330 + index * 81) * u);
+                const ImVec2 b(left + 423 * u, a.y + 66 * u);
+                ImGui::SetCursorScreenPos(a);
+                const bool clicked = enabled && ImGui::InvisibleButton(name, {b.x - a.x, b.y - a.y});
+                const bool hover = enabled && ImGui::IsItemHovered();
+                if (hover) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                const bool active = menuRow_ == index;
+                if (active || hover)
+                    draw->AddQuadFilled(a, {b.x, a.y}, {b.x - 42 * u, b.y}, {a.x, b.y},
+                                        Alpha(freightOrange, active ? 1.0f : 0.45f));
+                Text(draw, EFont::Heading, {a.x + 30 * u, a.y + 12 * u}, active ? Col::Ink : IM_COL32_WHITE,
+                     name, 1, !active, 40 * u / Size(EFont::Heading));
+                if (clicked || (enabled && activate && active))
                 {
-                    result.Action = EMenuAction::StartShift;
-                    result.SelectedTake = resume ? resumeIndex : northIndex;
+                    if (action == EMenuAction::NewGame && hasSave) confirmNewGame = true;
+                    else result = {action, take};
                 }
-                hovered = ImGui::IsItemHovered();
-                if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            }
-            Plate(draw, min, max, 1.0f, {.Fill = Mix(Col::PlateRaised, Col::Amber, hovered ? 0.22f : 0.09f),
-                                       .Outline = Col::Amber, .AccentBar = Col::Amber});
-            Text(draw, EFont::Heading, ImVec2(left + Px(24), min.y + Px(15)), Col::Amber, resume ? "继续运输" : "西线复通", 1.0f);
-            TextWrapped(draw, EFont::Body, ImVec2(left + Px(24), min.y + Px(57)), Col::Text,
-                        label, max.x - min.x - Px(48), 1.0f);
-            Keycap(draw, ImVec2(max.x - Px(22) - KeycapWidth("Enter"), min.y + Px(20)), "Enter", 1.0f, hovered);
+            };
+            if (hasSave) item(resume ? "继续运输" : "临时试驾", EMenuAction::StartShift, resume ? resumeIndex : northIndex);
+            if (northIndex >= 0) item("新游戏", EMenuAction::NewGame, northIndex);
+            if (southIndex >= 0)
+                item(resumeIndex == southIndex ? "北区运输" : "南极远征", EMenuAction::StartShift,
+                     resumeIndex == southIndex ? northIndex : southIndex);
+            item("设置", EMenuAction::Settings);
+            item("退出游戏", EMenuAction::Quit);
+            if (loadFailed || hasSave)
+                TextWrapped(draw, EFont::Body, {left, top + 755 * u}, loadFailed ? Col::Danger : Col::Text,
+                            loadFailed ? "地图加载失败，请重新选择。" : label, w * 0.44f, 1, 24 * u / Size(EFont::Body));
 
-            const ImVec2 nMin(max.x + gap, min.y);
-            const ImVec2 nMax(nMin.x + newWidth, max.y);
-            bool hotNew = false;
-            if (!confirmNewGame)
+            // The long takes remain accessible independently of campaign progress.
+            float right = end.x - 60 * u;
+            for (int i = static_cast<int>(takes.size()) - 1; i >= 0; --i)
             {
-                ImGui::SetCursorScreenPos(nMin);
-                if (ImGui::InvisibleButton("##newGame", ImVec2(nMax.x - nMin.x, nMax.y - nMin.y)))
-                {
-                    if (hasSave)
-                    {
-                        confirmNewGame = true;
-                    }
-                    else
-                    {
-                        result.Action = EMenuAction::NewGame;
-                        result.SelectedTake = northIndex;
-                    }
-                }
-                hotNew = ImGui::IsItemHovered();
-                if (hotNew) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            }
-            const ImU32 newAccent = hasSave ? Col::Danger : Col::Amber;
-            Plate(draw, nMin, nMax, 1.0f, {.Fill = Mix(Col::PlateRaised, newAccent, hotNew ? 0.22f : 0.07f),
-                                           .Outline = hotNew ? newAccent : Col::Hairline, .AccentBar = newAccent});
-            Text(draw, EFont::Bold, {nMin.x + Px(20), nMin.y + Px(18)}, hotNew ? newAccent : Col::Text, "新游戏", 1.0f);
-            KeyHint(draw, {nMin.x + Px(20), nMin.y + Px(55)}, "R", hasSave ? "清空存档重开" : "从头开始", 1.0f);
-
-            if (hasQuick)
-            {
-                const ImVec2 a(nMax.x + gap, min.y), b(left + width, max.y);
-                bool hot = false;
-                if (!confirmNewGame)
-                {
-                    ImGui::SetCursorScreenPos(a);
-                    if (ImGui::InvisibleButton("##southShift", ImVec2(b.x - a.x, b.y - a.y)))
-                    {
-                        result.Action = EMenuAction::StartShift;
-                        result.SelectedTake = static_cast<int>((lastSouth ? north : south) - takes.begin());
-                    }
-                    hot = ImGui::IsItemHovered();
-                    if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                }
-                Plate(draw, a, b, 1.0f, {.Fill = Mix(Col::PlateRaised, Col::Nav, hot ? 0.22f : 0.09f), .AccentBar = Col::Nav});
-                Text(draw, EFont::Bold, {a.x + Px(20), a.y + Px(18)}, Col::Nav, lastSouth ? "北区 · 西线复通" : "南区 · 南极远征", 1);
-                KeyHint(draw, {a.x + Px(20), a.y + Px(55)}, lastSouth ? "PgUp" : "PgDn", lastSouth ? "进入北区" : "进入南区", 1);
+                const std::string name = fmt::format("[{}]  {}", i + 1, i == northIndex ? "北区长镜头" :
+                                                     i == southIndex ? "南极长镜头" : takes[i].Id);
+                const float scale = 24 * u / Size(EFont::Bold);
+                const float width = Measure(EFont::Bold, name, scale).x;
+                ImGui::SetCursorScreenPos({right - width - 12 * u, end.y - 88 * u});
+                if (enabled && ImGui::InvisibleButton(name.c_str(), {width + 24 * u, 64 * u}))
+                    result = {EMenuAction::OpenTake, i};
+                const bool hot = enabled && ImGui::IsItemHovered();
+                if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                Text(draw, EFont::Bold, {right - width, end.y - 67 * u}, hot ? freightOrange : Col::Text, name, 1, true, scale);
+                right -= width + 56 * u;
             }
         }
-        for (int i = 0; i < static_cast<int>(takes.size()); ++i)
+        else
         {
-            const FTakeConfig& take = takes[static_cast<size_t>(i)];
-            const bool surface = take.Id == "surface";
-            const bool antarctic = take.Id == "antarctic";
-            const std::string_view title = surface ? "火石保障区 N-017"
-                : antarctic ? "S-1 南极远征" : std::string_view(take.Id);
-            const std::string_view description = surface ? "从暴雪矿场飞向领航员空间站"
-                : antarctic ? "穿过南极竖井，见证发动机阵列点火；翻天路、下冰川，把物资送上竖井台地" : "";
-            const ImU32 accent = antarctic ? Col::Nav : Col::Amber;
-            const ImVec2 min(left + (i % columns) * (cardWidth + gap),
-                             top + headerHeight + (i / columns) * (cardHeight + gap));
-            const ImVec2 max(min.x + cardWidth, min.y + cardHeight);
-            bool hovered = false;
-            if (!confirmNewGame)
-            {
-                ImGui::SetCursorScreenPos(min);
-                if (ImGui::InvisibleButton(take.Id.c_str(), ImVec2(cardWidth, cardHeight)))
-                {
-                    result.Action = EMenuAction::OpenTake;
-                    result.SelectedTake = i;
-                }
-                hovered = ImGui::IsItemHovered();
-                if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            }
-            Plate(draw, min, max, 1.0f, {.Fill = hovered ? Mix(Col::PlateRaised, accent, 0.12f) : Col::PlateRaised,
-                                       .Outline = hovered ? accent : Col::Hairline, .AccentBar = accent});
-            const float textX = min.x + Px(24.0f);
-            const std::string duration = fmt::format("长镜头 · {:.0f} 秒", take.Shot.DurationSeconds);
-            Text(draw, EFont::Body, ImVec2(textX, min.y + Px(20.0f)), accent, duration, 1.0f);
-            Text(draw, EFont::Heading, ImVec2(textX, min.y + Px(52.0f)), Col::Text, title, 1.0f);
-            TextWrapped(draw, EFont::Body, ImVec2(textX, min.y + Px(98.0f)), Col::TextDim, description,
-                        cardWidth - Px(48.0f), 1.0f);
-            if (i < 9)
-            {
-                const std::string key = std::to_string(i + 1);
-                Keycap(draw, ImVec2(max.x - Px(18.0f) - KeycapWidth(key), min.y + Px(17.0f)), key, 1.0f, hovered);
-            }
+            const ImVec2 back(end.x - 265 * u, end.y - 110 * u);
+            ImGui::SetCursorScreenPos(back);
+            if (ImGui::InvisibleButton("##backToMenu", {220 * u, 70 * u})) result.Action = EMenuAction::Settings;
+            const bool hot = ImGui::IsItemHovered();
+            if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            KeyHint(draw, {back.x + 12 * u, back.y + 18 * u}, "Esc", "返回主菜单", 1, hot ? freightOrange : Col::Text);
         }
-
-        if (loadFailed)
-        {
-            Text(draw, EFont::Bold, ImVec2(left, top + contentHeight - Px(24.0f)), Col::Danger,
-                 "地图加载失败，请重新选择。", 1.0f);
-        }
-
+        Text(draw, EFont::Body, {left, end.y - 67 * u}, Col::Text, "Powered by gkNextEngine", 1, true, 23 * u / Size(EFont::Body));
         if (confirmNewGame && northIndex >= 0)
         {
             draw->AddRectFilled(vp->Pos, end, IM_COL32(6, 11, 18, 178));

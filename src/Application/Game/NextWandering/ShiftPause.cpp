@@ -153,6 +153,7 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
                 sceneReady_ = false;
                 startShift_ = false;
                 menuConfirmNewGame_ = false;
+                LoadMenuScene();
                 orbitalMap_.Reset();
                 hud_.ClearNotices();
             }

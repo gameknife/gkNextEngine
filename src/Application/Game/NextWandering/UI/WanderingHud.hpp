@@ -127,6 +127,8 @@ namespace NextWandering
         OpenTake,
         StartShift,
         NewGame,
+        Settings,
+        Quit,
     };
 
     struct FMapSelectionResult
@@ -138,8 +140,12 @@ namespace NextWandering
     class FWanderingHud
     {
     public:
+        static void DrawStartupSplash();
         FMapSelectionResult DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, int resumeIndex,
-                                             bool hasSave, bool& confirmNewGame, const std::string& label) const;
+                                             bool hasSave, bool& confirmNewGame, const std::string& label, bool settingsOpen);
+        void ResetMenu() { menuRow_ = 0; activateMenu_ = false; }
+        void MoveMenu(int delta) { menuRow_ += delta; }
+        void ActivateMenu() { activateMenu_ = true; }
 
         // Draws this frame's HUD; returns what the player asked for through it (map console).
         FHudActions Draw(const FHudSnapshot& snapshot);
@@ -159,6 +165,8 @@ namespace NextWandering
         const std::string& LatestNotice() const { return notices_.LatestText(); }
 
     private:
+        int menuRow_ = 0;
+        bool activateMenu_ = false;
         Ui::FUiAnim anim_;
         Ui::FNotificationFeed notices_;
         Ui::FStoryRadio radio_;

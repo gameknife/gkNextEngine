@@ -126,7 +126,7 @@ namespace NextWandering
                     .Time = snow.Time,
                     .FrameSeconds = snow.FrameSeconds,
                     .ColorAndDepthExtent = {extent.width, extent.height, depthExtent.width, depthExtent.height},
-                    .Weather = {snow.Strength, shutterScale, resolved ? 1.0f : 0.0f, 0.0f},
+                    .Weather = {snow.Strength, shutterScale, resolved ? 1.0f : 0.0f, snow.Blizzard},
                     .TruckGround = glm::vec4(snow.TruckGround, snow.HasTruck ? 1.0f : 0.0f),
                     .TruckRotation = {snow.TruckRotation.x, snow.TruckRotation.y, snow.TruckRotation.z, snow.TruckRotation.w},
                     .WheelSpray = {snow.WheelSprayStrength, snow.TruckSpeedMs, snow.WheelSlip, snow.BrakeLight},

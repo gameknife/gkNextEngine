@@ -28,6 +28,8 @@ namespace NextWandering
         static constexpr size_t kMaxLightMasts = 6;
         static constexpr size_t kTotalSlots = kMaxActiveTrucks * kLightsPerTruck + kMaxLightMasts + 1; // +1 nozzle pulse
 
+        static void AddMenuLights(std::vector<Assets::FMaterial>& materials, std::vector<Assets::LightObject>& lights,
+                                  glm::vec3 truck);
         void ReserveSlots(std::vector<Assets::FMaterial>& materials, std::vector<Assets::LightObject>& lights);
         void Reset();
         // Shed-local centres, left to right seen from the yard (nw_garage_lane_x).

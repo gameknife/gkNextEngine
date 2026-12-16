@@ -427,6 +427,11 @@ private:
     bool northLaunchAssist_ = true;
     bool startShift_ = false;
     bool menuConfirmNewGame_ = false;
+    void LoadMenuScene();
+    void UpdateMenuScene(float dt);
+    bool startupSplash_ = false;
+    bool menuPending_ = false;
+    bool menuLive_ = false;
     bool loadingTake_ = false;
     bool showHud_ = true;
     bool showControls_ = false; // Esc key reference

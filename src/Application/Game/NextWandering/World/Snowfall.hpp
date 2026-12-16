@@ -14,6 +14,7 @@ namespace NextWandering
         std::array<uint32_t, 8> WheelEmitters{};
         float Time = 0.0f;
         float Strength = 0.0f;
+        float Blizzard = 0.0f;
         float ShutterScale = 0.0f;
         float FrameSeconds = 0.0f;
         glm::vec3 TruckGround{0.0f};

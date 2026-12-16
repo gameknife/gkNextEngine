@@ -7,7 +7,7 @@ struct SnowPushConstants
     float Time;
     float FrameSeconds;
     float4 ColorAndDepthExtent;
-    float4 Weather; // strength, shutter scale, resolved color, reserved
+    float4 Weather; // strength, shutter scale, resolved color, blizzard intensity
     float4 TruckGround; // xyz origin at wheel bottoms, w enabled
     float4 TruckRotation;
     float4 WheelSpray; // strength, forward speed (m/s), avg wheel slip, brake light boost

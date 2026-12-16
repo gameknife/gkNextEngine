@@ -81,6 +81,7 @@ namespace NextWandering
         void InjectRigAssets(std::vector<Assets::Model>& models, std::vector<Assets::FMaterial>& materials);
         void OnSceneLoaded(Assets::Scene& scene);
         void OnSceneUnloaded();
+        void PoseMenuDriver(float time, float dt, glm::vec3 eye, glm::vec3 feet);
         void UpdateCrew(float dt, glm::vec3 eye);
         size_t CrewCount() const { return crew_.size(); }
 

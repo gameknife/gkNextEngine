@@ -130,7 +130,7 @@ namespace NextWandering
         plumes_.clear();
     }
 
-    void FEnginePlume::Update(float decorTimeSeconds)
+    void FEnginePlume::Update(float decorTimeSeconds, float radiusScale)
     {
         for (const FPlumeNode& plume : plumes_)
         {
@@ -145,9 +145,9 @@ namespace NextWandering
 
             // Engine Y-up corresponds to SCAD Z-up plume axis.
             plume.Node->SetScale(glm::vec3(
-                plume.BaseScale.x * radialPulse,
+                plume.BaseScale.x * radialPulse * radiusScale,
                 plume.BaseScale.y * heightPulse,
-                plume.BaseScale.z * radialPulse));
+                plume.BaseScale.z * radialPulse * radiusScale));
             plume.Node->SetRotation(plume.BaseRotation * glm::angleAxis(twist, glm::vec3(0.0f, 1.0f, 0.0f)));
             plume.Node->RecalcTransform(true);
         }

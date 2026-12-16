@@ -15,7 +15,6 @@ namespace NextWandering
 {
     namespace
     {
-        constexpr size_t ridgePoolSize = 1792;
         constexpr size_t maxRidges = 60000;
         constexpr size_t maxRidgesPerTile = 140;
         constexpr size_t maxRidgeTiles = 8192;
@@ -262,7 +261,7 @@ namespace NextWandering
     }
 
     void FWheelTracks::InjectAssets(std::vector<std::shared_ptr<Assets::Node>>& nodes,
-                                   std::vector<Assets::Model>& models, std::vector<Assets::FMaterial>& materials)
+                                   std::vector<Assets::Model>& models, std::vector<Assets::FMaterial>& materials, size_t ridgePoolSize)
     {
         for (uint32_t noise = 0; noise < bermNoiseVariants; ++noise)
         {

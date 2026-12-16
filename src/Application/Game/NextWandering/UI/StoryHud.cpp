@@ -121,15 +121,15 @@ namespace NextWandering::Ui
             const float wrap = std::min(vp->Size.x * 0.72f, Px(1100.0f));
             const std::string who = narration ? std::string() : line.Who + "：";
             const float whoW = who.empty() ? 0.0f : Measure(EFont::Bold, who).x;
-            // Measure the whole line so the text does not slide while it types.
-            const float fullW = std::min(wrap - whoW, Measure(EFont::Body, line.Text, 1.22f).x);
-            const float h = std::max(Size(EFont::Body) * 1.22f, WrappedHeight(EFont::Body, line.Text, wrap - whoW, 1.22f));
+            // Film subtitles fade as a whole. Only radio messages use the typewriter effect.
+            const float fullW = std::min(wrap - whoW, Measure(EFont::Body, line.Text, 1.65f).x);
+            const float h = std::max(Size(EFont::Body) * 1.65f, WrappedHeight(EFont::Body, line.Text, wrap - whoW, 1.65f));
             const float bar = std::max(barHeight, h + Px(36.0f));
             const float x = vp->Pos.x + (vp->Size.x - whoW - fullW) * 0.5f;
             const float y = vp->Pos.y + vp->Size.y - bar * 0.5f - h * 0.5f;
             if (!who.empty()) Text(dl, EFont::Bold, ImVec2(x, y), Col::Amber, who, a, true);
             const ImU32 colour = narration ? IM_COL32(214, 222, 230, 255) : Col::Text;
-            TextWrapped(dl, EFont::Body, ImVec2(x + whoW, y), colour, line.Text, wrap - whoW, a, 1.22f, shown.size());
+            TextWrapped(dl, EFont::Body, ImVec2(x + whoW, y), colour, line.Text, wrap - whoW, a, 1.65f);
             return;
         }
 
@@ -234,23 +234,30 @@ namespace NextWandering::Ui
         if (film.TitleAlpha > 0.0f)
         {
             const float a = film.TitleAlpha;
-            const ImVec2 ts = Measure(EFont::Heading, film.Title, 1.35f);
-            const float cx = v0.x + vp->Size.x * 0.5f;
-            const float cy = v0.y + vp->Size.y * 0.44f;
-            const char* code = "NORTH SECTOR  /  PLANETARY ENGINE N-017";
-            const float cw = CaptionWidth(code);
-            Caption(dl, ImVec2(cx - cw * 0.5f, cy - ts.y * 0.5f - Px(30.0f)), Col::Amber, code, a);
-            Text(dl, EFont::Heading, ImVec2(cx - ts.x * 0.5f, cy - ts.y * 0.5f), Col::Text, film.Title, a, true, 1.35f);
-            dl->AddLine(ImVec2(cx - Px(60.0f), cy + ts.y * 0.5f + Px(14.0f)), ImVec2(cx + Px(60.0f), cy + ts.y * 0.5f + Px(14.0f)),
-                        Alpha(Col::Amber, a), Px(2.0f));
+            const float x = v0.x + vp->Size.x * 0.055f - Px(24) * (1 - a);
+            const float y = v0.y + bar + vp->Size.y * 0.09f;
+            const ImU32 tint = Alpha(IM_COL32(3, 11, 24, 170), a);
+            dl->AddRectFilledMultiColor({v0.x, v0.y + bar}, {v0.x + vp->Size.x * 0.45f, v1.y - bar}, tint, 0, 0, tint);
+            const std::string_view title = film.Title;
+            const auto split = title.find(' ');
+            if (title.starts_with("N-") && split != std::string_view::npos)
+            {
+                Text(dl, EFont::Numeral, {x, y}, IM_COL32_WHITE, title.substr(0, split), a, true, 1.25f);
+                dl->AddLine({x, y + Px(90)}, {x + Px(325), y + Px(90)}, Alpha(Col::Text, a), Px(2));
+                Text(dl, EFont::Heading, {x, y + Px(108)}, IM_COL32_WHITE, title.substr(split + 1), a, true, 1.16f);
+            }
+            else
+            {
+                dl->AddRectFilled({x, y}, {x + Px(4), y + Px(34)}, Alpha(Col::Amber, a));
+                Text(dl, EFont::Heading, {x + Px(18), y}, IM_COL32_WHITE, title, a, true, 1.16f);
+            }
         }
-
-        // Progress hairline and the skip key, quietly in the upper bar.
-        const float barY = v0.y + bar - Px(2.0f);
-        dl->AddLine(ImVec2(v0.x, barY), ImVec2(v0.x + vp->Size.x * std::clamp(film.Progress, 0.0f, 1.0f), barY),
-                    Alpha(Col::Amber, 0.55f), Px(2.0f));
         const float hw = KeyHintWidth("Space", "跳过");
-        KeyHint(dl, ImVec2(v1.x - hw - Px(28.0f), v0.y + (bar - Px(24.0f)) * 0.5f), "Space", "跳过", 0.75f, Col::TextDim);
+        KeyHint(dl, ImVec2(v1.x - hw - Px(28.0f), v0.y + (bar - Px(24.0f)) * 0.5f), "Space", "跳过", 0.95f, Col::Text);
+        const float x = v1.x - hw - Px(28);
+        const float y = v0.y + bar * 0.5f + Px(20);
+        dl->AddLine({x, y}, {x + hw, y}, Col::Hairline, Px(2));
+        dl->AddLine({x, y}, {x + hw * std::clamp(film.Progress, 0.0f, 1.0f), y}, Col::Amber, Px(2));
         return bar;
     }
 }

@@ -12,7 +12,7 @@ namespace NextWandering
     {
     public:
         void InjectAssets(std::vector<std::shared_ptr<Assets::Node>>& nodes,
-                          std::vector<Assets::Model>& models, std::vector<Assets::FMaterial>& materials);
+                          std::vector<Assets::Model>& models, std::vector<Assets::FMaterial>& materials, size_t ridgePoolSize = 1792);
         void Bind(Assets::Scene& scene, const std::vector<Runtime::TerrainComponent*>& terrains);
         void Clear();
 

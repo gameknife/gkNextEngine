@@ -45,7 +45,7 @@ namespace NextWandering
     public:
         void Bind(const std::vector<FPlumeNode>& plumes);
         void Clear();
-        void Update(float decorTimeSeconds);
+        void Update(float decorTimeSeconds, float radiusScale = 1.0f);
 
     private:
         std::vector<FPlumeNode> plumes_;

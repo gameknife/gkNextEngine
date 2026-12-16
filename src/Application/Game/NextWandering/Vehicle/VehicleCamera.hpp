@@ -11,6 +11,8 @@ namespace NextWandering
     class FVehicleCamera final
     {
     public:
+        static constexpr float chaseFovDeg = 54.0f;
+
         enum class EViewMode : uint8_t
         {
             OrbitWheelWatch = 0, // SnowRunner signature off-center low wheel-watching chase camera

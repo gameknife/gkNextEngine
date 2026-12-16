@@ -64,6 +64,8 @@ namespace NextUI
         ImFont* GetTitleBarFont() const { return titleBarFont_; }
         float GetRasterizerDensity() const { return fontRasterizerDensity_; }
         void AttachRendererBackendToCurrentContext() const;
+        // Optional application branding during initial pipeline warmup and scene loading.
+        void SetStartupOverlay(void (*draw)()) { startupOverlay_ = draw; }
         void SubmitOverlayStream(const FUiCustomDrawStream* stream);
 
     private:
@@ -97,6 +99,7 @@ namespace NextUI
         bool claimedMouseCapture_ = false;
         bool claimedKeyboardCapture_ = false;
         double loadingStartedAt_ = -1.0;
+        void (*startupOverlay_)() = nullptr;
         bool loadingIndicatorOpen_ = false;
     };
 }

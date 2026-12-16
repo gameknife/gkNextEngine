@@ -1475,10 +1475,10 @@ module we_cn_interior()
 }
 
 // 灯：前大灯（加灯框与护网）、圆形雾灯、车顶灯排、警示灯、尾灯组合、侧示廓灯
-module we_cn_lights()
+module we_cn_lights(power = 56)
 {
     // 双前大灯 + 车顶双远光探照灯
-    we_m_emit(we_LAMP_COLD(), e = 56.0)
+    we_m_emit(we_LAMP_COLD(), e = power)
     {
         // 镜片外表面 x = 6.00，突出保险杠 x = 5.93；背面嵌进保险杠。
         for (sy = [-1, 1])
@@ -1499,7 +1499,7 @@ module we_cn_lights()
                 translate([6.03, sy * 1.08, 1.42 + dz]) we_boxc([0.025, 0.74, 0.025]);
         }
     // 车顶额檐灯排（6 只冷白小灯）
-    we_m_emit(we_LAMP_COLD(), e = 30.0)
+    we_m_emit(we_LAMP_COLD(), e = 30.0 * power / 56)
         for (k = [0 : 5])
             translate([4.97, -1.05 + k * 0.42, 4.02]) we_boxc([0.03, 0.24, 0.10]);
     // 圆形琥珀雾灯：镀铬灯碗 + 镜片
@@ -1507,11 +1507,11 @@ module we_cn_lights()
     {
         we_m_chrome()
             translate([5.95, sy * 1.25, 0.98]) rotate([0, 90, 0]) cylinder(r = 0.12, h = 0.06, center = true, $fn = 14);
-        we_m_emit([1.0, 0.70, 0.30], e = 24.0)
+        we_m_emit([1.0, 0.70, 0.30], e = 24.0 * power / 56)
             translate([5.99, sy * 1.25, 0.98]) rotate([0, 90, 0]) cylinder(r = 0.095, h = 0.04, center = true, $fn = 14);
     }
     // 旋转警示灯：暖橙灯芯外罩一层透明罩
-    we_m_emit(we_LAMP_WARM(), e = 24.0)
+    we_m_emit(we_LAMP_WARM(), e = 24.0 * power / 56)
         translate([3.20, 0.0, 3.90]) cylinder(r = 0.12, h = 0.16, $fn = 10);
     // 侧示廓灯（驾驶室前角）
     we_m_emit(we_LAMP_WARM(), e = 16.0)
@@ -1535,7 +1535,7 @@ module we_cn_lights()
             translate([0.85, sy, 3.90]) we_boxc([0.12, 0.20, 0.07]);
 }
 
-module we_part_chassis(collision = "none", code = "CN171-11")
+module we_part_chassis(collision = "none", code = "CN171-11", lamps = 56)
 {
     gk_flatten()
     {
@@ -1545,7 +1545,7 @@ module we_part_chassis(collision = "none", code = "CN171-11")
         we_cn_recovery();
         we_cn_ends();
         we_cn_interior();
-        we_cn_lights();
+        we_cn_lights(lamps);
 
         // 局部 +X 向外。双耳板夹住竖销，侧挂点支座回接车架。
         for (mount = [[5.98, 0, 1.12, 0], [-5.70, 0, 1.16, 180], [0.20, 1.72, 1.48, 90], [0.20, -1.72, 1.48, -90]])
@@ -1611,7 +1611,7 @@ module we_weather_dirt(model = "heavy", collision = "none")
     }
 }
 
-module we_veh_transport(id = "cn171_373", slot = 0, speed = 6.2, fleet = true, collision = "none", equipment = false, model = "heavy")
+module we_veh_transport(id = "cn171_373", slot = 0, speed = 6.2, fleet = true, collision = "none", equipment = false, model = "heavy", lamps = 56)
 {
     if (equipment)
     {
@@ -1632,7 +1632,7 @@ module we_veh_transport(id = "cn171_373", slot = 0, speed = 6.2, fleet = true, c
     {
         code = model == "light" ? "LT-06" : id == "cn171_stranded" ? "CN171-07" : str("CN171-",11+slot);
         if (model == "light") we_light_body();
-        else we_part_chassis(collision = "none", code = code);
+        else we_part_chassis(collision = "none", code = code, lamps = lamps);
         we_part_flint_core(collision = "none", code = code);
         if (equipment && (model == "light" || id == "cn171_stranded")) we_rescue_marker();
         if (equipment)

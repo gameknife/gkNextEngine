@@ -16,15 +16,18 @@
 
 namespace NextWandering
 {
-    int FWanderingHud::DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, bool& startShift, int resumeIndex, const std::string& label) const
+    FMapSelectionResult FWanderingHud::DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed,
+                                                        int resumeIndex, bool hasSave, bool& confirmNewGame,
+                                                        const std::string& label) const
     {
         using namespace Ui;
+        FMapSelectionResult result{};
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         BeginFrame(vp);
         const float width = std::min(vp->Size.x - Px(48.0f), Px(1000.0f));
         if (width < Px(200.0f) || vp->Size.y < Px(150.0f))
         {
-            return -1;
+            return result;
         }
 
         const int columns = width >= Px(760.0f) && takes.size() > 1 ? 2 : 1;
@@ -54,25 +57,28 @@ namespace NextWandering
         Text(draw, EFont::Heading, ImVec2(left, top + Px(14.0f)), Col::Text, "NextWandering", 1.0f, false, 1.70f);
         Text(draw, EFont::Bold, ImVec2(left, top + shiftHeight + Px(74.0f)), Col::TextDim, "长镜头与自由运输", 1.0f);
 
-        int selected = -1;
         const auto south = std::find_if(takes.begin(), takes.end(), [](const auto& take) { return take.Id == "antarctic"; });
+        const int northIndex = north != takes.end() ? static_cast<int>(north - takes.begin()) : -1;
         if (north != takes.end())
         {
             const bool resume = resumeIndex >= 0 && resumeIndex < static_cast<int>(takes.size());
             const bool lastSouth = resume && takes[resumeIndex].Id == "antarctic";
             const ImVec2 min(left, top + Px(78.0f));
-            const float quickWidth = south != takes.end() && columns == 2 ? Px(265) : 0.0f;
-            const ImVec2 max(left + width - quickWidth, min.y + Px(100.0f));
-            ImGui::SetCursorScreenPos(min);
-            if (ImGui::InvisibleButton("##westShift", ImVec2(max.x - min.x, max.y - min.y)))
+            const bool hasQuick = south != takes.end() && columns == 2;
+            const float quickWidth = hasQuick ? Px(225.0f) : 0.0f;
+            const float newWidth = columns == 2 ? Px(200.0f) : Px(170.0f);
+            const ImVec2 max(left + width - newWidth - gap - (hasQuick ? quickWidth + gap : 0.0f), min.y + Px(100.0f));
+            bool hovered = false;
+            if (!confirmNewGame)
             {
-                startShift = true;
-                selected = resume ? resumeIndex : static_cast<int>(north - takes.begin());
-            }
-            const bool hovered = ImGui::IsItemHovered();
-            if (hovered)
-            {
-                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                ImGui::SetCursorScreenPos(min);
+                if (ImGui::InvisibleButton("##westShift", ImVec2(max.x - min.x, max.y - min.y)))
+                {
+                    result.Action = EMenuAction::StartShift;
+                    result.SelectedTake = resume ? resumeIndex : northIndex;
+                }
+                hovered = ImGui::IsItemHovered();
+                if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             }
             Plate(draw, min, max, 1.0f, {.Fill = Mix(Col::PlateRaised, Col::Amber, hovered ? 0.22f : 0.09f),
                                        .Outline = Col::Amber, .AccentBar = Col::Amber});
@@ -80,17 +86,49 @@ namespace NextWandering
             TextWrapped(draw, EFont::Body, ImVec2(left + Px(24), min.y + Px(57)), Col::Text,
                         label, max.x - min.x - Px(48), 1.0f);
             Keycap(draw, ImVec2(max.x - Px(22) - KeycapWidth("Enter"), min.y + Px(20)), "Enter", 1.0f, hovered);
-            if (quickWidth > 0)
+
+            const ImVec2 nMin(max.x + gap, min.y);
+            const ImVec2 nMax(nMin.x + newWidth, max.y);
+            bool hotNew = false;
+            if (!confirmNewGame)
             {
-                const ImVec2 a(max.x + gap, min.y), b(left + width, max.y);
-                ImGui::SetCursorScreenPos(a);
-                if (ImGui::InvisibleButton("##southShift", ImVec2(b.x - a.x, b.y - a.y)))
+                ImGui::SetCursorScreenPos(nMin);
+                if (ImGui::InvisibleButton("##newGame", ImVec2(nMax.x - nMin.x, nMax.y - nMin.y)))
                 {
-                    selected = static_cast<int>((lastSouth ? north : south) - takes.begin());
-                    startShift = true;
+                    if (hasSave)
+                    {
+                        confirmNewGame = true;
+                    }
+                    else
+                    {
+                        result.Action = EMenuAction::NewGame;
+                        result.SelectedTake = northIndex;
+                    }
                 }
-                const bool hot = ImGui::IsItemHovered();
-                if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                hotNew = ImGui::IsItemHovered();
+                if (hotNew) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            }
+            const ImU32 newAccent = hasSave ? Col::Danger : Col::Amber;
+            Plate(draw, nMin, nMax, 1.0f, {.Fill = Mix(Col::PlateRaised, newAccent, hotNew ? 0.22f : 0.07f),
+                                           .Outline = hotNew ? newAccent : Col::Hairline, .AccentBar = newAccent});
+            Text(draw, EFont::Bold, {nMin.x + Px(20), nMin.y + Px(18)}, hotNew ? newAccent : Col::Text, "新游戏", 1.0f);
+            KeyHint(draw, {nMin.x + Px(20), nMin.y + Px(55)}, "R", hasSave ? "清空存档重开" : "从头开始", 1.0f);
+
+            if (hasQuick)
+            {
+                const ImVec2 a(nMax.x + gap, min.y), b(left + width, max.y);
+                bool hot = false;
+                if (!confirmNewGame)
+                {
+                    ImGui::SetCursorScreenPos(a);
+                    if (ImGui::InvisibleButton("##southShift", ImVec2(b.x - a.x, b.y - a.y)))
+                    {
+                        result.Action = EMenuAction::StartShift;
+                        result.SelectedTake = static_cast<int>((lastSouth ? north : south) - takes.begin());
+                    }
+                    hot = ImGui::IsItemHovered();
+                    if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                }
                 Plate(draw, a, b, 1.0f, {.Fill = Mix(Col::PlateRaised, Col::Nav, hot ? 0.22f : 0.09f), .AccentBar = Col::Nav});
                 Text(draw, EFont::Bold, {a.x + Px(20), a.y + Px(18)}, Col::Nav, lastSouth ? "北区 · 西线复通" : "南区 · 两翼接力", 1);
                 KeyHint(draw, {a.x + Px(20), a.y + Px(55)}, lastSouth ? "PgUp" : "PgDn", lastSouth ? "进入北区" : "进入南区", 1);
@@ -109,15 +147,17 @@ namespace NextWandering
             const ImVec2 min(left + (i % columns) * (cardWidth + gap),
                              top + headerHeight + (i / columns) * (cardHeight + gap));
             const ImVec2 max(min.x + cardWidth, min.y + cardHeight);
-            ImGui::SetCursorScreenPos(min);
-            if (ImGui::InvisibleButton(take.Id.c_str(), ImVec2(cardWidth, cardHeight)))
+            bool hovered = false;
+            if (!confirmNewGame)
             {
-                selected = i;
-            }
-            const bool hovered = ImGui::IsItemHovered();
-            if (hovered)
-            {
-                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                ImGui::SetCursorScreenPos(min);
+                if (ImGui::InvisibleButton(take.Id.c_str(), ImVec2(cardWidth, cardHeight)))
+                {
+                    result.Action = EMenuAction::OpenTake;
+                    result.SelectedTake = i;
+                }
+                hovered = ImGui::IsItemHovered();
+                if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             }
             Plate(draw, min, max, 1.0f, {.Fill = hovered ? Mix(Col::PlateRaised, accent, 0.12f) : Col::PlateRaised,
                                        .Outline = hovered ? accent : Col::Hairline, .AccentBar = accent});
@@ -139,9 +179,59 @@ namespace NextWandering
             Text(draw, EFont::Bold, ImVec2(left, top + contentHeight - Px(24.0f)), Col::Danger,
                  "地图加载失败，请重新选择。", 1.0f);
         }
+
+        if (confirmNewGame && northIndex >= 0)
+        {
+            draw->AddRectFilled(vp->Pos, end, IM_COL32(6, 11, 18, 178));
+            const float boxW = std::min(Px(460.0f), vp->Size.x - Px(40.0f));
+            const float boxH = Px(216.0f);
+            const ImVec2 bMin(vp->Pos.x + (vp->Size.x - boxW) * 0.5f, vp->Pos.y + (vp->Size.y - boxH) * 0.5f);
+            const ImVec2 bMax(bMin.x + boxW, bMin.y + boxH);
+            Plate(draw, bMin, bMax, 1.0f,
+                  {.Fill = IM_COL32(14, 22, 32, 250), .Outline = Col::Danger, .AccentBar = Col::Danger});
+            Caption(draw, ImVec2(bMin.x + Px(28.0f), bMin.y + Px(20.0f)), Col::Danger, "NEW GAME", 1.0f);
+            Text(draw, EFont::Heading, ImVec2(bMin.x + Px(28.0f), bMin.y + Px(44.0f)), Col::Text, "开始新游戏？", 1.0f);
+            TextWrapped(draw, EFont::Body, ImVec2(bMin.x + Px(28.0f), bMin.y + Px(92.0f)), Col::TextDim,
+                        "将清空当前存档进度，从北区开场重新开始。", boxW - Px(56.0f), 1.0f);
+
+            const float btnY = bMax.y - Px(60.0f);
+            const float btnH = Px(38.0f);
+            const float btnGap = Px(14.0f);
+            const float yesW = (boxW - Px(56.0f) - btnGap) * 0.62f;
+            const float noW = (boxW - Px(56.0f) - btnGap) - yesW;
+
+            const ImVec2 yMin(bMin.x + Px(28.0f), btnY);
+            const ImVec2 yMax(yMin.x + yesW, btnY + btnH);
+            ImGui::SetCursorScreenPos(yMin);
+            if (ImGui::InvisibleButton("##confirmNewGameYes", ImVec2(yesW, btnH)))
+            {
+                confirmNewGame = false;
+                result.Action = EMenuAction::NewGame;
+                result.SelectedTake = northIndex;
+            }
+            const bool hotYes = ImGui::IsItemHovered();
+            if (hotYes) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            Plate(draw, yMin, yMax, 1.0f, {.Fill = Mix(Col::PlateRaised, Col::Danger, hotYes ? 0.34f : 0.18f),
+                                           .Outline = Col::Danger});
+            KeyHint(draw, ImVec2(yMin.x + Px(14.0f), yMin.y + Px(9.0f)), "Enter", "确认清空并开始", 1.0f, Col::Text);
+
+            const ImVec2 cMin(yMax.x + btnGap, btnY);
+            const ImVec2 cMax(cMin.x + noW, btnY + btnH);
+            ImGui::SetCursorScreenPos(cMin);
+            if (ImGui::InvisibleButton("##confirmNewGameNo", ImVec2(noW, btnH)))
+            {
+                confirmNewGame = false;
+            }
+            const bool hotNo = ImGui::IsItemHovered();
+            if (hotNo) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            Plate(draw, cMin, cMax, 1.0f, {.Fill = Mix(Col::PlateRaised, Col::Text, hotNo ? 0.14f : 0.04f),
+                                           .Outline = hotNo ? Col::Text : Col::Hairline});
+            KeyHint(draw, ImVec2(cMin.x + Px(14.0f), cMin.y + Px(9.0f)), "Esc", "取消", 1.0f, Col::TextDim);
+        }
+
         ImGui::End();
         ImGui::PopStyleVar();
-        return selected;
+        return result;
     }
 
     static void DrawDispatchDesk(const FHudSnapshot& s, const ImGuiViewport* vp)

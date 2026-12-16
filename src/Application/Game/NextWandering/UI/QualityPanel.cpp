@@ -19,7 +19,7 @@ namespace NextWandering
 
         // Reference pixels at 1080p. The panel takes the empty middle of the left edge, between the
         // tracked contract (top left) and the vehicle panel (bottom left); the right edge is the
-        // mirror's, the notifications' and the winch panel's.
+        // notifications' and the winch panel's.
         constexpr float kWidth = 440.0f;
         constexpr float kMargin = 28.0f;
         constexpr float kTopFraction = 0.255f;

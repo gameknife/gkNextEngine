@@ -47,6 +47,7 @@ namespace NextWandering
                 }
                 else if (v.is_object())
                 {
+                    line.Id = JsonString(v, "id");
                     line.Who = JsonString(v, "who");
                     line.Text = JsonString(v, "text");
                     line.If = JsonString(v, "if");

@@ -1,0 +1,6 @@
+# All NextWandering audio assets packed into assets/paks/nextwandering-audio.pak:
+#   - driving / surface / winch / delivery WAV loops (kept lossless for seamless looping)
+#   - soundscape/ (amb/*.wav, spots/*.mp3, music/*.mp3)
+#   - vo/ (rendered dialogue MP3s + manifest.json)
+#   - vo_refs/ (character reference WAVs for local voice cloning)
+assets/sounds/nextwandering/

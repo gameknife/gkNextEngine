@@ -1,0 +1,101 @@
+{
+  "_doc": "docs/projects/nextwandering/nextwandering-soundscape.md. Files resolve under 'local' (trial copies from tools/nextwandering/soundscape.py import, never committed) before 'assets' (original sound). Levels assume the tool's loudness: beds -26 LUFS, spots -22, music and stings -18.",
+  "local": "local/nextwandering/soundscape",
+  "assets": "assets/sounds/nextwandering/soundscape",
+
+  "ambience": {
+    "cabGain": 0.55,
+    "voiceDuck": 0.72,
+    "contexts": { "off": 0.0, "field": 1.0, "map": 0.6, "film": 0.85, "garage": 1.0, "review": 0.55, "menu": 0.45 },
+    "beds": [
+      { "id": "wind",     "file": "amb/wind_open.wav",   "gain": 0.60, "drive": "outdoor" },
+      { "id": "blizzard", "file": "amb/wind_strong.wav", "gain": 0.45, "drive": "exposure" },
+      { "id": "howl",     "file": "amb/wind_howl.wav",   "gain": 0.35, "drive": "height" },
+      { "id": "station",  "file": "amb/industry.wav",    "gain": 0.45, "drive": "industry" },
+      { "id": "ice",      "file": "amb/ice.wav",         "gain": 0.50, "drive": "ice" },
+      { "id": "garage",   "file": "amb/garage.wav",      "gain": 0.60, "drive": "garage" }
+    ],
+    "spots": [
+      { "id": "gust", "drive": "exposure", "gain": 0.50, "every": [10, 24],
+        "files": ["spots/gust_01.mp3", "spots/gust_02.mp3", "spots/gust_03.mp3", "spots/gust_04.mp3", "spots/gust_05.mp3",
+                  "spots/gust_06.mp3", "spots/gust_07.mp3", "spots/gust_08.mp3", "spots/gust_09.mp3"] },
+      { "id": "ridge_gust", "drive": "height", "gain": 0.45, "every": [16, 34],
+        "files": ["spots/ridge_gust_01.mp3", "spots/ridge_gust_02.mp3", "spots/ridge_gust_03.mp3", "spots/ridge_gust_04.mp3",
+                  "spots/ridge_gust_05.mp3", "spots/ridge_gust_06.mp3", "spots/ridge_gust_07.mp3", "spots/ridge_gust_08.mp3"] },
+      { "id": "creak", "drive": "industry", "gain": 0.45, "every": [9, 20],
+        "files": ["spots/creak_01.mp3", "spots/creak_02.mp3", "spots/creak_03.mp3", "spots/creak_04.mp3",
+                  "spots/creak_05.mp3", "spots/creak_06.mp3", "spots/creak_07.mp3"] },
+      { "id": "station_gust", "drive": "industry", "gain": 0.40, "every": [14, 30],
+        "files": ["spots/station_gust_01.mp3", "spots/station_gust_02.mp3", "spots/station_gust_03.mp3", "spots/station_gust_04.mp3",
+                  "spots/station_gust_05.mp3", "spots/station_gust_06.mp3", "spots/station_gust_07.mp3"] },
+      { "id": "moan", "drive": "outdoor", "gain": 0.30, "every": [45, 95],
+        "files": ["spots/moan_01.mp3", "spots/moan_02.mp3", "spots/moan_03.mp3", "spots/moan_04.mp3",
+                  "spots/moan_05.mp3", "spots/moan_06.mp3", "spots/moan_07.mp3", "spots/moan_08.mp3"] },
+      { "id": "ice_crack", "drive": "ice", "gain": 0.55, "every": [4, 10],
+        "files": ["spots/ice_01.mp3", "spots/ice_02.mp3", "spots/ice_03.mp3", "spots/ice_04.mp3", "spots/ice_05.mp3",
+                  "spots/ice_06.mp3", "spots/ice_07.mp3", "spots/ice_08.mp3", "spots/ice_09.mp3", "spots/ice_10.mp3"] }
+    ]
+  },
+
+  "music": {
+    "gain": 0.55,
+    "voiceDuck": 0.4,
+    "stingDuck": 0.3,
+    "fadeOut": 4.0,
+    "firstGap": [25, 45],
+    "gap": [80, 170],
+    "returnGap": [20, 40],
+    "calm": "calm",
+    "garage": "garage",
+    "contexts": { "review": 0.9, "menu": 0.6 },
+    "tracks": {
+      "calm_a": "music/calm_a.mp3",
+      "calm_b": "music/calm_b.mp3",
+      "calm_c": "music/calm_c.mp3",
+      "calm_d": "music/calm_d.mp3",
+      "calm_e": "music/calm_e.mp3",
+      "calm_f": "music/calm_f.mp3",
+      "calm_g": "music/calm_g.mp3",
+      "prologue": "music/prologue.mp3",
+      "story_a": "music/story_a.mp3",
+      "story_b": "music/story_b.mp3",
+      "finale": "music/finale.mp3",
+      "epilogue": "music/epilogue.mp3",
+      "garage": "music/garage.mp3"
+    },
+    "moods": {
+      "calm":     { "tracks": ["calm_a", "calm_b", "calm_c", "calm_d", "calm_e", "calm_f", "calm_g"], "priority": 1, "fadeIn": 4 },
+      "garage":   { "tracks": ["garage"], "priority": 2, "fadeIn": 2.5, "loop": true },
+      "story":    { "tracks": ["story_a", "story_b"], "priority": 3, "fadeIn": 5 },
+      "epilogue": { "tracks": ["epilogue"], "priority": 4, "fadeIn": 5 },
+      "prologue": { "tracks": ["prologue"], "priority": 5, "fadeIn": 3 },
+      "finale":   { "tracks": ["finale"], "priority": 5, "fadeIn": 6 }
+    },
+    "stings": {
+      "intro":    { "file": "music/sting_intro.mp3", "gain": 0.70, "rank": 1 },
+      "task":     { "file": "music/sting_task.mp3", "gain": 0.65, "rank": 1 },
+      "contract": { "file": "music/sting_contract.mp3", "gain": 0.75, "rank": 2 },
+      "relief":   { "file": "music/sting_relief.mp3", "gain": 0.65, "rank": 0 }
+    },
+    "cues": {
+      "prologue":     { "mood": "prologue" },
+      "shiftStart":   { "sting": "intro", "ifSilent": true },
+      "contract":     { "sting": "task" },
+      "mainContract": { "sting": "contract" },
+      "relief":       { "sting": "relief", "ifSilent": true },
+      "finale":       { "mood": "finale", "delay": 9 },
+      "epilogue":     { "mood": "epilogue", "delay": 8 },
+      "done:recover_light":  { "mood": "story", "delay": 10 },
+      "done:first_flint":    { "mood": "story", "delay": 10 },
+      "done:recover_heavy":  { "mood": "story", "delay": 10 },
+      "done:stranded_core":  { "mood": "story", "delay": 10 },
+      "done:flint_quota":    { "mood": "story", "delay": 10 },
+      "done:west_bridge":    { "mood": "story", "delay": 10 },
+      "done:ne_relay":       { "mood": "story", "delay": 10 },
+      "done:glacier_watch":  { "mood": "story", "delay": 10 },
+      "done:seventh_door":   { "mood": "story", "delay": 10 },
+      "done:bell_lamp":      { "mood": "story", "delay": 10 },
+      "done:ridge_tea":      { "mood": "story", "delay": 10 }
+    }
+  }
+}

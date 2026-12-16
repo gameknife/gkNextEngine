@@ -20,6 +20,10 @@ public:
     virtual bool SyncSound(const std::string& soundName, float seconds, float volume = 1.0f) = 0;
     // Start or adjust a continuous loop without seeking on parameter changes.
     virtual bool UpdateLoop(const std::string& soundName, float volume, float pitch) = 0;
+    // Change a loaded sound's volume without starting, seeking or changing its looping (fades).
+    virtual void SetSoundVolume(const std::string& soundName, float volume) = 0;
+    // Length in seconds, loading the sound if needed; 0 when it cannot be loaded.
+    virtual float GetSoundLength(const std::string& soundName) = 0;
     virtual void PauseSound(const std::string& soundName, bool pause) = 0;
     virtual bool IsSoundPlaying(const std::string& soundName) = 0;
     virtual void PlaySfx(const std::string& path, float volume = 1.0f, uint64_t minIntervalMs = 50) = 0;

@@ -33,9 +33,13 @@ python tools/nextwandering/ui_glyphs.py
 
 **北区故事**　北区合同串成一条故事线，文本全部在 `contracts.json`（合同的 `chapter` / `story` / `radio`、货物的 `desc`、`story` 开场与交班台词、`expedition` 远征班次内容），改剧情不用改代码。第一次追踪合同时自动展开委托卡（`L` 开关）并播开场电台，完成时播收尾电台。新开远征班次先播约一分钟的开场片，`Space` 跳过，`nw.prologue` 控制（验证运行默认关）。旧城七号口、钟楼西门、西脊气闸门是步行门口：车停附近，下车按 `T` 从车上抱起手提件，走进门口的圈再按 `T` 放下。代码在 `NextWanderingStory.cpp` 和 `UI/StoryHud.cpp`，用 `nextwandering-story` 验证，见[故事线设计](../projects/nextwandering/nextwandering-north-story.md)。
 
+**对白配音**　每句台词带 `id` / `speaker` / `emotion`（可选 `direction` / `channel` / `say`），人物画像与音色描述在 `characters.json`。`tools/voiceover/vo.py`：Gemini Voice design 给每个人物定音色并读一段参考音频（`vo_refs/`），本地 IndexTTS2（或 CosyVoice）按参考音频和情绪渲染每一句，后期加对讲机声道、统一响度，输出 `assets/sounds/nextwandering/vo/<id>.wav`。改台词后先跑 `vo.py check`；游戏内播放尚未接入。见[对白配音流程](../projects/nextwandering/nextwandering-voiceover.md)。
+
 **驾驶声音**　`Vehicle/DriveMix.hpp` 按转速、实际油门和载重混合 idle、pull、high，按每个接地轮的材质、车速和滑移混合 road、ice、snow、deep 以及 skid_road、skid_ice、skid_snow。冰雪边界可以同时听到多种地表，离地轮无贡献。收绳播放 reel，交货单独播放 received。`ShiftFeedback.cpp` 通过 `NextAudio::UpdateLoop` 平滑调节增益和音高，各轨按自身长度循环。用 `nw.driveAudio=false` 关闭，`game.playingCues` 可查播放状态。
 
 **本机试听**　启动后首次驾驶时按文件名优先查找运行根目录下的 `local/nextwandering/<轨名>.wav`（仅循环轨）。试听文件不纳入版本管理或发行清单。移出本地目录并重启即恢复 `assets/sounds/nextwandering/` 的原创样音，可用 Python 和 NumPy 运行 `python tools/nextwandering/drive_audio.py` 重新合成。制作发行包时使用无本地覆盖的运行目录。
+
+**氛围与配乐**　驾驶和步行时，6 条环境床（开阔风、强风、高处呼啸、工业站、冰面、车库）和 6 组点缀音按地形高度、离站点远近、脚下冰面混合。配乐大部分时间安静：开班先留 25–45 秒风声，平静曲之间静 80–170 秒，车被困时让位。完成合同、北区故事节点、班次结束和开场片各有短乐句或情绪曲，对白播放时配乐压低。规则全部在 `soundscape.json`，代码在 `World/Soundscape.hpp`（导演，可单测）和 `ShiftSoundscape.cpp`（上下文与驱动量）。试听配乐与环境声来自本机 SnowRunner 导出，用 `python tools/nextwandering/soundscape.py import --source <导出目录>` 导入运行根目录的 `local/nextwandering/soundscape/`，不纳入版本管理或发行清单；没有试听文件时只有两条原创风声（`soundscape.py synth`），NextWanderingNorth 也只用原创声音。用 `nextwandering-soundscape` 验证。见[氛围声与配乐](../projects/nextwandering/nextwandering-soundscape.md)。
 
 数字 1、2 和显式场景参数仍进入原演示。验收见 `nextwandering-shift-north` 和 `nextwandering-cargo-origin`。
 详见[独立游戏设计](../projects/nextwandering/nextwandering-indie-design.md)。
@@ -102,12 +106,12 @@ python tools/nextwandering/ui_glyphs.py
 
 ### NW-10E 重载试驾
 
-PowerShell 可用 `$env:NW_TRIAL='load'` 选择 `load-trial`，未准备存档时按新档开局。正常启动用 `work`。右下角地表旁显示载荷吨数，挂车上的货物只计在挂车。按 4 后用 W 倒车，按 2 恢复自动挡。Z 常开后视镜，I 切挂接俯视，Y 摘挂。折角变红时向前拉直。停稳后 R 尝试就近扶正保货，若空间不足，用 F 绞盘或 B 回库。
+PowerShell 可用 `$env:NW_TRIAL='load'` 选择 `load-trial`，未准备存档时按新档开局。正常启动用 `work`。右下角地表旁显示载荷吨数，挂车上的货物只计在挂车。按 4 后用 W 倒车，按 2 恢复自动挡。I 切挂接俯视，Y 摘挂。折角变红时向前拉直。停稳后 R 尝试就近扶正保货，若空间不足，用 F 绞盘或 B 回库。
 
 回归脚本均放在 `assets/agentscripts/`。逐个运行 `gnb.bat validate --script assets/agentscripts/nextwandering-load-drive.agentscript.json` 等，先等前一次退出。
 
 - `nextwandering-load-drive` 用同一 CN171、原厂引擎、公路胎，在同一路段先满载再空载。查 `runner.log` 的 `[NW drive]` 比较前 20 米、油耗及约 33 km/h 起刹到低于 1 km/h 的位移。制动触发位置随加速变化，日志地表取停止时主导轮面。脚本还检查吊装、扶正和西桥两趟交付。
-- `nextwandering-load-reverse` 测 S05 两梁一盘、倒车限速、后视镜、R 后的铰接和货物。`nextwandering-semi-relay` 测原仓位倒回、换车接挂、部分交付及 B 退货。`nextwandering-semi-couple` 测 S04 支腿与 6.5 吨钢梁。`nextwandering-truck-setup` 和 `nextwandering-wheel-tracks` 测轮胎、地表与积雪。
+- `nextwandering-load-reverse` 测 S05 两梁一盘、倒车限速、R 后的铰接和货物。`nextwandering-semi-relay` 测原仓位倒回、换车接挂、部分交付及 B 退货。`nextwandering-semi-couple` 测 S04 支腿与 6.5 吨钢梁。`nextwandering-truck-setup` 和 `nextwandering-wheel-tracks` 测轮胎、地表与积雪。
 - 站间传送只布置测试现场。转弯手感、窄位修正、真实翻覆和倒车镜性能仍需人工检查。
 
 验证用 [北区车库](../../assets/agentscripts/nextwandering-garage.agentscript.json) 和 [南区车库](../../assets/agentscripts/nextwandering-garage-south.agentscript.json)。运行 `python tools/nextwandering/verify_save.py --garage` 检查跨进程收藏和调用。存档的 `vehicles[车辆 ID].preset` 可缺省，旧档首次进入没有收藏。
@@ -140,7 +144,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 ## 暂停与救援
 
 - 从首页按 Enter 进入的班次和独立北风线样板都使用地面暂停菜单。地面按 Esc 或游戏失焦时暂停。全图或调度台打开时，Esc 先收图。交班回看沿用原先的跳过与返回。首页数字键进入的演示保留原有 Esc 操作说明和 B 快速救援。
-- 暂停后可鼠标点击或按键选择。Enter / Esc 继续，2 看操作，3 切换本次运行的驾驶音效、飘雪和界面，设置页再按 4 回到游戏并打开画质面板。可存档班次按 4 选工区，F6 保存并继续。驾驶时按 5 查看救援说明。6 进入退出确认，Enter 退出，原版可按 1 返回首页。退出前提示续玩停车点，无法保存时保留现场，可重试或二次确认停止写档。操作系统强制终止进程不会经过这个确认页。
+- 暂停后可鼠标点击或按键选择。Enter / Esc 继续，2 看操作，3 切换本次运行的驾驶音效、飘雪和界面，设置页再按 4 回到游戏并打开画质面板，5、6 开关背景音乐和环境音效。可存档班次按 4 选工区，F6 保存并继续。驾驶时按 5 查看救援说明。6 进入退出确认，Enter 退出，原版可按 1 返回首页。退出前提示续玩停车点，无法保存时保留现场，可重试或二次确认停止写档。操作系统强制终止进程不会经过这个确认页。
 - 行车中有货按 B 先确认，Enter 退货回库，Esc 取消。空车直接救援。R 轻度扶正保留货物，深陷和翻覆按 P 发起车队救援。关卡加载失败后可按 Enter 重试，Esc 返回原版首页或退出单趟样板。
 - [ShiftPause.cpp](../../src/Application/Game/NextWandering/ShiftPause.cpp) 在进入和离开时清理输入，只恢复自己暂停的物理。暂停期间跳过游戏更新、驾驶循环音效和鼠标镜头。验证命令为 `.\gnb.bat validate --script assets/agentscripts/nextwandering-pause.agentscript.json`。脚本用坡上挂绞盘 30 秒检查物理步数、车位、油量、货舱和恢复输入。仅自动验证注册 `nw.testFocusLost` 和 `nw.testSaveError`，用于模拟失焦和写盘失败。人工仍要验证实际窗口切换。
 
@@ -269,7 +273,8 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
   `nw.debugWarp`（调试传送：站点 id —— 驾驶时把车放到站点、步行时把人放到站点旁、其余模式切到自由相机俯拍该站点；
   `@x,y[,heading]` —— 驾驶时把车放到 SCAD 坐标点，heading 为从正东逆时针的角度；
   `#x,y,z>tx,ty,tz` —— 从长镜头或自由相机把自由相机放到 SCAD 坐标点并看向目标点，用来俯拍检查排布）、
-  `nw.suitColor`（防寒服主色 `red` / `white`，默认 `red`，立即换色不重建场景）。
+  `nw.suitColor`（防寒服主色 `red` / `white`，默认 `red`，立即换色不重建场景）、
+  `nw.music` / `nw.ambience`（背景音乐、环境音效开关）、`nw.musicVolume` / `nw.ambienceVolume`（0–2）。
 - **电影渲染管线默认 CVar（仅在 `NextWanderingGameInstance::ConfigureCVars` 开启，非 NextWandering 应用保持默认关闭/旧行为）**：
   - 色彩与光学后期：`r.tonemap.operator = 1`（`0=GT`, `1=AgX`, `2=ACES`）、`r.post.vignette = 0.28`（线性 $\cos^4\theta$ 暗角，随 `OrbitalMap` 展开归零）、`r.post.halation = 0.06`（红敏层光晕）、`r.post.chromaticAberration = 0.45`（外圈切向微色散）、`r.post.filmGrain = 0.028`（暗部保护双频时域颗粒）、`r.bloom = true`、`r.bloom.anamorphicIntensity = 0.14`（3 级水平宽核变形拉丝眩光）；
   - 曝光、景深与体积雾：`r.exposure.auto = true`（`r.exposure.target = 0.18`，配合 `FAtmosphere::ComputeExposureDirector` 分段 EV 护栏，深空限制 `MaxEV <= 0.12`）、`r.dof.enable = true`（`r.dof.anamorphicSqueeze = 1.8`，Post-Upscale 半分辨率 CoC + 32-tap Vogel 椭圆散景）、`r.atmosphere.volumetricShadow = true`（16 步动态 PCG 抖动 4 级 CSM 体积阴影与地表 `0–8 m` 平流吹雪密度场；`PathTracing` 在高度雾 + 太阳 + 体积阴影激活时按需触发 `DispatchSunShadow`）；
@@ -325,6 +330,8 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 - **步行查询**：`footGait`（`idle` / `walk` / `jog` / `sprint`，按输入）、`footSpeed`（实测水平速度 m/s）、`footAnim`
   （权重最大的 clip）、`footOnGround`、`footJump`（`none` / `up` / `air` / `down`）、`footSurface`（脚下路况码）、
   `cameraArm`（相机臂当前长度，被挡时变短）、`suitColor`。
+- **声音查询**：`soundContext`（`off` / `field` / `map` / `film` / `garage` / `review` / `menu`）、`musicMood`、`musicTrack`（空 = 没有配乐）、
+  `stingPlaying`、`ambienceBeds`（听得见的环境床条数）、`ambienceLevel`（环境床增益之和）。
 - **故事查询**：`prologue`、`prologueShot`（开场片第几个镜头，-1 = 不在播）、`radioPlayed` / `radioPending`（电台已播 / 待播句数）、`briefOpen`、`carrying`（手里抱着的货物种类）、`handPending`（当前车上待步行送达的手提件数）、`footSite`（所在的步行门口）。验证专用 cvar `nw.testTrack <合同 id>` 直接追踪一单。
 - **货运查询**：`contractsDone` / `contractsTotal`、`completed`（已完成合同 id，逗号分隔）、`tracked`（追踪中的合同）、`nextStop`（追踪合同的下一站，由 `FHaulWorld::Destination` 统一提供。北区班次优先在本站补齐，出圈后导航至交付点。货源耗尽且余货在别车时返回 `truck:<索引>`，与 `mapSelected` 对齐）、`activeTruck`、`bayUsed`、`bayCargo`（货物 id 列表）、`nearSite`（所在判定圈）、`fuelOpen`（已开放的加油站点）、`mapOpen`、`mapProgress`（0 = 地面相机，1 = 已到全图机位）、`mapSettled`、`flintIntegrity`（易碎货物完好度）、`relayDelivered`（`first_flint` 是否完成）。
 - **画质查询**：`graphicsPanel`（`F5` 面板是否打开）、`frameMs` / `gpuMs`（平滑约 0.5 s 的帧时间和整帧 GPU 时间，面板关着也更新，

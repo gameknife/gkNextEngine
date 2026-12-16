@@ -1,0 +1,271 @@
+{
+  "version": 1,
+  "characters": {
+    "lao_zhou": {
+      "candidates": [
+        {
+          "take": 1,
+          "voiceId": "voice_iz3x25i6becc",
+          "designSha": "d5d6141e4493a5b7",
+          "model": "gemini-3.8-flash-tts",
+          "sample": "out/vo/nextwandering/design/lao_zhou/take1.wav",
+          "created": "2026-12-15 18:13"
+        },
+        {
+          "take": 2,
+          "voiceId": "voice_26l35c3qw7uc",
+          "designSha": "d5d6141e4493a5b7",
+          "model": "gemini-3.8-flash-tts",
+          "sample": "out/vo/nextwandering/design/lao_zhou/take2.wav",
+          "created": "2026-12-15 18:14"
+        }
+      ],
+      "designSha": "d5d6141e4493a5b7",
+      "voiceId": "voice_iz3x25i6becc",
+      "reference": {
+        "file": "assets/sounds/nextwandering/vo_refs/lao_zhou.wav",
+        "text": "三号井调度室，收到。车先别动，等风小一点再走。路上的冰我心里有数，你听我的就行。说了多少回了，油要加满，人要回来，这两条比什么都要紧。",
+        "style": "平稳、干脆的调度口吻，略带疲惫",
+        "key": "a6433103732ed7ac",
+        "sha256": "e010db7283a0293a2b7e6f8dbd794c1a6f60ffd50ce650ad71684619ac30111f",
+        "seconds": 14.2
+      }
+    },
+    "lin_lan": {
+      "candidates": [
+        {
+          "take": 1,
+          "voiceId": "voice_nwnv7v94cigm",
+          "designSha": "db68abc7f87671af",
+          "model": "gemini-3.8-flash-tts",
+          "sample": "out/vo/nextwandering/design/lin_lan/take1.wav",
+          "created": "2026-12-15 18:14"
+        },
+        {
+          "take": 2,
+          "voiceId": "voice_mbermuvemdzi",
+          "designSha": "db68abc7f87671af",
+          "model": "gemini-3.8-flash-tts",
+          "sample": "out/vo/nextwandering/design/lin_lan/take2.wav",
+          "created": "2026-12-15 18:15"
+        }
+      ],
+      "designSha": "db68abc7f87671af",
+      "voiceId": "voice_nwnv7v94cigm",
+      "reference": {
+        "file": "assets/sounds/nextwandering/vo_refs/lin_lan.wav",
+        "text": "这里是六轮车，我刚出堆场，路况还行。雪是大了点，不过我这车皮实着呢。你放心，天黑之前肯定到，到了我再给你回个话。",
+        "style": "轻快、爽朗的日常通话",
+        "key": "dd558e6d2044975e",
+        "sha256": "d8d5f0c4721ab4819c6628505f3df1060aeda030d72a4aaa5fff69603fa71d24",
+        "seconds": 9.33
+      }
+    },
+    "song_zhiwei": {
+      "candidates": [
+        {
+          "take": 1,
+          "voiceId": "voice_3fr0uexmkkni",
+          "designSha": "ad48f91e3ff50175",
+          "model": "gemini-3.8-flash-tts",
+          "sample": "out/vo/nextwandering/design/song_zhiwei/take1.wav",
+          "created": "2026-12-15 18:16"
+        },
+        {
+          "take": 2,
+          "voiceId": "voice_8ujx0nz5e46l",
+          "designSha": "ad48f91e3ff50175",
+          "model": "gemini-3.8-flash-tts",
+          "sample": "out/vo/nextwandering/design/song_zhiwei/take2.wav",
+          "created": "2026-12-15 18:16"
+        }
+      ],
+      "designSha": "ad48f91e3ff50175",
+      "voiceId": "voice_3fr0uexmkkni",
+      "reference": {
+        "file": "assets/sounds/nextwandering/vo_refs/song_zhiwei.wav",
+        "text": "西脊观测站，例行报告。今日气温零下七十三度，风速每秒十八米。冰川舌部后退零点四米，发动机尾焰偏角在正常范围内。设备运行正常，值守人员状态良好。",
+        "style": "平稳、精确的科研播报",
+        "key": "dd05114b09a4066a",
+        "sha256": "621456db2fc6abde10f3ffff774f5606ef806d4b791c214be49689590900381f",
+        "seconds": 15.99
+      }
+    },
+    "narrator": {
+      "candidates": [
+        {
+          "take": 1,
+          "voiceId": "voice_ohry6ua3tu0t",
+          "designSha": "ed38657f5a4e8d35",
+          "model": "gemini-3.8-flash-tts",
+          "sample": "out/vo/nextwandering/design/narrator/take1.wav",
+          "created": "2026-12-15 22:17"
+        }
+      ],
+      "designSha": "ed38657f5a4e8d35",
+      "voiceId": "voice_ohry6ua3tu0t",
+      "reference": {
+        "file": "assets/sounds/nextwandering/vo_refs/narrator.wav",
+        "text": "地表的温度已经降到零下八十度。人们搬进了地下城，只把发动机和守着发动机的人留在上面。每一座发动机旁边，都有一条通往井下的路，和一盏不肯熄灭的灯。",
+        "style": "平静、庄重的纪录片讲述",
+        "key": "952dd3d5cd1a0d8d",
+        "sha256": "d0a2d28d1016d6cc41f4a4c1f644cdfc6437fc9387f99a6e3ad04e31052a984e",
+        "seconds": 20.43
+      }
+    },
+    "zhong_bo": {
+      "candidates": [
+        {
+          "take": 1,
+          "voiceId": "voice_jss0cw5a8sz9",
+          "designSha": "6a8f418aaa4cc417",
+          "model": "gemini-3.8-flash-tts",
+          "sample": "out/vo/nextwandering/design/zhong_bo/take1.wav",
+          "created": "2026-12-15 22:18"
+        }
+      ],
+      "designSha": "6a8f418aaa4cc417",
+      "voiceId": "voice_jss0cw5a8sz9",
+      "reference": {
+        "file": "assets/sounds/nextwandering/vo_refs/zhong_bo.wav",
+        "text": "门口的雪我早上扫过了，你慢点走，别滑着。东西放这儿就行，我自己能搬。从前呀，一放学，孩子们就从这条街上跑过去，一个比一个跑得快。",
+        "style": "慢、温和，像在跟孩子说话",
+        "key": "664991ddc0b934a0",
+        "sha256": "5ebcae01ccb16d26994e412a413a593aabfb5feaa9ffe7fa963e5a38aeb2c676",
+        "seconds": 22.09
+      }
+    },
+    "master_zhao": {
+      "candidates": [
+        {
+          "take": 1,
+          "voiceId": "voice_bjzmcx9uhwhp",
+          "designSha": "2c76289d06b21bf5",
+          "model": "gemini-3.8-flash-tts",
+          "sample": "out/vo/nextwandering/design/master_zhao/take1.wav",
+          "created": "2026-12-15 22:18"
+        }
+      ],
+      "designSha": "2c76289d06b21bf5",
+      "voiceId": "voice_bjzmcx9uhwhp",
+      "reference": {
+        "file": "assets/sounds/nextwandering/vo_refs/master_zhao.wav",
+        "text": "幺七幺洞拐，满载出发！前头那段坡我熟，挂低速挡一口气就上去了。小满，把保温杯给我递过来，别光顾着看窗外，眼睛盯着仪表。",
+        "style": "洪亮、爽快的老司机口吻",
+        "key": "6e8df0bfb97b7ef6",
+        "sha256": "20b76f4161444cbd980d46370823c7fa64a61c234a9b5218011a9047b58cc5c8",
+        "seconds": 12.05
+      }
+    },
+    "xiao_man": {
+      "candidates": [
+        {
+          "take": 1,
+          "voiceId": "voice_mip0rc43eg2i",
+          "designSha": "22ffc3b45269cb0f",
+          "model": "gemini-3.8-flash-tts",
+          "sample": "out/vo/nextwandering/design/xiao_man/take1.wav",
+          "created": "2026-12-15 22:19"
+        }
+      ],
+      "designSha": "22ffc3b45269cb0f",
+      "voiceId": "voice_mip0rc43eg2i",
+      "reference": {
+        "file": "assets/sounds/nextwandering/vo_refs/xiao_man.wav",
+        "text": "师傅，水温表又往下走了，我去后头看看。毯子我都叠好了，点火芯放在最里面，一点风都透不进去。等回了井下，我想先洗个热水澡。",
+        "style": "认真、有点紧张的年轻学徒",
+        "key": "2bef10b66c7c34aa",
+        "sha256": "3c01a15ff8b8488133be5de6cf5bc26fa3de4b9e9f83344d09f89ac2b01795eb",
+        "seconds": 10.99
+      }
+    },
+    "ulan": {
+      "candidates": [
+        {
+          "take": 1,
+          "voiceId": "voice_jere8vhid0ud",
+          "designSha": "380e48bdffef7628",
+          "model": "gemini-3.8-flash-tts",
+          "sample": "out/vo/nextwandering/design/ulan/take1.wav",
+          "created": "2026-12-15 22:19"
+        }
+      ],
+      "designSha": "380e48bdffef7628",
+      "voiceId": "voice_jere8vhid0ud",
+      "reference": {
+        "file": "assets/sounds/nextwandering/vo_refs/ulan.wav",
+        "text": "冰湖营地，钻探队乌兰！今天风不大，冰面也稳当，你们放心往这边开。营地里炖着羊肉汤呢，到了先进来暖和暖和，活儿不急这一会儿。",
+        "style": "爽朗、热情的招呼",
+        "key": "88c6ab71ab11df79",
+        "sha256": "0e6f271187fc6b3716e78a1dacb0512a7a96f1911df83daa45a092c9e1d51c00",
+        "seconds": 10.98
+      }
+    },
+    "a_song": {
+      "candidates": [
+        {
+          "take": 1,
+          "voiceId": "voice_5i0j1k7z8sko",
+          "designSha": "7841f2b6f325c0ff",
+          "model": "gemini-3.8-flash-tts",
+          "sample": "out/vo/nextwandering/design/a_song/take1.wav",
+          "created": "2026-12-15 22:20"
+        }
+      ],
+      "designSha": "7841f2b6f325c0ff",
+      "voiceId": "voice_5i0j1k7z8sko",
+      "reference": {
+        "file": "assets/sounds/nextwandering/vo_refs/a_song.wav",
+        "text": "东线这一段我走了七年，哪座塔在哪道坡上，闭着眼都找得着。今天先把这两组绝缘子换了，电缆明天再放。风大的时候，人得蹲下来干活。",
+        "style": "平稳、朴实",
+        "key": "51456aed52eba195",
+        "sha256": "22660aa360a1abac658fc344c4db955a0df5303ace060b6e9cb88f160d1d9153",
+        "seconds": 13.85
+      }
+    },
+    "bridge_foreman": {
+      "candidates": [
+        {
+          "take": 1,
+          "voiceId": "voice_evule5xsdust",
+          "designSha": "12648be5d4185fdc",
+          "model": "gemini-3.8-flash-tts",
+          "sample": "out/vo/nextwandering/design/bridge_foreman/take1.wav",
+          "created": "2026-12-15 22:21"
+        }
+      ],
+      "designSha": "12648be5d4185fdc",
+      "voiceId": "voice_evule5xsdust",
+      "reference": {
+        "file": "assets/sounds/nextwandering/vo_refs/bridge_foreman.wav",
+        "text": "西线工程队报告：一号桁梁吊装到位，螺栓全部紧固完毕，下午开始铺桥面板。现场人员十二名，全部安全。完毕。",
+        "style": "干脆、洪亮的工程报告",
+        "key": "aa2e3bbfe8aa6159",
+        "sha256": "873115e944c6333fa7fae520bf21e0b22d28523d0bcf561289f259a6384c2b75",
+        "seconds": 10.18
+      }
+    },
+    "glacier_tech": {
+      "candidates": [
+        {
+          "take": 1,
+          "voiceId": "voice_5wcwd4dopd9n",
+          "designSha": "a60e9c28b7bbed2d",
+          "model": "gemini-3.8-flash-tts",
+          "sample": "out/vo/nextwandering/design/glacier_tech/take1.wav",
+          "created": "2026-12-15 22:21"
+        }
+      ],
+      "designSha": "a60e9c28b7bbed2d",
+      "voiceId": "voice_5wcwd4dopd9n",
+      "reference": {
+        "file": "assets/sounds/nextwandering/vo_refs/glacier_tech.wav",
+        "text": "冰川观测站，第三测线数据已回传。舌部前缘本周累计后退两点一米，比上周快了将近一倍。建议东线河谷提高巡查频次。",
+        "style": "平淡、严谨的数据汇报",
+        "key": "c2ef792e1d866c5a",
+        "sha256": "d2dfd1051e0e6e9dd75fcba48cc0a1c43882bf5535c8775ca5ffe1635be6c0ce",
+        "seconds": 14.9
+      }
+    }
+  }
+}

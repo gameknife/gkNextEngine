@@ -4,6 +4,9 @@
 #include "Engine/Rendering/VulkanBaseRenderer.hpp"
 #include "Engine/Runtime/Engine.hpp"
 #include "Engine/Runtime/Subsystems/NextAudio.hpp"
+#include "Engine/Utilities/FileHelper.hpp"
+
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -26,12 +29,128 @@ namespace
     }
 }
 
+void NextWanderingGameInstance::LoadVoiceManifest()
+{
+    if (voManifestLoaded_) return;
+    voManifestLoaded_ = true;
+    voManifest_.clear();
+
+    auto& pkg = Utilities::Package::FPackageFileSystem::GetInstance();
+    std::vector<uint8_t> bytes;
+    if (!pkg.LoadFile("assets/sounds/nextwandering/vo/manifest.json", bytes))
+    {
+        return;
+    }
+    try
+    {
+        const auto root = nlohmann::json::parse(bytes.begin(), bytes.end());
+        const auto it = root.find("lines");
+        if (it == root.end() || !it->is_object()) return;
+        for (const auto& [id, entry] : it->items())
+        {
+            if (!entry.is_object()) continue;
+            FVoiceEntry ve{};
+            if (entry.contains("file") && entry["file"].is_string())
+            {
+                ve.File = entry["file"].get<std::string>();
+            }
+            if (entry.contains("seconds") && entry["seconds"].is_number())
+            {
+                ve.Seconds = entry["seconds"].get<float>();
+            }
+            voManifest_[id] = std::move(ve);
+        }
+        SPDLOG_INFO("[NextWandering] voice manifest: {} lines", voManifest_.size());
+    }
+    catch (const std::exception& e)
+    {
+        SPDLOG_WARN("[NextWandering] cannot parse voice manifest: {}", e.what());
+    }
+}
+
+float NextWanderingGameInstance::VoiceDuration(const std::string& id) const
+{
+    if (id.empty()) return 0.0f;
+    const auto it = voManifest_.find(id);
+    return it != voManifest_.end() ? it->second.Seconds : 0.0f;
+}
+
+std::string NextWanderingGameInstance::VoiceFile(const std::string& id) const
+{
+    if (id.empty()) return {};
+    const auto it = voManifest_.find(id);
+    if (it != voManifest_.end() && !it->second.File.empty()) return it->second.File;
+    return id + ".mp3";
+}
+
+void NextWanderingGameInstance::StopRadioAudio()
+{
+    if (!voPlayingPath_.empty())
+    {
+        if (auto* audio = GetEngine().GetAudio())
+        {
+            audio->PauseSound(voPlayingPath_, true);
+        }
+        voPlayingPath_.clear();
+    }
+    voPaused_ = false;
+}
+
+void NextWanderingGameInstance::UpdateRadioAudio(bool active)
+{
+    auto* audio = GetEngine().GetAudio();
+    if (!audio) return;
+
+    const auto& feed = hud_.RadioFeed();
+    if (!feed.OnAir())
+    {
+        StopRadioAudio();
+        return;
+    }
+
+    if (!active)
+    {
+        if (!voPlayingPath_.empty() && !voPaused_)
+        {
+            audio->PauseSound(voPlayingPath_, true);
+            voPaused_ = true;
+        }
+        return;
+    }
+
+    const int serial = feed.AirSerial();
+    if (serial != voPlayedSerial_)
+    {
+        StopRadioAudio();
+        voPlayedSerial_ = serial;
+        const std::string& id = feed.CurrentId();
+        if (!id.empty())
+        {
+            const std::string path = "assets/sounds/nextwandering/vo/" + VoiceFile(id);
+            audio->PlaySound(path, false, 0.90f);
+            voPlayingPath_ = path;
+            voPaused_ = false;
+        }
+        return;
+    }
+
+    if (!voPlayingPath_.empty() && voPaused_)
+    {
+        audio->PauseSound(voPlayingPath_, false);
+        voPaused_ = false;
+    }
+}
+
 void NextWanderingGameInstance::QueueRadio(const std::vector<NextWandering::FStoryLine>& lines, const std::string& topic)
 {
+    LoadVoiceManifest();
     const auto& book = haul_.Book();
     for (const NextWandering::FStoryLine& line : lines)
     {
-        if (line.If.empty() || book.IsDone(line.If)) hud_.Radio(line.Who, line.Text, topic);
+        if (line.If.empty() || book.IsDone(line.If))
+        {
+            hud_.Radio(line.Who, line.Text, topic, line.Id, VoiceDuration(line.Id));
+        }
     }
 }
 
@@ -51,6 +170,7 @@ void NextWanderingGameInstance::PrimeStory()
             if (book.State(c) != NextWandering::EContractState::Locked) heard_.insert(book.Contracts()[static_cast<size_t>(c)].Id);
     }
     hud_.ClearRadio();
+    StopRadioAudio();
     briefOpen_ = false;
     briefAuto_ = false;
     carrying_ = -1;
@@ -76,6 +196,10 @@ void NextWanderingGameInstance::UpdateStory(float dt)
         {
             hud_.DropRadio(def.Id); // the job is done: its opening lines, if still waiting, are stale
             QueueRadio(def.DoneRadio, def.Id + "/done");
+            // A sting for every finished job (a bigger one on the main line); story beats may also
+            // bring in a track under the closing lines (soundscape.json "done:<id>").
+            soundscape_.Cue(book.IsRequired(c) ? "mainContract" : "contract");
+            soundscape_.Cue("done:" + def.Id);
         }
         else if (state == NextWandering::EContractState::Active && before == NextWandering::EContractState::Locked &&
                  c != book.Tracked() && !heard_.contains(def.Id))
@@ -91,11 +215,13 @@ void NextWanderingGameInstance::UpdateStory(float dt)
     {
         storyShiftDone_ = true;
         QueueRadio(book.Story().Finale);
+        soundscape_.Cue("finale");
     }
     if (!storyAllDone_ && book.DoneCount() == static_cast<int>(contracts.size()))
     {
         storyAllDone_ = true;
         QueueRadio(book.Story().Epilogue);
+        soundscape_.Cue("epilogue");
     }
 
     // Tracking a job for the first time is taking it: its opening lines, and its page to read.
@@ -141,6 +267,7 @@ bool NextWanderingGameInstance::StartsWithFilm() const
 
 void NextWanderingGameInstance::BeginPrologue()
 {
+    LoadVoiceManifest();
     const auto& shots = haul_.Book().Story().Prologue;
     prologue_ = {};
     if (shots.empty()) return;
@@ -150,16 +277,18 @@ void NextWanderingGameInstance::BeginPrologue()
     {
         float talk = (i == 0 ? titleSeconds : lineLead) + 0.4f;
         for (const auto& line : shots[i].Lines)
-            talk += NextWandering::Ui::FStoryRadio::LineSeconds(line.Text) + NextWandering::Ui::FStoryRadio::gapSeconds;
+            talk += NextWandering::Ui::FStoryRadio::LineSeconds(line.Text, VoiceDuration(line.Id)) + NextWandering::Ui::FStoryRadio::gapSeconds;
         prologue_.Lengths.push_back(std::max(shots[i].Seconds, talk));
         prologue_.Total += prologue_.Lengths.back();
     }
     ClearInputState();
     hud_.ClearNotices();
     hud_.ClearRadio();
+    StopRadioAudio();
     showControls_ = false;
     GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
     SPDLOG_INFO("[NextWandering] prologue: {} shots, {:.1f} s", shots.size(), prologue_.Total);
+    soundscape_.Cue("prologue");
 }
 
 std::optional<NextWandering::FCameraSample> NextWanderingGameInstance::TickPrologue(float dt)
@@ -213,9 +342,11 @@ void NextWanderingGameInstance::EndPrologue()
     if (!prologue_.Active) return;
     prologue_ = {};
     hud_.ClearRadio();
+    StopRadioAudio();
     ClearInputState();
     GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
     hud_.Notify(NextWandering::Ui::ENoticeKind::Info, "南堆场失联 · 侦察车出发", "沿路找到轻卡，停车按 T 检测故障 · L 阅读委托", 9.0f);
+    soundscape_.Cue("shiftStart"); // quiet when the film's track carries on into the drive
 }
 
 void NextWanderingGameInstance::TickHandCarry()

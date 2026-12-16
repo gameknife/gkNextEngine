@@ -51,7 +51,7 @@ namespace NextWandering
         glm::vec3 EmptyCenter(glm::vec3 heavy) const
         {
             // All chassis use the same 1.45 m body origin, even the smaller scout.
-            heavy.y -= Scout() ? 0.53f : Light() ? 0.13f : 0.f;
+            heavy.y -= Scout() ? 0.65f : Light() ? 0.13f : 0.f;
             return heavy;
         }
         float Tare(float heavyKg) const { return Scout() ? 3600.f : Light() ? 10800.f : std::max(4000.f, heavyKg); }

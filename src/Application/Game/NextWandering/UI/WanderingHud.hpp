@@ -121,10 +121,25 @@ namespace NextWandering
         float CameraFovDeg = 54.0f;
     };
 
+    enum class EMenuAction
+    {
+        None,
+        OpenTake,
+        StartShift,
+        NewGame,
+    };
+
+    struct FMapSelectionResult
+    {
+        EMenuAction Action = EMenuAction::None;
+        int SelectedTake = -1;
+    };
+
     class FWanderingHud
     {
     public:
-        int DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, bool& startShift, int resumeIndex, const std::string& label) const;
+        FMapSelectionResult DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, int resumeIndex,
+                                             bool hasSave, bool& confirmNewGame, const std::string& label) const;
 
         // Draws this frame's HUD; returns what the player asked for through it (map console).
         FHudActions Draw(const FHudSnapshot& snapshot);
@@ -134,9 +149,9 @@ namespace NextWandering
             notices_.Push(kind, std::move(title), std::move(detail), seconds);
         }
         void ClearNotices() { notices_.Clear(); }
-        void Radio(std::string who, std::string text, std::string topic = {})
+        void Radio(std::string who, std::string text, std::string topic = {}, std::string id = {}, float audioSeconds = 0.0f)
         {
-            radio_.Push(std::move(who), std::move(text), std::move(topic));
+            radio_.Push(std::move(who), std::move(text), std::move(topic), std::move(id), audioSeconds);
         }
         void DropRadio(std::string_view topic) { radio_.Drop(topic); }
         void ClearRadio() { radio_.Clear(); }

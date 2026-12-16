@@ -97,6 +97,8 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
         if (key == SDLK_1) driveAudio_ = !driveAudio_;
         if (key == SDLK_2) snowEnabled_ = !snowEnabled_;
         if (key == SDLK_3) showHud_ = !showHud_;
+        if (key == SDLK_5) musicEnabled_ = !musicEnabled_;
+        if (key == SDLK_6) ambienceEnabled_ = !ambienceEnabled_;
         if (key == SDLK_4)
         {
             // Back to the game with the graphics panel up: changes are judged on the moving scene.
@@ -150,6 +152,7 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
             {
                 sceneReady_ = false;
                 startShift_ = false;
+                menuConfirmNewGame_ = false;
                 orbitalMap_.Reset();
                 hud_.ClearNotices();
             }
@@ -255,11 +258,13 @@ void NextWanderingGameInstance::DrawBreak()
         break;
     case Page::Settings:
         heading("设置");
-        line("前三项本次运行生效，画质改动会保存。");
+        line("声音与界面开关本次运行生效，画质改动会保存。");
         row(SDLK_1, "1", driveAudio_ ? "驾驶音效    开" : "驾驶音效    关");
         row(SDLK_2, "2", snowEnabled_ ? "飘雪效果    开" : "飘雪效果    关");
         row(SDLK_3, "3", showHud_ ? "驾驶界面    开" : "驾驶界面    关");
         row(SDLK_4, "4", "画质    边玩边调 · F5");
+        row(SDLK_5, "5", musicEnabled_ ? "背景音乐    开" : "背景音乐    关");
+        row(SDLK_6, "6", ambienceEnabled_ ? "环境音效    开" : "环境音效    关");
         break;
     case Page::Areas:
         heading("选择工区");

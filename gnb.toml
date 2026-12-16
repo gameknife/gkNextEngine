@@ -206,6 +206,15 @@ name = "geo.pak"
 dest = "assets/paks/geo.pak"
 optional = true
 
+# NextWandering audio (driving/surface WAV loops, soundscape, dialogue MP3s, VO refs).
+# Rebuild with tools/nextwandering-audio-pak/build-nextwandering-audio-pak.ps1,
+# publish with `gnb paks publish nextwandering-audio`.
+[[paks.assets]]
+id = "nextwandering-audio"
+name = "nextwandering-audio.pak"
+dest = "assets/paks/nextwandering-audio.pak"
+optional = true
+
 [[paks.assets]]
 id = "ffmpeg"
 name = "ffmpeg.exe"

@@ -93,6 +93,29 @@ namespace NextWandering
         }
     }
 
+    bool FShiftStore::Reset()
+    {
+        if (!directory_.empty())
+        {
+            std::error_code ec;
+            for (const char* name : {"shift.json", "shift.bak", "shift.tmp", "backup.tmp"})
+            {
+                const auto path = directory_ / name;
+                ec.clear();
+                std::filesystem::remove(path, ec);
+                if (ec || std::filesystem::exists(path, ec))
+                {
+                    Status = EStatus::Failed;
+                    return false;
+                }
+            }
+        }
+        data_ = SaveJson::object();
+        useBackup_ = false;
+        Status = EStatus::Empty;
+        return true;
+    }
+
     bool FShiftStore::UseBackup()
     {
         if (!useBackup_ && !directory_.empty() && Status == EStatus::Ready &&

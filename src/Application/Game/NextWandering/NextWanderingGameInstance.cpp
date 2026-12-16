@@ -406,6 +406,14 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                        "Disable diesel consumption while driving the 8x8 transporter");
     cvars.RegisterBool("nw.debugHud", false, &debugHud_, NextCVar::ECVarFlags::None,
                        "Show the development overlay (mode, beat, shot time) over the player UI");
+    cvars.RegisterBool("nw.music", true, &musicEnabled_, NextCVar::ECVarFlags::None,
+                       "Background music while driving and on story beats (soundscape.json)");
+    cvars.RegisterBool("nw.ambience", true, &ambienceEnabled_, NextCVar::ECVarFlags::None,
+                       "Polar wind, station and ice ambience around the player (soundscape.json)");
+    cvars.RegisterFloat("nw.musicVolume", 1.0f, &musicVolume_, NextCVar::ECVarFlags::None,
+                        "Scale the background music and stings", nullptr, 0.0, 2.0);
+    cvars.RegisterFloat("nw.ambienceVolume", 1.0f, &ambienceVolume_, NextCVar::ECVarFlags::None,
+                        "Scale the ambience beds and spot sounds", nullptr, 0.0, 2.0);
     if constexpr (NextWandering::northSample) return;
     // Only records the request: moving the truck mid-cvar-write would race the physics tick.
     cvars.RegisterString("nw.debugWarp", "", &debugWarp_, NextCVar::ECVarFlags::None,
@@ -510,6 +518,18 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
         return audio && !shotMusicPath_.empty() && audio->IsSoundPlaying(shotMusicPath_);
     });
     reg.Add("consoleOpen", []() { return DevTools::FUiDevPanels::Get().IsConsoleOpen(); });
+    // Soundscape: the music mood and track playing (empty in silence), a sting, the ambience beds.
+    reg.Add("musicMood", [this]() -> std::string { return soundscape_.Mood(); });
+    reg.Add("musicTrack", [this]() -> std::string { return soundscape_.Track(); });
+    reg.Add("stingPlaying", [this]() { return soundscape_.StingPlaying(); });
+    reg.Add("ambienceBeds", [this]() { return static_cast<int64_t>(soundscape_.AudibleBeds()); });
+    reg.Add("ambienceLevel", [this]() { return static_cast<double>(soundscape_.AmbienceLevel()); });
+    reg.Add("soundContext", [this]() -> std::string
+    {
+        static constexpr std::array<const char*, static_cast<size_t>(NextWandering::ESoundContext::Count)> names{
+            "off", "field", "map", "film", "garage", "review", "menu"};
+        return names[static_cast<size_t>(SoundContext())];
+    });
     reg.Add("review", [this]() -> std::string
             {
                 return review_.Playing() ? "flight" : review_.Open() ? "report" : "ground";
@@ -687,7 +707,6 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("loadAnimation", [this]() { return haul_.Transferring(); });
     reg.Add("legExtension", [this]() { return static_cast<double>(semis_[focus_].LegExtension); });
     reg.Add("uprightCount", [this]() { return uprightCount_; });
-    reg.Add("mirrorReady", [this]() { return mirrorReady_; });
     reg.Add("pinAngle", [this]() { return static_cast<double>(PinAngle()); });
     reg.Add("semiCapacity", [this]() { return static_cast<int64_t>(haul_.Book().Semi() < 0 ? 0 : 4 + focus_); });
     reg.Add("semiX", [this]() { return static_cast<double>(semis_[focus_].Pos.x); });
@@ -828,6 +847,14 @@ void NextWanderingGameInstance::OnInit()
 #endif
 
     GOption->KeepCPUMeshData = true;
+    {
+        const std::string audioPak = Utilities::FileHelper::GetPlatformFilePath("assets/paks/nextwandering-audio.pak");
+        std::error_code ec;
+        if (std::filesystem::exists(audioPak, ec))
+        {
+            Utilities::Package::FPackageFileSystem::GetInstance().MountPak(audioPak);
+        }
+    }
     if constexpr (NextWandering::northSample)
     {
         if (!config_.Load(kConfigPath) || config_.Takes.empty())
@@ -1069,6 +1096,7 @@ void NextWanderingGameInstance::OnSceneLoaded()
             throw std::runtime_error("North sample requires a bound carrier and contract");
         cameraHandoff_.Cancel();
         PushToast("北风线 · 已装车   W 前进   S 制动   M 调度台", 7.0f);
+        soundscape_.Cue("shiftStart");
     }
     else if (startShift_)
     {
@@ -1102,6 +1130,7 @@ void NextWanderingGameInstance::OnSceneUnloaded()
     carryTruck_ = -1;
     haul_.ClearHeld();
     hud_.ClearRadio();
+    StopRadioAudio();
     wheelTracks_.Clear();
     shotPlasma_ = {};
     snowfall_ = {};
@@ -1109,6 +1138,7 @@ void NextWanderingGameInstance::OnSceneUnloaded()
     CloseReview();
     UpdateDriveAudio(0.0f, false);
     UpdateShotMusic(false);
+    StopSoundscape();
     ReleaseWinch();
     winch_.OnSceneUnloaded();
     vehicle_.Exit(GetEngine().GetPhysicsEngine());
@@ -2333,6 +2363,7 @@ uint32_t NextWanderingGameInstance::GetFrameRateLimit() const
 
 void NextWanderingGameInstance::OnTick(double deltaSeconds)
 {
+    UpdateSoundscape(static_cast<float>(deltaSeconds));
     if (loadingTake_)
     {
         if (!GetEngine().GetSceneLoadError().empty())
@@ -2922,6 +2953,7 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
     qualityPanel_.Sample(GetEngine());
     if (break_ != EBreak::None)
     {
+        UpdateRadioAudio(false);
         if (break_ == EBreak::Workshop) DrawGarage();
         else DrawBreak();
         return {Runtime::EUiDeveloperLayer::None};
@@ -2938,12 +2970,21 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
         if (NextWandering::northSample) return {Runtime::EUiDeveloperLayer::None};
         if (!loadingTake_)
         {
-            bool startShift = false;
-            const int selected = hud_.DrawMapSelection(config_.Takes, !GetEngine().GetSceneLoadError().empty(), startShift,
-                !store_.Blocked() && store_.Find(store_.LastTake()) ? config_.FindTake(store_.LastTake()) : -1, SaveLabel());
-            if (selected >= 0)
+            const bool hasSave = store_.Status != NextWandering::FShiftStore::EStatus::Empty;
+            const int resumeIndex = !store_.Blocked() && store_.Find(store_.LastTake()) ? config_.FindTake(store_.LastTake()) : -1;
+            const auto menu = hud_.DrawMapSelection(config_.Takes, !GetEngine().GetSceneLoadError().empty(),
+                resumeIndex, hasSave, menuConfirmNewGame_, SaveLabel());
+            if (menu.Action == NextWandering::EMenuAction::NewGame)
             {
-                LoadTake(selected, {}, startShift);
+                StartNewGame();
+            }
+            else if (menu.Action == NextWandering::EMenuAction::StartShift && menu.SelectedTake >= 0)
+            {
+                LoadTake(menu.SelectedTake, {}, true);
+            }
+            else if (menu.Action == NextWandering::EMenuAction::OpenTake && menu.SelectedTake >= 0)
+            {
+                LoadTake(menu.SelectedTake, {}, false);
             }
         }
         return {Runtime::EUiDeveloperLayer::Console};
@@ -3065,14 +3106,14 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
         snap.CameraFovDeg = tmpCam.FieldOfView;
     }
 
-    if (!winchPicker_ && mode_ == EMode::Drive && showHud_ && !orbitalMap_.IsVisible() && !review_.Open() && !showControls_)
-        DrawMirror();
-    else mirrorReady_ = false;
     {
         SCOPED_CPU_TIMER("nw hud draw");
         if (winchPicker_ && snap.HasCamera) DrawWinchPicker(snap);
         else ApplyHudActions(hud_.Draw(snap));
     }
+    const bool radioActive = !winchPicker_ && !northDispatch_ && !review_.Open() &&
+                             (prologue_.Active || (!orbitalMap_.IsVisible() && showHud_));
+    UpdateRadioAudio(radioActive);
     qualityPanel_.Draw(GetEngine());
     return {NextWandering::northSample ? Runtime::EUiDeveloperLayer::None : Runtime::EUiDeveloperLayer::Console};
 }
@@ -3256,6 +3297,33 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     }
     if (!sceneReady_)
     {
+        if (!loadingTake_ && down && !repeat && menuConfirmNewGame_)
+        {
+            if (key == SDLK_RETURN || key == SDLK_KP_ENTER)
+            {
+                StartNewGame();
+            }
+            else if (key == SDLK_ESCAPE)
+            {
+                menuConfirmNewGame_ = false;
+            }
+            return true;
+        }
+        if (!loadingTake_ && down && !repeat && key == SDLK_R)
+        {
+            if (config_.FindTake("surface") >= 0)
+            {
+                if (store_.Status != NextWandering::FShiftStore::EStatus::Empty)
+                {
+                    menuConfirmNewGame_ = true;
+                }
+                else
+                {
+                    StartNewGame();
+                }
+            }
+            return true;
+        }
         if (!loadingTake_ && down && !repeat && key == SDLK_N && !GetEngine().GetOptions().AgentValidation)
         {
             const int area = config_.FindTake("surface");
@@ -3516,12 +3584,6 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         if (key == SDLK_Y && haul_.Book().Semi() >= 0)
         {
             ToggleSemi();
-            return true;
-        }
-        if (key == SDLK_Z)
-        {
-            mirrorPinned_ = !mirrorPinned_;
-            PushToast(mirrorPinned_ ? "后视镜常开" : "后视镜 · 倒车自动开启");
             return true;
         }
         if (key == SDLK_I && haul_.Book().Saddle(ActiveTruck()))

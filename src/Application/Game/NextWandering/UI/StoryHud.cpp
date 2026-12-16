@@ -41,19 +41,24 @@ namespace NextWandering::Ui
         }
     }
 
-    float FStoryRadio::LineSeconds(std::string_view text)
+    float FStoryRadio::LineSeconds(std::string_view text, float audioSeconds)
     {
         const float glyphs = static_cast<float>(Glyphs(text));
-        return glyphs / typeRate + readFloor + glyphs / readRate + fadeSeconds;
+        const float textSeconds = glyphs / typeRate + readFloor + glyphs / readRate + fadeSeconds;
+        return audioSeconds > 0.0f ? std::max(textSeconds, audioSeconds + fadeSeconds) : textSeconds;
     }
 
-    void FStoryRadio::Push(std::string who, std::string text, std::string topic)
+    void FStoryRadio::Push(std::string who, std::string text, std::string topic, std::string id, float audioSeconds)
     {
         if (text.empty()) return;
-        if (queue_.empty()) age_ = -gapSeconds;
-        const float seconds = LineSeconds(text);
+        if (queue_.empty())
+        {
+            age_ = -gapSeconds;
+            aired_ = false;
+        }
+        const float seconds = LineSeconds(text, audioSeconds);
         const int glyphs = Glyphs(text);
-        queue_.push_back({std::move(who), std::move(text), std::move(topic), glyphs, seconds});
+        queue_.push_back({std::move(id), std::move(who), std::move(text), std::move(topic), glyphs, seconds});
         // A player who rushes ahead should not hear a backlog: keep the line on air and the last few.
         constexpr size_t maxWaiting = 6;
         while (queue_.size() > maxWaiting + 1)
@@ -68,24 +73,35 @@ namespace NextWandering::Ui
         // The line on air finishes; only those still waiting go.
         const auto first = age_ >= 0.0f ? queue_.begin() + 1 : queue_.begin();
         queue_.erase(std::remove_if(first, queue_.end(), [&](const FLine& line) { return line.Topic == topic; }), queue_.end());
-        if (queue_.empty()) age_ = 0.0f;
+        if (queue_.empty())
+        {
+            age_ = 0.0f;
+            aired_ = false;
+        }
     }
 
     void FStoryRadio::Clear()
     {
         queue_.clear();
         age_ = 0.0f;
+        aired_ = false;
     }
 
     void FStoryRadio::Update(float dt)
     {
         if (queue_.empty()) return;
         age_ += dt;
+        if (age_ >= 0.0f && !aired_)
+        {
+            aired_ = true;
+            ++airSerial_;
+        }
         if (age_ >= queue_.front().Seconds)
         {
             queue_.pop_front();
             ++played_;
             age_ = -gapSeconds;
+            aired_ = false;
         }
     }
 

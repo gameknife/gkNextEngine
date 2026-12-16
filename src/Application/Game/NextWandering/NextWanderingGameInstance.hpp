@@ -28,6 +28,7 @@
 #include "Application/Game/NextWandering/World/RuntimeLights.hpp"
 #include "Application/Game/NextWandering/World/SceneMotion.hpp"
 #include "Application/Game/NextWandering/World/Snowfall.hpp"
+#include "Application/Game/NextWandering/World/Soundscape.hpp"
 #include "Application/Game/NextWandering/World/WheelTracks.hpp"
 
 #include <optional>
@@ -138,6 +139,7 @@ private:
     // Contracts and map area of the selected take, for the next scene load.
     void LoadTakeHaul();
     void OpenStore();
+    void StartNewGame();
     void StartWork();
     void SelectFleet();
     void ServiceFleet();
@@ -152,6 +154,15 @@ private:
     void UpdateSnowfall(float shotTime, float dt, bool resetMotion);
     void UpdateShotMusic(bool playing);
     void UpdateDriveAudio(float dt, bool driving);
+    // Polar ambience and the music director (ShiftSoundscape.cpp); runs every frame, paused or not.
+    void UpdateSoundscape(float dt);
+    void StopSoundscape(); // silence now (scene unload); the next scene fades its own in
+    NextWandering::ESoundContext SoundContext() const;
+    void LoadVoiceManifest();
+    float VoiceDuration(const std::string& id) const;
+    std::string VoiceFile(const std::string& id) const;
+    void UpdateRadioAudio(bool active);
+    void StopRadioAudio();
     void OpenReview();
     void CloseReview();
     void TickReview(float dt);
@@ -235,11 +246,7 @@ private:
     int focus_ = 0;
     int rescueSemi_ = -1;
     bool semiCamera_ = false;
-    bool mirrorPinned_ = false;
-    bool mirrorReady_ = false;
     int64_t uprightCount_ = 0;
-    bool ReverseView() const;
-    void DrawMirror();
     void RecoverUpright();
     bool NeedsSupport(int index) const;
     void RigSupport();
@@ -297,6 +304,16 @@ private:
     int storyTracked_ = -2;
     bool storyShiftDone_ = false;
     bool storyAllDone_ = false;
+    struct FVoiceEntry
+    {
+        std::string File;
+        float Seconds = 0.0f;
+    };
+    std::unordered_map<std::string, FVoiceEntry> voManifest_;
+    bool voManifestLoaded_ = false;
+    std::string voPlayingPath_;
+    int voPlayedSerial_ = 0;
+    bool voPaused_ = false;
     int carrying_ = -1; // hand cargo instance in the suit's arms (it stays in its truck's bay)
     int carryTruck_ = -1;
     void RecoverToGarage();
@@ -361,6 +378,17 @@ private:
     std::array<std::string, NextWandering::FDriveMix::Count> drivePaths_{};
     std::array<float, NextWandering::FDriveMix::Count> driveGains_{};
     std::array<float, NextWandering::FDriveMix::Count> drivePitch_{};
+    NextWandering::FSoundscape soundscape_;
+    bool soundscapeLoaded_ = false;
+    bool musicEnabled_ = true;
+    bool ambienceEnabled_ = true;
+    float musicVolume_ = 1.0f;
+    float ambienceVolume_ = 1.0f;
+    float troubleSeconds_ = 0.0f; // the truck in play has needed support this long
+    float clearSeconds_ = 0.0f;   // ... and has been free this long since
+    bool siteSpanKnown_ = false;  // station heights of this scene, for the wind on high ground
+    float siteLow_ = 0.0f;
+    float siteHigh_ = 0.0f;
     NextWandering::FOrbitalMap orbitalMap_;
     NextWandering::FMapConsoleState mapConsole_; // tab and selection; kept while the map is closed
     std::string mapHover_;                       // marker under the cursor on the map
@@ -389,6 +417,7 @@ private:
     bool northDispatch_ = false;
     bool northLaunchAssist_ = true;
     bool startShift_ = false;
+    bool menuConfirmNewGame_ = false;
     bool loadingTake_ = false;
     bool showHud_ = true;
     bool showControls_ = false; // Esc key reference

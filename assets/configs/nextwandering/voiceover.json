@@ -1,0 +1,37 @@
+{
+  "project": "nextwandering",
+  "language": "zh-CN",
+  "characters": "assets/configs/nextwandering/characters.json",
+  "sources": ["assets/configs/nextwandering/contracts.json"],
+  "lock": "assets/configs/nextwandering/voices.lock.json",
+  "refs": "assets/sounds/nextwandering/vo_refs",
+  "output": "assets/sounds/nextwandering/vo",
+  "work": "out/vo/nextwandering",
+  "defaultChannel": "radio",
+  "gemini": {
+    "endpoint": "https://generativelanguage.googleapis.com/v1beta",
+    "model": "gemini-3.8-flash-tts",
+    "designTakes": 2
+  },
+  "render": {
+    "backend": "gemini",
+    "format": "mp3",
+    "bitrate": "64k",
+    "channels": 1,
+    "sampleRate": 24000,
+    "loudnessLufs": -19,
+    "peakDb": -1.0,
+    "emoAlpha": 0.65,
+    "seed": 7
+  },
+  "backends": {
+    "qwen3tts": { "repo": "external/qwen3-tts", "python": "", "modelDir": "models/Qwen3-TTS-12Hz-1.7B-Base", "fp16": true },
+    "cosyvoice": { "repo": "external/CosyVoice", "python": "", "modelDir": "pretrained_models/CosyVoice2-0.5B", "fp16": false }
+  },
+  "channels": {
+    "clean": { "lowHz": 70 },
+    "radio": { "lowHz": 320, "highHz": 3300, "drive": 1.8, "noiseDb": -46, "squelch": true, "squelchDb": -28 },
+    "radio_weak": { "lowHz": 450, "highHz": 2700, "drive": 2.6, "noiseDb": -32, "squelch": true, "squelchDb": -22,
+                    "dropouts": 0.45, "dropoutDb": -26, "crackle": 6 }
+  }
+}

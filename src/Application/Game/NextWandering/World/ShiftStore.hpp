@@ -11,6 +11,7 @@ namespace NextWandering
         enum class EStatus { Empty, Ready, Backup, Invalid, Newer, Failed };
 
         void Open(const std::filesystem::path& directory);
+        bool Reset();
         bool Commit(const std::string& take, const nlohmann::json& state);
         bool UseBackup();
         bool Blocked() const { return Status == EStatus::Invalid || Status == EStatus::Newer; }

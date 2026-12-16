@@ -1,0 +1,663 @@
+{
+  "version": 1,
+  "lines": {
+    "bell_lamp_done_01": {
+      "file": "bell_lamp_done_01.mp3",
+      "speaker": "zhong_bo",
+      "seconds": 1.61,
+      "backend": "gemini",
+      "renderKey": "81442e99f4a9d95d",
+      "postKey": "1272b747b5f8852c"
+    },
+    "bell_lamp_done_02": {
+      "file": "bell_lamp_done_02.mp3",
+      "speaker": "lin_lan",
+      "seconds": 3.41,
+      "backend": "gemini",
+      "renderKey": "8efeb0dfbe1e8a5e",
+      "postKey": "06d585ad33298bce"
+    },
+    "bell_lamp_start_01": {
+      "file": "bell_lamp_start_01.mp3",
+      "speaker": "zhong_bo",
+      "seconds": 5.47,
+      "backend": "gemini",
+      "renderKey": "1b4ea9c6fe1f0b24",
+      "postKey": "ecbf66eef647f350"
+    },
+    "bell_lamp_start_02": {
+      "file": "bell_lamp_start_02.mp3",
+      "speaker": "zhong_bo",
+      "seconds": 5.13,
+      "backend": "gemini",
+      "renderKey": "4055f9cedc38d48f",
+      "postKey": "cf41a93de743fa29"
+    },
+    "east_power_done_01": {
+      "file": "east_power_done_01.mp3",
+      "speaker": "a_song",
+      "seconds": 2.57,
+      "backend": "gemini",
+      "renderKey": "31ea687beac9391f",
+      "postKey": "e921b764ada85c41"
+    },
+    "east_power_done_02": {
+      "file": "east_power_done_02.mp3",
+      "speaker": "a_song",
+      "seconds": 4.23,
+      "backend": "gemini",
+      "renderKey": "383a616a0ec59e21",
+      "postKey": "5917f177dbbc39c6"
+    },
+    "east_power_start_01": {
+      "file": "east_power_start_01.mp3",
+      "speaker": "a_song",
+      "seconds": 5.04,
+      "backend": "gemini",
+      "renderKey": "7e64080df42b2aa1",
+      "postKey": "11420575897ade09"
+    },
+    "epilogue_01": {
+      "file": "epilogue_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 1.98,
+      "backend": "gemini",
+      "renderKey": "49feb45680ded74a",
+      "postKey": "5d043d249639873e"
+    },
+    "epilogue_02": {
+      "file": "epilogue_02.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 5.13,
+      "backend": "gemini",
+      "renderKey": "d9421c01ff07e0c6",
+      "postKey": "0075eb5c1fdfb2b9"
+    },
+    "finale_01": {
+      "file": "finale_01.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 3.72,
+      "backend": "gemini",
+      "renderKey": "c45927cbea4cb117",
+      "postKey": "9663440073a104b6"
+    },
+    "finale_02": {
+      "file": "finale_02.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 4.32,
+      "backend": "gemini",
+      "renderKey": "d17b4f13b73ad032",
+      "postKey": "f9928e755be30907"
+    },
+    "finale_03": {
+      "file": "finale_03.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 3.67,
+      "backend": "gemini",
+      "renderKey": "08a9feed571452fc",
+      "postKey": "db81a38034f00bf1"
+    },
+    "finale_04": {
+      "file": "finale_04.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 4.98,
+      "backend": "gemini",
+      "renderKey": "36851f1981312841",
+      "postKey": "4f772016647eba8d"
+    },
+    "finale_05": {
+      "file": "finale_05.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 3.01,
+      "backend": "gemini",
+      "renderKey": "9b7d38c91ef27239",
+      "postKey": "d166e65682daa91a"
+    },
+    "finale_06": {
+      "file": "finale_06.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 6.56,
+      "backend": "gemini",
+      "renderKey": "3d4d77f40fc40444",
+      "postKey": "fb427b1c573f229f"
+    },
+    "finale_07": {
+      "file": "finale_07.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 2.82,
+      "backend": "gemini",
+      "renderKey": "96a5e3d98e121a2b",
+      "postKey": "72062672bdb6aaf5"
+    },
+    "finale_08": {
+      "file": "finale_08.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 5.36,
+      "backend": "gemini",
+      "renderKey": "00d4165298f130cd",
+      "postKey": "b3e99f9b3083375d"
+    },
+    "finale_09": {
+      "file": "finale_09.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 2.04,
+      "backend": "gemini",
+      "renderKey": "ef80ee6ef6295692",
+      "postKey": "55299be81c7b520d"
+    },
+    "first_flint_done_01": {
+      "file": "first_flint_done_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 3.1,
+      "backend": "gemini",
+      "renderKey": "a977574acff3c033",
+      "postKey": "9733988b5682f059"
+    },
+    "first_flint_done_02": {
+      "file": "first_flint_done_02.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 8.45,
+      "backend": "gemini",
+      "renderKey": "622bb51ab0667088",
+      "postKey": "a63b84b7330dd47e"
+    },
+    "first_flint_start_01": {
+      "file": "first_flint_start_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 3.07,
+      "backend": "gemini",
+      "renderKey": "7aebfb2da883e248",
+      "postKey": "df6346d5c79233a2"
+    },
+    "first_flint_start_02": {
+      "file": "first_flint_start_02.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 5.79,
+      "backend": "gemini",
+      "renderKey": "36659ab4936b7a77",
+      "postKey": "42e06a167f1dd4dd"
+    },
+    "flint_quota_done_01": {
+      "file": "flint_quota_done_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 4.41,
+      "backend": "gemini",
+      "renderKey": "e415b7d5cdd7fb15",
+      "postKey": "7181d5c30508d109"
+    },
+    "flint_quota_done_02": {
+      "file": "flint_quota_done_02.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 4.73,
+      "backend": "gemini",
+      "renderKey": "53922da86626ccc1",
+      "postKey": "7f8fa27240d0dab8"
+    },
+    "flint_quota_start_01": {
+      "file": "flint_quota_start_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 3.08,
+      "backend": "gemini",
+      "renderKey": "29ccb8ee26b159f2",
+      "postKey": "ab37b94817c95a54"
+    },
+    "glacier_watch_done_01": {
+      "file": "glacier_watch_done_01.mp3",
+      "speaker": "glacier_tech",
+      "seconds": 7.58,
+      "backend": "gemini",
+      "renderKey": "318db3d570918485",
+      "postKey": "71b157c69e2b3e97"
+    },
+    "glacier_watch_start_01": {
+      "file": "glacier_watch_start_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 7.42,
+      "backend": "gemini",
+      "renderKey": "f416d43fa4494b11",
+      "postKey": "29886f86bb5924bc"
+    },
+    "lake_drill_done_01": {
+      "file": "lake_drill_done_01.mp3",
+      "speaker": "ulan",
+      "seconds": 3.94,
+      "backend": "gemini",
+      "renderKey": "3a27a6873d7b5534",
+      "postKey": "a2e6df1ba6811085"
+    },
+    "lake_drill_done_02": {
+      "file": "lake_drill_done_02.mp3",
+      "speaker": "ulan",
+      "seconds": 4.1,
+      "backend": "gemini",
+      "renderKey": "65e58c907e26983a",
+      "postKey": "44c4ee0d2b8b3123"
+    },
+    "lake_drill_start_01": {
+      "file": "lake_drill_start_01.mp3",
+      "speaker": "ulan",
+      "seconds": 3.06,
+      "backend": "gemini",
+      "renderKey": "eba0c86486920baa",
+      "postKey": "53c7caacc9ee1a4f"
+    },
+    "lake_drill_start_02": {
+      "file": "lake_drill_start_02.mp3",
+      "speaker": "ulan",
+      "seconds": 5.58,
+      "backend": "gemini",
+      "renderKey": "c7081685f5ce69fb",
+      "postKey": "b3d3579056aa0c56"
+    },
+    "ne_relay_done_01": {
+      "file": "ne_relay_done_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 1.6,
+      "backend": "gemini",
+      "renderKey": "3befa84412262f24",
+      "postKey": "3cb0b0094cea7f4a"
+    },
+    "ne_relay_done_02": {
+      "file": "ne_relay_done_02.mp3",
+      "speaker": "lin_lan",
+      "seconds": 5.92,
+      "backend": "gemini",
+      "renderKey": "52b43b2ae7d6b3b6",
+      "postKey": "9eae708ac613913a"
+    },
+    "ne_relay_start_01": {
+      "file": "ne_relay_start_01.mp3",
+      "speaker": "a_song",
+      "seconds": 3.11,
+      "backend": "gemini",
+      "renderKey": "5f60fa54dabd5370",
+      "postKey": "5f861f4fce1921d0"
+    },
+    "oldtown_supply_done_01": {
+      "file": "oldtown_supply_done_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 5.7,
+      "backend": "gemini",
+      "renderKey": "47626bf374e15f33",
+      "postKey": "ce3287f8fdccb09b"
+    },
+    "oldtown_supply_start_01": {
+      "file": "oldtown_supply_start_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 3.59,
+      "backend": "gemini",
+      "renderKey": "9929add7695c43c8",
+      "postKey": "0239585dc9e943bb"
+    },
+    "oldtown_supply_start_02": {
+      "file": "oldtown_supply_start_02.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 6.72,
+      "backend": "gemini",
+      "renderKey": "75f9e3027f77210c",
+      "postKey": "b21d0298b8d3178d"
+    },
+    "patrol_done_01": {
+      "file": "patrol_done_01.mp3",
+      "speaker": "lin_lan",
+      "seconds": 7.63,
+      "backend": "gemini",
+      "renderKey": "2e60ece35bcc8cda",
+      "postKey": "e3a7debd8dd1fef7"
+    },
+    "patrol_done_02": {
+      "file": "patrol_done_02.mp3",
+      "speaker": "lin_lan",
+      "seconds": 4.24,
+      "backend": "gemini",
+      "renderKey": "4d85684867d5e89d",
+      "postKey": "ddc55b853ff56ad6"
+    },
+    "patrol_start_01": {
+      "file": "patrol_start_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 2.39,
+      "backend": "gemini",
+      "renderKey": "1729624ff7a13e47",
+      "postKey": "a9c89c3eff9f6388"
+    },
+    "patrol_start_02": {
+      "file": "patrol_start_02.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 6.65,
+      "backend": "gemini",
+      "renderKey": "97a1ba0cb70eceb9",
+      "postKey": "ca8f6977af754422"
+    },
+    "prologue_01": {
+      "file": "prologue_01.mp3",
+      "speaker": "narrator",
+      "seconds": 8.71,
+      "backend": "gemini",
+      "renderKey": "eabc6247adc35331",
+      "postKey": "9f956fd00965b34e"
+    },
+    "prologue_02": {
+      "file": "prologue_02.mp3",
+      "speaker": "narrator",
+      "seconds": 6.26,
+      "backend": "gemini",
+      "renderKey": "ba27a678e67a7146",
+      "postKey": "bd848728465dacfd"
+    },
+    "prologue_03": {
+      "file": "prologue_03.mp3",
+      "speaker": "narrator",
+      "seconds": 2.52,
+      "backend": "gemini",
+      "renderKey": "2b3111a2ddc0642f",
+      "postKey": "40ed507bf81cef4f"
+    },
+    "prologue_04": {
+      "file": "prologue_04.mp3",
+      "speaker": "narrator",
+      "seconds": 6.91,
+      "backend": "gemini",
+      "renderKey": "22babd62b5908236",
+      "postKey": "bde75aad84d8cb45"
+    },
+    "prologue_05": {
+      "file": "prologue_05.mp3",
+      "speaker": "narrator",
+      "seconds": 7.36,
+      "backend": "gemini",
+      "renderKey": "5af37c999961fb71",
+      "postKey": "ffba723f9059ed3d"
+    },
+    "prologue_06": {
+      "file": "prologue_06.mp3",
+      "speaker": "narrator",
+      "seconds": 5.15,
+      "backend": "gemini",
+      "renderKey": "e124956bf967a376",
+      "postKey": "7c69a5f60b6874a9"
+    },
+    "prologue_07": {
+      "file": "prologue_07.mp3",
+      "speaker": "narrator",
+      "seconds": 4.4,
+      "backend": "gemini",
+      "renderKey": "be245716f4d615cd",
+      "postKey": "55eec882a3e39768"
+    },
+    "prologue_08": {
+      "file": "prologue_08.mp3",
+      "speaker": "narrator",
+      "seconds": 6.33,
+      "backend": "gemini",
+      "renderKey": "29b04a42874d5afc",
+      "postKey": "f2a617402fdf170f"
+    },
+    "prologue_09": {
+      "file": "prologue_09.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 3.84,
+      "backend": "gemini",
+      "renderKey": "2a3d97ffcc91fe9e",
+      "postKey": "fa03a27844bfcb86"
+    },
+    "prologue_10": {
+      "file": "prologue_10.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 4.38,
+      "backend": "gemini",
+      "renderKey": "424dc38ac2f2e04b",
+      "postKey": "649501e3142ca192"
+    },
+    "recover_heavy_done_01": {
+      "file": "recover_heavy_done_01.mp3",
+      "speaker": "master_zhao",
+      "seconds": 3.93,
+      "backend": "gemini",
+      "renderKey": "31becd3d70361b40",
+      "postKey": "350a79532148b238"
+    },
+    "recover_heavy_done_02": {
+      "file": "recover_heavy_done_02.mp3",
+      "speaker": "xiao_man",
+      "seconds": 5.45,
+      "backend": "gemini",
+      "renderKey": "8c1f67c2379aa1f6",
+      "postKey": "d3b6af5db29984d3"
+    },
+    "recover_heavy_start_01": {
+      "file": "recover_heavy_start_01.mp3",
+      "speaker": "master_zhao",
+      "seconds": 3.66,
+      "backend": "gemini",
+      "renderKey": "bb29a9fe7c54b6a5",
+      "postKey": "da9874cabf741a00"
+    },
+    "recover_heavy_start_02": {
+      "file": "recover_heavy_start_02.mp3",
+      "speaker": "master_zhao",
+      "seconds": 3.04,
+      "backend": "gemini",
+      "renderKey": "8ddc6bfac533e87f",
+      "postKey": "2daf4568fc031f33"
+    },
+    "recover_light_done_01": {
+      "file": "recover_light_done_01.mp3",
+      "speaker": "lin_lan",
+      "seconds": 2.28,
+      "backend": "gemini",
+      "renderKey": "08a3f977d998d64f",
+      "postKey": "496ae420069d9bca"
+    },
+    "recover_light_done_02": {
+      "file": "recover_light_done_02.mp3",
+      "speaker": "lin_lan",
+      "seconds": 5.96,
+      "backend": "gemini",
+      "renderKey": "32828e6855a0fc33",
+      "postKey": "8b352fd34c0455b6"
+    },
+    "recover_light_start_01": {
+      "file": "recover_light_start_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 3.43,
+      "backend": "gemini",
+      "renderKey": "46552e1c0cde7037",
+      "postKey": "bd9ea39acac991dd"
+    },
+    "recover_light_start_02": {
+      "file": "recover_light_start_02.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 2.56,
+      "backend": "gemini",
+      "renderKey": "24e75cd979092aec",
+      "postKey": "99225c3815b42d6a"
+    },
+    "ridge_station_done_01": {
+      "file": "ridge_station_done_01.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 2.83,
+      "backend": "gemini",
+      "renderKey": "5ea9f8fe7c2435b8",
+      "postKey": "195c3d68659ab7b8"
+    },
+    "ridge_station_done_02": {
+      "file": "ridge_station_done_02.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 4.62,
+      "backend": "gemini",
+      "renderKey": "e1a8735b543d9ab2",
+      "postKey": "80edb304f136b858"
+    },
+    "ridge_station_start_01": {
+      "file": "ridge_station_start_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 4.38,
+      "backend": "gemini",
+      "renderKey": "809551825f22fd26",
+      "postKey": "6ef7199a87fd7e60"
+    },
+    "ridge_station_start_02": {
+      "file": "ridge_station_start_02.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 5.83,
+      "backend": "gemini",
+      "renderKey": "fe9d16ed141f5a00",
+      "postKey": "b835675b544b27b8"
+    },
+    "ridge_tea_done_01": {
+      "file": "ridge_tea_done_01.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 3.18,
+      "backend": "gemini",
+      "renderKey": "b0a490317e85b416",
+      "postKey": "3289b8c8107338ee"
+    },
+    "ridge_tea_done_02": {
+      "file": "ridge_tea_done_02.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 4.67,
+      "backend": "gemini",
+      "renderKey": "3c42c0b2b12393b1",
+      "postKey": "6643b4d72f5da9ba"
+    },
+    "ridge_tea_start_01": {
+      "file": "ridge_tea_start_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 2.13,
+      "backend": "gemini",
+      "renderKey": "cb0fe450169f776e",
+      "postKey": "920cf7ab76a65667"
+    },
+    "ridge_tea_start_02": {
+      "file": "ridge_tea_start_02.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 1.6,
+      "backend": "gemini",
+      "renderKey": "893ea20c9c9cbbf7",
+      "postKey": "fa6cd230a8a1a1fd"
+    },
+    "seventh_door_done_01": {
+      "file": "seventh_door_done_01.mp3",
+      "speaker": "zhong_bo",
+      "seconds": 3.84,
+      "backend": "gemini",
+      "renderKey": "ed8e4f9ee6842ec4",
+      "postKey": "eff0ffa95492ded5"
+    },
+    "seventh_door_done_02": {
+      "file": "seventh_door_done_02.mp3",
+      "speaker": "zhong_bo",
+      "seconds": 5.3,
+      "backend": "gemini",
+      "renderKey": "519e570f57785d9e",
+      "postKey": "271108d539ade18f"
+    },
+    "seventh_door_start_01": {
+      "file": "seventh_door_start_01.mp3",
+      "speaker": "lin_lan",
+      "seconds": 5.32,
+      "backend": "gemini",
+      "renderKey": "71f1975603ad3840",
+      "postKey": "75c1f3c8bf0d34c5"
+    },
+    "seventh_door_start_02": {
+      "file": "seventh_door_start_02.mp3",
+      "speaker": "lin_lan",
+      "seconds": 3.08,
+      "backend": "gemini",
+      "renderKey": "282749f65f63b7f1",
+      "postKey": "7bb0894200a34dd0"
+    },
+    "shaft_heat_done_01": {
+      "file": "shaft_heat_done_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 2.95,
+      "backend": "gemini",
+      "renderKey": "9fc4b98abc7828d9",
+      "postKey": "6f541adeba19b8c6"
+    },
+    "shaft_heat_done_02": {
+      "file": "shaft_heat_done_02.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 5.25,
+      "backend": "gemini",
+      "renderKey": "5124bf00aa5aba68",
+      "postKey": "73a7faf7bcf07c91"
+    },
+    "shaft_heat_start_01": {
+      "file": "shaft_heat_start_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 8.6,
+      "backend": "gemini",
+      "renderKey": "80e27364ee584711",
+      "postKey": "d90119ba56a117db"
+    },
+    "stranded_core_done_01": {
+      "file": "stranded_core_done_01.mp3",
+      "speaker": "xiao_man",
+      "seconds": 3.95,
+      "backend": "gemini",
+      "renderKey": "3e12c23a868dc065",
+      "postKey": "dd6ddce5b8fbdd10"
+    },
+    "stranded_core_done_02": {
+      "file": "stranded_core_done_02.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 4.68,
+      "backend": "gemini",
+      "renderKey": "e7fb3da96afb20c3",
+      "postKey": "2c29c9c32c70c5ea"
+    },
+    "stranded_core_start_01": {
+      "file": "stranded_core_start_01.mp3",
+      "speaker": "xiao_man",
+      "seconds": 3.43,
+      "backend": "gemini",
+      "renderKey": "3bc8e918abbfd0c1",
+      "postKey": "7eb317afc60fb578"
+    },
+    "stranded_core_start_02": {
+      "file": "stranded_core_start_02.mp3",
+      "speaker": "xiao_man",
+      "seconds": 1.81,
+      "backend": "gemini",
+      "renderKey": "2b118fd61d9fb7d4",
+      "postKey": "12458e73af42a633"
+    },
+    "west_bridge_done_01": {
+      "file": "west_bridge_done_01.mp3",
+      "speaker": "bridge_foreman",
+      "seconds": 2.65,
+      "backend": "gemini",
+      "renderKey": "5432c1c213a7fe0a",
+      "postKey": "5f5955ef2d8784bf"
+    },
+    "west_bridge_done_02": {
+      "file": "west_bridge_done_02.mp3",
+      "speaker": "song_zhiwei",
+      "seconds": 7.33,
+      "backend": "gemini",
+      "renderKey": "95ad0c64c1c75206",
+      "postKey": "f0a8acf5b74b2872"
+    },
+    "west_bridge_start_01": {
+      "file": "west_bridge_start_01.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 3.35,
+      "backend": "gemini",
+      "renderKey": "7b1ecac51910ce75",
+      "postKey": "127bf93d05f26db0"
+    },
+    "west_bridge_start_02": {
+      "file": "west_bridge_start_02.mp3",
+      "speaker": "lao_zhou",
+      "seconds": 3.4,
+      "backend": "gemini",
+      "renderKey": "dafd4ba2dd3962cf",
+      "postKey": "8c24a37ac92676c5"
+    }
+  },
+  "sampleRate": 24000,
+  "format": "mp3"
+}

@@ -71,7 +71,7 @@
     {"type":"key","code":"s","action":"up"},
     {"type":"wait-frames","n":20},
     {"type":"key","code":"4"},
-    {"type":"wait-until","query":"game.mirrorReady","op":"eq","value":true,"timeoutMs":6000,"fatal":true},
+    {"type":"assert","query":"game.gearMode","op":"eq","value":"R","fatal":true},
     {"type":"key","code":"w","action":"down"},
     {"type":"wait-until","query":"game.playerZ","op":"lt","value":-165,"timeoutMs":22000,"fatal":true},
     {"type":"assert","query":"game.speedKmh","op":"lt","value":10,"fatal":true},

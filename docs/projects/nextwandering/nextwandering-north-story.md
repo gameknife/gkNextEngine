@@ -37,7 +37,11 @@ CN171-07 趴窝，车上带着一枚点火芯；南堆场的六轮轻卡 LT-06 �
 ## 3. 数据契约（`contracts.json`）
 
 - **合同**：`chapter`（卡片上方的章节名）、`story`（一段可读的委托正文）、`radio.start` / `radio.done`
-  （`[说话人, 台词]` 列表）。接单时（第一次追踪）播 `start`，完成时播 `done`。
+  （台词列表）。接单时（第一次追踪）播 `start`，完成时播 `done`。
+- **台词**：每句是一个对象，游戏读 `who`（字幕名，旁白省略）、`text`、`if`；`id`、`speaker`、`emotion`、
+  `direction`、`channel`、`say` 给配音用，人物在 [`characters.json`](../../../assets/configs/nextwandering/characters.json)。
+  加新台词必须带 `id` / `speaker` / `emotion`，跑 `python tools/voiceover/vo.py check`，见[对白配音流程](nextwandering-voiceover.md)。
+  旧的 `[说话人, 台词, if]` 数组游戏仍能读，但配音流程会报错。
 - **货物**：每种货物都有 `desc`。`hand: true` 是手提件（必须 `slots` 1、不能是散料），只能送到步行门口。
 - **站点**：`foot: true` 是步行门口，带 `parent`（所属地点）。门口不能当货源，只收手提件，没有加油；车永远不会
   "在"门口的判定圈里（`FHaulWorld::SiteAt` 跳过它们）。

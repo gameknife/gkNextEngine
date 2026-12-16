@@ -16,6 +16,8 @@ namespace NextWandering
     namespace
     {
         constexpr float kAxleX[4] = {3.80f, 1.55f, -1.55f, -3.80f};
+        constexpr float scoutHalfWheelbase = 1.76f;
+        constexpr float scoutMaxSteerDeg = 37.f;
         constexpr float kHalfTrackZ = 1.55f;
 
         float MoveTowards(float current, float target, float maxDelta)
@@ -270,7 +272,7 @@ namespace NextWandering
                                (setup.Scout() ? 0.29f : setup.Light() ? 0.78f : 1.f);
         settings.mass = setup.Tare(cfg.MassKg);
         settings.maxEngineTorque = torqueNm;
-        settings.maxSteerAngleDeg = setup.Scout() ? 37.f : cfg.MaxSteerAngleDeg;
+        settings.maxSteerAngleDeg = setup.Scout() ? scoutMaxSteerDeg : cfg.MaxSteerAngleDeg;
         settings.maxPitchRollDegrees = 180.f;
         settings.centerOfMassOffset = setup.EmptyCenter(cfg.CenterOfMassOffset);
         const float rollScale = setup.Scout() ? 0.36f : setup.Light() ? 0.82f : 1.f;
@@ -328,7 +330,7 @@ namespace NextWandering
                 FNextWheelSettings w{};
                 w.position = {kAxleX[axle], cfg.WheelMountY, side == 0 ? -kHalfTrackZ : kHalfTrackZ};
                 if (setup.Scout())
-                    w.position = {axle == 0 ? 1.76f : -1.76f, cfg.WheelMountY - 0.27f, side == 0 ? -1.04f : 1.04f};
+                    w.position = {axle == 0 ? scoutHalfWheelbase : -scoutHalfWheelbase, cfg.WheelMountY - 0.27f, side == 0 ? -1.04f : 1.04f};
                 w.radius = setup.Scout() ? 0.578f : wheelRadius;
                 w.width = setup.Scout() ? 0.394f : wheelWidth;
                 w.suspensionMin = cfg.SuspensionMin;
@@ -369,7 +371,7 @@ namespace NextWandering
             {
                 const int slot = axle * 2 + side;
                 // Engine vehicle space: +X forward, -Z left, +Z right.
-                const float x = localPositions.size() == 4 ? (axle == 0 ? 1.76f : -1.76f)
+                const float x = localPositions.size() == 4 ? (axle == 0 ? scoutHalfWheelbase : -scoutHalfWheelbase)
                               : kAxleX[localPositions.size() == 6 && axle > 0 ? std::min(axle + 1, 3) : axle];
                 const glm::vec3 expected(x, 0.85f, side == 0 ? -kHalfTrackZ : kHalfTrackZ);
                 float bestDist = std::numeric_limits<float>::max();
@@ -637,6 +639,15 @@ namespace NextWandering
 
         currentSteer_ = StepSteering(currentSteer_, input.Steer, forwardSpeed_, dt,
                                      config_.SteerRate, config_.SteerReturnRate);
+        if (setup_.Scout())
+        {
+            // Bicycle model: a = v^2 * tan(steer) / wheelbase. Keep full lock below ~6 m/s
+            // and leave small steering corrections untouched on the faster approaches.
+            constexpr float lateralAccel = 7.5f;
+            const float angle = std::atan2(lateralAccel * 2.f * scoutHalfWheelbase, forwardSpeed_ * forwardSpeed_);
+            const float limit = angle / glm::radians(scoutMaxSteerDeg);
+            currentSteer_ = std::clamp(currentSteer_, -limit, limit);
+        }
 
         bool effectiveReverse = false;
         const bool hasFuel = infiniteFuel || fuelLiters_ > 0.01f;

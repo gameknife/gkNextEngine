@@ -1,0 +1,244 @@
+{
+  "version": 1,
+  "project": "nextwandering",
+  "language": "zh-CN",
+  "notes": [
+    "人物画像与音色定义，配音流程（tools/voiceover/vo.py）的输入。对白里的 speaker 必须是这里的 id。",
+    "voice.design 交给 Gemini Voice design 生成音色：只写不变的嗓音特征（年龄、性别、音色、口音、基础语态），1-2 句；情绪留给每句台词的 emotion。",
+    "voice.reference 是用定好的音色读出来的参考音频的文本，作为本地模型克隆音色的提示：10-18 秒、角色常态、情绪平稳、不要喊叫，也不要出现剧本里的原句。",
+    "labels 是对白 who 字段允许出现的显示名（字幕上的名字），与 speaker 不必相同，例如宋知微在断电时显示为“西脊观测站”。"
+  ],
+  "characters": [
+    {
+      "id": "narrator",
+      "name": "旁白",
+      "labels": [""],
+      "role": "开场片的纪录片式旁白，不属于故事里的任何人",
+      "gender": "female",
+      "age": "四十岁上下",
+      "profile": "只在开场片出现。用冷静的、讲述历史的口吻交代世界与危机：流浪的第三十七年、N-017 的七成推力、断掉的冰桥和失联的车。",
+      "personality": "克制、沉稳、有分量，不煽情；像在讲一件很多年以后才会被人回顾的事。",
+      "speech": "长句匀速，句间留白，关键数字与地名略加重，不带口音。",
+      "voice": {
+        "brief": "中年女声，音色温润偏低、胸腔共鸣足，标准普通话，纪录片解说的质感，语速偏慢，气息稳。",
+        "design": "A composed Chinese woman in her early forties narrating a documentary in standard Mandarin; a warm, low, resonant voice with steady breath and unhurried, measured pacing.",
+        "gender": "female",
+        "pitch": "low",
+        "reference": {
+          "text": "地表的温度已经降到零下八十度。人们搬进了地下城，只把发动机和守着发动机的人留在上面。每一座发动机旁边，都有一条通往井下的路，和一盏不肯熄灭的灯。",
+          "style": "平静、庄重的纪录片讲述"
+        }
+      }
+    },
+    {
+      "id": "lao_zhou",
+      "name": "老周",
+      "labels": ["老周"],
+      "role": "3号井调度，北区故事开场与收尾的声音",
+      "gender": "male",
+      "age": "五十七岁",
+      "profile": "工程兵出身，和宋知微是同一批上地表的人，知微是他一手带出来的。现在守着 3 号井的调度室，整个北区的车都听他调。暖气冻停时裹着大衣值班，墨水冻住就用铅笔记。嘴上骂林岚莽撞，却一眼就猜得到她的车坏在哪。",
+      "personality": "嘴硬心软、话少、不爱示弱；拍板干脆，关心人从不直说——让人带一壶茶也要加一句“别说是我让你送的”。",
+      "speech": "短句、命令式，句尾常常往下压；偶尔一句冷幽默。动情的时候反而声音更低、更慢。",
+      "voice": {
+        "brief": "年近六十的男声，低沉、略沙哑，胸腔共鸣厚，带一点北方口音；语速中慢，字咬得实，透着常年熬夜的疲惫。",
+        "design": "A gruff Chinese man in his late fifties, a veteran dispatcher and former army engineer, speaking Mandarin with a light northern accent; a low, slightly hoarse chest voice, clipped and dry, with tiredness and hidden warmth underneath.",
+        "gender": "male",
+        "pitch": "low",
+        "reference": {
+          "text": "三号井调度室，收到。车先别动，等风小一点再走。路上的冰我心里有数，你听我的就行。说了多少回了，油要加满，人要回来，这两条比什么都要紧。",
+          "style": "平稳、干脆的调度口吻，略带疲惫"
+        }
+      }
+    },
+    {
+      "id": "lin_lan",
+      "name": "林岚",
+      "labels": ["林岚"],
+      "role": "六轮轻卡 LT-06 司机，3 号井最年轻的司机",
+      "gender": "female",
+      "age": "二十四岁",
+      "profile": "胆大、手快，常背着老周跑私活：每隔几周就偷偷给旧城七号口的钟伯捎茶叶、电池和胰岛素。风暴里为了绕去旧城，车坏在南堆场，裹着两条毯子在驾驶室熬了三天。家属频道一修好，第一个打回家。",
+      "personality": "乐观、嘴贫、讲义气；做错事会先嘴硬再老实坦白；对钟伯有孙女一样的心疼。",
+      "speech": "语速快，爱用感叹，句尾上扬；认真起来会突然压低声音、停顿。",
+      "voice": {
+        "brief": "二十出头的女声，明亮、利落、有点沙（常在风雪里喊话），中高音，标准普通话，带年轻人的冲劲。",
+        "design": "A spirited Chinese woman in her mid twenties, a young truck driver speaking standard Mandarin; a bright, quick, slightly raspy mid-high voice full of energy and cheek.",
+        "gender": "female",
+        "pitch": "medium",
+        "reference": {
+          "text": "这里是六轮车，我刚出堆场，路况还行。雪是大了点，不过我这车皮实着呢。你放心，天黑之前肯定到，到了我再给你回个话。",
+          "style": "轻快、爽朗的日常通话"
+        }
+      }
+    },
+    {
+      "id": "zhong_bo",
+      "name": "钟伯",
+      "labels": ["钟伯"],
+      "role": "旧城七号口值守，原旧城小学校工",
+      "gender": "male",
+      "age": "七十一岁",
+      "profile": "撤离那年是旧城小学的校工，后来自愿留在地表看守七号口，说什么也不肯下井。储藏间的钥匙一直挂在他腰上。耳朵背，每天要打胰岛素。还留着林岚小时候用过的识字课本，惦记着钟楼顶上那盏孩子们看着放学回家的钠灯。",
+      "personality": "温和、固执、念旧；说话客气，不给人添麻烦，梯子“还爬得动”。",
+      "speech": "很慢，字字清楚（当了一辈子校工，习惯对孩子说话），常有停顿和轻轻的气声；耳背所以偶尔声音偏大。",
+      "voice": {
+        "brief": "七十多岁的老年男声，苍老、温和、略带气声和轻微颤音，语速很慢，咬字清楚，普通话里带一点老派的书卷气。",
+        "design": "A gentle Chinese man in his early seventies, a retired school caretaker speaking slow, clear Mandarin; an aged, soft, slightly breathy voice with a faint tremor and old-fashioned courtesy.",
+        "gender": "male",
+        "pitch": "low",
+        "reference": {
+          "text": "门口的雪我早上扫过了，你慢点走，别滑着。东西放这儿就行，我自己能搬。从前呀，一放学，孩子们就从这条街上跑过去，一个比一个跑得快。",
+          "style": "慢、温和，像在跟孩子说话"
+        }
+      }
+    },
+    {
+      "id": "master_zhao",
+      "name": "赵师傅",
+      "labels": ["赵师傅"],
+      "role": "重载运载车 CN171-07 司机",
+      "gender": "male",
+      "age": "四十九岁",
+      "profile": "保障区唯一一台重载运载车的老司机。暴风雪里车在东谷深雪槽趴了窝，带着学徒小满在车里守了两天，暖风机眼看撑不住了。引擎一着就吼着报归队。",
+      "personality": "豪爽、急脾气、天不怕地不怕，对徒弟凶在嘴上、疼在心里。",
+      "speech": "大嗓门，中气足，对讲机里习惯报车号，用“幺、洞、拐”念数字；笑起来很响。",
+      "voice": {
+        "brief": "五十岁左右的男声，洪亮、粗粝、中气十足，北方口音较重，语速偏快，常年在发动机轰鸣里喊话的嗓子。",
+        "design": "A boisterous Chinese heavy-truck driver around fifty, speaking Mandarin with a strong northern accent; a loud, gravelly, full-chested voice used to shouting over engines, quick and hearty.",
+        "gender": "male",
+        "pitch": "low",
+        "reference": {
+          "text": "幺七幺洞拐，满载出发！前头那段坡我熟，挂低速挡一口气就上去了。小满，把保温杯给我递过来，别光顾着看窗外，眼睛盯着仪表。",
+          "style": "洪亮、爽快的老司机口吻"
+        }
+      }
+    },
+    {
+      "id": "xiao_man",
+      "name": "小满",
+      "labels": ["小满"],
+      "role": "CN171-07 的学徒，赵师傅的徒弟",
+      "gender": "male",
+      "age": "十九岁",
+      "profile": "刚跟车不到一年的学徒。CN171-07 趴窝的两天里，他把会在零下四十度结晶失效的点火芯从车上卸下来，裹在自己的大衣里抱着睡。东西送到了第一件事是跟师傅邀功。",
+      "personality": "认真、紧张、容易激动，有点孩子气；挨冻也不叫苦，但会把“千万轻点开啊”喊得很大声。",
+      "speech": "语速快，声音容易拔高，激动时破音；叫“师傅”时带点撒娇。",
+      "voice": {
+        "brief": "十八九岁的少年男声，偏高、清亮、还没完全变沉，语速快，标准普通话，紧张时发颤，高兴时冒着傻气。",
+        "design": "An earnest young adult Chinese man in his early twenties, a truck apprentice speaking standard Mandarin; a bright, clear, slightly higher-pitched male voice that speeds up with energy when excited.",
+        "gender": "male",
+        "pitch": "high",
+        "reference": {
+          "text": "师傅，水温表又往下走了，我去后头看看。毯子我都叠好了，点火芯放在最里面，一点风都透不进去。等回了井下，我想先洗个热水澡。",
+          "style": "认真、有点紧张的年轻学徒"
+        }
+      }
+    },
+    {
+      "id": "song_zhiwei",
+      "name": "宋知微",
+      "labels": ["宋知微", "西脊观测站"],
+      "role": "西脊观测站观测员",
+      "gender": "female",
+      "age": "三十六岁",
+      "profile": "老周带出来的工程兵，和老周是同一批上地表的人。一个人守西脊观测站四十天，测冰川、测发动机尾焰偏角，每天给地下城发报告。断电前最后一条记录是“备用电池剩余百分之三，转入低功耗，等待联络”。电台恢复前只能发出断续的呼叫，字幕上显示为“西脊观测站”。北区故事的交班报告由她来念。",
+      "personality": "理性、精确、克制，习惯用数据说话；孤独藏在平静底下；对老周的苦茶又嫌弃又想念，固执，不肯撤回。",
+      "speech": "播报式的完整句，吐字干净；报数据时平稳，说到私事会轻下来、慢下来。",
+      "voice": {
+        "brief": "三十多岁的女声，清澈、偏低、带一点冷感，标准普通话，像科研播报；平稳克制，底下有长期独处的疲惫。",
+        "design": "A composed Chinese woman in her mid thirties, a lone scientist at a remote observatory speaking precise standard Mandarin; a clear, cool, lower-pitched voice, calm and controlled, with quiet weariness beneath.",
+        "gender": "female",
+        "pitch": "medium",
+        "reference": {
+          "text": "西脊观测站，例行报告。今日气温零下七十三度，风速每秒十八米。冰川舌部后退零点四米，发动机尾焰偏角在正常范围内。设备运行正常，值守人员状态良好。",
+          "style": "平稳、精确的科研播报"
+        }
+      }
+    },
+    {
+      "id": "ulan",
+      "name": "乌兰",
+      "labels": ["乌兰"],
+      "role": "冰湖营地钻探队队长",
+      "gender": "female",
+      "age": "四十一岁",
+      "profile": "带着钻探队想在西南冰湖的湖冰上打一口热泵井给营地供暖。对冰面了如指掌，热水一上来就邀所有路过的司机进营地喝口热的。",
+      "personality": "爽朗、热情、有主意，说话打包票，像大姐一样招呼人。",
+      "speech": "嗓门亮，笑声多，节奏明快；普通话里带一点内蒙古口音的开阔感。",
+      "voice": {
+        "brief": "四十岁左右的女声，开阔、明亮、中气足，略带内蒙古口音的普通话，热情爽快，常带笑意。",
+        "design": "A hearty Chinese woman in her early forties, leader of a drilling crew, speaking Mandarin with a light Inner Mongolian lilt; an open, bright, strong voice that often carries a smile.",
+        "gender": "female",
+        "pitch": "medium",
+        "reference": {
+          "text": "冰湖营地，钻探队乌兰！今天风不大，冰面也稳当，你们放心往这边开。营地里炖着羊肉汤呢，到了先进来暖和暖和，活儿不急这一会儿。",
+          "style": "爽朗、热情的招呼"
+        }
+      }
+    },
+    {
+      "id": "a_song",
+      "name": "阿松",
+      "labels": ["阿松"],
+      "role": "东线巡线工",
+      "gender": "male",
+      "age": "三十一岁",
+      "profile": "东线 E2 电塔被暴风刮倒后，一个人守在倒塔旁边，等一盘电缆和一组新的绝缘子。熟悉台地上的每一条坡，合闸之后顺口提起东北中继天线也坏了。",
+      "personality": "朴实、憨厚、话少，干活踏实，见到人会有点高兴。",
+      "speech": "短句，语速中等，不讲客套；提醒人时很内行。",
+      "voice": {
+        "brief": "三十岁左右的男声，中低音，厚实、朴素，略带南方口音的普通话，语速平稳，憨厚可靠。",
+        "design": "A plain-spoken Chinese line worker in his early thirties speaking Mandarin with a slight southern accent; a warm, sturdy mid-low voice, unhurried and honest.",
+        "gender": "male",
+        "pitch": "medium",
+        "reference": {
+          "text": "东线这一段我走了七年，哪座塔在哪道坡上，闭着眼都找得着。今天先把这两组绝缘子换了，电缆明天再放。风大的时候，人得蹲下来干活。",
+          "style": "平稳、朴实"
+        }
+      }
+    },
+    {
+      "id": "bridge_foreman",
+      "name": "西线工程队队长",
+      "labels": ["西线工程队"],
+      "role": "西线工程队的队长（配角，只有报告台词）",
+      "gender": "male",
+      "age": "四十五岁",
+      "profile": "带队用两段标准钢桁梁在冰蚀沟上架起新桥，合龙后在全区频道报告通车。",
+      "personality": "干练、自豪，报告时一板一眼。",
+      "speech": "工程报告式，干脆、洪亮，不拖尾音。",
+      "voice": {
+        "brief": "四十多岁的男声，中音，嗓门大、干脆，标准普通话，工地报告的口吻。",
+        "design": "A steady Chinese civil engineer in his mid forties speaking standard Mandarin; a strong, clear mid-range male voice, crisp and practical.",
+        "gender": "male",
+        "pitch": "medium",
+        "reference": {
+          "text": "西线工程队报告：一号桁梁吊装到位，螺栓全部紧固完毕，下午开始铺桥面板。现场人员十二名，全部安全。完毕。",
+          "style": "干脆、洪亮的工程报告"
+        }
+      }
+    },
+    {
+      "id": "glacier_tech",
+      "name": "冰川观测站值班员",
+      "labels": ["冰川观测站"],
+      "role": "冰川观测站的值班研究员（配角）",
+      "gender": "male",
+      "age": "三十三岁",
+      "profile": "接手宋知微断电前的冰川测线，拿到仪器和电池后把测线重新拉起来。数据很难看，但总算又看得见了。",
+      "personality": "严谨、疲惫、有点悲观，但守着岗位。",
+      "speech": "平淡的学术口吻，语速中等，叹气多。",
+      "voice": {
+        "brief": "三十出头的男声，中音偏薄，清晰平淡，标准普通话，研究员的口吻，带一点倦意。",
+        "design": "A tired Chinese glaciologist in his early thirties speaking standard Mandarin; a clear, slightly thin mid-range voice, flat and academic, with a weary edge.",
+        "gender": "male",
+        "pitch": "medium",
+        "reference": {
+          "text": "冰川观测站，第三测线数据已回传。舌部前缘本周累计后退两点一米，比上周快了将近一倍。建议东线河谷提高巡查频次。",
+          "style": "平淡、严谨的数据汇报"
+        }
+      }
+    }
+  ]
+}

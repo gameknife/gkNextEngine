@@ -408,6 +408,14 @@ assets/textures/umhlanga_sunrise_1k.hdr
 tools/optional-pak/output/
 tools/brotato3d-pak/output/
 tools/magicalego-pak/output/
+tools/nextwandering-audio-pak/output/
+# NextWandering audio binaries — shipped via assets/paks/nextwandering-audio.pak
+# (`gnb paks fetch nextwandering-audio`) instead of living in git. Keep configs & manifest.json.
+assets/sounds/nextwandering/*.wav
+assets/sounds/nextwandering/*.mp3
+assets/sounds/nextwandering/**/*.wav
+assets/sounds/nextwandering/**/*.mp3
+assets/paks/nextwandering-audio.pak
 # NextDayz SFX are local only: nextdayz_sfx.py or nextdayz_dayz_trial.py; never commit samples.
 assets/sounds/nextdayz/
 

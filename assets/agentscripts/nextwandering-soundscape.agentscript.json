@@ -1,0 +1,51 @@
+{
+  "name": "nextwandering-soundscape",
+  "target": "NextWandering",
+  "tags": ["nextwandering"],
+  "defaults": {
+    "waitFrames": 2,
+    "stepTimeoutMs": 20000
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "waitReady": false,
+  "steps": [
+    { "type": "log", "message": "1. The home page is silent; starting a shift brings up the outdoor air" },
+    { "type": "wait-frames", "n": 18, "readyQuery": "scene.ready" },
+    { "type": "assert", "query": "game.mode", "op": "eq", "value": "menu" },
+    { "type": "assert", "query": "game.soundContext", "op": "eq", "value": "off" },
+    { "type": "assert", "query": "game.ambienceBeds", "op": "eq", "value": 0 },
+    { "type": "key", "code": "RETURN" },
+    { "type": "wait-until", "query": "game.mode", "op": "eq", "value": "drive", "timeoutMs": 120000, "fatal": true },
+    { "type": "wait-frames", "n": 30, "readyQuery": "scene.ready" },
+    { "type": "assert", "query": "game.soundContext", "op": "eq", "value": "field" },
+    { "type": "wait-until", "query": "game.ambienceBeds", "op": "ge", "value": 1, "timeoutMs": 10000, "fatal": true },
+    { "type": "assert", "query": "game.ambienceLevel", "op": "gt", "value": 0.2 },
+    { "type": "log", "message": "The field waits before its first calm track" },
+    { "type": "assert", "query": "game.musicMood", "op": "eq", "value": "" },
+
+    { "type": "log", "message": "2. The pause menu and the garage have their own mix" },
+    { "type": "key", "code": "ESCAPE" },
+    { "type": "assert", "query": "game.soundContext", "op": "eq", "value": "menu" },
+    { "type": "key", "code": "k" },
+    { "type": "assert", "query": "game.workshop", "op": "eq", "value": true, "fatal": true },
+    { "type": "assert", "query": "game.soundContext", "op": "eq", "value": "garage" },
+    { "type": "wait-ms", "ms": 3500 },
+    { "type": "assert", "query": "game.ambienceBeds", "op": "le", "value": 1 },
+
+    { "type": "log", "message": "3. Back on the field the wind returns" },
+    { "type": "key", "code": "ESCAPE" },
+    { "type": "assert", "query": "game.workshop", "op": "eq", "value": false, "fatal": true },
+    { "type": "wait-until", "query": "game.soundContext", "op": "eq", "value": "field", "timeoutMs": 5000, "fatal": true },
+    { "type": "wait-until", "query": "game.ambienceLevel", "op": "gt", "value": 0.2, "timeoutMs": 10000, "fatal": true },
+
+    { "type": "log", "message": "4. Music off is a setting, ambience stays" },
+    { "type": "cvar", "name": "nw.music", "set": false },
+    { "type": "wait-frames", "n": 30 },
+    { "type": "assert", "query": "game.musicMood", "op": "eq", "value": "" },
+    { "type": "assert", "query": "game.stingPlaying", "op": "eq", "value": false },
+    { "type": "assert", "query": "game.ambienceBeds", "op": "ge", "value": 1 }
+  ]
+}

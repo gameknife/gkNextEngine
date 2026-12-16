@@ -129,6 +129,26 @@ namespace Modules::Audio
         return ma_sound_start(sound) == MA_SUCCESS;
     }
 
+    void FMiniaudioBackend::SetSoundVolume(const std::string& soundName, float volume)
+    {
+        const auto sound = soundMaps_.find(soundName);
+        if (sound != soundMaps_.end())
+        {
+            ma_sound_set_volume(sound->second.get(), std::clamp(volume, 0.0f, 1.0f));
+        }
+    }
+
+    float FMiniaudioBackend::GetSoundLength(const std::string& soundName)
+    {
+        ma_sound* sound = GetOrLoadSound(soundName);
+        float length = 0.0f;
+        if (!sound || ma_sound_get_length_in_seconds(sound, &length) != MA_SUCCESS || !std::isfinite(length))
+        {
+            return 0.0f;
+        }
+        return length;
+    }
+
     bool FMiniaudioBackend::SyncSound(const std::string& soundName, float seconds, float volume)
     {
         ma_sound* sound = GetOrLoadSound(soundName);

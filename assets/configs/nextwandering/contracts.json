@@ -10,53 +10,74 @@
       {
         "eye": [-303, 370, 1100], "target": [0, 1120, 700], "drift": [70, 30, 60], "seconds": 8.5,
         "lines": [
-          ["", "流浪的第三十七年。上万座行星发动机日夜燃烧，推着地球往外走。"],
-          ["", "N-017 是其中一座。三天前那场风暴过后，它只剩七成推力。"]
+          { "id": "prologue_01", "speaker": "narrator", "emotion": "沉静、庄重、克制，像纪录片开篇", "direction": "语速偏慢，两个分句之间留白", "channel": "clean",
+            "text": "流浪的第三十七年。上万座行星发动机日夜燃烧，推着地球往外走。" },
+          { "id": "prologue_02", "speaker": "narrator", "emotion": "平静陈述，后半句压低，透出一丝忧虑", "channel": "clean",
+            "text": "N-017 是其中一座。三天前那场风暴过后，它只剩七成推力。", "say": "N零一七是其中一座。三天前那场风暴过后，它只剩七成推力。" }
         ]
       },
       {
         "eye": [-352, -48, 30], "target": [-300, 26, -4], "drift": [-8, 12, -3], "seconds": 7.5,
         "lines": [
-          ["", "风暴压塌了西线冰桥。"],
-          ["", "沟对面的西脊观测站从那天起断了电，再没有回过话。"]
+          { "id": "prologue_03", "speaker": "narrator", "emotion": "低沉、简短、冷静", "channel": "clean",
+            "text": "风暴压塌了西线冰桥。" },
+          { "id": "prologue_04", "speaker": "narrator", "emotion": "低缓、带一点惋惜，尾音放轻", "channel": "clean",
+            "text": "沟对面的西脊观测站从那天起断了电，再没有回过话。" }
         ]
       },
       {
         "eye": [418, -182, 9], "target": [452, -146, 2], "drift": [10, -4, 0], "seconds": 7.5,
         "lines": [
-          ["", "东谷深雪槽里，重载运载车 CN171-07 趴了窝，车上还有一枚点火芯。"],
-          ["", "南堆场的六轮轻卡 LT-06，到现在还没有信号。"]
+          { "id": "prologue_05", "speaker": "narrator", "emotion": "平稳叙述，“点火芯”略加重", "channel": "clean",
+            "text": "东谷深雪槽里，重载运载车 CN171-07 趴了窝，车上还有一枚点火芯。", "say": "东谷深雪槽里，重载运载车CN一七一零七趴了窝，车上还有一枚点火芯。" },
+          { "id": "prologue_06", "speaker": "narrator", "emotion": "平静，话没说完似的悬着", "channel": "clean",
+            "text": "南堆场的六轮轻卡 LT-06，到现在还没有信号。", "say": "南堆场的六轮轻卡LT零六，到现在还没有信号。" }
         ]
       },
       {
         "eye": [148, 262, 24], "target": [208, 338, 8], "drift": [12, 10, -2], "seconds": 7.5,
         "lines": [
-          ["", "下一次全球推力校准在七十二小时以后。"],
-          ["", "在那之前，火石必须送进中继台，N-017 必须回到满负荷。"]
+          { "id": "prologue_07", "speaker": "narrator", "emotion": "郑重、略带紧迫", "channel": "clean",
+            "text": "下一次全球推力校准在七十二小时以后。" },
+          { "id": "prologue_08", "speaker": "narrator", "emotion": "坚定，节奏渐紧，两个“必须”逐个加重", "channel": "clean",
+            "text": "在那之前，火石必须送进中继台，N-017 必须回到满负荷。", "say": "在那之前，火石必须送进中继台，N零一七必须回到满负荷。" }
         ]
       },
       {
         "eye": [-146, -296, 9], "target": [-182, -334, 3], "drift": [-6, 6, -1], "seconds": 8.5,
         "lines": [
-          ["老周", "新来的？我是3号井调度，老周。"],
-          ["老周", "车队就剩一台侦察车能动。先去雪线，把小林找回来。"]
+          { "id": "prologue_09", "speaker": "lao_zhou", "who": "老周", "emotion": "打量新人，粗声但不凶，带着熬夜的疲惫", "direction": "车库门口当面说，前半句是随口一问", "channel": "clean",
+            "text": "新来的？我是3号井调度，老周。", "say": "新来的？我是三号井调度，老周。" },
+          { "id": "prologue_10", "speaker": "lao_zhou", "who": "老周", "emotion": "干脆地下命令，说到“小林”时声音沉下去，透出担心", "channel": "clean",
+            "text": "车队就剩一台侦察车能动。先去雪线，把小林找回来。" }
         ]
       }
     ],
     "finale": [
-      ["宋知微", "这里是西脊观测站，恢复值守后的第一份报告。"],
-      ["宋知微", "N-017 推力百分之百，尾焰偏角正常。", "flint_quota"],
-      ["宋知微", "从这里往下看，中继台的信标在闪。"],
-      ["宋知微", "旧城钟楼有一盏灯亮着。好多年没见过了。", "bell_lamp"],
-      ["宋知微", "冰湖营地也亮了，钻塔上有人在挥手。", "lake_drill"],
-      ["宋知微", "东线的电塔，一座一座亮到了台地上。", "east_power"],
-      ["宋知微", "老周，你的茶还是那么苦。", "ridge_tea"],
-      ["宋知微", "地表很冷。但只要灯还亮着，路就还在。"],
-      ["宋知微", "西脊观测站，报告完毕。"]
+      { "id": "finale_01", "speaker": "song_zhiwei", "who": "宋知微", "emotion": "平稳、职业化的播报，难掩一丝激动", "direction": "对全区频道的正式报告",
+        "text": "这里是西脊观测站，恢复值守后的第一份报告。" },
+      { "id": "finale_02", "speaker": "song_zhiwei", "who": "宋知微", "emotion": "精确、冷静的数据播报，隐隐松了一口气",
+        "text": "N-017 推力百分之百，尾焰偏角正常。", "say": "N零一七推力百分之百，尾焰偏角正常。", "if": "flint_quota" },
+      { "id": "finale_03", "speaker": "song_zhiwei", "who": "宋知微", "emotion": "语气放软，从报告转为描述眼前的景象",
+        "text": "从这里往下看，中继台的信标在闪。" },
+      { "id": "finale_04", "speaker": "song_zhiwei", "who": "宋知微", "emotion": "轻声、怀念，带一点惊讶",
+        "text": "旧城钟楼有一盏灯亮着。好多年没见过了。", "if": "bell_lamp" },
+      { "id": "finale_05", "speaker": "song_zhiwei", "who": "宋知微", "emotion": "含着笑意，轻快",
+        "text": "冰湖营地也亮了，钻塔上有人在挥手。", "if": "lake_drill" },
+      { "id": "finale_06", "speaker": "song_zhiwei", "who": "宋知微", "emotion": "慢慢数着，欣慰",
+        "text": "东线的电塔，一座一座亮到了台地上。", "if": "east_power" },
+      { "id": "finale_07", "speaker": "song_zhiwei", "who": "宋知微", "emotion": "嗔怪里带笑，压低声音的一句私话",
+        "text": "老周，你的茶还是那么苦。", "if": "ridge_tea" },
+      { "id": "finale_08", "speaker": "song_zhiwei", "who": "宋知微", "emotion": "沉静、深情、坚定，全段情绪的最高点但不煽情", "direction": "放慢，前后句之间停顿",
+        "text": "地表很冷。但只要灯还亮着，路就还在。" },
+      { "id": "finale_09", "speaker": "song_zhiwei", "who": "宋知微", "emotion": "恢复职业口吻，收尾干净",
+        "text": "西脊观测站，报告完毕。" }
     ],
     "epilogue": [
-      ["老周", "北区所有合同完成。"],
-      ["老周", "回来吧，新来的。调度室的暖气管够，茶也管够。"]
+      { "id": "epilogue_01", "speaker": "lao_zhou", "who": "老周", "emotion": "平稳宣布，压着情绪",
+        "text": "北区所有合同完成。" },
+      { "id": "epilogue_02", "speaker": "lao_zhou", "who": "老周", "emotion": "难得的温和，带笑意，像长辈招呼晚归的孩子",
+        "text": "回来吧，新来的。调度室的暖气管够，茶也管够。" }
     ]
   },
   "expedition": {
@@ -83,12 +104,16 @@
         "reward": "定位轻卡故障",
         "radio": {
           "start": [
-            ["老周", "检测仪已经装在你的侦察箱里了。"],
-            ["老周", "小林那辆车的应答器还在响，就是太弱。往堆场东南开，靠近了检测仪会叫。"]
+            { "id": "patrol_start_01", "speaker": "lao_zhou", "who": "老周", "emotion": "交代任务，平稳",
+              "text": "检测仪已经装在你的侦察箱里了。" },
+            { "id": "patrol_start_02", "speaker": "lao_zhou", "who": "老周", "emotion": "焦虑压在平静底下，语速略快",
+              "text": "小林那辆车的应答器还在响，就是太弱。往堆场东南开，靠近了检测仪会叫。" }
           ],
           "done": [
-            ["林岚", "……有人吗？这里是 LT-06！我还活着，就是冻得没知觉了。"],
-            ["林岚", "传动轴断了。我知道，老周又要骂我。"]
+            { "id": "patrol_done_01", "speaker": "lin_lan", "who": "林岚", "emotion": "先试探，发现有人后激动大喊；冻得发抖还在逞强",
+              "text": "……有人吗？这里是 LT-06！我还活着，就是冻得没知觉了。", "say": "……有人吗？这里是LT零六！我还活着，就是冻得没知觉了。" },
+            { "id": "patrol_done_02", "speaker": "lin_lan", "who": "林岚", "emotion": "泄气又带点俏皮的自嘲",
+              "text": "传动轴断了。我知道，老周又要骂我。" }
           ]
         },
         "tasks": [ { "cargo": "survey", "count": 1, "from": "garage", "to": "breakdown" } ]
@@ -103,12 +128,16 @@
         "requires": ["patrol"],
         "radio": {
           "start": [
-            ["老周", "维修件在站里，回来拿，再给她送过去。"],
-            ["老周", "顺便告诉她，回来写检查。"]
+            { "id": "recover_light_start_01", "speaker": "lao_zhou", "who": "老周", "emotion": "平稳地安排，透出放心",
+              "text": "维修件在站里，回来拿，再给她送过去。" },
+            { "id": "recover_light_start_02", "speaker": "lao_zhou", "who": "老周", "emotion": "板着脸说，其实带笑",
+              "text": "顺便告诉她，回来写检查。" }
           ],
           "done": [
-            ["林岚", "LT-06 归队！谢了，新来的。"],
-            ["林岚", "……有件事我得跟你坦白。旧城那边，还有一个人。"]
+            { "id": "recover_light_done_01", "speaker": "lin_lan", "who": "林岚", "emotion": "精神十足、爽快",
+              "text": "LT-06 归队！谢了，新来的。", "say": "LT零六归队！谢了，新来的。" },
+            { "id": "recover_light_done_02", "speaker": "lin_lan", "who": "林岚", "emotion": "突然压低声音，犹豫而郑重",
+              "text": "……有件事我得跟你坦白。旧城那边，还有一个人。" }
           ]
         },
         "tasks": [ { "cargo": "spares", "count": 1, "from": "garage", "to": "breakdown" } ]
@@ -123,12 +152,16 @@
         "requires": ["first_flint"],
         "radio": {
           "start": [
-            ["赵师傅", "CN171-07 呼叫 3号井！总算有人了。"],
-            ["赵师傅", "大修件带上，我们的暖风机快撑不住了。"]
+            { "id": "recover_heavy_start_01", "speaker": "master_zhao", "who": "赵师傅", "emotion": "洪亮急切，激动，冻得嗓子发哑",
+              "text": "CN171-07 呼叫 3号井！总算有人了。", "say": "CN幺七幺洞拐呼叫三号井！总算有人了。" },
+            { "id": "recover_heavy_start_02", "speaker": "master_zhao", "who": "赵师傅", "emotion": "急，但带着老司机的镇定",
+              "text": "大修件带上，我们的暖风机快撑不住了。" }
           ],
           "done": [
-            ["赵师傅", "引擎着了！CN171-07 归队。"],
-            ["小满", "师傅，点火芯我一直揣在怀里，没冻坏！"]
+            { "id": "recover_heavy_done_01", "speaker": "master_zhao", "who": "赵师傅", "emotion": "豪迈地吼，带着大笑",
+              "text": "引擎着了！CN171-07 归队。", "say": "引擎着了！CN幺七幺洞拐归队。" },
+            { "id": "recover_heavy_done_02", "speaker": "xiao_man", "who": "小满", "emotion": "骄傲地邀功，带哭腔的笑",
+              "text": "师傅，点火芯我一直揣在怀里，没冻坏！" }
           ]
         },
         "tasks": [ { "cargo": "rebuild", "count": 1, "from": "garage", "to": "stranded" } ]
@@ -208,12 +241,16 @@
       "expedition": { "requires": ["recover_light"], "brief": "按 M 接管 LT-06，去装车站装火石，送往中继台。" },
       "radio": {
         "start": [
-          ["老周", "小林的车能动了，用她那台去装火石。"],
-          ["老周", "装车站在南边，中继台在北边。路上冰多，慢点开。"]
+          { "id": "first_flint_start_01", "speaker": "lao_zhou", "who": "老周", "emotion": "务实地安排，语速平稳",
+            "text": "小林的车能动了，用她那台去装火石。" },
+          { "id": "first_flint_start_02", "speaker": "lao_zhou", "who": "老周", "emotion": "交代路线，最后一句叮嘱放缓",
+            "text": "装车站在南边，中继台在北边。路上冰多，慢点开。" }
         ],
         "done": [
-          ["老周", "中继台信标亮了。进料井开始进料。"],
-          ["西脊观测站", "……这里是西脊……能听到吗……信标……我看到……"]
+          { "id": "first_flint_done_01", "speaker": "lao_zhou", "who": "老周", "emotion": "松一口气但仍克制，报告式",
+            "text": "中继台信标亮了。进料井开始进料。" },
+          { "id": "first_flint_done_02", "speaker": "song_zhiwei", "who": "西脊观测站", "emotion": "虚弱、急切、断断续续，努力压住激动", "direction": "信号极差，句子被杂音切断，每个省略号处停顿", "channel": "radio_weak",
+            "text": "……这里是西脊……能听到吗……信标……我看到……" }
         ]
       },
       "tasks": [ { "cargo": "flint_bulk", "count": 1, "from": "loader", "to": "relay3" } ]
@@ -227,10 +264,15 @@
       "story": "东线的 E2 电塔被暴风刮倒，沿线的泵站和信号灯全停了。巡线工阿松守在倒塔旁边，等一盘电缆和一组新的绝缘子。",
       "reward": "E2电塔立起，东线恢复供电",
       "radio": {
-        "start": [ ["阿松", "E2 塔这边就我一个人，你来了正好搭把手。"] ],
+        "start": [
+          { "id": "east_power_start_01", "speaker": "a_song", "who": "阿松", "emotion": "朴实憨厚，见到人有点高兴",
+            "text": "E2 塔这边就我一个人，你来了正好搭把手。", "say": "E二塔这边就我一个人，你来了正好搭把手。" }
+        ],
         "done": [
-          ["阿松", "合闸！东线来电了。"],
-          ["阿松", "对了，东北台地的中继天线也是这场风刮坏的。"]
+          { "id": "east_power_done_01", "speaker": "a_song", "who": "阿松", "emotion": "用力喊出“合闸”，随后是欣喜", "direction": "在电塔下喊，风很大",
+            "text": "合闸！东线来电了。" },
+          { "id": "east_power_done_02", "speaker": "a_song", "who": "阿松", "emotion": "想起来顺口一提，语气放平",
+            "text": "对了，东北台地的中继天线也是这场风刮坏的。" }
         ]
       },
       "tasks": [
@@ -248,12 +290,16 @@
       "reward": "新钢桥通车，西线不必再下沟",
       "radio": {
         "start": [
-          ["老周", "井架等得起，西脊等不起。"],
-          ["老周", "桥没通之前，别冒险从沟底开过去。"]
+          { "id": "west_bridge_start_01", "speaker": "lao_zhou", "who": "老周", "emotion": "斩钉截铁、低沉，拍板的语气",
+            "text": "井架等得起，西脊等不起。" },
+          { "id": "west_bridge_start_02", "speaker": "lao_zhou", "who": "老周", "emotion": "严肃叮嘱，不容商量",
+            "text": "桥没通之前，别冒险从沟底开过去。" }
         ],
         "done": [
-          ["西线工程队", "新钢桥合龙，可以通车。"],
-          ["西脊观测站", "……桥……我看见你们的车灯了……"]
+          { "id": "west_bridge_done_01", "speaker": "bridge_foreman", "who": "西线工程队", "emotion": "洪亮、干脆的工程报告，带着自豪",
+            "text": "新钢桥合龙，可以通车。" },
+          { "id": "west_bridge_done_02", "speaker": "song_zhiwei", "who": "西脊观测站", "emotion": "虚弱，但声音里有了光，接近哽咽", "direction": "信号断续", "channel": "radio_weak",
+            "text": "……桥……我看见你们的车灯了……" }
         ]
       },
       "tasks": [ { "cargo": "girder", "count": 2, "from": "warehouse", "to": "bridge_w" } ]
@@ -267,10 +313,15 @@
       "story": "地表站的供暖管冻裂了，调度室降到了零下二十度，老周裹着大衣值班，记录本上的墨水都冻住了。从仓库运两段保温管回站。",
       "reward": "地表站供暖恢复",
       "radio": {
-        "start": [ ["老周", "我这边没事。就是墨水冻住了，记录只能拿铅笔写。"] ],
+        "start": [
+          { "id": "shaft_heat_start_01", "speaker": "lao_zhou", "who": "老周", "emotion": "嘴硬、故作轻松，冻得牙关发紧", "direction": "强装若无其事",
+            "text": "我这边没事。就是墨水冻住了，记录只能拿铅笔写。" }
+        ],
         "done": [
-          ["老周", "暖气回来了。"],
-          ["老周", "……好吧，我承认，刚才那句是逞强。"]
+          { "id": "shaft_heat_done_01", "speaker": "lao_zhou", "who": "老周", "emotion": "长舒一口气，声音松下来",
+            "text": "暖气回来了。" },
+          { "id": "shaft_heat_done_02", "speaker": "lao_zhou", "who": "老周", "emotion": "不好意思地自嘲，带点笑",
+            "text": "……好吧，我承认，刚才那句是逞强。" }
         ]
       },
       "tasks": [ { "cargo": "pipe", "count": 2, "from": "warehouse", "to": "garage" } ]
@@ -286,12 +337,16 @@
       "requires": ["first_flint"],
       "radio": {
         "start": [
-          ["小满", "点火芯就在车旁边，我拿毯子包好了。"],
-          ["小满", "千万轻点开啊！"]
+          { "id": "stranded_core_start_01", "speaker": "xiao_man", "who": "小满", "emotion": "年轻、认真，有点紧张",
+            "text": "点火芯就在车旁边，我拿毯子包好了。" },
+          { "id": "stranded_core_start_02", "speaker": "xiao_man", "who": "小满", "emotion": "着急地喊，声音拔高",
+            "text": "千万轻点开啊！" }
         ],
         "done": [
-          ["小满", "送到了？送到了！"],
-          ["老周", "信标再次加强。小满，回来请你吃罐头。"]
+          { "id": "stranded_core_done_01", "speaker": "xiao_man", "who": "小满", "emotion": "先不敢相信，随后狂喜",
+            "text": "送到了？送到了！" },
+          { "id": "stranded_core_done_02", "speaker": "lao_zhou", "who": "老周", "emotion": "先报告，后半句带笑，像哄孩子",
+            "text": "信标再次加强。小满，回来请你吃罐头。" }
         ]
       },
       "tasks": [ { "cargo": "flint_core", "count": 1, "from": "stranded", "to": "relay3" } ]
@@ -307,12 +362,16 @@
       "requires": ["west_bridge"],
       "radio": {
         "start": [
-          ["老周", "知微是我带出来的。把电池送上去。"],
-          ["老周", "……能把她劝回来最好。她不会肯的。"]
+          { "id": "ridge_station_start_01", "speaker": "lao_zhou", "who": "老周", "emotion": "低沉、慢，骄傲里藏着担心",
+            "text": "知微是我带出来的。把电池送上去。" },
+          { "id": "ridge_station_start_02", "speaker": "lao_zhou", "who": "老周", "emotion": "无奈、苦笑，太了解她的固执",
+            "text": "……能把她劝回来最好。她不会肯的。" }
         ],
         "done": [
-          ["宋知微", "西脊观测站恢复值守。谢谢。"],
-          ["宋知微", "四十天了，我还以为再也见不到人了。"]
+          { "id": "ridge_station_done_01", "speaker": "song_zhiwei", "who": "宋知微", "emotion": "克制的职业口吻，“谢谢”轻而真",
+            "text": "西脊观测站恢复值守。谢谢。" },
+          { "id": "ridge_station_done_02", "speaker": "song_zhiwei", "who": "宋知微", "emotion": "疲惫、轻声，压着哽咽，终于松下来",
+            "text": "四十天了，我还以为再也见不到人了。" }
         ]
       },
       "tasks": [
@@ -330,10 +389,15 @@
       "reward": "N-017 火石配额完成",
       "requires": ["first_flint"],
       "radio": {
-        "start": [ ["老周", "最后两车。装满，送到中继台。"] ],
+        "start": [
+          { "id": "flint_quota_start_01", "speaker": "lao_zhou", "who": "老周", "emotion": "干脆、坚定，最后冲刺",
+            "text": "最后两车。装满，送到中继台。" }
+        ],
         "done": [
-          ["老周", "N-017 推力恢复到百分之百。"],
-          ["老周", "听见了吗？脚底下在响。那是发动机。"]
+          { "id": "flint_quota_done_01", "speaker": "lao_zhou", "who": "老周", "emotion": "郑重宣布，声音微微发颤",
+            "text": "N-017 推力恢复到百分之百。", "say": "N零一七推力恢复到百分之百。" },
+          { "id": "flint_quota_done_02", "speaker": "lao_zhou", "who": "老周", "emotion": "压低声音、近乎耳语，动情而骄傲",
+            "text": "听见了吗？脚底下在响。那是发动机。" }
         ]
       },
       "tasks": [ { "cargo": "flint_bulk", "count": 2, "from": "loader", "to": "relay3" } ]
@@ -348,10 +412,15 @@
       "reward": "地表站给养储备补足",
       "radio": {
         "start": [
-          ["老周", "旧城那边说，给养能匀两箱出来。"],
-          ["老周", "钟伯开的口。你们这些年轻人，背着我干了不少事啊。"]
+          { "id": "oldtown_supply_start_01", "speaker": "lao_zhou", "who": "老周", "emotion": "平常地转达",
+            "text": "旧城那边说，给养能匀两箱出来。" },
+          { "id": "oldtown_supply_start_02", "speaker": "lao_zhou", "who": "老周", "emotion": "假装数落，其实心里明白，带着笑意",
+            "text": "钟伯开的口。你们这些年轻人，背着我干了不少事啊。" }
         ],
-        "done": [ ["老周", "给养入库。替我谢谢钟伯——算了，下次我自己去。"] ]
+        "done": [
+          { "id": "oldtown_supply_done_01", "speaker": "lao_zhou", "who": "老周", "emotion": "先说公事，后半句改口，别扭又真诚",
+            "text": "给养入库。替我谢谢钟伯——算了，下次我自己去。" }
+        ]
       },
       "tasks": [ { "cargo": "supply", "count": 2, "from": "oldtown", "to": "garage" } ]
     },
@@ -365,12 +434,16 @@
       "reward": "钻机开钻、热泵供暖，营地开放加油",
       "radio": {
         "start": [
-          ["乌兰", "钻杆在旧城，钟伯会给你们开门。"],
-          ["乌兰", "湖面冰层四米厚，放心开——别在冰上急刹就行。"]
+          { "id": "lake_drill_start_01", "speaker": "ulan", "who": "乌兰", "emotion": "爽朗、热络",
+            "text": "钻杆在旧城，钟伯会给你们开门。" },
+          { "id": "lake_drill_start_02", "speaker": "ulan", "who": "乌兰", "emotion": "自信地打包票，后半句笑着叮嘱",
+            "text": "湖面冰层四米厚，放心开——别在冰上急刹就行。" }
         ],
         "done": [
-          ["乌兰", "钻头下去了！三百米，热水上来了。"],
-          ["乌兰", "营地加油桩开了，路过进来喝口热的。"]
+          { "id": "lake_drill_done_01", "speaker": "ulan", "who": "乌兰", "emotion": "兴奋地喊，越说越高",
+            "text": "钻头下去了！三百米，热水上来了。" },
+          { "id": "lake_drill_done_02", "speaker": "ulan", "who": "乌兰", "emotion": "热情招呼，像在家门口迎客",
+            "text": "营地加油桩开了，路过进来喝口热的。" }
         ]
       },
       "tasks": [ { "cargo": "drill_pipe", "count": 2, "from": "oldtown", "to": "lake_camp" } ]
@@ -385,8 +458,14 @@
       "reward": "冰川监测上线，观测站开放加油",
       "requires": ["first_flint"],
       "radio": {
-        "start": [ ["老周", "知微留下的数据不太好看。仪器箱别磕，一台仪器就是一条测线。"] ],
-        "done": [ ["冰川观测站", "测线恢复。数据很难看，但至少我们看得见了。"] ]
+        "start": [
+          { "id": "glacier_watch_start_01", "speaker": "lao_zhou", "who": "老周", "emotion": "沉重、担忧，叮嘱时加重语气",
+            "text": "知微留下的数据不太好看。仪器箱别磕，一台仪器就是一条测线。" }
+        ],
+        "done": [
+          { "id": "glacier_watch_done_01", "speaker": "glacier_tech", "who": "冰川观测站", "emotion": "疲惫的研究员口吻，苦涩里有一点释然",
+            "text": "测线恢复。数据很难看，但至少我们看得见了。" }
+        ]
       },
       "tasks": [
         { "cargo": "survey_kit", "count": 1, "from": "warehouse", "to": "glacier_st" },
@@ -403,10 +482,15 @@
       "reward": "中继塔亮灯，基座通讯恢复双链路",
       "requires": ["east_power"],
       "radio": {
-        "start": [ ["阿松", "中继塔在台地上，坡陡，挂低速挡。"] ],
+        "start": [
+          { "id": "ne_relay_start_01", "speaker": "a_song", "who": "阿松", "emotion": "简短、内行地提醒",
+            "text": "中继塔在台地上，坡陡，挂低速挡。" }
+        ],
         "done": [
-          ["老周", "家属频道恢复。"],
-          ["林岚", "妈？是我……我很好，真的。"]
+          { "id": "ne_relay_done_01", "speaker": "lao_zhou", "who": "老周", "emotion": "平静宣布，压着情绪",
+            "text": "家属频道恢复。" },
+          { "id": "ne_relay_done_02", "speaker": "lin_lan", "who": "林岚", "emotion": "哽咽、强装轻松，声音发抖", "direction": "家属频道里第一个打回家，说“真的”时快要哭出来",
+            "text": "妈？是我……我很好，真的。" }
         ]
       },
       "tasks": [
@@ -425,12 +509,16 @@
       "expedition": { "requires": ["recover_light"] },
       "radio": {
         "start": [
-          ["林岚", "包裹在站里，写着钟伯的那个。还有一箱胰岛素，他每天都得打。"],
-          ["林岚", "到了门口多敲几下，他耳朵背。"]
+          { "id": "seventh_door_start_01", "speaker": "lin_lan", "who": "林岚", "emotion": "认真托付，有点急",
+            "text": "包裹在站里，写着钟伯的那个。还有一箱胰岛素，他每天都得打。" },
+          { "id": "seventh_door_start_02", "speaker": "lin_lan", "who": "林岚", "emotion": "语气软下来，带着心疼的笑",
+            "text": "到了门口多敲几下，他耳朵背。" }
         ],
         "done": [
-          ["钟伯", "……是小林让你来的？"],
-          ["钟伯", "替我谢谢她。告诉她，课本我还留着。"]
+          { "id": "seventh_door_done_01", "speaker": "zhong_bo", "who": "钟伯", "emotion": "耳背的老人迟疑地问，先警惕，随后转为惊喜", "direction": "隔着门当面说", "channel": "clean",
+            "text": "……是小林让你来的？" },
+          { "id": "seventh_door_done_02", "speaker": "zhong_bo", "who": "钟伯", "emotion": "慢、温和、感动，“课本”处轻轻加重", "channel": "clean",
+            "text": "替我谢谢她。告诉她，课本我还留着。" }
         ]
       },
       "tasks": [
@@ -450,12 +538,16 @@
       "expedition": { "requires": [] },
       "radio": {
         "start": [
-          ["钟伯", "灯泡在工业区仓库，镇流器也要。"],
-          ["钟伯", "送到钟楼西门就行，梯子我还爬得动。"]
+          { "id": "bell_lamp_start_01", "speaker": "zhong_bo", "who": "钟伯", "emotion": "认真叮嘱，慢条斯理，老校工的仔细",
+            "text": "灯泡在工业区仓库，镇流器也要。" },
+          { "id": "bell_lamp_start_02", "speaker": "zhong_bo", "who": "钟伯", "emotion": "不服老，笑呵呵的",
+            "text": "送到钟楼西门就行，梯子我还爬得动。" }
         ],
         "done": [
-          ["钟伯", "亮了。"],
-          ["林岚", "我在堆场都看见了！钟伯那盏灯！"]
+          { "id": "bell_lamp_done_01", "speaker": "zhong_bo", "who": "钟伯", "emotion": "轻声、哽住，几乎是自言自语", "direction": "仰头看着灯，只有两个字", "channel": "clean",
+            "text": "亮了。" },
+          { "id": "bell_lamp_done_02", "speaker": "lin_lan", "who": "林岚", "emotion": "激动地大喊",
+            "text": "我在堆场都看见了！钟伯那盏灯！" }
         ]
       },
       "tasks": [ { "cargo": "lamp", "count": 1, "from": "warehouse", "to": "door_bell" } ]
@@ -472,12 +564,16 @@
       "expedition": { "requires": [] },
       "radio": {
         "start": [
-          ["老周", "保温壶在调度室门口。"],
-          ["老周", "别说是我让你送的。"]
+          { "id": "ridge_tea_start_01", "speaker": "lao_zhou", "who": "老周", "emotion": "故作随意，不看人",
+            "text": "保温壶在调度室门口。" },
+          { "id": "ridge_tea_start_02", "speaker": "lao_zhou", "who": "老周", "emotion": "压低声音，别扭，嘴硬心软",
+            "text": "别说是我让你送的。" }
         ],
         "done": [
-          ["宋知微", "老周的茶？还是那么苦。"],
-          ["宋知微", "告诉他……算了，我自己跟他说。"]
+          { "id": "ridge_tea_done_01", "speaker": "song_zhiwei", "who": "宋知微", "emotion": "先惊讶，随即笑出来，眼眶发热", "direction": "在气闸门口当面接过保温壶", "channel": "clean",
+            "text": "老周的茶？还是那么苦。" },
+          { "id": "ridge_tea_done_02", "speaker": "song_zhiwei", "who": "宋知微", "emotion": "欲言又止，最后释然地笑", "channel": "clean",
+            "text": "告诉他……算了，我自己跟他说。" }
         ]
       },
       "tasks": [ { "cargo": "thermos", "count": 1, "from": "garage", "to": "door_ridge" } ]

@@ -14,6 +14,7 @@
 #include "Application/Game/NextWandering/World/GroundFinish.hpp"
 #include "Application/Game/NextWandering/World/HaulBook.hpp"
 #include "Application/Game/NextWandering/World/ShiftStore.hpp"
+#include "Application/Game/NextWandering/World/Soundscape.hpp"
 #include <fstream>
 #include "Application/Game/NextWandering/World/SceneMotion.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
@@ -36,6 +37,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -2121,6 +2123,23 @@ TEST_CASE("Shift store protects incompatible saves and preserves separate work a
         REQUIRE(fs::remove(root / "shift.tmp"));
         CHECK(store.Commit("surface", north));
     }
+    SECTION("Reset clears saved files and allows a fresh session")
+    {
+        REQUIRE(fs::exists(file));
+        REQUIRE(fs::exists(backup));
+        REQUIRE(store.Reset());
+        CHECK(store.Status == Status::Empty);
+        CHECK(store.Find("surface") == nullptr);
+        CHECK(store.Find("antarctic") == nullptr);
+        CHECK_FALSE(fs::exists(file));
+        CHECK_FALSE(fs::exists(backup));
+        FShiftStore reopened;
+        reopened.Open(root);
+        CHECK(reopened.Status == Status::Empty);
+        REQUIRE(store.Commit("surface", north));
+        CHECK(store.Status == Status::Ready);
+        CHECK(store.LastTake() == "surface");
+    }
 }
 
 TEST_CASE("N-017 scout patrol recovers two disabled rigs and persists field support", "[Unit][NextWandering]")
@@ -2438,4 +2457,277 @@ TEST_CASE("Soft ground retains local rut depth and hard surfaces cannot be excav
     CHECK(rig.maxPitchRollDegrees == 180.f);
     CHECK(FNextVehicleSettings{}.maxPitchRollDegrees == 85.f);
     CHECK(rig.centerOfMassOffset.y > 0.f);
+}
+
+namespace
+{
+    // Plays nothing: tracks what the soundscape asked for, and lets one-pass sounds run out.
+    struct FFakeSoundOut final : NextWandering::ISoundOut
+    {
+        std::set<std::string> Files;
+        std::map<std::string, float> Lengths;
+        std::map<std::string, float> Left; // seconds left of a one-pass sound; < 0 loops
+        std::map<std::string, float> Volumes;
+        std::vector<std::string> Plays;
+
+        bool Exists(const std::string& path) override { return Files.contains(path); }
+        float Length(const std::string& path) override
+        {
+            const auto it = Lengths.find(path);
+            return it != Lengths.end() ? it->second : 60.0f;
+        }
+        bool Playing(const std::string& path) override { return Left.contains(path); }
+        void Loop(const std::string& path, float volume) override
+        {
+            Left[path] = -1.0f;
+            Volumes[path] = volume;
+        }
+        void Play(const std::string& path, float volume, float offset) override
+        {
+            Left[path] = Length(path) - offset;
+            Volumes[path] = volume;
+            Plays.push_back(path);
+        }
+        void Volume(const std::string& path, float volume) override { Volumes[path] = volume; }
+        void Stop(const std::string& path) override { Left.erase(path); }
+        int PlayCount(const std::string& path) const
+        {
+            return static_cast<int>(std::count(Plays.begin(), Plays.end(), path));
+        }
+    };
+
+    void RunSoundscape(NextWandering::FSoundscape& scape, FFakeSoundOut& out,
+                       const NextWandering::FSoundscapeInput& in, float seconds)
+    {
+        for (float t = 0.0f; t < seconds - 1.0e-4f; t += 0.1f)
+        {
+            scape.Update(0.1f, in, out);
+            for (auto it = out.Left.begin(); it != out.Left.end();)
+            {
+                if (it->second >= 0.0f && (it->second -= 0.1f) <= 0.0f) it = out.Left.erase(it);
+                else ++it;
+            }
+        }
+    }
+
+    NextWandering::FSoundscapeConfig TestSoundscape()
+    {
+        using namespace NextWandering;
+        FSoundscapeConfig c;
+        c.LocalRoot = "L";
+        c.AssetRoot = "A";
+        c.Beds = {{"wind", "amb/wind.wav", 0.5f, EAmbienceDrive::Outdoor},
+                  {"garage", "amb/garage.wav", 0.6f, EAmbienceDrive::Garage}};
+        c.Tracks = {{"calm_a", "m/calm_a.mp3"}, {"calm_b", "m/calm_b.mp3"}, {"story", "m/story.mp3"},
+                    {"finale", "m/finale.mp3"}, {"garage", "m/garage.mp3"}};
+        c.Moods = {{"calm", {"calm_a", "calm_b"}, 1, 2.0f},
+                   {"garage", {"garage"}, 2, 1.0f, true},
+                   {"story", {"story"}, 3, 2.0f},
+                   {"finale", {"finale"}, 5, 2.0f}};
+        c.Stings = {{"contract", "m/sting.mp3", 0.8f, 2}, {"intro", "m/intro.mp3", 0.7f, 1}};
+        c.Cues = {{"mainContract", {"contract", ""}}, {"done:x", {"", "story", 5.0f}},
+                  {"finale", {"", "finale", 0.0f}}, {"shiftStart", {"intro", "", 0.0f, true}}};
+        c.FirstGap = {10.0f, 10.0f};
+        c.Gap = {50.0f, 50.0f};
+        c.ReturnGap = {20.0f, 20.0f};
+        return c;
+    }
+}
+
+TEST_CASE("NextWandering soundscape config names real moods, stings and contracts", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    Utilities::Package::FPackageFileSystem pakSys(Utilities::Package::EPM_OsFile);
+    std::vector<uint8_t> bytes;
+    REQUIRE(pakSys.LoadFile("assets/configs/nextwandering/soundscape.json", bytes));
+    FSoundscapeConfig config;
+    std::string error;
+    const bool parsed = FSoundscapeConfig::Parse(std::string(bytes.begin(), bytes.end()), config, error);
+    INFO(error);
+    REQUIRE(parsed);
+    REQUIRE(config.FindMood(config.CalmMood));
+    CHECK(config.FindMood(config.CalmMood)->Tracks.size() >= 5);
+    CHECK(config.FindMood("finale")->Priority > config.FindMood("story")->Priority);
+    CHECK(config.FindMood("story")->Priority > config.FindMood(config.GarageMood)->Priority);
+    // The north sample hears only originals: the base wind beds must ship.
+    for (const char* bed : {"amb/wind_open.wav", "amb/wind_strong.wav"})
+    {
+        CHECK(std::any_of(config.Beds.begin(), config.Beds.end(), [&](const auto& b) { return b.File == bed; }));
+        CHECK(pakSys.LoadFile(config.AssetRoot + "/" + bed, bytes));
+    }
+
+    // Story cues are keyed by contract id: a renamed contract would silently lose its music.
+    std::set<std::string> ids;
+    for (const char* file : {"assets/configs/nextwandering/contracts.json", "assets/configs/nextwandering/contracts_antarctic.json"})
+    {
+        REQUIRE(pakSys.LoadFile(file, bytes));
+        const auto root = nlohmann::json::parse(bytes.begin(), bytes.end());
+        for (const auto& c : root.value("contracts", nlohmann::json::array())) ids.insert(c.at("id").get<std::string>());
+        if (root.contains("expedition"))
+            for (const auto& c : root["expedition"].value("contracts", nlohmann::json::array())) ids.insert(c.at("id").get<std::string>());
+    }
+    int storyCues = 0;
+    for (const auto& [name, cue] : config.Cues)
+    {
+        if (!name.starts_with("done:")) continue;
+        ++storyCues;
+        CHECK(ids.contains(name.substr(5)));
+    }
+    CHECK(storyCues > 5);
+    for (const char* cue : {"prologue", "shiftStart", "contract", "mainContract", "relief", "finale", "epilogue"})
+        CHECK(config.Cues.contains(cue));
+
+    SECTION("Typos fail the load instead of going quiet")
+    {
+        CHECK_FALSE(FSoundscapeConfig::Parse(R"({"ambience":{"beds":[{"id":"w","file":"a.wav","drive":"wnid"}]}})", config, error));
+        CHECK(error.find("wnid") != std::string::npos);
+        CHECK_FALSE(FSoundscapeConfig::Parse(R"({"music":{"tracks":{"a":"a.mp3"},"moods":{"calm":{"tracks":["b"]}}}})", config, error));
+        CHECK_FALSE(FSoundscapeConfig::Parse(
+            R"({"music":{"tracks":{"a":"a.mp3"},"moods":{"calm":{"tracks":["a"]}},"cues":{"x":{"sting":"nope"}}}})", config, error));
+        CHECK(error.find("nope") != std::string::npos);
+    }
+}
+
+TEST_CASE("NextWandering soundscape prefers local trial files unless the build ships originals only", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FFakeSoundOut out;
+    out.Files = {"L/m/calm_a.mp3", "A/m/calm_a.mp3", "L/m/calm_b.mp3", "A/amb/wind.wav"};
+    FSoundscape scape;
+    scape.Configure(TestSoundscape(), out, false, 1);
+    CHECK(scape.AvailableTracks() == 2);
+    CHECK(scape.AvailableBeds() == 1);
+    FSoundscapeInput in;
+    in.Context = ESoundContext::Field;
+    in.Drive[static_cast<size_t>(EAmbienceDrive::Outdoor)] = 1.0f;
+    RunSoundscape(scape, out, in, 11.0f);
+    REQUIRE(scape.Mood() == "calm");
+    CHECK(out.Plays.back().starts_with("L/"));
+
+    scape.Configure(TestSoundscape(), out, true, 1);
+    CHECK(scape.AvailableTracks() == 1); // calm_b only exists as a trial file
+    out.Plays.clear();
+    RunSoundscape(scape, out, in, 11.0f);
+    REQUIRE(scape.Mood() == "calm");
+    CHECK(out.Plays.back() == "A/m/calm_a.mp3");
+}
+
+TEST_CASE("NextWandering music director paces calm tracks and answers story beats", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FFakeSoundOut out;
+    for (const char* f : {"A/m/calm_a.mp3", "A/m/calm_b.mp3", "A/m/story.mp3", "A/m/finale.mp3", "A/m/garage.mp3",
+                          "A/m/sting.mp3", "A/m/intro.mp3", "A/amb/wind.wav", "A/amb/garage.wav"})
+        out.Files.insert(f);
+    for (const char* f : {"A/m/calm_a.mp3", "A/m/calm_b.mp3"}) out.Lengths[f] = 30.0f;
+    out.Lengths["A/m/garage.mp3"] = 8.0f;
+    out.Lengths["A/m/sting.mp3"] = 5.0f;
+    out.Lengths["A/m/finale.mp3"] = 300.0f;
+    out.Lengths["A/m/story.mp3"] = 200.0f;
+    FSoundscape scape;
+    scape.Configure(TestSoundscape(), out, false, 7);
+    FSoundscapeInput in;
+    in.Context = ESoundContext::Field;
+    in.Drive[static_cast<size_t>(EAmbienceDrive::Outdoor)] = 1.0f;
+
+    // The field breathes before the first track; ambience starts at once.
+    RunSoundscape(scape, out, in, 9.5f);
+    CHECK(scape.Track().empty());
+    CHECK(out.Playing("A/amb/wind.wav"));
+    CHECK_FALSE(out.Playing("A/amb/garage.wav"));
+    RunSoundscape(scape, out, in, 1.0f);
+    REQUIRE(scape.Mood() == "calm");
+    const std::string first = "A/m/" + scape.Track() + ".mp3";
+    RunSoundscape(scape, out, in, 2.5f);
+    CHECK(out.Volumes[first] == Catch::Approx(0.5f).margin(0.01f));
+
+    // A radio line pulls the music down; it comes back after.
+    in.Voice = true;
+    RunSoundscape(scape, out, in, 1.5f);
+    CHECK(out.Volumes[first] == Catch::Approx(0.5f * 0.42f).margin(0.01f));
+    in.Voice = false;
+    RunSoundscape(scape, out, in, 2.0f);
+    CHECK(out.Volumes[first] == Catch::Approx(0.5f).margin(0.01f));
+
+    // The track ends; silence for the gap, then the other calm track.
+    RunSoundscape(scape, out, in, 26.0f);
+    CHECK(scape.Track().empty());
+    RunSoundscape(scape, out, in, 46.0f);
+    CHECK(scape.Track().empty());
+    RunSoundscape(scape, out, in, 3.0f);
+    REQUIRE(scape.Mood() == "calm");
+    const std::string second = "A/m/" + scape.Track() + ".mp3";
+    CHECK(second != first);
+
+    // Stuck: the calm track steps aside and nothing calm starts until it has been over a while.
+    in.Trouble = true;
+    RunSoundscape(scape, out, in, 3.5f);
+    CHECK(scape.Mood().empty());
+    CHECK_FALSE(out.Playing(second));
+    RunSoundscape(scape, out, in, 30.0f);
+    CHECK(scape.Mood().empty());
+    in.Trouble = false;
+    RunSoundscape(scape, out, in, 18.0f);
+    CHECK(scape.Mood().empty());
+    RunSoundscape(scape, out, in, 3.0f);
+    REQUIRE(scape.Mood() == "calm");
+    const std::string calm = "A/m/" + scape.Track() + ".mp3";
+
+    // A finished main job: a sting now, the story track under the closing lines a little later.
+    scape.Cue("mainContract");
+    scape.Cue("done:x");
+    scape.Cue("shiftStart"); // only when silent: a track is playing
+    RunSoundscape(scape, out, in, 0.5f);
+    CHECK(scape.StingPlaying());
+    CHECK(out.PlayCount("A/m/sting.mp3") == 1);
+    CHECK(out.PlayCount("A/m/intro.mp3") == 0);
+    CHECK(scape.Mood() == "calm");
+    RunSoundscape(scape, out, in, 5.0f);
+    CHECK(scape.Mood() == "story");
+    CHECK_FALSE(scape.StingPlaying());
+    RunSoundscape(scape, out, in, 3.5f);
+    CHECK_FALSE(out.Playing(calm));
+
+    // The shift's end outranks a story beat; a later story beat does not cut it off.
+    scape.Cue("finale");
+    RunSoundscape(scape, out, in, 1.0f);
+    CHECK(scape.Mood() == "finale");
+    scape.Cue("done:x");
+    RunSoundscape(scape, out, in, 8.0f);
+    CHECK(scape.Mood() == "finale");
+
+    // The garage has its own air and its own tune, looping while the player stays.
+    in.Context = ESoundContext::Garage;
+    RunSoundscape(scape, out, in, 4.0f);
+    CHECK(scape.Mood() == "garage");
+    CHECK_FALSE(out.Playing("A/m/finale.mp3"));
+    CHECK(out.Playing("A/amb/garage.wav"));
+    CHECK(out.Volumes["A/amb/garage.wav"] > 0.4f);
+    RunSoundscape(scape, out, in, 6.0f);
+    CHECK_FALSE(out.Playing("A/amb/wind.wav"));
+    CHECK(out.PlayCount("A/m/garage.mp3") == 2);
+
+    // Back outside the garage tune fades and the field waits before the next calm track.
+    in.Context = ESoundContext::Field;
+    RunSoundscape(scape, out, in, 2.0f);
+    CHECK(scape.Mood().empty());
+    CHECK_FALSE(out.Playing("A/m/garage.mp3"));
+    RunSoundscape(scape, out, in, 17.0f);
+    CHECK(scape.Mood().empty());
+    RunSoundscape(scape, out, in, 2.0f);
+    CHECK(scape.Mood() == "calm");
+
+    // Turning music off fades it out and keeps it off; ambience carries on.
+    in.Music = false;
+    RunSoundscape(scape, out, in, 3.0f);
+    CHECK(scape.Mood().empty());
+    CHECK(std::none_of(out.Left.begin(), out.Left.end(), [](const auto& e) { return e.first.starts_with("A/m/"); }));
+    CHECK(scape.AudibleBeds() == 1);
+
+    // Leaving the field (a film take, a load) silences everything.
+    in.Music = true;
+    in.Context = ESoundContext::Off;
+    RunSoundscape(scape, out, in, 5.0f);
+    CHECK(out.Left.empty());
+    CHECK(scape.AudibleBeds() == 0);
 }

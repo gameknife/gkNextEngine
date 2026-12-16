@@ -18,6 +18,8 @@ namespace Modules::Audio
         void Stop() override;
         void PlaySound(const std::string& soundName, bool loop, float volume) override;
         bool UpdateLoop(const std::string& soundName, float volume, float pitch) override;
+        void SetSoundVolume(const std::string& soundName, float volume) override;
+        float GetSoundLength(const std::string& soundName) override;
         bool SyncSound(const std::string& soundName, float seconds, float volume) override;
         void PauseSound(const std::string& soundName, bool pause) override;
         bool IsSoundPlaying(const std::string& soundName) override;

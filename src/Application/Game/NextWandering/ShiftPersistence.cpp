@@ -79,6 +79,19 @@ void NextWanderingGameInstance::OpenStore()
     store_.Open(NextPlatform::UserPaths::GetUserDataDir("NextWandering") / slot);
 }
 
+void NextWanderingGameInstance::StartNewGame()
+{
+    menuConfirmNewGame_ = false;
+    const int area = config_.FindTake("surface");
+    if (area < 0) return;
+    if (!store_.Reset())
+    {
+        SPDLOG_ERROR("[NextWandering] failed to reset save store for new game");
+        return;
+    }
+    LoadTake(area, {}, true);
+}
+
 std::string NextWanderingGameInstance::SaveLabel() const
 {
     switch (store_.Status)
@@ -446,6 +459,7 @@ void NextWanderingGameInstance::StartWork()
     cameraHandoff_.Cancel();
     PrimeStory();
     const bool film = StartsWithFilm();
+    if (!film) soundscape_.Cue("shiftStart");
     workLive_ = !store_.Blocked();
     if (workLive_)
     {

@@ -1751,10 +1751,102 @@ module we_scout_wheel(side = 1, collision = "none")
     scale([0.68,0.68,0.68]) we_part_snow_lugs();
 }
 
+// Rear screen guard, roof pressings and door hardware stay with the cab when the rack is removed.
+module we_scout_cab_trim()
+{
+    we_m_plate([0.86,0.37,0.09],s=0.85,rows=1,cols=2,chip=0.09,frost=0.08,seed=41)
+    {
+        for (y=[-0.66:0.33:0.66])
+            translate([-0.14,y,2.637]) gk_round_box([2.18,0.105,0.047],r=0.02,segs=2);
+        for (s=[-1,1])
+            translate([-1.39,s*0.91,2.05]) we_boxc([0.10,0.21,0.85]);
+    }
+    we_m_hose()
+    {
+        for (z=[2.015,2.425]) translate([-1.424,0,z]) we_boxc([0.058,1.76,0.065]);
+        for (s=[-1,1])
+        {
+            for (z=[1.63,2.416]) translate([-0.15,s*1.039,z]) we_boxc([2.41,0.057,0.062]);
+            translate([0.93,s*1.08,1.19]) we_boxc([0.03,0.035,0.72]);
+            translate([0.23,s*1.091,1.175]) gk_round_box([1.06,0.056,0.32],r=0.024,segs=2);
+        }
+    }
+    we_m_metal([0.25,0.29,0.30])
+    {
+        for (z=[2.135,2.29]) we_link([-1.461,-0.92,z],[-1.461,0.92,z],0.019,8);
+        for (s=[-1,1])
+        {
+            for (y=[0.48,0.86]) translate([-1.454,s*y,2.225]) we_boxc([0.045,0.04,0.44]);
+            for (z=[1.02,1.42])
+            {
+                translate([0.894,s*1.096,z]) we_boxc([0.21,0.064,0.08]);
+                translate([0.93,s*1.134,z]) cylinder(r=0.033,h=0.135,center=true,$fn=10);
+            }
+            for (x=[-1.20,-0.92,-0.64])
+                translate([x,s*1.064,2.02]) rotate([0,15,0]) we_boxc([0.042,0.054,0.84]);
+            for (i=[-5:5]) translate([i*0.168,s*1.18,0.746]) we_boxc([0.071,0.21,0.023]);
+        }
+    }
+    for (s=[-1,1])
+    {
+        we_m_paint([0.95,0.88,0.69])
+            translate([0.23,s*1.116,1.175]) rotate([90,0,s>0 ? 180 : 0])
+                linear_extrude(height=0.014) text("SC-04",size=0.184,halign="center",valign="center",$fn=8);
+        we_m_hazard(0.24) translate([-0.70,s*1.08,1.21]) we_boxc([0.39,0.032,0.13]);
+        we_m_chrome() for (z=[1.02,1.42],x=[0.824,0.972])
+            translate([x,s*1.134,z]) rotate([90,0,0]) cylinder(r=0.017,h=0.026,center=true,$fn=6);
+    }
+    // Raised intake, with a capped pre-cleaner alongside the right pillar.
+    we_m_hose()
+    {
+        we_link([1.43,-1.08,1.44],[1.13,-1.14,1.79],0.078,12);
+        we_link([1.13,-1.14,1.75],[1.13,-1.14,2.58],0.078,12);
+        translate([1.13,-1.14,2.59]) cylinder(r=0.129,h=0.13,$fn=16);
+        translate([1.13,-1.14,2.71]) cylinder(r1=0.157,r2=0.094,h=0.053,$fn=16);
+    }
+    we_m_chrome() for (z=[1.91,2.42,2.57])
+        translate([1.13,-1.14,z]) cylinder(r=0.088,h=0.038,$fn=12);
+}
+
+module we_scout_recovery()
+{
+    for (s=[-1,1])
+    {
+        we_m_hose()
+        {
+            for (x=[-1.76,1.76],d=[-1,1])
+                translate([x+d*0.706,s*1.125,1.197]) rotate([0,-d*38,0]) we_boxc([0.145,0.39,0.48]);
+            translate([-2.48,s*1.04,0.68]) we_boxc([0.066,0.46,0.56]);
+            translate([2.646,s*0.81,1.26]) rotate([0,90,0]) cylinder(r=0.218,h=0.096,$fn=24);
+            translate([-2.61,s*0.863,1.26]) gk_round_box([0.117,0.42,0.292],r=0.05,segs=2);
+        }
+        we_m_metal([0.29,0.32,0.35])
+        {
+            for (x=[-1.76,1.76],i=[-2:2])
+                translate([x+i*0.285,s*1.34,1.36]) rotate([90,0,0]) cylinder(r=0.024,h=0.033,center=true,$fn=6);
+            for (z=[1.075,1.445]) translate([-2.596,s*0.866,z]) we_boxc([0.17,0.44,0.047]);
+            for (z=[1.19,1.33]) we_link([2.792,s*0.62,z],[2.792,s*1.01,z],0.015,8);
+            for (y=[0.62,1.01]) translate([2.704,s*y,1.26]) we_boxc([0.186,0.036,0.27]);
+        }
+        we_m_emit([1,0.39,0.034],4) translate([-2.682,s*0.716,1.26]) we_boxc([0.052,0.071,0.169]);
+        we_m_paint(we_HAZARD()) for (end=[-1,1])
+            translate([end*2.806,s*0.49,0.755]) rotate([90,0,0])
+                rotate_extrude($fn=16) translate([0.106,0]) circle(r=0.033,$fn=8);
+        we_m_hazard(0.31) translate([-2.766,s*0.924,0.823]) we_boxc([0.026,0.43,0.154]);
+    }
+    we_m_metal([0.23,0.25,0.26]) for (z=[1.038,1.435])
+        translate([2.688,0,z]) we_boxc([0.071,1.16,0.035]);
+    we_m_hose() translate([-2.608,0,1.265]) gk_round_box([0.085,1.18,0.406],r=0.04,segs=2);
+    we_m_paint([0.92,0.86,0.7]) translate([-2.647,0,1.27]) rotate([90,0,-90])
+        linear_extrude(height=0.017) text("SC-04",size=0.224,halign="center",valign="center",$fn=8);
+}
+
 module we_scout_body(collision = "none")
 {
     gk_flatten()
     {
+        we_scout_cab_trim();
+        we_scout_recovery();
         we_m_metal([0.095,0.12,0.15])
         {
             for (s=[-1,1])
@@ -1804,23 +1896,44 @@ module we_scout_body(collision = "none")
         }
         for (s=[-1,1])
         {
-            we_m_emit([1,0.91,0.69],7) translate([2.68,s*0.81,1.26]) rotate([0,90,0]) cylinder(r=0.17,h=0.08,$fn=16);
-            we_m_emit([1,0.09,0.02],3) translate([-2.61,s*0.88,1.26]) we_boxc([0.07,0.28,0.16]);
-            we_m_paint([0.89,0.88,0.75]) translate([0.21,s*1.085,1.2]) we_boxc([1.12,0.032,0.16]);
+            we_m_emit([1,0.91,0.69],7) translate([2.69,s*0.81,1.26]) rotate([0,90,0]) cylinder(r=0.17,h=0.08,$fn=16);
+            we_m_emit([1,0.09,0.02],3) translate([-2.683,s*0.916,1.26]) we_boxc([0.056,0.242,0.172]);
         }
     }
 }
 module we_scout_box(collision = "none")
 {
+    // Keep the load plane at 1.98 m (HaulWorld). Straps sit above the lid, clear of its ribs.
     gk_flatten()
     {
-        we_m_plate([0.21,0.25,0.29],s=1.4) translate([-2,0,1.76]) we_boxc([1.12,2.04,0.42]);
-        we_m_metal([0.09,0.12,0.13])
+        we_m_plate([0.23,0.30,0.32],s=1.15,rows=1,cols=3,chip=0.16,frost=0.09,seed=48)
+            translate([-2,0,1.73]) gk_round_box([1.10,2.04,0.33],r=0.046,segs=2);
+        we_m_hose() translate([-2,0,1.894]) we_boxc([1.114,2.052,0.036]);
+        we_m_metal([0.13,0.17,0.19])
         {
-            translate([-2,0,1.93]) we_boxc([1.19,2.12,0.08]);
-            for (s=[-1,1]) translate([-2.61,s*0.32,1.76]) we_boxc([0.11,0.16,0.21]);
+            translate([-2,0,1.929]) gk_round_box([1.164,2.104,0.054],r=0.023,segs=2);
+            for (y=[-0.89,-0.44,-0.23,0,0.23,0.44,0.89])
+                translate([-2,y,1.959]) we_boxc([0.86,0.066,0.028]);
+            for (s=[-1,1])
+            {
+                translate([-2.569,s*0.36,1.782]) we_boxc([0.089,0.16,0.25]);
+                for (x=[-2.46,-1.54]) translate([x,s*1.012,1.74]) we_boxc([0.105,0.084,0.30]);
+            }
         }
-        we_m_paint(we_HAZARD()) for (s=[-1,1]) translate([-2,s*0.68,1.8]) we_boxc([1.16,0.09,0.39]);
+        for (s=[-1,1])
+        {
+            we_m_paint(we_HAZARD())
+            {
+                translate([-2,s*0.671,1.965]) we_boxc([1.198,0.105,0.030]);
+                for (x=[-2.585,-1.415]) translate([x,s*0.671,1.774]) we_boxc([0.038,0.102,0.376]);
+            }
+            we_m_chrome()
+            {
+                translate([-2.611,s*0.36,1.836]) rotate([90,0,0]) cylinder(r=0.033,h=0.18,center=true,$fn=12);
+                translate([-2.618,s*0.36,1.757]) we_boxc([0.041,0.091,0.142]);
+                for (z=[1.714,1.776]) translate([-2.609,s*0.671,z]) we_boxc([0.03,0.136,0.021]);
+            }
+        }
     }
 }
 module we_scout_lamps(collision = "none")
@@ -1844,8 +1957,17 @@ module we_scout_rack(collision = "none")
     gk_flatten()
     {
         we_m_metal([0.12,0.14,0.16]) translate([-0.34,0,2.71]) we_boxc([1.9,1.96,0.13]);
-        we_m_plate([0.17,0.33,0.34],s=1.5) for(s=[-1,1]) translate([-0.4,s*0.51,2.95]) we_boxc([1.49,0.81,0.4]);
-        we_m_paint(we_HAZARD()) for (x=[-0.87,0.12]) translate([x,0,2.96]) we_boxc([0.08,1.87,0.42]);
+        we_m_plate([0.17,0.33,0.34],s=1.5) for(s=[-1,1]) translate([-0.4,s*0.51,2.95]) gk_round_box([1.49,0.81,0.4],r=0.06,segs=3);
+        we_m_paint(we_HAZARD()) for (x=[-0.87,0.12])
+        {
+            translate([x,0,3.156]) we_boxc([0.08,1.88,0.032]);
+            for (s=[-1,1]) translate([x,s*0.929,2.955]) we_boxc([0.078,0.034,0.40]);
+        }
+        we_m_metal([0.24,0.28,0.31]) for (s=[-1,1])
+        {
+            for (x=[-1.24,-0.37,0.56]) translate([x,s*0.963,2.846]) we_boxc([0.048,0.045,0.19]);
+            we_link([-1.28,s*0.963,2.936],[0.60,s*0.963,2.936],0.025,10);
+        }
     }
 }
 

@@ -129,6 +129,8 @@
   现行架构、资产契约、键位与验证见 [AGENT_GUIDE/NextWandering.md](AGENT_GUIDE/NextWandering.md)） ·
   [玩法扩展构想](projects/nextwandering/nextwandering-gameplay-ideas.md)（脑暴落盘，待选题） ·
   [UI 重设计](projects/nextwandering/nextwandering-ui-design.md)（已实施） ·
+  [对白配音流程](projects/nextwandering/nextwandering-voiceover.md)（工具已实施，游戏内播放待做） ·
+  [氛围声与配乐](projects/nextwandering/nextwandering-soundscape.md)（已实施，配乐试听用本机素材） ·
   [电影质感画面升级设计（零资产修改）](projects/nextwandering/nextwandering-cinematic-upgrade-design.md)（已实施）
 - [ScadStudio](projects/scad-studio/architecture.md) ·
   [ScadLibrary AI 实现](projects/scadlibrary/ai-authoring.md) ·

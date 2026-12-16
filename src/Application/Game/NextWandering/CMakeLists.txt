@@ -5,14 +5,13 @@ gk_add_application(NextWandering
     MODULES
         ${GK_STANDARD_RUNTIME_MODULES}
         ScadLoader
-        RenderViews
     LINK NextGameplay
 )
 
 # Separate entry point for the ground-only vertical slice.
 gk_add_application(NextWanderingNorth
     SOURCES ${nextWanderingSources}
-    MODULES ${GK_STANDARD_RUNTIME_MODULES} ScadLoader RenderViews
+    MODULES ${GK_STANDARD_RUNTIME_MODULES} ScadLoader
     LINK NextGameplay
     DEFINES NW_NORTH_SAMPLE=1
 )

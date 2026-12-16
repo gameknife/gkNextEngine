@@ -16,23 +16,27 @@ namespace NextWandering::Ui
     {
     public:
         // Seconds a line stays up (typing, reading, fade), so a film can be cut to its lines.
-        static float LineSeconds(std::string_view text);
+        static float LineSeconds(std::string_view text, float audioSeconds = 0.0f);
         static constexpr float gapSeconds = 0.35f;
 
         // `topic` groups lines (a contract's opening, its close) so stale ones can be dropped unplayed.
-        void Push(std::string who, std::string text, std::string topic = {});
+        void Push(std::string who, std::string text, std::string topic = {}, std::string id = {}, float audioSeconds = 0.0f);
         void Drop(std::string_view topic);
         void Clear();
         void Update(float dt);
         // `cinema`: film subtitles centred in the lower letterbox bar instead of the radio plate.
         void Draw(ImDrawList* dl, const ImGuiViewport* vp, float alpha, bool cinema, float barHeight) const;
         bool Busy() const { return !queue_.empty(); }
+        bool OnAir() const { return !queue_.empty() && age_ >= 0.0f; }
+        const std::string& CurrentId() const { return OnAir() ? queue_.front().Id : emptyId_; }
+        int AirSerial() const { return airSerial_; }
         int Played() const { return played_; }
         int Pending() const { return static_cast<int>(queue_.size()); }
 
     private:
         struct FLine
         {
+            std::string Id;
             std::string Who;
             std::string Text;
             std::string Topic;
@@ -41,7 +45,10 @@ namespace NextWandering::Ui
         };
         std::deque<FLine> queue_;
         float age_ = 0.0f; // seconds the front line has been up (negative: the gap before it)
+        bool aired_ = false;
+        int airSerial_ = 0;
         int played_ = 0;
+        std::string emptyId_;
     };
 
     // The tracked contract as a page to read (L): chapter, title, its story, what the cargo is.

@@ -5,6 +5,7 @@
 #include "Application/Game/NextWandering/Vehicle/TruckSetup.hpp"
 
 #include <nlohmann/json_fwd.hpp>
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <map>
@@ -48,6 +49,7 @@ namespace NextWandering
     // done for the line to be said (finale lines about side work).
     struct FStoryLine
     {
+        std::string Id;  // voice-over clip id (assets/sounds/nextwandering/vo/<Id>.wav)
         std::string Who; // empty = narration
         std::string Text;
         std::string If;
@@ -286,6 +288,11 @@ namespace NextWandering
         bool BeginShift();
         int RequiredCount() const { return shiftActive_ ? static_cast<int>(required_.size()) : 0; }
         int RequiredDone() const;
+        // The contract is on this shift's main line (shift.required).
+        bool IsRequired(int contract) const
+        {
+            return shiftActive_ && std::find(required_.begin(), required_.end(), contract) != required_.end();
+        }
         bool ShiftComplete() const { return shiftActive_ && RequiredDone() == RequiredCount(); }
         bool CanTopUp(int truck, std::string_view site) const;
         bool IsFuelOpen(std::string_view siteId) const;

@@ -4,7 +4,7 @@ module nw_snow_lip(length, width, height, collision="none")
     gk_flatten() we_m_snow(we_SNOW(), s=2.2)
         hull()
         {
-            scale([length/2, width/2, height*0.65]) sphere(r=1, $fn=12);
+            translate([0,0,-height*0.4]) scale([length/2, width/2, height*1.08]) sphere(r=1, $fn=12);
             translate([length*0.09, -width*0.16, height*0.62])
                 scale([length*0.34, width*0.16, height*0.38]) sphere(r=1, $fn=10);
         }
@@ -89,7 +89,20 @@ ter_place(TERR,202,356)
             we_m_rubber() cylinder(r=1.5,h=0.1,$fn=24);
             we_m_hazard() rotate_extrude($fn=24) translate([1.6,0]) square([0.16,0.6],center=true);
         }
-        for (z=[1,1.8]) translate([8,0,z]) rotate([0,90,0]) we_m_paint() cylinder(h=8,r=0.28,center=true,$fn=12);
+        // Jacketed coolant pipes terminate in a supported return manifold.
+        for (z=[1,1.8])
+        {
+            translate([8,0,z]) rotate([0,90,0]) we_m_paint() cylinder(h=8,r=0.28,center=true,$fn=12);
+            for (x=[4.8,7.4,11.3]) translate([x,0,z]) rotate([0,90,0])
+                we_m_steel() cylinder(h=0.18,r=0.36,center=true,$fn=12);
+        }
+        for (x=[7.4,12])
+        {
+            we_m_conc() translate([x,0,-0.27]) we_boxc([1.2,1.6,1.4]);
+            we_m_steel() translate([x,0,0.6]) we_boxc([0.42,0.46,0.86]);
+        }
+        we_m_plate() translate([12,0,1.56]) we_boxc([0.91,1.1,1.98]);
+        we_m_hazard() translate([12,0,2.36]) we_boxc([0.94,1.13,0.16]);
     }
     for (x=[-2,2]) translate([x,-1.36,2.3])
     {
@@ -152,7 +165,7 @@ module nw_worker(c=[0.96,0.31,0.035],wave=false,helmet=[0.86,0.87,0.8],collision
 // Staff stay behind the line of the workshop equipment.
 ter_place(TERR,-193.7,-314) rotate([0,0,176]) nw_worker();
 ter_place(TERR,-165.35,-319) nw_worker(c=[0.86,0.56,0.05]);
-ter_place(TERR,-192,-310) rotate([0,0,-36]) nw_worker(c=[0.16,0.42,0.63],wave=true);
+ter_place(TERR,-195,-311.4) rotate([0,0,-36]) nw_worker(c=[0.16,0.42,0.63],wave=true);
 
 // Side-window silhouette on the LT's opaque cab. The CN has a glazed interior.
 module nw_cab_people(collision="none") { children(); }
@@ -174,3 +187,63 @@ ter_place(TERR,-43,-276) nw_state(contract="recover_light",when="relieved")
     rotate([0,0,-100]) nw_worker(c=[0.9,0.13,0.035],wave=true);
 ter_place(TERR,448,-151) nw_state(contract="recover_heavy",when="relieved")
     rotate([0,0,163]) nw_worker(c=[0.94,0.66,0.055],wave=true,helmet=[0.94,0.61,0.06]);
+
+// The pedestal belongs to the tower. Only the dish above its bearing slews after power-up.
+module nw_tracking_dish(anim_swing=0,anim_axis="z",anim_period=17,collision="none")
+{
+    gk_flatten()
+        // 凹面极地雷达抛物面碟（双层错阶 + 背筋 + 三脚架中心馈源）
+        rotate([0, 38, 0])
+        {
+            we_m_plate([0.74, 0.77, 0.80], s = 1.6, rows = 1, cols = 2, chip = 0.04, frost = 0.06, seed = 409)
+            {
+                cylinder(r1 = 0.35, r2 = 2.45, h = 0.72, $fn = 18);
+                translate([0, 0, 0.65]) rotate_extrude($fn = 18) translate([2.42, 0, 0]) square([0.14, 0.18], center = true);
+            }
+            we_m_metal([0.32, 0.34, 0.37], r = 0.4)
+            {
+                for (k = [0 : 2])
+                    rotate([0, 0, k * 120]) we_link([2.1, 0, 0.65], [0, 0, 2.05], 0.045, 5);
+                translate([0, 0, 2.05]) cylinder(r = 0.22, h = 0.32, center = true, $fn = 10);
+            }
+        }
+}
+
+// Projected silhouette sits between the light strip and the mullions of the opaque cabin.
+module nw_observer(anim_swing=4,anim_axis="y",anim_period=7,collision="none")
+{
+    gk_flatten() we_m_rubber()
+    {
+        translate([0,0,0.22]) scale([0.31,0.009,0.32]) sphere(1,$fn=14);
+        translate([0,0,0.64]) scale([0.153,0.009,0.185]) sphere(1,$fn=14);
+        translate([0.14,0,0.63]) scale([0.065,0.008,0.055]) sphere(1,$fn=8);
+    }
+}
+
+module nw_bridge_signal(c,collision="none")
+{
+    gk_flatten()
+    {
+        we_m_hazard() translate([0,0,0.32]) we_boxc([0.82,0.82,0.74]);
+        we_m_steel() cylinder(h=3.1,r=0.085,$fn=8);
+        we_m_rubber() translate([0,0,3]) we_boxc([0.62,0.5,0.86]);
+        translate([0,0,3.45]) we_beacon_lamp(r=0.29,c=c,e=16);
+        for (s=[-1,1]) translate([0,0.26*s,3]) we_m_emit(c,e=8)
+            rotate([90,0,0]) cylinder(h=0.06,r=0.23,center=true,$fn=12);
+    }
+}
+for (x=[-307,-294]) ter_place(TERR,x,56)
+{
+    nw_state(contract="west_bridge",when="pending") nw_bridge_signal(c=we_LAMP_RED());
+    nw_state(contract="west_bridge",when="done") nw_bridge_signal(c=[0.04,0.94,0.44]);
+}
+ter_place(TERR,-311,59) nw_state(contract="west_bridge",when="crew")
+{
+    rotate([0,0,-90]) nw_service_bench();
+    translate([1.1,0,0]) rotate([0,0,180]) nw_worker();
+}
+ter_place(TERR,-294,59)
+{
+    nw_state(contract="west_bridge",when="half") rotate([0,0,-120]) nw_worker(c=[0.96,0.63,0.05]);
+    nw_state(contract="west_bridge",when="done") rotate([0,0,132]) nw_worker(wave=true);
+}

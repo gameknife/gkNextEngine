@@ -135,6 +135,7 @@
     {"type":"wait-frames","n":105},
     {"type":"wait-until","query":"game.wheels","op":"eq","value":8,"timeoutMs":8000,"fatal":true},
     {"type":"wait-frames","n":160},
+    {"type":"assert","query":"game.crew","op":"eq","value":0},
     {"type":"screenshot","out":"screenshots/nw_heavy","ui":true},
     {"type":"key","code":"t"},
     {"type":"assert","query":"game.tracked","op":"eq","value":"stranded_core","fatal":true},
@@ -176,6 +177,7 @@
     {"type":"key","code":"t"},
     {"type":"wait-until","query":"game.nextStop","op":"eq","value":"warehouse","timeoutMs":15000,"fatal":true},
     {"type":"wait-frames","n":65},
+    {"type":"assert","query":"game.crew","op":"eq","value":1},
     {"type":"screenshot","out":"screenshots/nw_first_span","ui":true},
     {"type":"cvar","name":"nw.debugWarp","set":"warehouse"},
     {"type":"wait-until","query":"game.nearSite","op":"eq","value":"warehouse","timeoutMs":15000,"fatal":true},
@@ -191,6 +193,7 @@
     {"type":"wait-until","query":"game.deliveryTime","op":"gt","value":3,"timeoutMs":15000,"fatal":true},
     {"type":"screenshot","out":"screenshots/nw_launch","ui":true},
     {"type":"wait-until","query":"game.deliveryTime","op":"gt","value":6,"timeoutMs":15000,"fatal":true},
+    {"type":"assert","query":"game.crew","op":"eq","value":1},
     {"type":"screenshot","out":"screenshots/nw_closure","ui":true},
     {"type":"wait-until","query":"game.deliveryFilm","op":"eq","value":"off","timeoutMs":15000,"fatal":true},
     {"type":"wait-until","query":"game.tracked","op":"eq","value":"ridge_station","timeoutMs":15000,"fatal":true},
@@ -216,8 +219,10 @@
     {"type":"key","code":"t"},
     {"type":"wait-until","query":"game.deliveryFilm","op":"eq","value":"ridge","timeoutMs":15000,"fatal":true},
     {"type":"wait-until","query":"game.deliveryTime","op":"gt","value":0.95,"timeoutMs":15000,"fatal":true},
+    {"type":"assert","query":"game.observer","op":"eq","value":0},
     {"type":"screenshot","out":"screenshots/nw_dark","ui":true},
     {"type":"wait-until","query":"game.deliveryTime","op":"gt","value":6,"timeoutMs":15000,"fatal":true},
+    {"type":"assert","query":"game.observer","op":"eq","value":1},
     {"type":"screenshot","out":"screenshots/nw_lit","ui":true},
     {"type":"key","code":"SPACE"},
     {"type":"wait-until","query":"game.deliveryFilm","op":"eq","value":"off","timeoutMs":15000,"fatal":true},
@@ -226,6 +231,7 @@
     {"type":"wait-until","query":"game.pendingResult","op":"eq","value":true,"timeoutMs":15000,"fatal":true},
     {"type":"key","code":"RETURN"},
     {"type":"wait-until","query":"game.review","op":"eq","value":"report","timeoutMs":15000,"fatal":true},
+    {"type":"assert","query":"game.observer","op":"eq","value":1},
     {"type":"screenshot","out":"screenshots/nw_west_report","ui":true}
   ]
 }

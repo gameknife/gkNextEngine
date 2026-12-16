@@ -624,6 +624,8 @@ namespace NextWandering
         {
             const bool launching = Reveal == EReveal::Bridge && RevealTime < closureTime;
             if (state.Phase == "closing") return launching;
+            if (state.Phase == "crew")
+                return done || book_.Delivered(book_.FindContract(state.Contract), 0) > 0;
             if (state.Phase == "half")
                 return launching || (!done && book_.Delivered(book_.FindContract(state.Contract), 0) > 0);
             done &= !launching;

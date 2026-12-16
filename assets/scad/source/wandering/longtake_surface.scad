@@ -861,21 +861,7 @@ module nw_ridge_station()
                 for (k = [0 : 5])
                     rotate([0, 0, k * 60]) translate([1.68, 0, 15.80]) cylinder(r = 0.035, h = 0.95, center = true, $fn = 4);
             }
-            // 凹面极地雷达抛物面碟（双层错阶 + 背筋 + 三脚架中心馈源）
-            translate([0, 0, 16.95]) rotate([0, 38, 0])
-            {
-                we_m_plate([0.74, 0.77, 0.80], s = 1.6, rows = 1, cols = 2, chip = 0.04, frost = 0.06, seed = 409)
-                {
-                    cylinder(r1 = 0.35, r2 = 2.45, h = 0.72, $fn = 18);
-                    translate([0, 0, 0.65]) rotate_extrude($fn = 18) translate([2.42, 0, 0]) square([0.14, 0.18], center = true);
-                }
-                we_m_metal([0.32, 0.34, 0.37], r = 0.4)
-                {
-                    for (k = [0 : 2])
-                        rotate([0, 0, k * 120]) we_link([2.1, 0, 0.65], [0, 0, 2.05], 0.045, 5);
-                    translate([0, 0, 2.05]) cylinder(r = 0.22, h = 0.32, center = true, $fn = 10);
-                }
-            }
+
         }
         // 连接主舱与雷达塔的架空电缆桥架
         we_m_grime([0.14, 0.15, 0.17], s = 1.0)
@@ -1831,6 +1817,12 @@ for (s = [n017_site("ridge_obs")])
     translate([s[1], s[2], s[3]]) rotate([0, 0, s[4]])
     {
         nw_ridge_station();
+        translate([4,6,16.95])
+        {
+            nw_state(contract="ridge_station",when="pending") nw_tracking_dish();
+            nw_state(contract="ridge_station",when="done") nw_tracking_dish(anim_swing=48);
+        }
+        nw_state(contract="ridge_station",when="observer") translate([-6,1.463,2.36]) nw_observer(anim_swing=5);
         // 气闸门前的步行送达圈（+X 朝门）：车停在观测站圈里，人抱着东西走上踏步
         translate([2.4, 4.5, 0]) rotate([0, 0, 180]) nw_site(id = "door_ridge", kind = "door", r = 2.2);
         // 油岛实体始终在场，通电时只启用服务和无碰撞灯光。

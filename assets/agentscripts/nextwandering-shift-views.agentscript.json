@@ -1,0 +1,34 @@
+{
+  "name": "nextwandering-shift-views",
+  "target": "NextWandering",
+  "scene": "assets/scad/source/wandering/longtake_surface.scad",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "tags": [
+    "nextwandering"
+  ],
+  "steps": [
+    {"type": "cvar", "name": "nw.snow", "set": false},
+    {"type": "assert", "query": "game.wheelTrackTrails", "op": "ge", "value": 2},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "#-185,-307,3>-194,-314,1"},
+    {"type": "wait-frames", "n": 30},
+    {"type": "screenshot", "out": "screenshots/base"},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "#-84,-294,5>-53,-281,0"},
+    {"type": "wait-frames", "n": 30},
+    {"type": "screenshot", "out": "screenshots/yard"},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "#196,341,6>202,356,2"},
+    {"type": "wait-frames", "n": 30},
+    {"type": "screenshot", "out": "screenshots/relay"},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "#323,-192,7.7>350,-177,5"},
+    {"type": "wait-frames", "n": 30},
+    {"type": "screenshot", "out": "screenshots/cut"},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "#409,-162,9>440,-150,3"},
+    {"type": "wait-frames", "n": 30},
+    {"type": "screenshot", "out": "screenshots/drift"},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "#-299,74,2>-301,51,-2"},
+    {"type": "wait-frames", "n": 30},
+    {"type": "screenshot", "out": "screenshots/bridge"}
+  ]
+}

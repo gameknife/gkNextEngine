@@ -520,3 +520,9 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
   关闭后等 `mapProgress` 归零并断言相机回到地面；单测
   `FOrbitalMap lifts the ground camera over the whole area and lands back on it` 覆盖爬升单调、先升后移、
   无滚转、四角入画、中途反向连续和落回实时地面相机。
+
+### N-017 工区表现回归
+
+- `nextwandering-wheel-tracks` 对照冰面与深雪，`game.snowLoad` 查询当前驾驶车辆的轮侧带雪量。旧辙走 `nextwandering-trail`，南堆场岔出的痕迹仅供辨认方向。
+- `nextwandering-fleet` 中 `game.occupied`、`game.relieved`、`game.crew`、`game.observer` 分别统计已启用的待援驾驶室、获救人员、桥头工程组与观测窗剪影节点组，不代表镜头内可见人数。改动救援坐标时同步检查 `n017_shift.scad` 的车窗贴合和车辆脱困净空。
+- 修改场景后先构建 NextWandering 同步 SCAD，再跑 `nextwandering-shift-views` 对照升降井、南堆场、中继台、东谷两处积雪及桥头固定机位。该脚本关闭降雪以检查几何，实际天气与复电镜头看 fleet。

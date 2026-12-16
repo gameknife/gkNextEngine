@@ -911,6 +911,20 @@ void NextWanderingGameInstance::OnInit()
         {
             startupSplash_ = true;
             ui->SetStartupOverlay(&NextWandering::FWanderingHud::DrawStartupSplash);
+            // Tool icons are optional: the card credits the tools by name, with an icon where one is supplied.
+            static constexpr const char* credits[] = {"codex", "claude-code", "antigravity"};
+            if (auto* host = GetEngine().GetUiHost())
+            {
+                for (int i = 0; i < 3; ++i)
+                {
+                    const std::string icon = fmt::format("assets/brand/devtools/{}.png", credits[i]);
+                    if (!Utilities::FileHelper::IsAssetAvailable(icon)) continue;
+                    const auto texture = host->RequestTexture(icon, false, Runtime::EUiTextureLifetime::Persistent);
+                    if (texture.valid)
+                        NextWandering::FWanderingHud::SetSplashCredit(
+                            i, static_cast<ImTextureID>(texture.id), ImVec2(texture.pixelSize.x, texture.pixelSize.y));
+                }
+            }
         }
         OpenStore();
         LoadMenuScene();
@@ -1204,6 +1218,7 @@ void NextWanderingGameInstance::OnSceneUnloaded()
     }
     for (int i = 0; i < 2; ++i) StopSemi(i);
     prologue_ = {};
+    filmCurtain_ = -1.0f;
     storyPrimed_ = false;
     briefOpen_ = false;
     carrying_ = -1;
@@ -2582,11 +2597,18 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     UpdateSoundscape(static_cast<float>(deltaSeconds));
     const bool menuFailed = menuPending_ && !GetEngine().GetSceneLoadError().empty();
     if (menuFailed) menuPending_ = false;
-    // Scene commit precedes pipeline warmup and texture uploads. Release on failure too.
+    // Scene commit precedes pipeline warmup and texture uploads. Release on failure too. The card then
+    // holds its minimum time, fades, and lifts its black off the title scene before handing over input.
     if (startupSplash_ && (menuFailed || (menuLive_ && GetEngine().IsSceneReady())))
     {
-        startupSplash_ = false;
-        if (auto* ui = Modules::NextUI::Get(GetEngine())) ui->SetStartupOverlay(nullptr);
+        const char* full = SDL_getenv("NW_FULL_SPLASH");
+        NextWandering::FWanderingHud::SplashReady(menuFailed ||
+            (GetEngine().GetOptions().AgentValidation && !(full && full[0] == '1')));
+        if (NextWandering::FWanderingHud::SplashFinished())
+        {
+            startupSplash_ = false;
+            if (auto* ui = Modules::NextUI::Get(GetEngine())) ui->SetStartupOverlay(nullptr);
+        }
     }
     if (menuLive_) UpdateMenuScene(static_cast<float>(std::min(deltaSeconds, 0.1)));
     if (loadingTake_)
@@ -2939,6 +2961,11 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         {
             if (const auto film = TickPrologue(dt)) desiredCam = *film;
         }
+        else if (filmCurtain_ >= 0.0f)
+        {
+            filmCurtain_ += dt;
+            if (filmCurtain_ > 2.0f) filmCurtain_ = -1.0f;
+        }
         if (haul_.Reveal != EReveal::None) TickReveal(dt, desiredCam);
     }
 
@@ -3177,7 +3204,7 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
 
 Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::FUiFrameContext&)
 {
-    if (startupSplash_) return {Runtime::EUiDeveloperLayer::None};
+    if (startupSplash_ && !NextWandering::FWanderingHud::SplashShowsMenu()) return {Runtime::EUiDeveloperLayer::None};
     qualityPanel_.Sample(GetEngine());
     if (break_ != EBreak::None)
     {
@@ -3268,25 +3295,20 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
     FillFootPrompt(snap);
     snap.BriefOpen = briefOpen_ && !prologue_.Active;
     snap.Prologue = prologue_.Active;
-    if (prologue_.Active)
+    if (prologue_.Active) FillPrologueHud(snap.PrologueFilm);
+    if (filmCurtain_ >= 0.0f)
     {
-        const auto& film = prologue_;
-        const float length = film.Shot < film.Lengths.size() ? film.Lengths[film.Shot] : 1.0f;
-        const bool last = film.Shot + 1 >= film.Lengths.size();
-        const float open = film.Shot == 0 ? 1.0f - glm::smoothstep(0.4f, 2.0f, film.Time) : 1.0f - glm::smoothstep(0.0f, 0.55f, film.Time);
-        const float close = last ? 0.0f : glm::smoothstep(length - 0.55f, length, film.Time);
-        const auto& story = haul_.Book().Story();
-        snap.PrologueFilm.Title = film.Shot == 0 ? story.Title : story.Prologue[film.Shot].Caption;
-        snap.PrologueFilm.Black = std::max(open, close);
-        snap.PrologueFilm.TitleAlpha = snap.PrologueFilm.Title.empty() ? 0.0f : film.Shot == 0
-            ? glm::smoothstep(0.6f, 1.4f, film.Time) * (1.0f - glm::smoothstep(5.2f, 6.4f, film.Time))
-            : glm::smoothstep(0.5f, 1.1f, film.Time) * (1.0f - glm::smoothstep(3.5f, 4.4f, film.Time));
-        snap.PrologueFilm.Progress = film.Elapsed / std::max(1.0f, film.Total);
+        // Play comes up out of the film's black while the bars draw back.
+        snap.Curtain = 1.0f - glm::smoothstep(0.15f, 1.2f, filmCurtain_);
+        snap.Letterbox = true;
+        snap.LetterboxAlpha = std::max(snap.LetterboxAlpha, 1.0f - glm::smoothstep(0.5f, 1.9f, filmCurtain_));
     }
     if (haul_.Reveal != EReveal::None)
     {
         snap.Prologue = true;
         snap.PrologueFilm.Progress = haul_.RevealTime / (haul_.Reveal == EReveal::Bridge ? 8.f : 12.f);
+        // A reveal is short and skips with one press: say so while it opens.
+        snap.PrologueFilm.SkipHint = 1.0f - glm::smoothstep(2.5f, 3.2f, haul_.RevealTime);
     }
     snap.NorthDispatch = northDispatch_;
     if (NextWandering::northSample) snap.RoadX = vehicle_.GroundPosition().x;
@@ -3309,17 +3331,19 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
         snap.FuelLiters = vehicle_.FuelLiters();
         snap.FuelCapacity = vehicle_.FuelCapacity();
         snap.FuelBurnLPerMin = vehicle_.FuelBurnLPerMin();
-        snap.SurfaceName = NextWandering::FSurfaceQuery::ParamsFor(vehicle_.DominantSurface()).DisplayName;
+        // The cluster names the ground only once it is something other than the packed road.
+        const auto surface = vehicle_.DominantSurface();
+        snap.SurfaceName = surface == NextWandering::ESurfaceType::PackedRoad ? std::string()
+                                                                              : NextWandering::FSurfaceQuery::ParamsFor(surface).DisplayName;
         snap.CameraViewName = vehicleCamera_.ViewModeName();
         snap.Axles = vehicle_.Setup().Wheels() / 2;
         snap.WheelSlips = vehicle_.WheelSlips();
         snap.WheelSinks = vehicle_.WheelSinks();
         snap.WheelSurfaces = vehicle_.WheelSurfaces();
 
-        const float cargoKg = haul_.Book().Payload(haul_.Book().Carrier(ActiveTruck())).Kg;
         if (vehicle_.RutDepth() > 0.12f)
-            snap.SurfaceName += fmt::format("  陷深 {:.0f}%", vehicle_.RutDepth() * 100.f);
-        else if (cargoKg > 0.f) snap.SurfaceName += fmt::format("  {:.2f} t", cargoKg * 0.001f);
+            snap.SurfaceName = fmt::format("{}{}陷深 {:.0f}%", snap.SurfaceName, snap.SurfaceName.empty() ? "" : "  ",
+                                           vehicle_.RutDepth() * 100.f);
         snap.WinchAttached = winch_.IsAttached();
         snap.WinchReeling = winch_.IsReeling();
         snap.WinchHookName = winch_.HookName();
@@ -3465,7 +3489,12 @@ void NextWanderingGameInstance::DriveTruckFromMap(int index)
 
 bool NextWanderingGameInstance::OnKey(SDL_Event& event)
 {
-    if (startupSplash_) return true;
+    if (startupSplash_)
+    {
+        // Any key cuts the engine card short once the title scene is ready.
+        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) NextWandering::FWanderingHud::SkipSplash();
+        return true;
+    }
     if (event.type != SDL_EVENT_KEY_DOWN && event.type != SDL_EVENT_KEY_UP)
     {
         return false;
@@ -3489,7 +3518,7 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
     {
         if (down && !repeat && (key == SDLK_SPACE || key == SDLK_ESCAPE || key == SDLK_RETURN || key == SDLK_KP_ENTER))
         {
-            EndPrologue();
+            PressSkipPrologue();
         }
         return true;
     }
@@ -3578,6 +3607,10 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         if (!loadingTake_ && down && (key == SDLK_UP || key == SDLK_DOWN))
         {
             hud_.MoveMenu(key == SDLK_UP ? -1 : 1);
+            return true;
+        }
+        if (!loadingTake_ && down && !repeat && (key == SDLK_ESCAPE || key == SDLK_BACKSPACE) && hud_.MenuBack())
+        {
             return true;
         }
         if (!loadingTake_ && down && !repeat && key == SDLK_R)

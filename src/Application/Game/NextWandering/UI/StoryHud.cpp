@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <string_view>
 #include <vector>
 
@@ -119,17 +120,20 @@ namespace NextWandering::Ui
         {
             // Film subtitles: centred in the lower bar, the speaker's name in amber before the line.
             const float wrap = std::min(vp->Size.x * 0.72f, Px(1100.0f));
-            const std::string who = narration ? std::string() : line.Who + "：";
-            const float whoW = who.empty() ? 0.0f : Measure(EFont::Bold, who).x;
+            // The speaker's name is set in the same size as the line, so the two share a baseline.
+            constexpr float scale = 1.55f;
+            const float whoScale = scale * Size(EFont::Body) / Size(EFont::Bold);
+            const std::string who = narration ? std::string() : line.Who + "  ";
+            const float whoW = who.empty() ? 0.0f : Measure(EFont::Bold, who, whoScale).x;
             // Film subtitles fade as a whole. Only radio messages use the typewriter effect.
-            const float fullW = std::min(wrap - whoW, Measure(EFont::Body, line.Text, 1.65f).x);
-            const float h = std::max(Size(EFont::Body) * 1.65f, WrappedHeight(EFont::Body, line.Text, wrap - whoW, 1.65f));
+            const float fullW = std::min(wrap - whoW, Measure(EFont::Body, line.Text, scale).x);
+            const float h = std::max(Size(EFont::Body) * scale, WrappedHeight(EFont::Body, line.Text, wrap - whoW, scale));
             const float bar = std::max(barHeight, h + Px(36.0f));
             const float x = vp->Pos.x + (vp->Size.x - whoW - fullW) * 0.5f;
             const float y = vp->Pos.y + vp->Size.y - bar * 0.5f - h * 0.5f;
-            if (!who.empty()) Text(dl, EFont::Bold, ImVec2(x, y), Col::Amber, who, a, true);
-            const ImU32 colour = narration ? IM_COL32(214, 222, 230, 255) : Col::Text;
-            TextWrapped(dl, EFont::Body, ImVec2(x + whoW, y), colour, line.Text, wrap - whoW, a, 1.65f);
+            if (!who.empty()) Text(dl, EFont::Bold, ImVec2(x, y), Col::Amber, who, a * 0.9f, true, whoScale);
+            const ImU32 colour = narration ? IM_COL32(222, 228, 234, 255) : Col::Text;
+            TextWrapped(dl, EFont::Body, ImVec2(x + whoW, y), colour, line.Text, wrap - whoW, a, scale);
             return;
         }
 
@@ -201,7 +205,7 @@ namespace NextWandering::Ui
             rows.push_back({EFont::Body, IM_COL32(160, 170, 182, 255), t.CargoDesc, Px(10.0f)});
         }
 
-        float h = pad + Measure(EFont::Caption, "A").y + Px(8.0f);
+        float h = pad;
         for (const FRow& r : rows) h += WrappedHeight(r.Font, r.Text, inner) + r.Gap;
         h += Px(30.0f) + pad;
         const float bottomLimit = vp->Pos.y + vp->Size.y - Px(150.0f);
@@ -211,14 +215,68 @@ namespace NextWandering::Ui
         const ImVec2 max(min.x + w, top + h);
         Plate(dl, min, max, alpha, FPlateStyle{.Fill = IM_COL32(14, 16, 19, 238), .AccentBar = Col::Amber});
         float y = top + pad;
-        Caption(dl, ImVec2(min.x + pad, y), Col::TextDim, "DISPATCH  /  BRIEF", alpha);
-        Icon(dl, ImVec2(max.x - pad - Px(8.0f), y + Px(6.0f)), ICON_FA_BOOK_OPEN, Col::TextDim, alpha, 0.7f);
-        y += Measure(EFont::Caption, "A").y + Px(8.0f);
         for (const FRow& r : rows)
         {
             y += TextWrapped(dl, r.Font, ImVec2(min.x + pad, y), r.Colour, r.Text, inner, alpha) + r.Gap;
         }
         KeyHint(dl, ImVec2(min.x + pad, max.y - pad - Px(24.0f)), "L", "收起", alpha * 0.9f, Col::TextDim);
+    }
+
+    namespace
+    {
+        // "N-017 行星发动机保障区" as a centred title: the code large and spaced, the name beneath.
+        void DrawOpeningCard(ImDrawList* dl, ImVec2 centre, std::string_view title, float a)
+        {
+            const auto split = title.find(' ');
+            const std::string_view head = title.substr(0, split);
+            const std::string_view rest = split == std::string_view::npos ? std::string_view() : title.substr(split + 1);
+            // The letters open out a little as the card settles.
+            const float headTrack = 0.26f + 0.06f * a;
+            const float headScale = 0.82f;
+            const float headW = TrackedWidth(EFont::Numeral, head, headTrack, headScale);
+            const float headH = Size(EFont::Numeral) * headScale;
+            const float restScale = 1.0f;
+            const float restW = TrackedWidth(EFont::Bold, rest, 0.62f, restScale);
+            const float top = centre.y - headH * 0.62f;
+            const float w = std::max(headW, restW);
+            Scrim(dl, ImVec2(centre.x - w * 0.5f, top), ImVec2(centre.x + w * 0.5f, top + headH + Px(70)), Px(190), 0.24f * a);
+            Tracked(dl, EFont::Numeral, ImVec2(centre.x - headW * 0.5f, top), IM_COL32_WHITE, head, a, headTrack, headScale, true);
+            if (rest.empty()) return;
+            const float rule = top + headH * 1.02f;
+            const float ruleW = Px(56) * (0.4f + 0.6f * a);
+            dl->AddRectFilled(ImVec2(centre.x - ruleW * 0.5f, rule), ImVec2(centre.x + ruleW * 0.5f, rule + Px(2)), Alpha(Col::Brand, a));
+            Tracked(dl, EFont::Bold, ImVec2(centre.x - restW * 0.5f, rule + Px(18)), Col::Snow, rest, a * 0.9f, 0.62f, restScale, true);
+        }
+
+        // A place card, low on the left: a short orange rule and the area, the place beneath it,
+        // or a clock counting down where the shot carries one.
+        void DrawPlaceCard(ImDrawList* dl, ImVec2 origin, const FPrologueHud& film, float a)
+        {
+            const float kickerScale = 0.86f;
+            const float kickerH = Size(EFont::Bold) * kickerScale;
+            const bool clock = film.Countdown >= 0.0f;
+            std::string main = film.Title;
+            if (clock)
+            {
+                const int left = static_cast<int>(std::ceil(film.Countdown));
+                main = fmt::format("{:02}:{:02}:{:02}", left / 3600, left / 60 % 60, left % 60);
+            }
+            const EFont mainFont = clock ? EFont::Numeral : EFont::Bold;
+            const float mainScale = clock ? 0.9f : 1.9f;
+            const float mainTrack = (clock ? 0.06f : 0.1f) + 0.03f * a;
+            const float mainH = Size(mainFont) * mainScale;
+            const float mainW = TrackedWidth(mainFont, main, mainTrack, mainScale);
+            const float top = origin.y - mainH - kickerH - Px(14);
+            const float kickerW = film.Kicker.empty() ? 0.0f : Px(40) + TrackedWidth(EFont::Bold, film.Kicker, 0.24f, kickerScale);
+            Scrim(dl, ImVec2(origin.x, top), ImVec2(origin.x + std::max(mainW, kickerW), origin.y), Px(170), 0.22f * a);
+            if (!film.Kicker.empty())
+            {
+                const float mid = top + kickerH * 0.55f;
+                dl->AddRectFilled(ImVec2(origin.x, mid - Px(1)), ImVec2(origin.x + Px(28) * (0.5f + 0.5f * a), mid + Px(1)), Alpha(Col::Brand, a));
+                Tracked(dl, EFont::Bold, ImVec2(origin.x + Px(40), top), Col::Snow, film.Kicker, a * 0.85f, 0.24f, kickerScale, true);
+            }
+            Tracked(dl, mainFont, ImVec2(origin.x, top + kickerH + Px(14)), IM_COL32_WHITE, main, a, mainTrack, mainScale, true);
+        }
     }
 
     float DrawPrologue(ImDrawList* dl, const ImGuiViewport* vp, const FPrologueHud& film)
@@ -227,37 +285,46 @@ namespace NextWandering::Ui
         const ImVec2 v1(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
         constexpr float aspect = 2.39f;
         const float bar = std::max(Px(70.0f), (vp->Size.y - vp->Size.x / aspect) * 0.5f);
-        if (film.Black > 0.0f) dl->AddRectFilled(v0, v1, IM_COL32(0, 0, 0, static_cast<int>(255.0f * std::clamp(film.Black, 0.0f, 1.0f))));
-        dl->AddRectFilled(v0, ImVec2(v1.x, v0.y + bar), IM_COL32(0, 0, 0, 255));
-        dl->AddRectFilled(ImVec2(v0.x, v1.y - bar), v1, IM_COL32(0, 0, 0, 255));
+        const float pictureTop = v0.y + bar;
+        const float pictureBottom = v1.y - bar;
 
-        if (film.TitleAlpha > 0.0f)
+        const float a = std::clamp(film.TitleAlpha, 0.0f, 1.0f); // the black below covers it on cuts
+        if (a > 0.0f && (!film.Title.empty() || film.Countdown >= 0.0f))
         {
-            const float a = film.TitleAlpha;
-            const float x = v0.x + vp->Size.x * 0.055f - Px(24) * (1 - a);
-            const float y = v0.y + bar + vp->Size.y * 0.09f;
-            const ImU32 tint = Alpha(IM_COL32(3, 11, 24, 170), a);
-            dl->AddRectFilledMultiColor({v0.x, v0.y + bar}, {v0.x + vp->Size.x * 0.45f, v1.y - bar}, tint, 0, 0, tint);
-            const std::string_view title = film.Title;
-            const auto split = title.find(' ');
-            if (title.starts_with("N-") && split != std::string_view::npos)
+            if (film.Opening)
             {
-                Text(dl, EFont::Numeral, {x, y}, IM_COL32_WHITE, title.substr(0, split), a, true, 1.25f);
-                dl->AddLine({x, y + Px(90)}, {x + Px(325), y + Px(90)}, Alpha(Col::Text, a), Px(2));
-                Text(dl, EFont::Heading, {x, y + Px(108)}, IM_COL32_WHITE, title.substr(split + 1), a, true, 1.16f);
+                DrawOpeningCard(dl, ImVec2(v0.x + vp->Size.x * 0.5f, pictureTop + (pictureBottom - pictureTop) * 0.44f), film.Title, a);
             }
             else
             {
-                dl->AddRectFilled({x, y}, {x + Px(4), y + Px(34)}, Alpha(Col::Amber, a));
-                Text(dl, EFont::Heading, {x + Px(18), y}, IM_COL32_WHITE, title, a, true, 1.16f);
+                const float left = v0.x + std::max(Px(72.0f), vp->Size.x * 0.055f);
+                DrawPlaceCard(dl, ImVec2(left, pictureBottom - Px(44.0f)), film, a);
             }
         }
-        const float hw = KeyHintWidth("Space", "跳过");
-        KeyHint(dl, ImVec2(v1.x - hw - Px(28.0f), v0.y + (bar - Px(24.0f)) * 0.5f), "Space", "跳过", 0.95f, Col::Text);
-        const float x = v1.x - hw - Px(28);
-        const float y = v0.y + bar * 0.5f + Px(20);
-        dl->AddLine({x, y}, {x + hw, y}, Col::Hairline, Px(2));
-        dl->AddLine({x, y}, {x + hw * std::clamp(film.Progress, 0.0f, 1.0f), y}, Col::Amber, Px(2));
+        if (film.Black > 0.0f) dl->AddRectFilled(v0, v1, IM_COL32(0, 0, 0, static_cast<int>(255.0f * std::clamp(film.Black, 0.0f, 1.0f))));
+        dl->AddRectFilled(v0, ImVec2(v1.x, pictureTop), IM_COL32(0, 0, 0, 255));
+        dl->AddRectFilled(ImVec2(v0.x, pictureBottom), v1, IM_COL32(0, 0, 0, 255));
+
+        if (film.GameTitle > 0.0f)
+        {
+            const float cap = Px(58.0f);
+            const ImVec2 size = GameTitleSize(cap);
+            const float rise = Px(8.0f) * (1.0f - film.GameTitle);
+            GameTitle(dl, ImVec2(v0.x + (vp->Size.x - size.x) * 0.5f, v0.y + (vp->Size.y - size.y) * 0.5f + rise), cap, film.GameTitle);
+        }
+
+        // Nothing sits on the picture until the player reaches for a key: then the way out, and how far in.
+        if (film.SkipHint > 0.0f)
+        {
+            const float h = std::clamp(film.SkipHint, 0.0f, 1.0f);
+            const float hw = KeyHintWidth("Space", "跳过");
+            const float x = v1.x - hw - std::max(Px(40.0f), vp->Size.x * 0.03f);
+            const float y = pictureBottom + (bar - Px(24.0f)) * 0.5f;
+            KeyHint(dl, ImVec2(x, y), "Space", "跳过", h, Col::Text);
+            const float line = y + Px(34.0f);
+            dl->AddLine({x, line}, {x + hw, line}, Alpha(Col::Hairline, h), Px(2));
+            dl->AddLine({x, line}, {x + hw * std::clamp(film.Progress, 0.0f, 1.0f), line}, Alpha(Col::Amber, h), Px(2));
+        }
         return bar;
     }
 }

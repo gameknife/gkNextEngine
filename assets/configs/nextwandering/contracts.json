@@ -17,7 +17,7 @@
         ]
       },
       {
-        "caption": "西线冰桥", "eye": [-359, 8, 32], "target": [-300, 24, 3], "drift": [-6, 11, -4], "fov": 37, "aperture": 0.30, "seconds": 7.5,
+        "kicker": "N-017 保障区 · 西线", "caption": "西线冰桥", "eye": [-359, 8, 32], "target": [-300, 24, 3], "drift": [-6, 11, -4], "fov": 37, "aperture": 0.30, "seconds": 7.5,
         "lines": [
           { "id": "prologue_03", "speaker": "narrator", "emotion": "低沉、简短、冷静", "channel": "clean",
             "text": "风暴压塌了西线冰桥。" },
@@ -26,7 +26,7 @@
         ]
       },
       {
-        "caption": "东谷深雪槽", "eye": [441, -169, 3.8], "target": [450, -146, 2], "drift": [5, 2, -0.7], "fov": 36, "aperture": 0.16, "seconds": 7.5,
+        "kicker": "N-017 保障区 · 东谷", "caption": "东谷深雪槽", "eye": [441, -169, 3.8], "target": [450, -146, 2], "drift": [5, 2, -0.7], "fov": 36, "aperture": 0.16, "seconds": 7.5,
         "lines": [
           { "id": "prologue_05", "speaker": "narrator", "emotion": "平稳叙述，“点火芯”略加重", "channel": "clean",
             "text": "东谷深雪槽里，重载运载车 CN171-07 趴了窝，车上还有一枚点火芯。", "say": "东谷深雪槽里，重载运载车CN一七一零七趴了窝，车上还有一枚点火芯。" },
@@ -35,7 +35,7 @@
         ]
       },
       {
-        "caption": "距全球推力校准还有 72 小时", "eye": [148, 262, 24], "target": [208, 338, 8], "drift": [12, 10, -3], "fov": 34, "aperture": 0.37, "seconds": 7.5,
+        "kicker": "距全球推力校准", "countdown": 72, "eye": [148, 262, 24], "target": [208, 338, 8], "drift": [12, 10, -3], "fov": 34, "aperture": 0.37, "seconds": 7.5,
         "lines": [
           { "id": "prologue_07", "speaker": "narrator", "emotion": "郑重、略带紧迫", "channel": "clean",
             "text": "下一次全球推力校准在七十二小时以后。" },
@@ -44,7 +44,7 @@
         ]
       },
       {
-        "caption": "3 号井", "eye": [-146, -296, 9], "target": [-182, -334, 3], "drift": [-10, -8, -3], "fov": 38, "aperture": 0.17, "seconds": 8.5,
+        "kicker": "N-017 保障区 · 调度车库", "caption": "3 号井", "eye": [-146, -296, 9], "target": [-182, -334, 3], "drift": [-10, -8, -3], "fov": 38, "aperture": 0.17, "seconds": 8.5,
         "lines": [
           { "id": "prologue_09", "speaker": "lao_zhou", "who": "老周", "emotion": "打量新人，粗声但不凶，带着熬夜的疲惫", "direction": "车库门口当面说，前半句是随口一问", "channel": "clean",
             "text": "新来的？我是3号井调度，老周。", "say": "新来的？我是三号井调度，老周。" },

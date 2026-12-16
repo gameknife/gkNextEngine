@@ -104,13 +104,12 @@ std::string NextWanderingGameInstance::SaveLabel() const
     }
     if (!sceneReady_)
     {
-        if (store_.Status == ESaveStatus::Empty)
-            return "驾驶吉普巡线，救援轻卡和重卡，重建车队。按站保存，PgDn 切换工区。";
+        // The line under Continue on the title screen: where the save stands, nothing about keys.
+        if (store_.Status == ESaveStatus::Empty) return {};
         if (const auto* north = store_.Find("surface"); north && north->contains("vehicles") &&
             !north->at("vehicles").contains("scout_04"))
-            return "Enter 继续原班次 · N 进入独立的北区救援存档";
-        return store_.LastTake() == "antarctic" ? "S-1 南工区  /  按站恢复车辆和货物，PgUp 返回北区"
-                                                : "N-017 北区  /  按站恢复车辆和货物，PgDn 切换工区";
+            return "N-017 北区 · 原班次存档";
+        return store_.LastTake() == "antarctic" ? "S-1 南极工区 · 两翼接力" : "N-017 北区 · 西线复通";
     }
     if (!workLive_) return "自由运输 · 本次不保存";
     if (playerTruckIdx_ >= 0 && playerTruckIdx_ < static_cast<int>(stations_.size()))
@@ -478,7 +477,7 @@ void NextWanderingGameInstance::StartWork()
     else if (film)
         BeginPrologue(); // its last cut hands over to the scout with the first job's notice
     else if (expedition_)
-        hud_.Notify(NextWandering::Ui::ENoticeKind::Info, "南堆场失联 · 侦察车出发", "沿路找到轻卡，停车按 T 检测故障", 8.f);
+        hud_.Notify(NextWandering::Ui::ENoticeKind::Info, "侦察车出发", "沿路寻找南堆场的轻卡 LT-06", 8.f);
     else if (IsAntarcticTake())
         PushToast("两翼接力 · 去西翼总库分两趟运环片，按 M 查看路线", 5.0f);
     else

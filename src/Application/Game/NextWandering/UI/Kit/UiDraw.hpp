@@ -43,6 +43,31 @@ namespace NextWandering::Ui
     float Caption(ImDrawList* dl, ImVec2 pos, ImU32 colour, std::string_view text, float alpha);
     float CaptionWidth(std::string_view text);
 
+    // Text with extra space after every glyph, `tracking` in ems (0.2 = a fifth of the font size); any script.
+    // Titles and wordmarks. Returns the width without the trailing space.
+    float Tracked(ImDrawList* dl, EFont role, ImVec2 pos, ImU32 colour, std::string_view text, float alpha,
+                  float tracking, float sizeScale = 1.0f, bool shadow = false);
+    float TrackedWidth(EFont role, std::string_view text, float tracking, float sizeScale = 1.0f);
+
+    // The gkNextEngine lockup (mark + GKNEXT ENGINE wordmark) from assets/brand, `width` wide, centred on
+    // `centre`. `markOnly` draws just the mark, `width` then being its width. Returns the drawn height.
+    float EngineLogo(ImDrawList* dl, ImVec2 centre, float width, ImU32 colour, float alpha, bool markOnly = false);
+
+    // The SNOWLINE FREIGHT title: the snowline emblem beside the stacked wordmark and the Chinese
+    // name, with its top-left at `pos`. `height` is the cap height of SNOWLINE in screen pixels.
+    // Returns the lockup's size.
+    ImVec2 GameTitle(ImDrawList* dl, ImVec2 pos, float height, float alpha);
+    ImVec2 GameTitleSize(float height);
+    // The emblem alone, `size` tall, top-left at `pos`.
+    void GameEmblem(ImDrawList* dl, ImVec2 pos, float size, float alpha);
+
+    // A title-screen menu row: the label large and spaced, the selected one on a soft band with an
+    // orange tick, an optional note beneath. `unit` is the screen scale (1 at 1080p) and `size` the
+    // label's height in those units. Returns the row's height; MenuRowHeight gives it beforehand.
+    float MenuRow(ImDrawList* dl, ImVec2 pos, float unit, std::string_view label, bool active, float alpha,
+                  std::string_view note = {}, ImU32 noteColour = Col::Secondary, float size = 30.0f);
+    float MenuRowHeight(float unit, bool note, float size = 30.0f);
+
     // Keycap: a small raised square with the key's label; returns its width.
     float Keycap(ImDrawList* dl, ImVec2 pos, std::string_view key, float alpha, bool active = false);
     float KeycapWidth(std::string_view key);

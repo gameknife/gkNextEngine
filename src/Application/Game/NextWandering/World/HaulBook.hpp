@@ -62,7 +62,9 @@ namespace NextWandering
         std::array<float, 3> Eye{};
         std::array<float, 3> Target{};
         std::array<float, 3> Drift{};
-        std::string Caption;
+        std::string Caption;      // the place card
+        std::string Kicker;       // the small line above the card
+        float CountdownHours = 0; // a clock counting down on the card instead (0: none)
         float Seconds = 7.0f;
         float FovDeg = 42.0f;
         float Aperture = 0.0f;

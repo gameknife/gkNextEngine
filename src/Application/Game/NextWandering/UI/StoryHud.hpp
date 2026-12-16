@@ -57,10 +57,15 @@ namespace NextWandering::Ui
     // The opening film over the work area: letterbox, title card, black cuts between shots.
     struct FPrologueHud
     {
-        std::string Title;
-        float Black = 0.0f;      // black over the picture (cuts, the opening and the hand-over)
-        float TitleAlpha = 0.0f; // the story title card
-        float Progress = 0.0f;   // 0..1 through the whole film
+        std::string Title;        // the opening card ("N-017 ...") or the shot's place
+        std::string Kicker;       // the small line above a place card
+        bool Opening = false;     // the first shot: the area's title, centred
+        float Countdown = -1.0f;  // seconds left on the shot's clock (< 0: no clock)
+        float Black = 0.0f;       // black over the picture (cuts, the opening and the hand-over)
+        float TitleAlpha = 0.0f;  // the shot's card
+        float GameTitle = 0.0f;   // the game's title on black, closing the film
+        float SkipHint = 0.0f;    // the skip prompt, up once the player has pressed a key
+        float Progress = 0.0f;    // 0..1 through the whole film
     };
     // Returns the lower bar height (for the subtitles).
     float DrawPrologue(ImDrawList* dl, const ImGuiViewport* vp, const FPrologueHud& film);

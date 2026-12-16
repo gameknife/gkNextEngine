@@ -14,6 +14,7 @@
 #include <vector>
 
 #include <glm/glm.hpp>
+#include <imgui.h>
 
 namespace NextWandering
 {
@@ -81,6 +82,7 @@ namespace NextWandering
         bool BriefOpen = false;
         bool Prologue = false;
         Ui::FPrologueHud PrologueFilm;
+        float Curtain = 0.0f; // black over everything as the film hands over to play
 
         // SnowRunner 8x8 driving cluster
         bool Driving = false;
@@ -137,15 +139,46 @@ namespace NextWandering
         int SelectedTake = -1;
     };
 
+    // A tool credited on the startup card: its name, and its icon when assets/brand/devtools has one.
+    struct FSplashCredit
+    {
+        const char* Name = "";
+        ImTextureID Icon = 0;
+        ImVec2 IconSize{0.0f, 0.0f};
+    };
+
     class FWanderingHud
     {
     public:
+        // The engine card shown from launch until the title scene is up (NextUI startup overlay):
+        // the gkNextEngine lockup, the tools it was developed with, then the black lifts off the menu.
         static void DrawStartupSplash();
+        static void SetSplashCredit(int index, ImTextureID icon, ImVec2 size);
+        // The title scene is ready; `instant` (validation) skips the hold and the fades.
+        static void SplashReady(bool instant);
+        static void SkipSplash();
+        static bool SplashShowsMenu(); // the card has faded; the menu draws under the lifting black
+        static bool SplashFinished();
+
         FMapSelectionResult DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, int resumeIndex,
                                              bool hasSave, bool& confirmNewGame, const std::string& label, bool settingsOpen);
-        void ResetMenu() { menuRow_ = 0; activateMenu_ = false; }
+        void ResetMenu()
+        {
+            menuRow_ = 0;
+            menuPage_ = 0;
+            menuAge_ = 0.0f;
+            activateMenu_ = false;
+        }
         void MoveMenu(int delta) { menuRow_ += delta; }
         void ActivateMenu() { activateMenu_ = true; }
+        // Esc on the title screen: out of a sub-page; false when already on the main page.
+        bool MenuBack()
+        {
+            if (menuPage_ == 0) return false;
+            menuPage_ = 0;
+            menuRow_ = 0;
+            return true;
+        }
 
         // Draws this frame's HUD; returns what the player asked for through it (map console).
         FHudActions Draw(const FHudSnapshot& snapshot);
@@ -166,6 +199,9 @@ namespace NextWandering
 
     private:
         int menuRow_ = 0;
+        int menuPage_ = 0; // 0 main, 1 the long takes
+        int confirmRow_ = 0;
+        float menuAge_ = 0.0f;
         bool activateMenu_ = false;
         Ui::FUiAnim anim_;
         Ui::FNotificationFeed notices_;

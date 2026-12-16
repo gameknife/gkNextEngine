@@ -23,6 +23,9 @@ namespace NextWandering::Ui
         constexpr ImU32 Ok = IM_COL32(125, 216, 143, 255);
         constexpr ImU32 Shadow = IM_COL32(0, 0, 0, 200);
         constexpr ImU32 Ink = IM_COL32(12, 14, 18, 255); // text on an amber fill
+        // Title-screen identity (wordmark, menu selection, the emblem's snowline): signal orange.
+        constexpr ImU32 Brand = IM_COL32(255, 88, 24, 255);
+        constexpr ImU32 Snow = IM_COL32(245, 248, 250, 255);
 
         // Site categories (map only, desaturated).
         constexpr ImU32 SiteGarage = IM_COL32(125, 216, 143, 255);

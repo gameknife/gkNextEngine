@@ -392,6 +392,8 @@ namespace NextWandering
                 def.FovDeg = std::clamp(shot.value("fov", def.FovDeg), 15.0f, 90.0f);
                 def.Aperture = std::clamp(shot.value("aperture", def.Aperture), 0.0f, 1.0f);
                 def.Caption = JsonString(shot, "caption");
+                def.Kicker = JsonString(shot, "kicker");
+                def.CountdownHours = std::clamp(shot.value("countdown", 0.0f), 0.0f, 999.0f);
                 def.Seconds = std::clamp(shot.value("seconds", 7.0f), 1.0f, 30.0f);
                 def.Lines = JsonLines(shot, "lines");
                 story_.Prologue.push_back(std::move(def));

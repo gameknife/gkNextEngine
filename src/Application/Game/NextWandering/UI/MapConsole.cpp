@@ -480,10 +480,6 @@ namespace NextWandering::Ui
             {
                 ConsoleWorldLine(dl, vp, viewProj, corners[i], corners[(i + 1) % 4], 32, Alpha(Col::Nav, a * 0.66f), Px(1.8f));
             }
-            if (ImVec2 c{}; Project(corners[3], viewProj, vp, c))
-            {
-                Text(dl, EFont::Body, ImVec2(c.x + Px(8.0f), c.y + Px(4.0f)), Col::Nav, "安全作业边界", a, true);
-            }
 
             // Amber follows the road. The animated cyan chord is a bearing only.
             if (haul.Route.size() > 1)
@@ -495,10 +491,6 @@ namespace NextWandering::Ui
                     ConsoleWorldLine(dl, vp, viewProj, from, to, 4, Alpha(Col::Plate, a), Px(7.0f));
                     ConsoleWorldLine(dl, vp, viewProj, from, to, 4, Alpha(Col::Amber, a), Px(3.5f));
                 }
-                const char* legend = "实线 · 建议路线";
-                const auto size = Measure(EFont::Bold, legend);
-                ConsoleLabel(dl, ImVec2(vp->Pos.x + (vp->Size.x - size.x) * 0.5f, vp->Pos.y + Px(102.0f)),
-                             EFont::Bold, Col::Amber, legend, a);
             }
 
             glm::vec3 playerPos = haul.PlayerPosition;
@@ -608,6 +600,9 @@ namespace NextWandering::Ui
                 }
                 ConsoleSiteBadge(dl, t, r, col, ConsoleCategoryIcon(site.Category), a, sel, pulse);
 
+                // Names only where the eye is: the target, the selection, the selected contract's sites
+                // and whatever is under the cursor. The rest stay icons; the 设施 tab lists them all.
+                if (!hot && !sel && !site.Target) continue;
                 const float lx = t.x + r + Px(9.0f);
                 const EFont nameFont = hot || sel ? EFont::Bold : EFont::Body;
                 const float nameH = Measure(nameFont, site.Name).y;
@@ -631,7 +626,8 @@ namespace NextWandering::Ui
                 ImVec2 c{};
                 if (haul.SemiLabel[i].empty() || !Project(haul.SemiPos[i], viewProj, vp, c)) continue;
                 dl->AddCircleFilled(c, Px(5), Alpha(Col::Amber, a));
-                ConsoleLabel(dl, {c.x + Px(8), c.y + Px(16 + i * 29)}, EFont::Body, Col::Amber, haul.SemiLabel[i], a);
+                const std::string_view label = haul.SemiLabel[i];
+                Caption(dl, {c.x + Px(8), c.y + Px(4 + i * 15)}, Col::Amber, label.substr(0, label.find(' ')), a);
             }
 
             // Trucks: chevrons along their heading, hull code beside.
@@ -731,12 +727,9 @@ namespace NextWandering::Ui
                 const float titleScale = 0.8f;
                 const char* title = "领航员空间站 · 地表调度";
                 const float titleH = Measure(EFont::Heading, title, titleScale).y;
-                const float capH = Measure(EFont::Caption, "A").y;
-                const float blockH = titleH + Px(2.0f) + capH;
-                const float ty = midY - blockH * 0.5f;
-                dl->AddRectFilled(ImVec2(tx, ty + Px(2.0f)), ImVec2(tx + Px(5.0f), ty + blockH), Alpha(Col::Danger, a));
-                Text(dl, EFont::Heading, ImVec2(tx + Px(16.0f), ty - Px(2.0f)), Col::Text, title, a, false, titleScale);
-                Caption(dl, ImVec2(tx + Px(17.0f), ty + titleH + Px(2.0f)), Col::Secondary, "NAVIGATION PLATFORM / SURFACE OPS", a);
+                const float ty = midY - titleH * 0.5f;
+                dl->AddRectFilled(ImVec2(tx, ty + Px(4.0f)), ImVec2(tx + Px(4.0f), ty + titleH - Px(4.0f)), Alpha(Col::Brand, a));
+                Text(dl, EFont::Heading, ImVec2(tx + Px(16.0f), ty), Col::Text, title, a, false, titleScale);
 
                 // Tabs, centred.
                 struct FTab
@@ -791,9 +784,8 @@ namespace NextWandering::Ui
                     : fmt::format("{:.0f}%", frac * 100.0f);
                 const ImVec2 ps = Measure(EFont::Bold, pct);
                 const ImVec2 ls = Measure(EFont::Bold, s.Haul.Area.Label);
-                const std::string done = fmt::format("{} / {} CONTRACTS", s.Haul.ContractsDone, s.Haul.ContractsTotal);
                 const float px = rc.x - rr - Px(14.0f);
-                const float blockW = std::max(ps.x + Px(10.0f) + ls.x, CaptionWidth(done));
+                const float blockW = ps.x + Px(10.0f) + ls.x;
                 {
                     // The whole progress block opens the N-017 card (key N).
                     const bool open = s.Console.Selected == "n017";
@@ -821,30 +813,9 @@ namespace NextWandering::Ui
                     dl->PathStroke(Alpha(Col::Amber, a), ImDrawFlags_None, Px(4.0f));
                 }
                 Icon(dl, rc, ICON_FA_FIRE_FLAME_CURVED, Col::Amber, a, 0.66f);
-                const float py = midY - (ps.y + Px(2.0f) + capH) * 0.5f;
+                const float py = midY - ps.y * 0.5f;
                 Text(dl, EFont::Bold, ImVec2(px - ps.x, py), Col::Text, pct, a);
                 Text(dl, EFont::Bold, ImVec2(px - ps.x - Px(10.0f) - ls.x, py), Col::Secondary, s.Haul.Area.Label, a);
-                Caption(dl, ImVec2(px - CaptionWidth(done), py + ps.y + Px(2.0f)), Col::Secondary, done, a);
-
-                // Telemetry left of it.
-                const float sep = px - blockW - Px(24.0f);
-                dl->AddLine(ImVec2(sep, min.y + Px(14.0f)), ImVec2(sep, max.y - Px(14.0f)), Alpha(Col::Hairline, a));
-                const std::string tele1 = fmt::format("ORBITAL FEED  ALT {:.2f} KM", s.Map.Altitude / 1000.0f);
-                const std::string tele2 = fmt::format("FOCUS E{:+04.0f} N{:+04.0f}", s.Map.Focus.x, -s.Map.Focus.z);
-                const float teleW = std::max(CaptionWidth(tele1), CaptionWidth(tele2));
-                const float tlx = sep - Px(20.0f) - teleW;
-                Caption(dl, ImVec2(tlx, midY - capH - Px(3.0f)), Col::Secondary, tele1, a);
-                Caption(dl, ImVec2(tlx, midY + Px(3.0f)), Col::Secondary, tele2, a);
-                // Uplink bars.
-                const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 4.0f);
-                const float bx0 = tlx - Px(46.0f);
-                for (int i = 0; i < 5; ++i)
-                {
-                    const float bh = Px(5.0f + 3.0f * static_cast<float>(i));
-                    const bool lit = i < 4 || pulse > 0.5f;
-                    dl->AddRectFilled(ImVec2(bx0 + Px(7.0f) * i, midY + Px(9.0f) - bh), ImVec2(bx0 + Px(7.0f) * i + Px(4.0f), midY + Px(9.0f)),
-                                      Alpha(lit ? Col::Ok : IM_COL32(60, 80, 100, 200), a));
-                }
             }
             ImGui::End();
         }
@@ -853,8 +824,14 @@ namespace NextWandering::Ui
                                   float a, FHudActions& out)
         {
             int i = 0;
+            int lockedCount = 0;
             for (const FHaulHudContract& c : haul.Contracts)
             {
+                if (c.State == EContractState::Locked && selected != "contract:" + c.Id)
+                {
+                    ++lockedCount;
+                    continue;
+                }
                 const std::string key = "contract:" + c.Id;
                 const float h = Px(62.0f);
                 const ImVec2 rmin(x0, y);
@@ -902,6 +879,13 @@ namespace NextWandering::Ui
                 Text(dl, EFont::Body, ImVec2(x0 + Px(16.0f), y + Px(35.0f)), Col::Secondary, line, a);
                 dl->PopClipRect();
                 y += h + Px(4.0f);
+            }
+            if (lockedCount > 0)
+            {
+                Icon(dl, ImVec2(x0 + Px(22.0f), y + Px(22.0f)), ICON_FA_LOCK, Col::TextDim, a, 0.62f);
+                Text(dl, EFont::Body, ImVec2(x0 + Px(40.0f), y + Px(11.0f)), Col::TextDim,
+                     fmt::format("另有 {} 项合同待解锁", lockedCount), a);
+                y += Px(46.0f);
             }
             return y;
         }
@@ -1010,18 +994,18 @@ namespace NextWandering::Ui
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 const FHaulHud& haul = s.Haul;
                 const char* title = "合同板";
-                const char* code = "CONTRACTS";
+                const char* code = "";
                 std::string summary = fmt::format("{}/{} 完成", haul.ContractsDone, haul.ContractsTotal);
                 if (s.Console.Tab == EMapTab::Fleet)
                 {
                     title = "车队";
-                    code = "CN171 FLEET";
+                    code = "";
                     summary = fmt::format("{} 台", haul.Trucks.size());
                 }
                 else if (s.Console.Tab == EMapTab::Sites)
                 {
                     title = "设施";
-                    code = "SITES";
+                    code = "";
                     summary = fmt::format("{} 处", std::count_if(haul.Sites.begin(), haul.Sites.end(),
                                                                [](const FHaulHudSite& site) { return !site.Foot; }));
                 }
@@ -1066,7 +1050,7 @@ namespace NextWandering::Ui
             if (ConsoleBeginWindow("##nw_console_chart", min, max))
             {
                 ImDrawList* dl = ImGui::GetWindowDrawList();
-                SectionTitle(dl, ImVec2(min.x + Px(18.0f), min.y + Px(12.0f)), "路况图", "SURFACE / N UP", a);
+                SectionTitle(dl, ImVec2(min.x + Px(18.0f), min.y + Px(12.0f)), "路况图", "", a);
                 const float size = Px(kConsoleChart);
                 const ImVec2 m0(min.x + Px(16.0f), min.y + Px(46.0f));
                 const ImVec2 m1(m0.x + size, m0.y + size);
@@ -1497,14 +1481,15 @@ namespace NextWandering::Ui
         ConsoleTopBar(top0, top1, s, a, out);
 
         const float leftW = Px(kConsoleLeftW);
+        const bool chart = s.Console.Tab == EMapTab::Sites;
         const ImVec2 chart0(o.x + m - slide, o.y + H - m - Px(kConsoleChartBlockH));
         const ImVec2 chart1(chart0.x + leftW, o.y + H - m);
         const ImVec2 left0(o.x + m - slide, top1.y + gap);
-        const ImVec2 left1(left0.x + leftW, chart0.y - gap);
-        // One continuous left edge behind the list and road chart.
+        const ImVec2 left1(left0.x + leftW, chart ? chart0.y - gap : o.y + H - m - Px(70.0f));
+        // One continuous left edge behind the list (and the road chart).
         Scrim(bg, ImVec2(o.x, left0.y), ImVec2(chart1.x - Px(62.0f), o.y + H), Px(146.0f), a * 0.76f);
         ConsoleLeftPanel(left0, left1, s, a, out);
-        ConsoleSurfaceChart(chart0, chart1, s.Haul, s.Map, a);
+        if (chart) ConsoleSurfaceChart(chart0, chart1, s.Haul, s.Map, a);
 
         // Right: detail card for the selection (a click this frame shows at once).
         const std::string& want = out.Select ? *out.Select : s.Console.Selected;
@@ -1557,7 +1542,7 @@ namespace NextWandering::Ui
         ConsoleCompass(bg, ImVec2(o.x + W - m - Px(40.0f), o.y + H - m - Px(40.0f)), viewProj, vp, s.Map, a);
 
         static constexpr FKeyHintItem kMapKeys[] = {
-            {"WASD", "平移"}, {"Q / E", "旋转"}, {"右键拖动", "俯仰"}, {"滚轮", "缩放"}, {"左键", "选择"}, {"N", "保障进度"}, {"M", "返回地面"},
+            {"WASD", "平移"}, {"滚轮", "缩放"}, {"左键", "选择"}, {"M", "返回"},
         };
         KeyStrip(fg, o.x + W * 0.5f, o.y + H - Px(52.0f), kMapKeys, std::clamp((a - 0.3f) / 0.7f, 0.0f, 1.0f), false);
     }

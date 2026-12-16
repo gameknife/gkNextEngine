@@ -19,7 +19,13 @@ namespace
 {
     constexpr float titleSeconds = 3.4f;  // the title card before the first shot's lines
     constexpr float lineLead = 0.7f;      // a cut settles before anyone speaks
-    constexpr float cutSeconds = 0.55f;   // black between shots
+    constexpr float cutOut = 0.3f;        // a short dip between shots: out...
+    constexpr float cutIn = 0.4f;         // ...and back in
+    constexpr float lastOut = 1.1f;       // the last shot fades slowly to the title
+    constexpr float titleDrop = 4.6f;     // the game's title on black, closing the film
+    constexpr float skipFade = 0.35f;     // a skip fades the film out rather than cutting it
+    constexpr float skipPrompt = 3.0f;    // how long a second press counts as "skip"
+    constexpr float pushIn = 0.95f;       // every shot closes in a little over its length
 
     // contracts.json places prologue cameras in SCAD coordinates: x, y on the map, z above the ground.
     glm::vec3 ScadPoint(const std::array<float, 3>& p, const NextWandering::FLevelIndex& level)
@@ -318,28 +324,59 @@ std::optional<NextWandering::FCameraSample> NextWanderingGameInstance::TickProlo
     }
     film.Time += dt;
     film.Elapsed += dt;
-    const auto& shot = shots[film.Shot];
-    if (!film.Queued && film.Time >= (film.Shot == 0 ? titleSeconds : lineLead))
+    film.SkipPrompt = std::max(0.0f, film.SkipPrompt - dt);
+    const bool last = film.Shot + 1 == shots.size();
+    if (film.Skipping >= 0.0f)
     {
-        film.Queued = true;
-        QueueRadio(shot.Lines);
-    }
-    // Cut when the shot has run its length and everyone in it has finished talking.
-    const float length = film.Lengths[film.Shot];
-    if (film.Time >= length && film.Queued && (!hud_.RadioFeed().Busy() || film.Time > length + 4.0f))
-    {
-        ++film.Shot;
-        film.Time = 0.0f;
-        film.Queued = false;
-        if (film.Shot >= shots.size())
+        film.Skipping += dt;
+        if (film.Skipping >= skipFade)
         {
             EndPrologue();
             return std::nullopt;
         }
-        GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
-        return TickPrologue(0.0f);
+    }
+    else if (film.TitleDrop >= 0.0f)
+    {
+        film.TitleDrop += dt;
+        if (film.TitleDrop >= titleDrop)
+        {
+            EndPrologue();
+            return std::nullopt;
+        }
+    }
+    else
+    {
+        if (!film.Queued && film.Time >= (film.Shot == 0 ? titleSeconds : lineLead))
+        {
+            film.Queued = true;
+            QueueRadio(shots[film.Shot].Lines);
+        }
+        // Fade out once the shot has run its length and everyone in it has finished talking.
+        const float length = film.Lengths[film.Shot];
+        if (film.Closing >= 0.0f)
+            film.Closing += dt;
+        else if (film.Time >= length && film.Queued && (!hud_.RadioFeed().Busy() || film.Time > length + 4.0f))
+            film.Closing = 0.0f;
+        if (film.Closing >= (last ? lastOut : cutOut))
+        {
+            film.Closing = -1.0f;
+            if (last)
+            {
+                // The film closes on the game's title; the camera holds underneath the black.
+                film.TitleDrop = 0.0f;
+            }
+            else
+            {
+                ++film.Shot;
+                film.Time = 0.0f;
+                film.Queued = false;
+                GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
+            }
+        }
     }
 
+    const auto& shot = shots[film.Shot];
+    const float length = film.Lengths[film.Shot] + (film.Shot + 1 == shots.size() ? lastOut : cutOut);
     const float phase = std::clamp(film.Time / length, 0.f, 1.f);
     // Carry some dolly speed through the cuts instead of stopping at each end.
     const float t = glm::mix(phase, glm::smoothstep(0.f, 1.f, phase), 0.45f);
@@ -358,7 +395,7 @@ std::optional<NextWandering::FCameraSample> NextWanderingGameInstance::TickProlo
     NextWandering::FCameraSample camera{};
     camera.Position = eye;
     camera.Rotation = glm::quatLookAtRH(glm::normalize(target - eye), glm::vec3(0.f, 1.f, 0.f));
-    camera.FovDeg = shot.FovDeg;
+    camera.FovDeg = shot.FovDeg * glm::mix(1.0f, pushIn, phase);
     camera.FocalDistance = focus;
     camera.Aperture = autoFocus_ ? shot.Aperture : 0.f;
     if (film.Shot != 0 && cameraShake_ > 0.f && !GetEngine().GetOptions().ReferenceMode)
@@ -367,6 +404,45 @@ std::optional<NextWandering::FCameraSample> NextWanderingGameInstance::TickProlo
         camera.Rotation = sway.ApplyToRotation(camera.Rotation);
     }
     return camera;
+}
+
+void NextWanderingGameInstance::PressSkipPrologue()
+{
+    auto& film = prologue_;
+    if (!film.Active || film.Skipping >= 0.0f) return;
+    if (film.SkipPrompt > 0.0f)
+        film.Skipping = 0.0f;
+    else
+        film.SkipPrompt = skipPrompt;
+}
+
+void NextWanderingGameInstance::FillPrologueHud(NextWandering::Ui::FPrologueHud& out) const
+{
+    const auto& film = prologue_;
+    const auto& story = haul_.Book().Story();
+    if (!film.Active || film.Shot >= story.Prologue.size() || film.Shot >= film.Lengths.size()) return;
+    const auto& shot = story.Prologue[film.Shot];
+    const bool last = film.Shot + 1 == story.Prologue.size();
+    const float open = film.Shot == 0 ? 1.0f - glm::smoothstep(0.4f, 2.0f, film.Time)
+                                      : 1.0f - glm::smoothstep(0.0f, cutIn, film.Time);
+    const float close = film.TitleDrop >= 0.0f ? 1.0f
+                        : film.Closing >= 0.0f ? glm::smoothstep(0.0f, last ? lastOut : cutOut, film.Closing)
+                                               : 0.0f;
+    const float skip = film.Skipping >= 0.0f ? glm::smoothstep(0.0f, skipFade, film.Skipping) : 0.0f;
+    out.Black = std::max({open, close, skip});
+    out.Opening = film.Shot == 0;
+    out.Title = film.Shot == 0 ? story.Title : shot.Caption;
+    out.Kicker = film.Shot == 0 ? std::string() : shot.Kicker;
+    out.Countdown = shot.CountdownHours > 0.0f ? std::max(0.0f, shot.CountdownHours * 3600.0f - film.Time) : -1.0f;
+    const bool card = !out.Title.empty() || out.Countdown >= 0.0f;
+    out.TitleAlpha = !card || film.TitleDrop >= 0.0f ? 0.0f
+                     : film.Shot == 0 ? glm::smoothstep(0.9f, 2.0f, film.Time) * (1.0f - glm::smoothstep(5.4f, 6.6f, film.Time))
+                                      : glm::smoothstep(0.6f, 1.4f, film.Time) * (1.0f - glm::smoothstep(4.8f, 5.8f, film.Time));
+    out.GameTitle = film.TitleDrop >= 0.0f
+                        ? glm::smoothstep(0.5f, 1.6f, film.TitleDrop) * (1.0f - glm::smoothstep(3.6f, 4.4f, film.TitleDrop))
+                        : 0.0f;
+    out.SkipHint = std::clamp(film.SkipPrompt / 0.4f, 0.0f, 1.0f) * (film.Skipping >= 0.0f ? 0.0f : 1.0f);
+    out.Progress = film.Elapsed / std::max(1.0f, film.Total + titleDrop);
 }
 
 void NextWanderingGameInstance::TickReveal(float dt, NextWandering::FCameraSample& camera)
@@ -418,7 +494,8 @@ void NextWanderingGameInstance::EndPrologue()
     StopRadioAudio();
     ClearInputState();
     GetEngine().GetRenderer().PrimaryView().InvalidateTemporalHistory();
-    hud_.Notify(NextWandering::Ui::ENoticeKind::Info, "南堆场失联 · 侦察车出发", "沿路找到轻卡，停车按 T 检测故障 · L 阅读委托", 9.0f);
+    filmCurtain_ = 0.0f; // play comes up out of black, the bars drawing back
+    hud_.Notify(NextWandering::Ui::ENoticeKind::Info, "侦察车出发", "沿路寻找南堆场的轻卡 LT-06", 8.0f);
     soundscape_.Cue("shiftStart"); // quiet when the film's track carries on into the drive
 }
 

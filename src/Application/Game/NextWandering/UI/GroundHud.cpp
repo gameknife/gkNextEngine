@@ -115,24 +115,21 @@ namespace NextWandering::Ui
         }
 
         // ---- Top-left: the tracked contract ------------------------------------------------
+        // The job and where it leads, and the steps still open. Distances live on the compass and the
+        // marker; counters and codes stay in the map and the shift review.
         ImVec2 DrawTracker(ImDrawList* dl, const ImGuiViewport* vp, const FHaulHud& haul, float a)
         {
             const FHaulHudContract* c = Tracked(haul);
-            const float pad = Px(8.0f);
             const float x0 = vp->Pos.x + Px(kMargin);
-            const float y0 = vp->Pos.y + Px(24.0f);
+            const float y0 = vp->Pos.y + Px(26.0f);
             const float lineBody = Measure(EFont::Body, "国").y;
-            const float lineBold = Measure(EFont::Bold, "国").y;
-            const float lineCap = Measure(EFont::Bold, "A", 0.72f).y;
-
-            const std::string code = fmt::format("CONTRACT {} / {}", haul.ContractsDone, haul.ContractsTotal);
+            const float lineBold = Measure(EFont::Bold, "国", 1.08f).y;
+            const float textX = x0 + Px(14.0f);
             const bool shift = haul.RequiredCount > 0;
             const bool complete = shift && haul.RequiredDone == haul.RequiredCount;
-            const float shiftHeight = shift ? lineBold + Px(9.0f) : 0.0f;
-            const float hintHeight = haul.RouteHint.empty() ? 0.0f : lineBody + Px(9.0f);
+
             std::string title;
             std::string nav;
-            std::string dist;
             if (c)
             {
                 title = c->Title;
@@ -140,7 +137,6 @@ namespace NextWandering::Ui
                 {
                     nav = haul.TargetTruck >= 0 ? (haul.TargetCargo.empty() ? "接管 " + haul.TargetName : fmt::format("{}在 {}", haul.TargetCargo, haul.TargetName))
                                                 : fmt::format("{} {}", haul.TargetInRange ? "已到达" : "前往", haul.TargetName);
-                    dist = haul.TargetInRange ? std::string() : fmt::format("{:.0f} m", haul.TargetDistance);
                 }
             }
             else
@@ -148,84 +144,55 @@ namespace NextWandering::Ui
                 title = haul.ContractsDone >= haul.ContractsTotal && haul.ContractsTotal > 0 ? "保障区合同全部完成" : complete ? "自由驾驶" : "未追踪合同";
             }
 
-            float w = std::max(Measure(EFont::Bold, code, 0.72f).x, Measure(EFont::Bold, title).x);
-            const float navWidth = Measure(EFont::Body, nav).x;
+            float y = y0;
+            float right = textX + Measure(EFont::Bold, title, 1.08f).x;
+            Text(dl, EFont::Bold, ImVec2(textX, y), Col::Text, title, a, true, 1.08f);
+            y += lineBold + Px(4.0f);
             if (!nav.empty())
             {
-                w = std::max(w, Px(44.0f) + navWidth + Measure(EFont::Bold, dist).x);
+                Text(dl, EFont::Body, ImVec2(textX, y), Col::Secondary, nav, a, true);
+                right = std::max(right, textX + Measure(EFont::Body, nav).x);
+                y += lineBody + Px(2.0f);
             }
-            if (c)
-            {
-                for (const FHaulHudTask& t : c->Tasks)
-                {
-                    w = std::max(w, Px(26.0f) + Measure(EFont::Body, t.Text).x);
-                }
-            }
-            else
-            {
-                w = std::max(w, KeyHintWidth("J", "选择合同"));
-            }
-            w = std::max(w, Measure(EFont::Body, haul.RouteHint).x);
-            w += pad * 2.0f;
-            float h = pad + lineCap + Px(4.0f) + lineBold + Px(8.0f);
-            if (!nav.empty())
-            {
-                h += lineBody + Px(8.0f);
-            }
-            h += c ? static_cast<float>(c->Tasks.size()) * (lineBody + Px(5.0f)) : Px(30.0f);
-            h += pad - Px(4.0f) + shiftHeight + hintHeight;
+            // The accent runs beside the job and its destination.
+            dl->AddRectFilled(ImVec2(x0, y0 + Px(3.0f)), ImVec2(x0 + Px(3.0f), y - Px(2.0f)), Alpha(complete ? Col::Ok : Col::Brand, a));
+            y += Px(8.0f);
 
-            float y = y0 + pad;
-            if (shift)
+            if (haul.GullyWarning && !haul.RouteHint.empty())
             {
-                const std::string progress = fmt::format("{}   {} / {}   {}", northSample ? "北风供热" : haul.Area.Code == "S-1" ? "两翼接力" : "西线复通", haul.RequiredDone, haul.RequiredCount,
-                                                         complete ? "已交班 · Enter 查看" : "运输中");
-                Text(dl, EFont::Bold, ImVec2(x0 + pad, y), complete ? Col::Ok : Col::Text, progress, a, true);
-                y += shiftHeight;
-            }
-            Text(dl, EFont::Bold, ImVec2(x0 + pad, y), Col::Secondary, code, a, true, 0.72f);
-            y += lineCap + Px(4.0f);
-            Text(dl, EFont::Bold, ImVec2(x0 + pad, y), c ? Col::Amber : Col::Text, title, a, true);
-            y += lineBold + Px(8.0f);
-            if (!nav.empty())
-            {
-                Text(dl, EFont::Bold, ImVec2(x0 + pad, y), Col::Nav, ICON_FA_LOCATION_ARROW, a, true, 0.7f);
-                Text(dl, EFont::Body, ImVec2(x0 + pad + Px(26.0f), y), Col::Nav, nav, a, true);
-                if (!dist.empty())
-                {
-                    Text(dl, EFont::Bold, ImVec2(x0 + pad + Px(44.0f) + navWidth, y - Px(1.0f)), Col::Text, dist, a, true);
-                }
-                y += lineBody + Px(8.0f);
+                Icon(dl, ImVec2(textX + Px(7.0f), y + lineBody * 0.5f), ICON_FA_TRIANGLE_EXCLAMATION, Col::Danger, a, 0.62f);
+                Text(dl, EFont::Body, ImVec2(textX + Px(22.0f), y), Col::Danger, haul.RouteHint, a, true);
+                right = std::max(right, textX + Px(22.0f) + Measure(EFont::Body, haul.RouteHint).x);
+                y += lineBody + Px(6.0f);
             }
             if (!c)
             {
-                KeyHint(dl, ImVec2(x0 + pad, y), "J", "选择合同", a, Col::TextDim);
-                return ImVec2(x0 + w, y0 + h);
+                KeyHint(dl, ImVec2(textX, y), "J", "选择合同", a, Col::TextDim);
+                return ImVec2(std::max(right, textX + KeyHintWidth("J", "选择合同")), y + Px(28.0f));
             }
-            if (!haul.RouteHint.empty())
+            if (complete)
             {
-                Text(dl, EFont::Body, ImVec2(x0 + pad, y), haul.GullyWarning ? Col::Danger : Col::Amber, haul.RouteHint, a, true);
-                y += hintHeight;
+                const std::string done = "交班完成";
+                Text(dl, EFont::Body, ImVec2(textX, y), Col::Ok, done, a, true);
+                const float kx = textX + Measure(EFont::Body, done).x + Px(14.0f);
+                right = std::max(right, kx + KeyHintWidth("Enter", "交班记录"));
+                KeyHint(dl, ImVec2(kx, y - Px(2.0f)), "Enter", "交班记录", a * 0.85f, Col::TextDim);
+                y += Px(30.0f);
             }
+            // Only the steps still open, a few at most.
+            int shown = 0;
             for (const FHaulHudTask& t : c->Tasks)
             {
-                const float bx = x0 + pad + Px(2.0f);
-                const float bs = Px(12.0f);
+                if (t.Done || shown == 3) continue;
+                ++shown;
+                const float bs = Px(7.0f);
                 const float by = y + (lineBody - bs) * 0.5f;
-                if (t.Done)
-                {
-                    dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bs, by + bs), Alpha(Col::Ok, a), Px(2.0f));
-                    Icon(dl, ImVec2(bx + bs * 0.5f, by + bs * 0.5f), ICON_FA_CHECK, Col::Ink, a, 0.5f);
-                }
-                else
-                {
-                    dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bs, by + bs), Alpha(Col::Ink, a * 0.6f), Px(2.0f));
-                    dl->AddRect(ImVec2(bx, by), ImVec2(bx + bs, by + bs), Alpha(Col::TextDim, a), Px(2.0f), 0, Px(1.5f));
-                }
-                Text(dl, EFont::Body, ImVec2(x0 + pad + Px(26.0f), y), t.Done ? Col::Secondary : Col::Text, t.Text, a, true);
-                y += lineBody + Px(5.0f);
+                dl->AddRect(ImVec2(textX + Px(1.0f), by), ImVec2(textX + Px(1.0f) + bs, by + bs), Alpha(Col::TextDim, a), 0.0f, 0, Px(1.2f));
+                Text(dl, EFont::Body, ImVec2(textX + Px(18.0f), y), Col::Text, t.Text, a * 0.82f, true);
+                right = std::max(right, textX + Px(18.0f) + Measure(EFont::Body, t.Text).x);
+                y += lineBody + Px(4.0f);
             }
-            return ImVec2(x0 + w, y0 + h);
+            return ImVec2(right, y);
         }
 
         // ---- Top centre: compass strip -----------------------------------------------------
@@ -343,9 +310,7 @@ namespace NextWandering::Ui
                     const bool covered = (left < trackerEnd.x + Px(10.0f) && above < trackerEnd.y + Px(6.0f)) ||
                                          above < vp->Pos.y + Px(78.0f);
                     const float top = covered ? p.y + d + Px(10.0f) : above;
-                    dl->AddRectFilled(ImVec2(left - Px(8.0f), top - Px(4.0f)),
-                                      ImVec2(left + size.x + Px(8.0f), top + size.y + Px(4.0f)), Alpha(Col::Plate, a), Px(3.0f));
-                    Text(dl, EFont::Bold, ImVec2(left, top), colour, sign, a);
+                    Text(dl, EFont::Bold, ImVec2(left, top), colour, sign, a, true);
                     return;
                 }
                 const ImVec2 ns = Measure(EFont::Bold, name);
@@ -433,8 +398,7 @@ namespace NextWandering::Ui
             auto valueRight = [&](float top) { return inner.x + kDashSlope * (top - min.y) - Px(24.0f); };
 
             float y = min.y + pad;
-            const float cw = Caption(dl, ImVec2(min.x + pad, y + Px(4.0f)), Col::Secondary, s.TruckCode, a);
-            Text(dl, EFont::Bold, ImVec2(min.x + pad + cw + Px(10.0f), y), Col::Text, haul.Equipment, a, true);
+            Caption(dl, ImVec2(min.x + pad, y + Px(4.0f)), Col::Secondary, s.TruckCode, a);
             y += Px(26.0f) + Px(4.0f);
 
             const float labelX = min.x + pad + Px(28.0f);
@@ -454,8 +418,7 @@ namespace NextWandering::Ui
                          anim.Follow("fuel", fuelFrac), 12, fuelCol, a * blink);
             const std::string litres = fmt::format("{:.0f} L", s.FuelLiters);
             Text(dl, EFont::Bold, ImVec2(valueRight(y) - Measure(EFont::Bold, litres).x, y - Px(2.0f)), Col::Text, litres, a, true);
-            const std::string burn = s.RefuelingNow ? "REFUEL" : fmt::format("{:.1f} L/MIN", s.FuelBurnLPerMin);
-            Caption(dl, ImVec2(meterX, y + lineBody + Px(1.0f)), s.RefuelingNow ? Col::Ok : Col::Secondary, burn, a);
+            if (s.RefuelingNow) Caption(dl, ImVec2(meterX, y + lineBody + Px(1.0f)), Col::Ok, "REFUEL", a);
             y += row;
 
             // Bay: one box per slot.
@@ -519,10 +482,12 @@ namespace NextWandering::Ui
             const float rpmFrac = std::clamp(anim.Follow("rpm", s.Rpm, 0.12f) / 2400.0f, 0.0f, 1.0f);
             const float ry = sy + ss.y - Px(4.0f);
             SegmentMeter(dl, ImVec2(readoutX(ry), ry), ImVec2(min.x + Px(186.0f), ry + Px(6.0f)), rpmFrac, 16, rpmFrac > 0.85f ? Col::Danger : Col::Text, a * 0.8f);
-            Caption(dl, ImVec2(readoutX(ry + Px(10.0f)), ry + Px(10.0f)), Col::Secondary, fmt::format("{:.0f} RPM", s.Rpm), a);
-            // Surface under the wheels.
-            const float surfaceY = max.y - pad - Measure(EFont::Body, "国").y;
-            Text(dl, EFont::Body, ImVec2(readoutX(surfaceY), surfaceY), Col::Text, s.SurfaceName, a, true);
+            // Surface under the wheels, once it is anything but the packed road.
+            if (!s.SurfaceName.empty())
+            {
+                const float surfaceY = max.y - pad - Measure(EFont::Body, "国").y;
+                Text(dl, EFont::Body, ImVec2(readoutX(surfaceY), surfaceY), Col::Amber, s.SurfaceName, a, true);
+            }
 
             // Transfer case gate.
             static constexpr const char* kGears[5] = {"R", "N", "L", "A", "H"};
@@ -566,7 +531,6 @@ namespace NextWandering::Ui
                         l.On ? Col::Ink : Col::Secondary, l.Label, a);
                 lx += lw + Px(6.0f);
             }
-            Caption(dl, ImVec2(gx0, ly + Px(32.0f)), Col::Secondary, s.CameraViewName == "重卡越野视角" ? "CAM / CHASE" : "CAM / CAB", a);
 
             // 8-wheel top-down schematic.
             const float wx = max.x - pad - Px(34.0f);
@@ -591,51 +555,39 @@ namespace NextWandering::Ui
             return min;
         }
 
-        // Winch status above the cluster when it matters.
+        // Winch status above the cluster when it matters: hooked, or stopped with an anchor in reach.
         void DrawWinchPanel(ImDrawList* dl, const FHudSnapshot& s, ImVec2 clusterMin, float clusterRight, float a)
         {
             const bool attached = s.WinchAttached;
-            const int inRange = static_cast<int>(s.WinchCandidates.size());
             const float pad = Px(14.0f);
-            const std::string title = fmt::format("绞盘 · {}", s.WinchHookName);
-            std::string status;
-            if (attached)
-            {
-                status = fmt::format("{}  缆长 {:.1f} m", s.WinchTargetLabel, s.WinchLength);
-            }
-            else
-            {
-                status = inRange > 0 ? fmt::format("射程内 {} 个锚点", inRange) : "射程内没有锚点";
-            }
             const float lineBold = Measure(EFont::Bold, "国").y;
+            if (!attached)
+            {
+                const float w = KeyHintWidth("F", "挂绞盘") + Px(16.0f) + KeyHintWidth("Tab", "选锚点");
+                float x = clusterRight - pad - w;
+                const float y = clusterMin.y - Px(10.0f) - Px(28.0f);
+                x += KeyHint(dl, ImVec2(x, y), "F", "挂绞盘", a) + Px(16.0f);
+                KeyHint(dl, ImVec2(x, y), "Tab", "选锚点", a, Col::TextDim);
+                return;
+            }
+            const std::string status = fmt::format("{}  缆长 {:.1f} m", s.WinchTargetLabel, s.WinchLength);
             const float lineBody = Measure(EFont::Body, "国").y;
             const float h = pad * 2.0f + lineBold + lineBody + Px(34.0f);
             const float w = Px(420.0f);
             const ImVec2 max(clusterRight, clusterMin.y - Px(10.0f));
             const ImVec2 min(max.x - w, max.y - h);
             float y = min.y + pad;
-            Text(dl, EFont::Bold, ImVec2(min.x + pad, y), attached ? Col::Amber : Col::Text, title, a, true);
-            if (attached)
-            {
-                const char* state = s.WinchReeling ? "绞收中" : "绷紧";
-                const float sw = Measure(EFont::Bold, state).x;
-                Text(dl, EFont::Bold, ImVec2(max.x - pad - sw, y), s.WinchReeling ? Col::Amber : Col::Secondary, state, a, true);
-            }
+            Text(dl, EFont::Bold, ImVec2(min.x + pad, y), Col::Amber, "绞盘已挂", a, true);
+            const char* state = s.WinchReeling ? "绞收中" : "绷紧";
+            const float sw = Measure(EFont::Bold, state).x;
+            Text(dl, EFont::Bold, ImVec2(max.x - pad - sw, y), s.WinchReeling ? Col::Amber : Col::Secondary, state, a, true);
             y += lineBold + Px(2.0f);
             Text(dl, EFont::Body, ImVec2(min.x + pad, y), Col::Secondary, status, a, true);
             y += lineBody + Px(8.0f);
             float x = min.x + pad;
-            x += KeyHint(dl, ImVec2(x, y), "Tab", "按住选点", a) + Px(14.f);
-            if (attached)
-            {
-                x += KeyHint(dl, ImVec2(x, y), "F", "按住绞收", a) + Px(16.0f);
-                KeyHint(dl, ImVec2(x, y), "G", "脱钩", a);
-            }
-            else
-            {
-                x += KeyHint(dl, ImVec2(x, y), "F", "挂钩", a, inRange > 0 ? Col::Text : Col::Secondary) + Px(16.0f);
-                KeyHint(dl, ImVec2(x, y), "V", "换挂点", a, Col::Secondary);
-            }
+            x += KeyHint(dl, ImVec2(x, y), "F", "按住绞收", a) + Px(16.0f);
+            x += KeyHint(dl, ImVec2(x, y), "G", "脱钩", a) + Px(16.0f);
+            KeyHint(dl, ImVec2(x, y), "Tab", "换锚点", a, Col::TextDim);
         }
 
         // ---- Centre bottom: interaction prompt ---------------------------------------------
@@ -746,16 +698,26 @@ namespace NextWandering::Ui
         const FCameraPose cam = PoseFromView(s.CameraView);
 
         const float aTracker = anim.Fade("ground.tracker", haul.Roaming, 0.25f);
+        // A soft shade behind the tracker keeps it legible over bright snow; drawn underneath once
+        // the text has said how far it reaches.
+        dl->ChannelsSplit(2);
+        dl->ChannelsSetCurrent(1);
         const ImVec2 trackerEnd = DrawTracker(dl, vp, haul, aTracker);
+        dl->ChannelsSetCurrent(0);
+        Scrim(dl, ImVec2(vp->Pos.x + Px(kMargin), vp->Pos.y + Px(26.0f)), trackerEnd, Px(70.0f), 0.42f * aTracker);
+        dl->ChannelsMerge();
         DrawCompass(dl, vp, haul, cam, anim.Fade("ground.compass", s.HasCamera, 0.25f));
 
         if (haul.HasTarget && !haul.TargetInRange && s.HasCamera)
         {
             DrawObjectiveMarker(dl, vp, viewProj, s.CameraView, haul, trackerEnd, anim.Fade("ground.marker", true));
         }
-        if (driving && s.HasCamera)
+        // Anchors and the winch keys show up once the truck is hooked, or stopped with an anchor in reach.
+        const bool winchMatters = driving && (s.WinchAttached || (!s.WinchCandidates.empty() && std::abs(s.SpeedKmh) < 4.0f));
+        const float aAnchors = anim.Fade("ground.anchors", winchMatters, 0.3f, 0.3f);
+        if (driving && s.HasCamera && aAnchors > 0.0f)
         {
-            DrawWinchAnchors(dl, vp, viewProj, s, 1.0f);
+            DrawWinchAnchors(dl, vp, viewProj, s, aAnchors);
         }
 
         const float aDrive = anim.Fade("ground.drive", driving, 0.22f);
@@ -766,7 +728,7 @@ namespace NextWandering::Ui
             shifted.Pos.y += slide;
             DrawVehiclePanel(dl, &shifted, s, anim, aDrive);
             const ImVec2 clusterMin = DrawCluster(dl, &shifted, s, anim, aDrive);
-            const float aWinch = anim.Fade("ground.winch", driving);
+            const float aWinch = anim.Fade("ground.winch", winchMatters, 0.3f, 0.3f);
             if (aWinch > 0.0f)
             {
                 DrawWinchPanel(dl, s, clusterMin, shifted.Pos.x + shifted.Size.x - Px(kMargin), aWinch * aDrive);
@@ -865,19 +827,21 @@ namespace NextWandering::Ui
             HazardBanner(dl, ImVec2(cx - w * 0.5f, y), ImVec2(cx + w * 0.5f, y + ts.y + Px(26.0f)), warn, Col::Danger, aEdge);
         }
 
-        // Controls reference hint, quiet.
-        const char* helpKey = "Esc";
-        const char* helpText = s.CanPause ? "暂停" : "操作说明";
-        const bool cabHint = driving && !northSample;
-        const float hw = KeyHintWidth(helpKey, helpText) + (cabHint ? Px(18.0f) + KeyHintWidth("E", "下车") : 0.0f);
-        const ImVec2 h0(vp->Pos.x + (vp->Size.x - hw) * 0.5f, vp->Pos.y + vp->Size.y - Px(kMargin) - Px(24.0f));
-        Plate(dl, ImVec2(h0.x - Px(6.0f), h0.y - Px(5.0f)), ImVec2(h0.x + hw + Px(10.0f), h0.y + Px(29.0f)), 1.0f,
-              FPlateStyle{.Chamfer = 6.0f});
-        KeyHint(dl, h0, helpKey, helpText, 0.9f, Col::TextDim);
-        if (cabHint)
+        // Controls reference hint: up while the truck stands still, gone once it is under way.
+        const float aHelp = anim.Fade("ground.help", !driving || std::abs(s.SpeedKmh) < 2.0f, 0.6f, 0.35f);
+        if (aHelp > 0.0f)
         {
-            KeyHint(dl, ImVec2(h0.x + KeyHintWidth(helpKey, helpText) + Px(18.0f), h0.y),
-                    "E", "下车", 0.9f, Col::TextDim);
+            const char* helpKey = "Esc";
+            const char* helpText = s.CanPause ? "暂停" : "操作说明";
+            const bool cabHint = driving && !northSample;
+            const float hw = KeyHintWidth(helpKey, helpText) + (cabHint ? Px(18.0f) + KeyHintWidth("E", "下车") : 0.0f);
+            const ImVec2 h0(vp->Pos.x + (vp->Size.x - hw) * 0.5f, vp->Pos.y + vp->Size.y - Px(kMargin) - Px(24.0f));
+            KeyHint(dl, h0, helpKey, helpText, 0.8f * aHelp, Col::TextDim);
+            if (cabHint)
+            {
+                KeyHint(dl, ImVec2(h0.x + KeyHintWidth(helpKey, helpText) + Px(18.0f), h0.y),
+                        "E", "下车", 0.8f * aHelp, Col::TextDim);
+            }
         }
     }
 

@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cfloat>
 #include <cmath>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -395,6 +396,222 @@ namespace NextWandering::Ui
         const ImVec2 ts = Measure(EFont::Bold, glyph, sizeScale);
         dl->AddText(Font(EFont::Bold), Size(EFont::Bold) * sizeScale, ImVec2(centre.x - ts.x * 0.5f, centre.y - ts.y * 0.5f),
                     Alpha(colour, alpha), glyph.data(), glyph.data() + glyph.size());
+    }
+
+    namespace
+    {
+        // Advance of one code point at a drawn size.
+        float Advance(ImFont* font, float size, unsigned c)
+        {
+            ImFontBaked* baked = font->GetFontBaked(size);
+            const float scale = baked->Size > 0.0f ? size / baked->Size : 1.0f;
+            return baked->GetCharAdvance(static_cast<ImWchar>(c)) * scale;
+        }
+    }
+
+    float TrackedWidth(EFont role, std::string_view text, float tracking, float sizeScale)
+    {
+        ImFont* font = Font(role);
+        const float size = Size(role) * sizeScale;
+        float w = 0.0f;
+        int count = 0;
+        for (size_t i = 0; i < text.size();)
+        {
+            w += Advance(font, size, DecodeUtf8(text, i));
+            ++count;
+        }
+        return w + tracking * size * static_cast<float>(std::max(0, count - 1));
+    }
+
+    float Tracked(ImDrawList* dl, EFont role, ImVec2 pos, ImU32 colour, std::string_view text, float alpha,
+                  float tracking, float sizeScale, bool shadow)
+    {
+        ImFont* font = Font(role);
+        const float size = Size(role) * sizeScale;
+        const float o = std::max(1.0f, std::round(Px(1.0f)));
+        float x = pos.x;
+        for (size_t i = 0; i < text.size();)
+        {
+            const size_t at = i;
+            const unsigned c = DecodeUtf8(text, i);
+            const char* begin = text.data() + at;
+            const char* end = text.data() + i;
+            if (shadow)
+            {
+                const ImU32 ink = Alpha(Col::Ink, alpha * 0.55f);
+                dl->AddText(font, size, ImVec2(x, pos.y + o), ink, begin, end);
+                dl->AddText(font, size, ImVec2(x + o, pos.y), ink, begin, end);
+            }
+            dl->AddText(font, size, ImVec2(x, pos.y), Alpha(colour, alpha), begin, end);
+            x += Advance(font, size, c) + tracking * size;
+        }
+        return text.empty() ? 0.0f : x - pos.x - tracking * size;
+    }
+
+    namespace
+    {
+#include "Application/Game/NextWandering/UI/Kit/UiBrandLogo.inl"
+
+        // Concave fill for the brand shapes: anti-aliased, transformed from SVG space.
+        void BrandFill(ImDrawList* dl, const ImVec2* points, int count, ImVec2 origin, ImVec2 offset, float scale, ImU32 col)
+        {
+            ImVec2 buffer[96];
+            count = std::min(count, static_cast<int>(std::size(buffer)));
+            for (int i = 0; i < count; ++i)
+            {
+                buffer[i] = ImVec2(offset.x + (points[i].x - origin.x) * scale, offset.y + (points[i].y - origin.y) * scale);
+            }
+            dl->AddConcavePolyFilled(buffer, count, col);
+        }
+    }
+
+    float EngineLogo(ImDrawList* dl, ImVec2 centre, float width, ImU32 colour, float alpha, bool markOnly)
+    {
+        if (alpha <= 0.0f || width <= 0.0f) return 0.0f;
+        const ImVec4 b = markOnly ? kBrandIconBounds
+                                  : ImVec4(kBrandIconBounds.x, std::min(kBrandIconBounds.y, kBrandWordBounds.y),
+                                           kBrandWordBounds.z, std::max(kBrandIconBounds.w, kBrandWordBounds.w));
+        const float scale = width / (b.z - b.x);
+        const float height = (b.w - b.y) * scale;
+        const ImVec2 origin(b.x, b.y);
+        const ImVec2 offset(centre.x - width * 0.5f, centre.y - height * 0.5f);
+        const ImU32 col = Alpha(colour, alpha);
+        for (const FBrandPolygon& p : kBrandIconSolid) BrandFill(dl, p.Points, p.Count, origin, offset, scale, col);
+        // The outlined shape: its band in exact (aliased) quads, so neighbouring quads leave no seam, then both
+        // contours stroked one pixel wide to anti-alias the edges.
+        for (const FBrandRing& ring : kBrandIconRings)
+        {
+            ImVec2 outer[8], hole[8];
+            const int n = std::min(ring.Count, 8);
+            for (int i = 0; i < n; ++i)
+            {
+                outer[i] = ImVec2(offset.x + (ring.Outer[i].x - origin.x) * scale, offset.y + (ring.Outer[i].y - origin.y) * scale);
+                hole[i] = ImVec2(offset.x + (ring.Hole[i].x - origin.x) * scale, offset.y + (ring.Hole[i].y - origin.y) * scale);
+            }
+            const ImDrawListFlags flags = dl->Flags;
+            dl->Flags &= ~ImDrawListFlags_AntiAliasedFill;
+            for (int i = 0; i < n; ++i)
+            {
+                const int j = (i + 1) % n;
+                const ImVec2 quad[4] = {outer[i], outer[j], hole[j], hole[i]};
+                dl->AddConvexPolyFilled(quad, 4, col);
+            }
+            dl->Flags = flags;
+            dl->AddPolyline(outer, n, col, ImDrawFlags_Closed, 1.0f);
+            dl->AddPolyline(hole, n, col, ImDrawFlags_Closed, 1.0f);
+        }
+        if (!markOnly)
+        {
+            for (const FBrandPolygon& p : kBrandLetters) BrandFill(dl, p.Points, p.Count, origin, offset, scale, col);
+        }
+        return height;
+    }
+
+    void GameEmblem(ImDrawList* dl, ImVec2 pos, float size, float alpha)
+    {
+        if (alpha <= 0.0f) return;
+        const auto p = [&](float x, float y) { return ImVec2(pos.x + x * size, pos.y + y * size); };
+        // Two peaks: snow above the line, rock below it, the line itself in signal orange.
+        const ImVec2 snow[] = {p(0.21f, 0.50f), p(0.42f, 0.04f), p(0.60f, 0.40f), p(0.75f, 0.22f), p(0.836f, 0.50f)};
+        dl->AddConcavePolyFilled(snow, static_cast<int>(std::size(snow)), Alpha(IM_COL32_WHITE, alpha));
+        const ImVec2 rock[] = {p(0.0f, 0.96f), p(0.162f, 0.61f), p(0.876f, 0.61f), p(1.0f, 0.96f)};
+        dl->AddConvexPolyFilled(rock, 4, Alpha(Col::Snow, alpha * 0.3f));
+        dl->AddRectFilled(p(0.0f, 0.535f), p(1.0f, 0.575f), Alpha(Col::Brand, alpha));
+    }
+
+    namespace
+    {
+        // Where the SNOWLINE FREIGHT lockup puts its parts, for a cap height of `height`.
+        struct FTitleLayout
+        {
+            float Scale = 1.0f;   // of the Numeral face
+            float CapTop = 0.0f;  // of the line box, in font sizes
+            float Gap = 0.0f;
+            float Emblem = 0.0f;
+            float WordsX = 0.0f;  // from the left edge
+            float Wide = 0.0f;    // SNOWLINE's width
+            float Rule = 0.0f;    // from the top edge
+            float Cjk = 1.0f;     // of the Bold face
+            float Below = 0.0f;   // from the top edge
+            ImVec2 Size{};
+        };
+
+        FTitleLayout TitleLayout(float height)
+        {
+            // Size the condensed face by its measured cap height, and place it by the cap top, so the
+            // words line up with the emblem whatever the font's line box is.
+            ImFont* font = Font(EFont::Numeral);
+            ImFontBaked* probe = font->GetFontBaked(Size(EFont::Numeral));
+            const ImFontGlyph* cap = probe->FindGlyph('H');
+            const float capRatio = cap && cap->Y1 > cap->Y0 ? (cap->Y1 - cap->Y0) / probe->Size : 0.607f;
+            FTitleLayout l;
+            l.CapTop = cap ? cap->Y0 / probe->Size : 0.185f;
+            l.Scale = height / capRatio / Size(EFont::Numeral);
+            l.Gap = 0.34f * height;
+            l.Emblem = 2.0f * height + l.Gap;
+            l.WordsX = l.Emblem + 0.42f * height;
+            l.Wide = TrackedWidth(EFont::Numeral, "SNOWLINE", 0.05f, l.Scale);
+            l.Rule = l.Emblem + 0.55f * height;
+            l.Cjk = 0.33f * height / Size(EFont::Bold);
+            l.Below = l.Rule + 0.2f * height;
+            l.Size = ImVec2(l.WordsX + l.Wide, l.Below + Size(EFont::Bold) * l.Cjk);
+            return l;
+        }
+    }
+
+    ImVec2 GameTitleSize(float height) { return TitleLayout(height).Size; }
+
+    ImVec2 GameTitle(ImDrawList* dl, ImVec2 pos, float height, float alpha)
+    {
+        const FTitleLayout l = TitleLayout(height);
+        const float fontSize = Size(EFont::Numeral) * l.Scale;
+        GameEmblem(dl, pos, l.Emblem, alpha);
+
+        const float x = pos.x + l.WordsX;
+        const float top = pos.y - l.CapTop * fontSize;
+        Tracked(dl, EFont::Numeral, ImVec2(x, top), IM_COL32_WHITE, "SNOWLINE", alpha, 0.05f, l.Scale, true);
+        // FREIGHT is spaced out to the width of SNOWLINE: the two words read as one block.
+        const float natural = TrackedWidth(EFont::Numeral, "FREIGHT", 0.0f, l.Scale);
+        const float spread = (l.Wide - natural) / (fontSize * 6.0f);
+        Tracked(dl, EFont::Numeral, ImVec2(x, top + height + l.Gap), IM_COL32_WHITE, "FREIGHT", alpha, spread, l.Scale, true);
+
+        const float right = x + l.Wide;
+        const float rule = pos.y + l.Rule;
+        dl->AddRectFilled(ImVec2(pos.x, rule), ImVec2(right, rule + std::max(1.0f, 0.022f * height)),
+                          Alpha(Col::Snow, alpha * 0.55f));
+        const float below = pos.y + l.Below;
+        Tracked(dl, EFont::Bold, ImVec2(pos.x, below), Col::Snow, "雪地运输", alpha * 0.92f, 0.9f, l.Cjk, true);
+        const float tag = 0.2f * height / Size(EFont::Bold);
+        constexpr std::string_view tagline = "POLAR HEAVY HAULAGE";
+        const float tw = TrackedWidth(EFont::Bold, tagline, 0.38f, tag);
+        Tracked(dl, EFont::Bold, ImVec2(right - tw, below + 0.08f * height), Col::Snow, tagline, alpha * 0.62f, 0.38f, tag);
+        return l.Size;
+    }
+
+    float MenuRowHeight(float unit, bool note, float size)
+    {
+        return (note ? 82.0f : 54.0f) * unit * size / 30.0f;
+    }
+
+    float MenuRow(ImDrawList* dl, ImVec2 pos, float unit, std::string_view label, bool active, float alpha,
+                  std::string_view note, ImU32 noteColour, float size)
+    {
+        const float u = unit * size / 30.0f;
+        if (active)
+        {
+            const ImU32 band = Alpha(IM_COL32(255, 255, 255, 30), alpha);
+            dl->AddRectFilledMultiColor({pos.x - 18.0f * u, pos.y + 4.0f * u}, {pos.x + 440.0f * u, pos.y + 46.0f * u}, band, 0, 0, band);
+            dl->AddRectFilled({pos.x - 18.0f * u, pos.y + 12.0f * u}, {pos.x - 15.0f * u, pos.y + 38.0f * u}, Alpha(Col::Brand, alpha));
+        }
+        const float lift = active ? 6.0f * u : 0.0f;
+        Tracked(dl, EFont::Bold, {pos.x + lift, pos.y + 6.0f * u}, Col::Snow, label, alpha * (active ? 1.0f : 0.62f), 0.12f,
+                30.0f * u / Size(EFont::Bold), true);
+        if (!note.empty())
+        {
+            Text(dl, EFont::Body, {pos.x + lift, pos.y + 48.0f * u}, noteColour, note, alpha * (active ? 0.9f : 0.55f), true,
+                 18.0f * u / Size(EFont::Body));
+        }
+        return MenuRowHeight(unit, !note.empty(), size);
     }
 
     bool Project(const glm::vec3& world, const glm::mat4& viewProj, const ImGuiViewport* vp, ImVec2& out, float margin)

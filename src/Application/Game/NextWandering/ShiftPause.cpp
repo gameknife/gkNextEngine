@@ -6,6 +6,10 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
+#include <string>
+#include <vector>
+
 bool NextWanderingGameInstance::CanPause() const
 {
     return sceneReady_ && !loadingTake_ && startShift_ && !review_.Open() &&
@@ -16,6 +20,8 @@ void NextWanderingGameInstance::SetBreak(EBreak page)
 {
     if (break_ == page) return;
     if (break_ == EBreak::Workshop) CloseGarage();
+    breakRow_ = -1;
+    breakRows_.clear();
     rescueSemi_ = -1;
     ClearInputState();
     auto* physics = GetEngine().GetPhysicsEngine();
@@ -69,6 +75,20 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
             startShift_ = false;
             if (NextWandering::northSample) GetEngine().RequestExit(0);
         }
+        return;
+    }
+    // Arrow keys walk the rows; Enter picks the highlighted one (by default the row Enter always meant).
+    if ((key == SDLK_UP || key == SDLK_DOWN) && !breakRows_.empty())
+    {
+        const int count = static_cast<int>(breakRows_.size());
+        const int from = breakRow_ < 0 ? 0 : breakRow_;
+        breakRow_ = ((from + (key == SDLK_UP ? -1 : 1)) % count + count) % count;
+        return;
+    }
+    if (enter && breakRow_ >= 0 && breakRow_ < static_cast<int>(breakRows_.size()) &&
+        breakRows_[static_cast<size_t>(breakRow_)] != SDLK_RETURN && breakRows_[static_cast<size_t>(breakRow_)] != SDLK_KP_ENTER)
+    {
+        BreakKey(breakRows_[static_cast<size_t>(breakRow_)]);
         return;
     }
     if (key == SDLK_ESCAPE)
@@ -184,35 +204,40 @@ void NextWanderingGameInstance::DrawBreak()
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     BeginFrame(vp);
     auto* dl = ImGui::GetForegroundDrawList();
-    dl->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y), IM_COL32(4, 10, 17, 148));
-    const float w = std::min(Px(720), vp->Size.x - Px(32));
-    const float x = vp->Pos.x + (vp->Size.x - w) / 2;
-    const float top = vp->Pos.y + (vp->Size.y - Px(650)) / 2;
-    const float left = x + Px(38);
+    const ImVec2 end(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
+    const float u = std::min(vp->Size.x / 1920.0f, vp->Size.y / 1080.0f);
+    // The game stays in view, dimmed, darker under the column on the left.
+    dl->AddRectFilled(vp->Pos, end, IM_COL32(4, 8, 12, 120));
+    const ImU32 shade = IM_COL32(4, 6, 9, 215);
+    dl->AddRectFilledMultiColor(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x * 0.58f, end.y), shade, 0, 0, shade);
+
+    const float left = vp->Pos.x + std::max(110.0f * u, vp->Size.x * 0.07f);
+    const float wrap = 560.0f * u;
     const bool warn = break_ == Page::Rescue || break_ == Page::SaveError || break_ == Page::Discard;
-    const auto accent = warn ? Col::Danger : Col::Amber;
-    Plate(dl, {x, top}, {x + w, top + Px(650)}, 1, FPlateStyle{.AccentBar = accent});
-    Caption(dl, {left, top + Px(30)}, accent, NextWandering::northSample ? "FR-08   /   WIND RIDGE" :
-            IsAntarcticTake() ? "S-1   /   SOUTH" : "N-017   /   NORTH", 1);
-    float y = top + Px(145);
-    SDL_Keycode clicked = 0;
+    const auto accent = warn ? Col::Danger : Col::Brand;
+    float y = vp->Pos.y + vp->Size.y * 0.22f;
+    const char* area = NextWandering::northSample ? "FR-08 风脊" : IsAntarcticTake() ? "S-1 南极工区" : "N-017 保障区";
+    dl->AddRectFilled({left, y + 8.0f * u}, {left + 26.0f * u, y + 10.0f * u}, accent);
+    Tracked(dl, EFont::Bold, {left + 38.0f * u, y}, Col::Snow, area, 0.7f, 0.3f, 16.0f * u / Size(EFont::Bold));
+    y += 34.0f * u;
+
+    std::vector<SDL_Keycode> rows;
+    std::vector<std::string> labels;
+    std::vector<std::string> notes;
     auto heading = [&](const char* title)
     {
-        Text(dl, EFont::Heading, {left, top + Px(61)}, Col::Text, title, 1);
+        Tracked(dl, EFont::Bold, {left, y}, IM_COL32_WHITE, title, 1.0f, 0.08f, 46.0f * u / Size(EFont::Bold), true);
+        y += 84.0f * u;
     };
     auto line = [&](std::string_view text)
     {
-        y += TextWrapped(dl, EFont::Body, {left, y}, Col::TextDim, text, w - Px(78), 1) + Px(20);
+        y += TextWrapped(dl, EFont::Body, {left, y}, Col::TextDim, text, wrap, 1.0f, 19.0f * u / Size(EFont::Body)) + 12.0f * u;
     };
-    auto row = [&](SDL_Keycode code, const char* key, std::string_view label)
+    auto row = [&](SDL_Keycode code, std::string_view label, std::string_view note = {})
     {
-        ImVec2 a(left - Px(8), y), b(x + w - Px(30), y + Px(52));
-        const bool hover = ImGui::IsMouseHoveringRect(a, b, false);
-        if (hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) clicked = code;
-        dl->AddRectFilled(a, b, hover ? Col::PlateRaised : IM_COL32(120, 150, 180, 19), Px(4));
-        Keycap(dl, {left + Px(6), y + Px(13)}, key, 1, hover);
-        Text(dl, EFont::Body, {left + Px(104), y + Px(13)}, hover ? accent : Col::Text, label, 1);
-        y += Px(break_ == Page::Menu ? 55 : 60);
+        rows.push_back(code);
+        labels.emplace_back(label);
+        notes.emplace_back(note);
     };
     const auto status = [&]() -> std::string
     {
@@ -221,26 +246,29 @@ void NextWanderingGameInstance::DrawBreak()
         if (store_.Status == NextWandering::FShiftStore::EStatus::Failed) return "保存失败 · 按 F6 重试";
         const int truck = HaulTruck();
         if (truck >= 0 && truck < static_cast<int>(stations_.size()) && haul_.Book().Site(stations_[truck]))
-            return "货物随车保留 · 续玩停车点  " + haul_.Book().SiteName(stations_[truck]);
-        return "货物随车保留 · 按站续玩";
+            return "续玩停车点 · " + haul_.Book().SiteName(stations_[truck]);
+        return "货物随车保留";
     };
+    const auto onOff = [](const char* name, bool on) { return fmt::format("{}  ·  {}", name, on ? "开" : "关"); };
+    std::string footnote;
     switch (break_)
     {
     case Page::LoadError:
         heading("工区加载失败");
         line("检查场景资源后重试，原有班次仍保留。");
-        row(SDLK_RETURN, "Enter", "重新加载工区");
+        row(SDLK_RETURN, "重新加载工区");
         break;
     case Page::Menu:
-        heading("作业暂停");
-        line(status());
-        row(SDLK_RETURN, "Enter", "继续作业    /    Esc");
-        if (haul_.Book().BedSwapEnabled() && IsFleetTruck(HaulTruck())) row(SDLK_K, "K", "车库    /    改装与车队");
-        row(SDLK_2, "2", "操作说明");
-        row(SDLK_3, "3", "设置");
-        if (workLive_) row(SDLK_4, "4", "选择工区");
-        if (mode_ == EMode::Drive) row(SDLK_5, "5", "呼叫救援");
-        row(SDLK_6, "6", workLive_ ? "保存并退出" : "退出");
+        heading("暂停");
+        // Numbers stay as shortcuts; the list itself reads like the title screen.
+        row(SDLK_RETURN, "继续");
+        if (haul_.Book().BedSwapEnabled() && IsFleetTruck(HaulTruck())) row(SDLK_K, "车库与改装");
+        row(SDLK_2, "操作说明");
+        row(SDLK_3, "设置");
+        if (workLive_) row(SDLK_4, "选择工区");
+        if (mode_ == EMode::Drive) row(SDLK_5, "呼叫救援");
+        row(SDLK_6, workLive_ ? "保存并退出" : "退出");
+        footnote = status();
         break;
     case Page::Controls:
         heading("操作说明");
@@ -255,68 +283,102 @@ void NextWanderingGameInstance::DrawBreak()
             line("E 上下车     C 切换视角     M 全图     J 切换合同");
         }
         else line("M 地面调度台");
-        line("Enter 查看交班记录     H 显示或隐藏界面");
+        line("Enter 查看交班记录     H 显示或隐藏界面     F6 立即保存");
+        y += 18.0f * u;
         break;
     case Page::Settings:
         heading("设置");
-        line("声音与界面开关本次运行生效，画质改动会保存。");
-        row(SDLK_1, "1", driveAudio_ ? "驾驶音效    开" : "驾驶音效    关");
-        row(SDLK_2, "2", snowEnabled_ ? "飘雪效果    开" : "飘雪效果    关");
-        row(SDLK_3, "3", showHud_ ? "驾驶界面    开" : "驾驶界面    关");
-        row(SDLK_4, "4", "画质    边玩边调 · F5");
-        row(SDLK_5, "5", musicEnabled_ ? "背景音乐    开" : "背景音乐    关");
-        row(SDLK_6, "6", ambienceEnabled_ ? "环境音效    开" : "环境音效    关");
+        row(SDLK_1, onOff("驾驶音效", driveAudio_));
+        row(SDLK_5, onOff("背景音乐", musicEnabled_));
+        row(SDLK_6, onOff("环境音效", ambienceEnabled_));
+        row(SDLK_2, onOff("飘雪效果", snowEnabled_));
+        row(SDLK_3, onOff("驾驶界面", showHud_));
+        row(SDLK_4, "画质", "边玩边调 · F5");
+        footnote = "声音与界面开关本次运行生效，画质改动会保存。";
         break;
     case Page::Areas:
         heading("选择工区");
         line("切换前保存当前班次，货物随车留在原工区。");
-        row(SDLK_1, "1", IsAntarcticTake() ? "北工区" : "北工区    当前");
-        row(SDLK_2, "2", IsAntarcticTake() ? "南工区    当前" : "南工区");
+        y += 12.0f * u;
+        row(SDLK_1, "北工区", IsAntarcticTake() ? std::string_view{} : "当前");
+        row(SDLK_2, "南工区", IsAntarcticTake() ? "当前" : std::string_view{});
         break;
     case Page::Rescue:
         if (rescueSemi_ >= 0)
         {
-            heading("确认单独救援挂车？");
+            heading("单独救援挂车？");
             line(fmt::format("S0{} 将送回仓库，所载 {} 格实物全部退回原点。其他车辆和交付进度保留。",
                              4 + rescueSemi_, haul_.Book().BayUsedSlots(haul_.Book().Semi(rescueSemi_))));
-            row(SDLK_RETURN, "Enter", "确认单挂救援");
+            y += 12.0f * u;
+            row(SDLK_RETURN, "确认单挂救援");
             break;
         }
-        heading("确认救援回库？");
+        heading("救援回库？");
         line(haul_.Book().Towing(ActiveTruck()) ? "整组救援 · 半挂送回仓库。只救车头请先按 Y 摘挂。" : "救援将断开绞盘，把车辆拖回补给站。");
         if (haul_.Book().BayUsedSlots(ActiveTruck()) > 0)
             line("车上实物退回原仓库，散装货清空。已交付的货物保留。");
         line("只需扶正车辆时，返回驾驶按 R，货物不会丢失。");
-        row(SDLK_RETURN, "Enter", "确认救援");
+        y += 12.0f * u;
+        row(SDLK_RETURN, "确认救援");
         if (haul_.Book().Semi() >= 0)
         {
-            if (haul_.Book().Tow(0) < 0) row(SDLK_6, "6", "仅救援 S04 短挂…");
-            if (haul_.Book().Tow(1) < 0) row(SDLK_7, "7", "仅救援 S05 长挂…");
+            if (haul_.Book().Tow(0) < 0) row(SDLK_6, "仅救援 S04 短挂…");
+            if (haul_.Book().Tow(1) < 0) row(SDLK_7, "仅救援 S05 长挂…");
         }
         break;
     case Page::Quit:
         heading(workLive_ ? "保存并退出？" : "退出本次作业？");
         line(status());
-        if (!NextWandering::northSample) row(SDLK_1, "1", workLive_ ? "保存并返回首页" : "返回首页");
-        row(SDLK_RETURN, "Enter", workLive_ ? "保存并退出游戏" : "退出游戏");
+        y += 12.0f * u;
+        if (!NextWandering::northSample) row(SDLK_1, workLive_ ? "保存并返回首页" : "返回首页");
+        row(SDLK_RETURN, workLive_ ? "保存并退出游戏" : "退出游戏");
         break;
     case Page::SaveError:
         heading("保存失败");
         line("当前作业已暂停。检查存储空间和写入权限后重试。");
-        row(SDLK_RETURN, "Enter", "重试保存");
-        row(SDLK_2, "2", "放弃未保存的更改…");
+        y += 12.0f * u;
+        row(SDLK_RETURN, "重试保存");
+        row(SDLK_2, "放弃未保存的更改…");
         break;
     case Page::Discard:
         heading("停止保存？");
         line("此前的存档保留。本次后续进度不会写入，退出后丢失。");
-        row(SDLK_RETURN, "Enter", "确认停止保存");
+        y += 12.0f * u;
+        row(SDLK_RETURN, "确认停止保存");
         break;
     default: break;
     }
-    y = top + Px(570);
-    if (break_ == Page::Menu && workLive_)
-        row(SDLK_F6, "F6", "立即保存并继续");
-    else if (break_ != Page::Menu)
-        row(SDLK_ESCAPE, "Esc", break_ == Page::LoadError && NextWandering::northSample ? "退出游戏" : "返回");
+    if (break_ != Page::Menu)
+        row(SDLK_ESCAPE, break_ == Page::LoadError && NextWandering::northSample ? "退出游戏" : "返回");
+
+    // The highlighted row starts on the one Enter has always picked.
+    if (breakRow_ < 0 || breakRow_ >= static_cast<int>(rows.size()))
+    {
+        const auto it = std::find(rows.begin(), rows.end(), SDLK_RETURN);
+        breakRow_ = it == rows.end() ? 0 : static_cast<int>(it - rows.begin());
+    }
+    SDL_Keycode clicked = 0;
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool moved = io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f;
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        const float h = MenuRowHeight(u, !notes[i].empty(), 28.0f);
+        const ImVec2 a(left - 18.0f * u, y), b(left + 460.0f * u, y + h - 6.0f * u);
+        if (ImGui::IsMouseHoveringRect(a, b, false))
+        {
+            if (moved) breakRow_ = static_cast<int>(i);
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) clicked = rows[i];
+        }
+        y += MenuRow(dl, {left, y}, u, labels[i], breakRow_ == static_cast<int>(i), 1.0f, notes[i],
+                     Col::Secondary, 28.0f);
+    }
+    breakRows_ = std::move(rows);
+
+    const float bottom = end.y - 64.0f * u;
+    if (!footnote.empty())
+        Text(dl, EFont::Body, {left, bottom - 40.0f * u}, Col::TextDim, footnote, 0.85f, false, 17.0f * u / Size(EFont::Body));
+    float hx = left;
+    hx += KeyHint(dl, {hx, bottom}, "Enter", "确认", 0.8f, Col::TextDim) + 22.0f * u;
+    KeyHint(dl, {hx, bottom}, "Esc", break_ == Page::Menu ? "继续" : "返回", 0.8f, Col::TextDim);
     if (clicked) BreakKey(clicked);
 }

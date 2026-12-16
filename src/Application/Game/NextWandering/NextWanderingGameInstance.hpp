@@ -88,6 +88,8 @@ private:
     bool CanPause() const;
     bool Checkpoint();
     EBreak break_ = EBreak::None;
+    int breakRow_ = -1;                  // the highlighted row of the break page (-1: its default)
+    std::vector<SDL_Keycode> breakRows_; // the keys behind the rows drawn last frame
     bool breakOwnsPhysics_ = false;
     bool testFocusLost_ = false;
     struct FDriveProbe
@@ -283,6 +285,8 @@ private:
     bool StartsWithFilm() const;
     void BeginPrologue();
     std::optional<NextWandering::FCameraSample> TickPrologue(float dt);
+    void PressSkipPrologue(); // the first press shows the prompt, the second fades out
+    void FillPrologueHud(NextWandering::Ui::FPrologueHud& film) const;
     void EndPrologue();
     void TickHandCarry();
     void HandAction();
@@ -297,7 +301,12 @@ private:
         float Total = 1.0f;
         bool Queued = false;  // the shot's lines are on the radio
         std::vector<float> Lengths;
+        float Closing = -1.0f;   // seconds into the current shot's fade out
+        float TitleDrop = -1.0f; // seconds into the game's title, after the last shot
+        float Skipping = -1.0f;  // seconds into a skip's fade to black
+        float SkipPrompt = 0.0f; // seconds the skip prompt stays up
     } prologue_;
+    float filmCurtain_ = -1.0f; // seconds since the film handed over to play (< 0: done)
     bool prologueEnabled_ = true;
     bool briefOpen_ = false;
     bool briefAuto_ = false; // opened by taking a job; folds away once the player gets going

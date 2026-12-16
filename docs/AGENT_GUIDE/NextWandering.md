@@ -36,7 +36,7 @@ python tools/nextwandering/ui_glyphs.py
 
 **交班回看**　主线完成后停车或步行按 Enter。再次按 Enter 播放 10 秒，Space 跳过，结果卡上按 Esc 返回。全图按 N 选择区域后也可按 Enter。机位取自 `bridge_w` 和 `ridge_obs`，改站点或桥长后检查桥面中心偏移和塔顶留白。`ShiftFeedback.cpp` 负责冻结和恢复物理及相机，`Shot/ShiftReview.hpp` 只计算镜头。用 `nextwandering-review` 验证，查询 `game.review`（ground / report / flight）、`game.reviewTime` 和 `game.hopperVisible`。
 
-**北区故事**　北区合同串成一条故事线，文本全部在 `contracts.json`（合同的 `chapter` / `story` / `radio`、货物的 `desc`、`story` 开场与交班台词、`expedition` 远征班次内容），改剧情不用改代码。第一次追踪合同时自动展开委托卡（`L` 开关）并播开场电台，完成时播收尾电台。新开远征班次先播约一分钟的开场片，`Space` 跳过，`nw.prologue` 控制（验证运行默认关）。旧城七号口、钟楼西门、西脊气闸门是步行门口：车停附近，下车按 `T` 从车上抱起手提件，走进门口的圈再按 `T` 放下。代码在 `NextWanderingStory.cpp` 和 `UI/StoryHud.cpp`，用 `nextwandering-story` 验证，见[故事线设计](../projects/nextwandering/nextwandering-north-story.md)。
+**北区故事**　北区合同串成一条故事线，文本全部在 `contracts.json`（合同的 `chapter` / `story` / `radio`、货物的 `desc`、`story` 开场与交班台词、`expedition` 远征班次内容），改剧情不用改代码。第一次追踪合同时自动展开委托卡（`L` 开关）并播开场电台，完成时播收尾电台。新开远征班次先播约一分钟的开场片，`Space` 按两次跳过，`nw.prologue` 控制（验证运行默认关）。旧城七号口、钟楼西门、西脊气闸门是步行门口：车停附近，下车按 `T` 从车上抱起手提件，走进门口的圈再按 `T` 放下。代码在 `NextWanderingStory.cpp` 和 `UI/StoryHud.cpp`，用 `nextwandering-story` 验证，见[故事线设计](../projects/nextwandering/nextwandering-north-story.md)。
 
 **对白配音**　每句台词带 `id` / `speaker` / `emotion`（可选 `direction` / `channel` / `say`），人物画像与音色描述在 `characters.json`。`tools/voiceover/vo.py`：Gemini Voice design 给每个人物定音色并读一段参考音频（`vo_refs/`），本地 IndexTTS2（或 CosyVoice）按参考音频和情绪渲染每一句，后期加对讲机声道、统一响度，输出 `assets/sounds/nextwandering/vo/<id>.wav`。改台词后先跑 `vo.py check`；游戏内播放尚未接入。见[对白配音流程](../projects/nextwandering/nextwandering-voiceover.md)。
 
@@ -237,12 +237,14 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 
 ## 3. 键位速查
 
-用 `gnb run NextWandering` 启动后，先在地图选择页点击火石保障区 N-017 或 S-1 竖井南工区。选定后才加载场景，
-并从头播放对应的长镜头。调试和对位工具可传 `--scene` 或 `--cvar "nw.take surface"` 直达指定地图。
+用 `gnb run NextWandering` 启动后先是引擎启动画面（任意键跳过），然后是首页：`继续运输` / `开始游戏` 进入班次，
+两段长镜头在 `影像` 子页里（N-017 · 穿云、S-1 · 点火），`Esc` 返回。选定后才加载场景。
+调试和对位工具可传 `--scene` 或 `--cvar "nw.take surface"` 直达指定地图。界面规则见
+[UI 设计 §4.0](../projects/nextwandering/nextwandering-ui-design.md)。
 
 | 模式 | 按键 | 功能 |
 |---|---|---|
-| 地图选择 | 左键点选 / `1` / `2` | 进入火石保障区 N-017 或 S-1 竖井南工区 |
+| 首页 | `↑`/`↓` + `Enter` / 左键 / `Esc` | 选择菜单项 / 子页返回；`1` / `2` 直接播放两段长镜头 |
 | 全局 | `F8` | 电影播放 ⇄ 定格步行勘路 / 任意时刻一键无损回归长镜头轨道 |
 | 全局 | `H` | 显隐 HUD |
 | `Shot` | `Space` / `Left`/`Right` / `1`–`9` | 暂停 / 步进 ±1 s / 跳至第 1–9 节拍 |
@@ -257,8 +259,8 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 | `Drive` | `B` | 呼叫救援：车上的货退回各自仓库，车送回车库停车位 |
 | `Foot` / `Drive` | `J` / `M` | 切换追踪的合同 / 镜头拉升到轨道全图或落回地面 |
 | `Foot` / `Drive` | `L` | 追踪合同的委托卡（章节、故事、货物说明） |
-| 开场片 | `Space` / `Enter` / `Esc` | 跳过 |
-| `Foot` / `Drive` | `Esc` | 显隐操作说明面板 |
+| 开场片 | `Space` / `Enter` / `Esc` 按两次 | 第一次显示跳过提示，3 秒内再按跳过 |
+| `Foot` / `Drive` | `Esc` | 班次中打开暂停菜单（`↑`/`↓` + `Enter`）；演示入口仍是操作说明面板 |
 | 场景内 | `F5` | 显隐画质面板（不暂停，鼠标左键下一档、右键上一档，见 §4 "画质"） |
 | 全图 | `WASD`·左键拖动 / `Q`/`E`·右键拖动 / 滚轮 / `Shift` / `M`·`Esc` | 平移 / 旋转与俯仰 / 缩放 / 加速 / 返回地面（车拉手刹、人原地站立，其余车和人的按键无效） |
 | 全图 | 左键点选 / `1`/`2`/`3` / `Enter` / `N` | 选中站点、合同或车辆（点空白处取消）/ 切换合同、车队、站点页签 / 详情卡主操作（追踪合同、驾驶这台、把站点的合同设为目标）/ 开关 N-017 保障进度卡 |

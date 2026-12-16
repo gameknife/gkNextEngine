@@ -6,8 +6,12 @@
 #include "Application/Game/NextWandering/UI/GroundHud.hpp"
 #include "Application/Game/NextWandering/UI/Kit/UiDraw.hpp"
 
+#include <ThirdParty/fontawesome/IconsFontAwesome6.h>
+
 #include <algorithm>
+#include <array>
 #include <cfloat>
+#include <chrono>
 #include <cmath>
 #include <utility>
 #include <fmt/format.h>
@@ -18,35 +22,121 @@ namespace NextWandering
 {
     namespace
     {
-        constexpr ImU32 freightOrange = IM_COL32(255, 57, 3, 255);
+        using namespace Ui;
+        using FClock = std::chrono::steady_clock;
 
-        void DrawWordmark(ImDrawList* dl, float x, float y, float u)
+        // The startup card is drawn from a plain function pointer (warm-up frames included), so its
+        // timeline lives here rather than in the game instance.
+        struct FSplashTimeline
         {
-            using namespace Ui;
-            // Stretch and shear only the two new Latin runs, keeping the CJK type upright.
-            auto line = [&](const char* word, float top, float width)
-            {
-                const int first = dl->VtxBuffer.Size;
-                const float scale = 108 * u / Size(EFont::Numeral);
-                const float stretch = width / Measure(EFont::Numeral, word, scale).x;
-                for (int i = 0; i < 3; ++i)
-                    Text(dl, EFont::Numeral, {x + i * u, top}, IM_COL32_WHITE, word, 1, false, scale);
-                for (int i = first; i < dl->VtxBuffer.Size; ++i)
-                {
-                    ImVec2& pos = dl->VtxBuffer[i].pos;
-                    pos.x = x + (pos.x - x) * stretch + (top + 89 * u - pos.y) * 0.36f;
-                }
-            };
-            line("SNOWLINE", y, 708 * u);
-            line("FREIGHT", y + 89 * u, 616 * u);
-            for (int i = 0; i < 3; ++i)
-            {
-                const float l = x + (626 + i * 29) * u;
-                const float b = y + 178 * u;
-                dl->AddQuadFilled({l, b}, {l + 27 * u, b - 75 * u}, {l + 46 * u, b - 75 * u}, {l + 19 * u, b}, freightOrange);
-            }
-            Text(dl, EFont::Heading, {x + 8 * u, y + 203 * u}, IM_COL32_WHITE, "雪    地    运    输", 1, false, 43 * u / Size(EFont::Heading));
+            FClock::time_point Start{};
+            bool Started = false;
+            bool Ready = false;
+            bool Instant = false;     // validation runs: straight to the menu
+            FClock::time_point ReadyAt{};
+            bool Skip = false;
+            std::array<FSplashCredit, 3> Credits{{{"Codex"}, {"Claude Code"}, {"Antigravity"}}};
+        };
+        FSplashTimeline GSplash;
+
+        constexpr float splashHold = 3.6f;    // the engine card stays at least this long
+        constexpr float splashFadeOut = 0.55f;
+        constexpr float splashReveal = 0.95f; // black lifting off the title scene
+
+        float Seconds(FClock::time_point from) { return std::chrono::duration<float>(FClock::now() - from).count(); }
+
+        float Smooth(float a, float b, float x)
+        {
+            const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
+            return t * t * (3.0f - 2.0f * t);
         }
+
+        // Seconds since the outro began (negative while the card still holds).
+        float SplashOutro()
+        {
+            if (!GSplash.Ready) return -1.0f;
+            if (GSplash.Instant) return splashFadeOut + splashReveal;
+            const float held = Seconds(GSplash.Start);
+            const float since = Seconds(GSplash.ReadyAt);
+            const float hold = GSplash.Skip ? 0.0f : std::max(0.0f, splashHold - (held - since));
+            return since - hold;
+        }
+
+        // A short row of text options on the title screen: hover or arrow keys select, Enter or a click picks.
+        struct FMenuList
+        {
+            ImDrawList* Draw = nullptr;
+            float Left = 0.0f;
+            float Top = 0.0f;
+            float Unit = 1.0f;
+            int Selected = 0;
+            bool Enabled = true;
+            bool Activate = false;
+            int Row = 0;
+            float Y = 0.0f;
+            int Hovered = -1;
+
+            // Returns true when this row was picked.
+            bool Item(const char* label, std::string_view note = {}, ImU32 noteColour = Col::Secondary)
+            {
+                const int index = Row++;
+                const float u = Unit;
+                const float h = (note.empty() ? 54.0f : 82.0f) * u;
+                const ImVec2 a(Left - 18.0f * u, Y);
+                const ImVec2 b(Left + 470.0f * u, Y + h - 6.0f * u);
+                ImGui::SetCursorScreenPos(a);
+                ImGui::PushID(index);
+                // Always submit the button: a cursor move without an item trips ImGui's boundary check.
+                const bool pressed = ImGui::InvisibleButton("##menu", {b.x - a.x, b.y - a.y});
+                const bool clicked = Enabled && pressed;
+                const bool hover = Enabled && ImGui::IsItemHovered();
+                ImGui::PopID();
+                if (hover)
+                {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    if (ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f) Hovered = index;
+                }
+                const bool active = Selected == index;
+                MenuRow(Draw, {Left, Y}, u, label, active, 1.0f, note, noteColour);
+                Y += h;
+                return clicked || (Enabled && Activate && active);
+            }
+        };
+    }
+
+    void FWanderingHud::SetSplashCredit(int index, ImTextureID icon, ImVec2 size)
+    {
+        if (index < 0 || index >= static_cast<int>(GSplash.Credits.size())) return;
+        GSplash.Credits[static_cast<size_t>(index)].Icon = icon;
+        GSplash.Credits[static_cast<size_t>(index)].IconSize = size;
+    }
+
+    void FWanderingHud::SplashReady(bool instant)
+    {
+        if (GSplash.Ready) return;
+        GSplash.Ready = true;
+        GSplash.Instant = instant;
+        GSplash.ReadyAt = FClock::now();
+        if (!GSplash.Started)
+        {
+            GSplash.Started = true;
+            GSplash.Start = GSplash.ReadyAt;
+        }
+    }
+
+    void FWanderingHud::SkipSplash()
+    {
+        GSplash.Skip = true;
+    }
+
+    bool FWanderingHud::SplashFinished()
+    {
+        return SplashOutro() >= splashFadeOut + splashReveal;
+    }
+
+    bool FWanderingHud::SplashShowsMenu()
+    {
+        return SplashOutro() >= splashFadeOut;
     }
 
     void FWanderingHud::DrawStartupSplash()
@@ -54,16 +144,83 @@ namespace NextWandering
         using namespace Ui;
         const auto* vp = ImGui::GetMainViewport();
         if (vp->Size.x <= 0 || vp->Size.y <= 0) return;
+        if (!GSplash.Started)
+        {
+            GSplash.Started = true;
+            GSplash.Start = FClock::now();
+        }
         BeginFrame(vp);
         ImGui::SetMouseCursor(ImGuiMouseCursor_None);
         auto* draw = ImGui::GetForegroundDrawList();
-        draw->AddRectFilled(vp->Pos, {vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y}, IM_COL32_BLACK);
-        constexpr auto name = "gkNextEngine";
-        const float scale = std::min(vp->Size.x / 24.f, vp->Size.y / 15.f) / Size(EFont::Numeral);
-        const ImVec2 size = Measure(EFont::Numeral, name, scale);
-        const ImVec2 center = vp->GetCenter();
-        Text(draw, EFont::Numeral, {center.x - size.x * 0.5f, center.y - size.y * 0.5f},
-             IM_COL32_WHITE, name, 1.f, false, scale);
+        const float t = Seconds(GSplash.Start);
+        const float outro = SplashOutro();
+        const float content = Smooth(0.25f, 1.1f, t) * (1.0f - Smooth(0.0f, splashFadeOut, outro));
+        const float black = 1.0f - Smooth(splashFadeOut, splashFadeOut + splashReveal, outro);
+        const ImVec2 end(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
+        draw->AddRectFilled(vp->Pos, end, Alpha(IM_COL32(4, 5, 7, 255), black));
+        if (content <= 0.0f) return;
+
+        const float u = std::min(vp->Size.x / 1920.0f, vp->Size.y / 1080.0f);
+        const ImVec2 centre = vp->GetCenter();
+        // The engine lockup, rising a few pixels as it fades in.
+        const float rise = (1.0f - Smooth(0.25f, 1.4f, t)) * 10.0f * u;
+        EngineLogo(draw, {centre.x, centre.y - 46.0f * u + rise}, 560.0f * u, Col::Snow, content);
+
+        // Developed with: the tools as quiet monochrome credits under the engine.
+        const float credits = content * Smooth(1.0f, 1.9f, t);
+        if (credits > 0.0f)
+        {
+            const float capScale = 13.0f * u / Size(EFont::Bold);
+            constexpr std::string_view heading = "DEVELOPED WITH";
+            const float hw = TrackedWidth(EFont::Bold, heading, 0.42f, capScale);
+            const float headingY = centre.y + 88.0f * u;
+            Tracked(draw, EFont::Bold, {centre.x - hw * 0.5f, headingY}, Col::Snow, heading, credits * 0.45f, 0.42f, capScale);
+
+            const float nameScale = 22.0f * u / Size(EFont::Bold);
+            const float icon = 22.0f * u;
+            const float gap = 44.0f * u;
+            float total = 0.0f;
+            std::array<float, 3> widths{};
+            for (size_t i = 0; i < GSplash.Credits.size(); ++i)
+            {
+                const FSplashCredit& c = GSplash.Credits[i];
+                widths[i] = TrackedWidth(EFont::Bold, c.Name, 0.04f, nameScale) + (c.Icon ? icon + 10.0f * u : 0.0f);
+                total += widths[i] + (i ? gap : 0.0f);
+            }
+            float x = centre.x - total * 0.5f;
+            const float rowY = headingY + 34.0f * u;
+            const float textH = Measure(EFont::Bold, "A", nameScale).y;
+            for (size_t i = 0; i < GSplash.Credits.size(); ++i)
+            {
+                const FSplashCredit& c = GSplash.Credits[i];
+                if (i)
+                {
+                    const float sx = x - gap * 0.5f;
+                    draw->AddLine({sx, rowY + 4.0f * u}, {sx, rowY + textH - 4.0f * u}, Alpha(Col::Snow, credits * 0.25f), std::max(1.0f, u));
+                }
+                float tx = x;
+                if (c.Icon)
+                {
+                    const float aspect = c.IconSize.y > 0.0f ? c.IconSize.x / c.IconSize.y : 1.0f;
+                    const float iy = rowY + (textH - icon) * 0.5f;
+                    draw->AddImage(c.Icon, {x, iy}, {x + icon * aspect, iy + icon}, {0, 0}, {1, 1}, Alpha(IM_COL32_WHITE, credits * 0.85f));
+                    tx += icon * aspect + 10.0f * u;
+                }
+                Tracked(draw, EFont::Bold, {tx, rowY}, Col::Snow, c.Name, credits * 0.72f, 0.04f, nameScale);
+                x += widths[i] + gap;
+            }
+        }
+
+        // Still compiling or streaming after the card has had its moment: a quiet activity mark.
+        const float busy = content * Smooth(splashHold, splashHold + 0.8f, t) * (GSplash.Ready ? 0.0f : 1.0f);
+        if (busy > 0.0f)
+        {
+            const ImVec2 c(end.x - 64.0f * u, end.y - 60.0f * u);
+            const float r = 10.0f * u;
+            const float spin = t * 4.2f;
+            draw->PathArcTo(c, r, spin, spin + 4.2f, 24);
+            draw->PathStroke(Alpha(Col::Snow, busy * 0.55f), 0, std::max(1.5f, 2.0f * u));
+        }
     }
 
     FMapSelectionResult FWanderingHud::DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed,
@@ -76,25 +233,24 @@ namespace NextWandering
         BeginFrame(vp);
         const float w = vp->Size.x, h = vp->Size.y;
         if (w < 200 || h < 150) return result;
-        const float u = std::min(w / 1440, h / 1080);
-        const float left = vp->Pos.x + w * 0.045f;
-        const float top = vp->Pos.y + h * 0.135f;
+        const float u = std::min(w / 1920.0f, h / 1080.0f);
+        const float left = vp->Pos.x + std::max(72.0f * u, w * 0.055f);
+        const float top = vp->Pos.y + h * 0.15f;
         ImGui::SetNextWindowPos(vp->Pos);
         ImGui::SetNextWindowSize(vp->Size);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
         ImGui::Begin("##NextWanderingMapSelection", nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                         ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav);
+                     ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
 
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const ImVec2 end(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
-        const ImU32 shade = IM_COL32(14, 18, 22, 173);
-        // Keep the white wordmark legible where it crosses the bright sky.
-        const float fade = left + 680 * u;
-        const ImU32 skyShade = IM_COL32(14, 18, 22, 102);
-        draw->AddRectFilledMultiColor(vp->Pos, {fade, end.y}, shade, skyShade, 0, shade);
-        draw->AddRectFilledMultiColor({fade, vp->Pos.y}, {fade + 245 * u, end.y}, skyShade, 0, 0, 0);
-        draw->AddRectFilledMultiColor({vp->Pos.x, end.y - 119 * u}, end, 0, 0, shade, shade);
+        // A soft shade behind the left column, so the type holds over bright snow without a panel.
+        const float shadeW = std::max(760.0f * u, w * 0.46f);
+        Scrim(draw, {vp->Pos.x - 200.0f * u, vp->Pos.y - 200.0f * u}, {vp->Pos.x + shadeW * 0.62f, end.y + 200.0f * u},
+              shadeW * 0.38f, 0.62f);
+        draw->AddRectFilledMultiColor({vp->Pos.x, end.y - 150.0f * u}, end, 0, 0, IM_COL32(8, 10, 13, 120), IM_COL32(8, 10, 13, 120));
+
         const auto find = [&](std::string_view id)
         {
             const auto it = std::find_if(takes.begin(), takes.end(), [id](const auto& take) { return take.Id == id; });
@@ -104,60 +260,81 @@ namespace NextWandering
         const bool resume = resumeIndex >= 0 && resumeIndex < static_cast<int>(takes.size());
         const bool enabled = !confirmNewGame && !settingsOpen;
         const bool activate = std::exchange(activateMenu_, false);
+        // The title fades in as the black lifts, then the options follow.
+        menuAge_ += ImGui::GetIO().DeltaTime;
+        const float titleIn = std::clamp(menuAge_ / 0.9f, 0.0f, 1.0f);
+        const float listIn = std::clamp((menuAge_ - 0.35f) / 0.6f, 0.0f, 1.0f);
+
         if (!settingsOpen)
         {
-            DrawWordmark(draw, left, top, u);
-            const int count = 2 + (northIndex >= 0) + hasSave + (southIndex >= 0);
-            menuRow_ = (menuRow_ % count + count) % count;
-            int row = 0;
-            auto item = [&](const char* name, EMenuAction action, int take = -1)
+            GameTitle(draw, {left, top}, 70.0f * u, titleIn);
+
+            FMenuList list{.Draw = draw, .Left = left + 18.0f * u, .Unit = u, .Enabled = enabled};
+            list.Y = top + 372.0f * u + (1.0f - listIn) * 14.0f * u;
+            if (menuPage_ == 0)
             {
-                const int index = row++;
-                const ImVec2 a(left, top + (330 + index * 81) * u);
-                const ImVec2 b(left + 423 * u, a.y + 66 * u);
-                ImGui::SetCursorScreenPos(a);
-                const bool clicked = enabled && ImGui::InvisibleButton(name, {b.x - a.x, b.y - a.y});
-                const bool hover = enabled && ImGui::IsItemHovered();
-                if (hover) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                const bool active = menuRow_ == index;
-                if (active || hover)
-                    draw->AddQuadFilled(a, {b.x, a.y}, {b.x - 42 * u, b.y}, {a.x, b.y},
-                                        Alpha(freightOrange, active ? 1.0f : 0.45f));
-                Text(draw, EFont::Heading, {a.x + 30 * u, a.y + 12 * u}, active ? Col::Ink : IM_COL32_WHITE,
-                     name, 1, !active, 40 * u / Size(EFont::Heading));
-                if (clicked || (enabled && activate && active))
+                int count = 0;
+                count += hasSave ? 2 : (northIndex >= 0 ? 1 : 0);
+                count += southIndex >= 0;
+                count += takes.empty() ? 0 : 1;
+                count += 2;
+                menuRow_ = (menuRow_ % count + count) % count;
+                list.Selected = menuRow_;
+                list.Activate = activate;
+                const auto pick = [&](EMenuAction action, int take)
                 {
                     if (action == EMenuAction::NewGame && hasSave) confirmNewGame = true;
                     else result = {action, take};
+                };
+                const bool warning = loadFailed || (hasSave && !label.empty() && !resume);
+                const std::string note = loadFailed ? std::string("地图加载失败，请重试") : label;
+                if (hasSave)
+                {
+                    if (list.Item(resume ? "继续运输" : "临时试驾", note, warning ? Col::Amber : Col::Secondary))
+                        pick(EMenuAction::StartShift, resume ? resumeIndex : northIndex);
+                    if (northIndex >= 0 && list.Item("新游戏")) pick(EMenuAction::NewGame, northIndex);
                 }
-            };
-            if (hasSave) item(resume ? "继续运输" : "临时试驾", EMenuAction::StartShift, resume ? resumeIndex : northIndex);
-            if (northIndex >= 0) item("新游戏", EMenuAction::NewGame, northIndex);
-            if (southIndex >= 0)
-                item(resumeIndex == southIndex ? "北区运输" : "南极远征", EMenuAction::StartShift,
-                     resumeIndex == southIndex ? northIndex : southIndex);
-            item("设置", EMenuAction::Settings);
-            item("退出游戏", EMenuAction::Quit);
-            if (loadFailed || hasSave)
-                TextWrapped(draw, EFont::Body, {left, top + 755 * u}, loadFailed ? Col::Danger : Col::Text,
-                            loadFailed ? "地图加载失败，请重新选择。" : label, w * 0.44f, 1, 24 * u / Size(EFont::Body));
-
-            // The long takes remain accessible independently of campaign progress.
-            float right = end.x - 60 * u;
-            for (int i = static_cast<int>(takes.size()) - 1; i >= 0; --i)
-            {
-                const std::string name = fmt::format("[{}]  {}", i + 1, i == northIndex ? "北区长镜头" :
-                                                     i == southIndex ? "南极长镜头" : takes[i].Id);
-                const float scale = 24 * u / Size(EFont::Bold);
-                const float width = Measure(EFont::Bold, name, scale).x;
-                ImGui::SetCursorScreenPos({right - width - 12 * u, end.y - 88 * u});
-                if (enabled && ImGui::InvisibleButton(name.c_str(), {width + 24 * u, 64 * u}))
-                    result = {EMenuAction::OpenTake, i};
-                const bool hot = enabled && ImGui::IsItemHovered();
-                if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                Text(draw, EFont::Bold, {right - width, end.y - 67 * u}, hot ? freightOrange : Col::Text, name, 1, true, scale);
-                right -= width + 56 * u;
+                else if (northIndex >= 0 && list.Item("开始游戏", loadFailed ? note : std::string_view{}, Col::Amber))
+                {
+                    pick(EMenuAction::NewGame, northIndex);
+                }
+                if (southIndex >= 0)
+                {
+                    const bool back = resumeIndex == southIndex;
+                    if (list.Item(back ? "北区运输" : "南极远征")) pick(EMenuAction::StartShift, back ? northIndex : southIndex);
+                }
+                if (!takes.empty() && list.Item("影像"))
+                {
+                    menuPage_ = 1;
+                    menuRow_ = 0;
+                }
+                if (list.Item("设置")) pick(EMenuAction::Settings, -1);
+                if (list.Item("退出游戏")) pick(EMenuAction::Quit, -1);
             }
+            else
+            {
+                // The long takes: real-time films of each work area, apart from the campaign.
+                const int count = static_cast<int>(takes.size()) + 1;
+                menuRow_ = (menuRow_ % count + count) % count;
+                list.Selected = menuRow_;
+                list.Activate = activate;
+                Tracked(draw, EFont::Bold, {list.Left, list.Y - 34.0f * u}, Col::Brand, "影像 · 实时长镜头", listIn, 0.3f,
+                        15.0f * u / Size(EFont::Bold));
+                for (int i = 0; i < static_cast<int>(takes.size()); ++i)
+                {
+                    const std::string name = i == northIndex ? "N-017 · 穿云" : i == southIndex ? "S-1 · 点火" : takes[i].Id;
+                    const std::string note = fmt::format("{:.0f} 秒 · {}", takes[i].Shot.DurationSeconds,
+                                                         i == northIndex ? "从暴雪矿场飞向领航员空间站" :
+                                                         i == southIndex ? "穿过南极竖井，见证发动机阵列点火" : "长镜头");
+                    if (list.Item(name.c_str(), note)) result = {EMenuAction::OpenTake, i};
+                }
+                if (list.Item("返回"))
+                {
+                    menuPage_ = 0;
+                    menuRow_ = hasSave ? 3 : 2;
+                }
+            }
+            if (list.Hovered >= 0) menuRow_ = list.Hovered;
         }
         else
         {
@@ -166,56 +343,35 @@ namespace NextWandering
             if (ImGui::InvisibleButton("##backToMenu", {220 * u, 70 * u})) result.Action = EMenuAction::Settings;
             const bool hot = ImGui::IsItemHovered();
             if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            KeyHint(draw, {back.x + 12 * u, back.y + 18 * u}, "Esc", "返回主菜单", 1, hot ? freightOrange : Col::Text);
+            KeyHint(draw, {back.x + 12 * u, back.y + 18 * u}, "Esc", "返回主菜单", 1, hot ? Col::Brand : Col::Text);
         }
-        Text(draw, EFont::Body, {left, end.y - 67 * u}, Col::Text, "Powered by gkNextEngine", 1, true, 23 * u / Size(EFont::Body));
+        // The engine, quietly, in the corner.
+        EngineLogo(draw, {left + 80.0f * u, end.y - 58.0f * u}, 160.0f * u, Col::Snow, 0.42f * titleIn);
         if (confirmNewGame && northIndex >= 0)
         {
-            draw->AddRectFilled(vp->Pos, end, IM_COL32(6, 11, 18, 178));
-            const float boxW = std::min(Px(460.0f), vp->Size.x - Px(40.0f));
-            const float boxH = Px(216.0f);
-            const ImVec2 bMin(vp->Pos.x + (vp->Size.x - boxW) * 0.5f, vp->Pos.y + (vp->Size.y - boxH) * 0.5f);
-            const ImVec2 bMax(bMin.x + boxW, bMin.y + boxH);
-            Plate(draw, bMin, bMax, 1.0f,
-                  {.Fill = IM_COL32(14, 22, 32, 250), .Outline = Col::Danger, .AccentBar = Col::Danger});
-            Caption(draw, ImVec2(bMin.x + Px(28.0f), bMin.y + Px(20.0f)), Col::Danger, "NEW GAME", 1.0f);
-            Text(draw, EFont::Heading, ImVec2(bMin.x + Px(28.0f), bMin.y + Px(44.0f)), Col::Text, "开始新游戏？", 1.0f);
-            TextWrapped(draw, EFont::Body, ImVec2(bMin.x + Px(28.0f), bMin.y + Px(92.0f)), Col::TextDim,
-                        "将清空当前存档进度，从北区开场重新开始。", boxW - Px(56.0f), 1.0f);
-
-            const float btnY = bMax.y - Px(60.0f);
-            const float btnH = Px(38.0f);
-            const float btnGap = Px(14.0f);
-            const float yesW = (boxW - Px(56.0f) - btnGap) * 0.62f;
-            const float noW = (boxW - Px(56.0f) - btnGap) - yesW;
-
-            const ImVec2 yMin(bMin.x + Px(28.0f), btnY);
-            const ImVec2 yMax(yMin.x + yesW, btnY + btnH);
-            ImGui::SetCursorScreenPos(yMin);
-            if (ImGui::InvisibleButton("##confirmNewGameYes", ImVec2(yesW, btnH)))
+            draw->AddRectFilled(vp->Pos, end, IM_COL32(4, 6, 9, 196));
+            const float boxW = std::min(560.0f * u, w - 80.0f * u);
+            const ImVec2 c = vp->GetCenter();
+            const float x0 = c.x - boxW * 0.5f;
+            const float y0 = c.y - 120.0f * u;
+            draw->AddRectFilled({x0, y0}, {x0 + 40.0f * u, y0 + 3.0f * u}, Col::Brand);
+            Tracked(draw, EFont::Bold, {x0, y0 + 22.0f * u}, Col::Snow, "开始新游戏？", 1.0f, 0.08f, 34.0f * u / Size(EFont::Bold));
+            TextWrapped(draw, EFont::Body, {x0, y0 + 82.0f * u}, Col::Secondary, "当前存档的进度会被清空，从北区开场重新开始。",
+                        boxW, 1.0f, 20.0f * u / Size(EFont::Body));
+            // Enter confirms and Esc cancels (OnKey), so the highlight starts on the confirm row.
+            FMenuList dialog{.Draw = draw, .Left = x0 + 18.0f * u, .Unit = u, .Selected = confirmRow_};
+            dialog.Y = y0 + 140.0f * u;
+            if (dialog.Item("清空存档并开始"))
             {
                 confirmNewGame = false;
-                result.Action = EMenuAction::NewGame;
-                result.SelectedTake = northIndex;
+                result = {EMenuAction::NewGame, northIndex};
             }
-            const bool hotYes = ImGui::IsItemHovered();
-            if (hotYes) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            Plate(draw, yMin, yMax, 1.0f, {.Fill = Mix(Col::PlateRaised, Col::Danger, hotYes ? 0.34f : 0.18f),
-                                           .Outline = Col::Danger});
-            KeyHint(draw, ImVec2(yMin.x + Px(14.0f), yMin.y + Px(9.0f)), "Enter", "确认清空并开始", 1.0f, Col::Text);
-
-            const ImVec2 cMin(yMax.x + btnGap, btnY);
-            const ImVec2 cMax(cMin.x + noW, btnY + btnH);
-            ImGui::SetCursorScreenPos(cMin);
-            if (ImGui::InvisibleButton("##confirmNewGameNo", ImVec2(noW, btnH)))
-            {
-                confirmNewGame = false;
-            }
-            const bool hotNo = ImGui::IsItemHovered();
-            if (hotNo) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            Plate(draw, cMin, cMax, 1.0f, {.Fill = Mix(Col::PlateRaised, Col::Text, hotNo ? 0.14f : 0.04f),
-                                           .Outline = hotNo ? Col::Text : Col::Hairline});
-            KeyHint(draw, ImVec2(cMin.x + Px(14.0f), cMin.y + Px(9.0f)), "Esc", "取消", 1.0f, Col::TextDim);
+            if (dialog.Item("取消")) confirmNewGame = false;
+            if (dialog.Hovered >= 0) confirmRow_ = dialog.Hovered;
+        }
+        else
+        {
+            confirmRow_ = 0;
         }
 
         ImGui::End();
@@ -360,8 +516,17 @@ namespace NextWandering
             }
         }
 
+        // The film hands over to play out of black: the HUD comes up with the picture.
+        auto curtain = [&]()
+        {
+            if (snapshot.Curtain <= 0.0f) return;
+            ImGui::GetForegroundDrawList(const_cast<ImGuiViewport*>(vp))->AddRectFilled(
+                vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y),
+                IM_COL32(0, 0, 0, static_cast<int>(255.0f * std::clamp(snapshot.Curtain, 0.0f, 1.0f))));
+        };
         if (!snapshot.ShowHud)
         {
+            curtain();
             return actions;
         }
 
@@ -440,15 +605,27 @@ namespace NextWandering
             radio_.Update(dt);
             radio_.Draw(fg, vp, 1.0f, false, 0.0f);
         }
-        if (snapshot.ShowSave && !mapUp)
+        if (snapshot.SaveWarning && snapshot.ShowSave && !mapUp)
         {
+            // A save that cannot be written says so, in full, until it is dealt with.
             using namespace Ui;
             const auto size = Measure(EFont::Body, snapshot.SaveLabel);
             const ImVec2 origin(vp->Pos.x + vp->Size.x - size.x - Px(34), vp->Pos.y + Px(24));
             fg->AddRectFilled(ImVec2(origin.x - Px(10), origin.y - Px(6)),
                               ImVec2(origin.x + size.x + Px(10), origin.y + size.y + Px(6)), Col::Ink);
-            Text(fg, EFont::Body, origin, snapshot.SaveWarning ? Col::Amber : Col::Ok, snapshot.SaveLabel, 1.0f);
+            Text(fg, EFont::Body, origin, Col::Amber, snapshot.SaveLabel, 1.0f);
         }
+        else if (const float saved = anim_.Fade("hud.saved", snapshot.ShowSave && !mapUp, 0.25f, 0.6f); saved > 0.0f)
+        {
+            // Autosave: a small mark in the corner, nothing to read.
+            using namespace Ui;
+            const char* label = "已保存";
+            const auto size = Measure(EFont::Body, label, 0.9f);
+            const ImVec2 origin(vp->Pos.x + vp->Size.x - size.x - Px(34), vp->Pos.y + Px(28));
+            Icon(fg, ImVec2(origin.x - Px(14), origin.y + size.y * 0.5f), ICON_FA_FLOPPY_DISK, Col::Secondary, saved, 0.62f);
+            Text(fg, EFont::Body, origin, Col::Secondary, label, saved, true, 0.9f);
+        }
+        curtain();
         return actions;
     }
 }

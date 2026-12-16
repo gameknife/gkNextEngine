@@ -62,6 +62,13 @@ namespace NextWandering
             bounds.WarningMarginMeters = b.value("warningMarginMeters", bounds.WarningMarginMeters);
             bounds.TowBackMeters = b.value("towBackMeters", bounds.TowBackMeters);
             bounds.FloorY = b.value("floorY", bounds.FloorY);
+            if (const auto pit = b.find("pit"); pit != b.end() && pit->is_object())
+            {
+                if (pit->contains("center") && (*pit)["center"].is_array() && (*pit)["center"].size() >= 2)
+                    bounds.PitCenter = {(*pit)["center"][0].get<float>(), (*pit)["center"][1].get<float>()};
+                bounds.PitRadius = pit->value("radius", bounds.PitRadius);
+                bounds.PitFloorY = pit->value("floorY", bounds.PitFloorY);
+            }
         }
 
         glm::vec2 ReadVec2(const nlohmann::json& j, const char* key, const glm::vec2& fallback)

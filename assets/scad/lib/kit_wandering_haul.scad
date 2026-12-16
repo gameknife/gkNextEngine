@@ -685,7 +685,7 @@ module nw_service_shed()
 }
 
 // ---- G1 3 号升降井地表站（车库：玩家大本营，与地下城 3 号升降井直连；局部 +Y = 北） ----
-module nw_garage()
+module nw_garage(label = "LIFT 03")
 {
     gk_flatten()
     {
@@ -700,7 +700,7 @@ module nw_garage()
                     translate([sx, sy, 3.8]) we_boxc([1.15, 1.15, 7.8]);
                 translate([0, 0, 7.75]) we_frame_rect(w = 13.0, d = 13.0, bar = 0.55, h = 0.65);
             }
-            translate([0,6.51,7.52]) rotate([0,0,180]) we_service_id("LIFT 03",6,1.01,[0.56,0.19,0.07]);
+            translate([0,6.51,7.52]) rotate([0,0,180]) we_service_id(label,6,1.01,[0.56,0.19,0.07]);
             translate([-11.5,1.48,2.7]) rotate([0,0,180]) we_air_intake(5.28,2.36,9);
             translate([6.21,1.8,0]) rotate([0,0,90]) we_airlock([0.56,0.19,0.07]);
             translate([6.66,-3.8,0]) rotate([0,0,90]) we_heat_pair(7.5,[0.56,0.19,0.07]);

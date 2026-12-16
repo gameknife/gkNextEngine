@@ -220,6 +220,11 @@ TEST_CASE("NextWandering takes: both long takes load, and a scene path picks its
     CHECK(config.TakeId() == "antarctic");
     CHECK(config.Shot.PathName == "antarctic");
     CHECK(config.Shot.DurationSeconds == Catch::Approx(78.0f));
+    // S-1 spans the basin (~20 m) up to the shaft plateau: only the shaft itself is a fall.
+    CHECK_FALSE(config.Bounds.Fallen({40.0f, 22.0f, 440.0f}));          // the base, SCAD (40, -440)
+    CHECK_FALSE(config.Bounds.Fallen({-1567.0f, 480.0f, -2534.0f}));    // the icefall on the glacier
+    CHECK(config.Bounds.Fallen({0.0f, 300.0f, -4500.0f}));              // below the rim, in the shaft
+    CHECK(config.Bounds.InsideDistance({2430.0f, -2420.0f}) > 0.0f);    // the pass hut on the east rim
     config.SelectTake(surface);
     CHECK(config.TakeId() == "surface");
 }
@@ -987,6 +992,23 @@ TEST_CASE("North shift review can skip, replay and finish above the station", "[
     CHECK_FALSE(review.Playing());
     CHECK(review.Open());
     CHECK(glm::distance(review.Camera(bridge, ridge).Position, ridge) < 55.0f);
+}
+
+TEST_CASE("FHaulBook lists the main garage first and every rescue garage once", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    FHaulBook north;
+    REQUIRE(north.LoadJson(R"({"cargo":[],"sites":[{"id":"garage"}],"contracts":[]})"));
+    CHECK(north.GarageSite() == "garage");
+    CHECK(north.Garages() == std::vector<std::string>{"garage"});
+
+    FHaulBook south;
+    REQUIRE(south.LoadJson(R"({"garage":"base","garages":["garage","base","garage"],
+                                "cargo":[],"sites":[{"id":"base"},{"id":"garage"}],"contracts":[]})"));
+    CHECK(south.GarageSite() == "base");
+    CHECK(south.Garages() == std::vector<std::string>{"base", "garage"});
+    CHECK(south.IsGarage("garage"));
+    CHECK_FALSE(south.IsGarage("depot"));
 }
 
 TEST_CASE("South shift permits relay, reverse order and optional work", "[Unit][NextWandering]")

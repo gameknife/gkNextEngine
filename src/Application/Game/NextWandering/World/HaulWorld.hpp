@@ -256,6 +256,8 @@ namespace NextWandering
 
         // Garage parking spot: ground position and heading (local +X of the garage marker).
         bool GarageSpot(glm::vec3& outPos, glm::quat& outRot) const;
+        // The garage a rescue takes a truck or the suit at `pos` to: the nearest one with a marker.
+        const FSiteMarker* NearestGarage(const glm::vec3& pos) const;
 
         // HUD data for the player: truck = the truck they drive or left on foot (-1 none); driving
         // asks for the T prompt of the site under the truck.

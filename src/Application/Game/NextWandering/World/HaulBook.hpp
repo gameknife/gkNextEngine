@@ -265,7 +265,11 @@ namespace NextWandering
         int CargoSlots(int truck, const FCargoTypeDef& cargo) const;
         bool Fits(int truck, const FCargoTypeDef& cargo) const;
         FHaulResult ReturnAt(int truck, const std::string& siteId);
+        // The main garage: fleet bays, workshop (K) and the default station.
         const std::string& GarageSite() const { return garageSite_; }
+        // Every site a rescue can bring a truck or the suit back to, main garage first.
+        const std::vector<std::string>& Garages() const { return garages_; }
+        bool IsGarage(std::string_view siteId) const;
         const std::string& ConvoyCargo() const { return convoyCargo_; }
         const std::string& ConvoyCargoFrom() const { return convoyCargoFrom_; }
         const std::vector<std::string>& BeaconContracts() const { return beaconContracts_; }
@@ -363,6 +367,7 @@ namespace NextWandering
 
         int bayCapacity_ = 4;
         std::string garageSite_ = "garage";
+        std::vector<std::string> garages_{"garage"};
         std::string convoyCargo_;
         std::string convoyCargoFrom_;
         std::vector<std::string> beaconContracts_;

@@ -228,8 +228,9 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
     `gnb validate` 里用 `game.groundY` 沿线采样能看出能不能开。
 - **每段镜头自己的货运地图**：`gameplay.json` 每个 take 写 `contracts`（合同文件）、`roamStart`（没有在开的车时 `F8` 落在哪个站点旁的车队车边上）、
   `map`（全图范围 `min` / `max`，以及井 / 坑：`pitCenter`、`pitRadius`、`pitBelowY`，小地图把这里画成坑谷、全图地面均高不算它）和
-  `bounds.floorY`（车或人掉到这个高度以下就吊回调度站）。合同文件的 `area` 给出地图名（`code` / `label` / `caption` / `title` /
+  `bounds.floorY`（车或人掉到这个高度以下就吊回最近的车库；可选 `bounds.pit` 的 `center` / `radius` / `floorY` 只在井口半径内用更高的判定线）。合同文件的 `area` 给出地图名（`code` / `label` / `caption` / `title` /
   `systemsLabel` / `finale`），全图卡片和 HUD 都读它。
+- **车库**：合同文件的 `garage` 是主车库（车库车位、改装 `K`、默认停车站），可选 `garages` 列出全部救援车库；`B` 救援与坠落吊回送最近的那个，`O` 补给每个车库都能用。S-1 的主车库是南麓转运站 `base`，台地调度站 `garage` 是第二车库。
 - **加一份合同不用改代码**：在当前镜头的合同文件（第一段 `contracts.json`，第二段 `contracts_antarctic.json`）里加货物、站点和合同（`requires` 是前置合同，`fuelRequires` 让站点在某合同完成后才开放加油，`beaconContracts` 控制中继台信标加强），再在场景里放对应的 `nw_site` / `nw_cargo` / `nw_state`。
 - **配置与对位工具**：`assets/configs/nextwandering/gameplay.json`（`beatTimes` 10 个节拍、`fogRadiance`）、`tools/nextwandering/align.py`（按节拍或任意时间点抓图，与参考帧拼成"参考 | 实机 | 50% 叠图"对比图）。
 

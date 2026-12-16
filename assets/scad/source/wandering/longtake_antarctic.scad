@@ -316,16 +316,22 @@ for (s = WA_HAUL_SITES)
                 kind = s[0] == "garage" ? "garage"
                      : (s[0] == "depot" || s[0] == "loader" || s[0] == "stranded") ? "load" : "deliver");
 
-// 调度站（车库）：与第一段同一套地表站建筑，敞口一侧朝站点朝向；工区车队 3 台 CN171 停在敞口外
+// 调度站（第二车库）：与第一段同一套地表站建筑，敞口一侧朝站点朝向。救援把车送回最近的车库，
+// 台地上出事就回这里；改装在南麓转运站（4.8）
 GARAGE_ROT = SITE_GARAGE[5] - 90;
 translate([SITE_GARAGE[1], SITE_GARAGE[2], SITE_GARAGE[3]]) rotate([0, 0, GARAGE_ROT])
 {
     nw_garage();
     nw_garage_heat();
 }
-for (k = [0 : 2])
-    translate(wa_at(SITE_GARAGE, GARAGE_ROT, [29, -1 + k * 14])) rotate([0, 0, GARAGE_ROT + 90])
+// 车队 3 台 CN171：两台随远征从南麓转运站出发（停在车库敞口外、与车道对齐、车头朝北），
+// 一台留守台地调度站敞口外，供两翼接力
+SITE_BASE = wa_s1_site("base");
+for (k = [0 : 1])
+    translate([SITE_BASE[1] + [13.5, 4.5][k], SITE_BASE[2] + 14, SITE_BASE[3]]) rotate([0, 0, SITE_BASE[5]])
         we_veh_transport(id = str("s1_cn171_", k), slot = 10 + k, speed = 0, equipment = true);
+translate(wa_at(SITE_GARAGE, GARAGE_ROT, [29, 27])) rotate([0, 0, GARAGE_ROT + 90])
+    we_veh_transport(id = "s1_cn171_2", slot = 12, speed = 0, equipment = true);
 
 // 物资总库：库房在站点西北（站点朝向与库房正面平行），敞口朝两条来路之间；货场前排就是这张图的全部可运货物
 DEPOT_ROT = SITE_DEPOT[5];
@@ -422,6 +428,19 @@ for (r = WA_HAUL_ROADS, i = [1 : len(r[0]) - 2])
     let (a = r[0][i - 1], b = r[0][i + 1], d = [b[0] - a[0], b[1] - a[1]] / norm([b[0] - a[0], b[1] - a[1]]),
          p = r[0][i] + [d[1], -d[0]] * (r[1] + 6))
         translate([p[0], p[1], wa_ground(p[0], p[1])]) we_prop_light_mast();
+
+// ---- 4.8 S-1 远征：盆地、雪谷、天路与冰川（第二张货运地图，设计见 nextwandering-s1-expedition-design.md） ----
+// 站点来自 WA_S1_SITES：[id, x, y, 地坪 z, 判定圈半径, 朝向, 作业台半径]，地坪与道路由 s1_network.py 压平铺好。
+
+// 南麓 7 号升降井转运站（主车库）：车库敞口朝北，两条环路从停车坪北缘出发；改装（K）、补给（O）都在这里。
+// 车队摆在 4.7 节（保持运载车在场景里的先后顺序）
+translate([SITE_BASE[1], SITE_BASE[2], SITE_BASE[3]]) rotate([0, 0, SITE_BASE[5]])
+    nw_site(id = "base", r = SITE_BASE[4], kind = "garage");
+translate([SITE_BASE[1], SITE_BASE[2], SITE_BASE[3]]) rotate([0, 0, SITE_BASE[5] - 90])
+{
+    nw_garage(label = "LIFT 07");
+    nw_garage_heat();
+}
 
 // ============================================================================
 // 5. 竖井：宽阔井口环 36 扇区 + 高密度井壁城市 36 扇区 × 6 深度带 + 井底

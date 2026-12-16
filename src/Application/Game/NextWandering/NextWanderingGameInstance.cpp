@@ -1577,7 +1577,7 @@ void NextWanderingGameInstance::ServiceFleet()
     }
     const auto pos = vehicle_.GroundPosition();
     const auto* site = haul_.SiteAt(pos);
-    const bool base = site && site->Id == book.GarageSite();
+    const bool base = site && book.IsGarage(site->Id);
     const auto setup = book.Setup(active);
     if (base && setup.Service()) book.Restock(active);
     auto transfer = [&](int source, int target)
@@ -1622,15 +1622,16 @@ void NextWanderingGameInstance::ServiceFleet()
 void NextWanderingGameInstance::RecoverToGarage()
 {
     const int truck = ActiveTruck();
-    glm::vec3 pos(0.0f);
-    glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f);
-    if (truck < 0 || !haul_.GarageSpot(pos, rot))
+    const auto* garage = haul_.NearestGarage(vehicle_.GroundPosition());
+    if (truck < 0 || !garage)
     {
         return;
     }
+    glm::vec3 pos = garage->Position;
+    const glm::quat rot = garage->Rotation;
     ReleaseWinch();
     driftSeconds_ = exitSnowSeconds_ = slippingSeconds_ = 0.0f;
-    if (haul_.Book().BedSwapEnabled()) pos = GaragePose(truck).Position;
+    if (haul_.Book().BedSwapEnabled()) pos = GaragePose(truck, false, garage).Position;
     const int returned = haul_.Book().ReturnTruckCargo(truck);
     if (haul_.Book().Uncouple(truck) && !ResetSemi(focus_))
     {
@@ -1639,7 +1640,7 @@ void NextWanderingGameInstance::RecoverToGarage()
     }
     if (workLive_)
     {
-        stations_[truck] = haul_.Book().GarageSite();
+        stations_[truck] = garage->Id;
         saveDirty_ = true;
     }
     pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
@@ -1658,19 +1659,21 @@ void NextWanderingGameInstance::RecoverToGarage()
             return;
         }
     }
-    PushToast(returned > 0 ? fmt::format("救援车已把车辆拖回车库，车上 {} 件货物退回原仓库", returned)
-                           : std::string("救援车已把车辆拖回车库"),
+    const std::string where = haul_.Book().SiteName(garage->Id);
+    PushToast(returned > 0 ? fmt::format("救援车已把车辆拖回{}，车上 {} 件货物退回原仓库", where, returned)
+                           : "救援车已把车辆拖回" + where,
               3.6f);
 }
 
 void NextWanderingGameInstance::RecoverSuitToGarage()
 {
-    glm::vec3 pos(0.0f);
-    glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f);
-    if (!haul_.GarageSpot(pos, rot))
+    const auto* garage = haul_.NearestGarage(suitPlayer_.Position());
+    if (!garage)
     {
         return;
     }
+    glm::vec3 pos = garage->Position;
+    const glm::quat rot = garage->Rotation;
     const glm::vec3 right = rot * glm::vec3(0.0f, 0.0f, 1.0f);
     pos -= right * 9.0f;
     pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
@@ -1678,7 +1681,7 @@ void NextWanderingGameInstance::RecoverSuitToGarage()
     suitPlayer_.Despawn();
     suitPlayer_.Spawn(GetEngine().GetPhysicsEngine(), pos, std::atan2(-fwd.x, -fwd.z));
     cameraHandoff_.Cancel();
-    PushToast("越过井口坠落，救援队把你吊回了调度站", 3.6f);
+    PushToast("越过井口坠落，救援队把你吊回了" + haul_.Book().SiteName(garage->Id), 3.6f);
 }
 
 void NextWanderingGameInstance::LoadTakeHaul()
@@ -1704,14 +1707,15 @@ void NextWanderingGameInstance::UpdateTruckBounds()
         return;
     }
     const glm::vec3 ground = vehicle_.GroundPosition();
-    if (ground.y < config_.Bounds.FloorY)
+    if (config_.Bounds.Fallen(ground))
     {
         // Off the edge of the work area (the S-1 shaft): the rescue crew winches it up to the
-        // garage; like a recovery, the cargo goes back to its depots.
+        // nearest garage; like a recovery, the cargo goes back to its depots.
+        const auto* garage = haul_.NearestGarage(ground);
         RecoverToGarage();
         vehicleCamera_.Reset(vehicle_);
         cameraHandoff_.Cancel();
-        PushToast("车辆越过井口坠落，救援队把它吊回了调度站", 3.6f);
+        if (garage) PushToast("车辆越过井口坠落，救援队把它吊回了" + haul_.Book().SiteName(garage->Id), 3.6f);
         return;
     }
     const glm::vec2 p(ground.x, ground.z);
@@ -2595,7 +2599,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
             SCOPED_CPU_TIMER("nw suit player");
             suitPlayer_.Update(dt, footIn, footWorld);
         }
-        if (suitPlayer_.Position().y < config_.Bounds.FloorY)
+        if (config_.Bounds.Fallen(suitPlayer_.Position()))
         {
             RecoverSuitToGarage();
         }

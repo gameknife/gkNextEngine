@@ -121,6 +121,16 @@ namespace NextWandering
         // Engine Y below which a truck or the suit has fallen off the work area (the S-1 shaft) and is
         // brought back to the garage; the default never triggers.
         float FloorY = -1.0e9f;
+        // A pit (the S-1 shaft) in which falling below PitFloorY already counts as gone over the rim.
+        glm::vec2 PitCenter{0.0f};
+        float PitRadius = 0.0f;
+        float PitFloorY = -1.0e9f;
+
+        bool Fallen(const glm::vec3& p) const
+        {
+            if (p.y < FloorY) return true;
+            return p.y < PitFloorY && glm::length(glm::vec2(p.x, p.z) - PitCenter) < PitRadius;
+        }
 
         // Distance to the nearest edge: positive inside, negative outside.
         float InsideDistance(const glm::vec2& p) const

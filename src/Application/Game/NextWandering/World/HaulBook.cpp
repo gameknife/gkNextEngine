@@ -239,6 +239,11 @@ namespace NextWandering
         }
     }
 
+    bool FHaulBook::IsGarage(std::string_view siteId) const
+    {
+        return std::find(garages_.begin(), garages_.end(), siteId) != garages_.end();
+    }
+
     bool FHaulBook::LoadJson(std::string_view text, std::string* error)
     {
         auto fail = [&](const std::string& msg)
@@ -265,6 +270,9 @@ namespace NextWandering
         bedSwap_ = false;
         bayCapacity_ = std::max(1, root.value("bayCapacity", 4));
         garageSite_ = JsonString(root, "garage", "garage");
+        garages_ = {garageSite_};
+        for (auto& id : JsonStrings(root, "garages"))
+            if (std::find(garages_.begin(), garages_.end(), id) == garages_.end()) garages_.push_back(std::move(id));
         convoyCargo_.clear();
         convoyCargoFrom_.clear();
         area_ = {};

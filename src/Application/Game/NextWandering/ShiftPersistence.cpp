@@ -133,7 +133,9 @@ void NextWanderingGameInstance::UpdateStation(const NextWandering::FTransporterV
     if (truck < 0) return;
     if (stations_[truck] == "@spawn")
     {
-        stations_[truck] = haul_.Book().GarageSite();
+        // A truck first driven from its scene spot belongs to the garage it started next to.
+        const auto* garage = haul_.NearestGarage(rig.GroundPosition());
+        stations_[truck] = garage ? garage->Id : haul_.Book().GarageSite();
         saveDirty_ = true;
     }
     const bool apron = stations_[truck] == haul_.Book().GarageSite() && !InGarageBay(truck);
@@ -446,8 +448,8 @@ void NextWanderingGameInstance::StartWork()
         if (fleetIds_[i].empty() || stations_[i] == "@spawn") continue;
         const auto* marker = haul_.FindSite(stations_[i]);
         if (!marker) continue;
-        auto pose = marker->Id == book.GarageSite() && book.BedSwapEnabled()
-            ? GaragePose(i, apronParking_[i])
+        auto pose = book.IsGarage(marker->Id) && book.BedSwapEnabled()
+            ? GaragePose(i, apronParking_[i], marker)
             : StationPose(*marker, slots[marker->Id]++, !IsAntarcticTake());
         pose.Position.y = levelIndex_.SampleGroundHeight(pose.Position.x, pose.Position.z, pose.Position.y);
         convoy_.Park(i, pose);

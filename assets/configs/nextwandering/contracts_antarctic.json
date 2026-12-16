@@ -1,6 +1,7 @@
 {
   "bayCapacity": 4,
-  "garage": "garage",
+  "garage": "base",
+  "garages": ["base", "garage"],
   "shift": {"required": ["lining_ring", "rim_power", "muck_first", "lining_second"]},
   "beaconContracts": ["lining_ring", "lining_second"],
   "area": {
@@ -22,6 +23,7 @@
     { "id": "relay_module", "name": "数传中继模块", "slots": 1, "massKg": 920 }
   ],
   "sites": [
+    { "id": "base", "name": "南麓 7 号升降井转运站", "kind": "garage", "code": "S1-BASE", "fuel": true },
     { "id": "garage", "name": "S-1 南工区调度站", "kind": "shaft", "code": "S1-DISPATCH", "fuel": true },
     { "id": "depot", "name": "南工区物资总库", "kind": "depot", "code": "S1-DEPOT" },
     { "id": "loader", "name": "东翼出渣装车站", "kind": "muck", "code": "MUCK-E" },

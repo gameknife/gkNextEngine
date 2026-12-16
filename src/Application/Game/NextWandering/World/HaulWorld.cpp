@@ -505,6 +505,24 @@ namespace NextWandering
         return true;
     }
 
+    const FSiteMarker* FHaulWorld::NearestGarage(const glm::vec3& pos) const
+    {
+        const FSiteMarker* best = nullptr;
+        float bestDist = 0.0f;
+        for (const auto& id : book_.Garages())
+        {
+            const FSiteMarker* site = FindSite(id);
+            if (!site) continue;
+            const float d = glm::distance(site->Position, pos);
+            if (!best || d < bestDist)
+            {
+                best = site;
+                bestDist = d;
+            }
+        }
+        return best;
+    }
+
     FHaulTickResult FHaulWorld::TickDrive(float deltaSeconds, int truck, const glm::vec3& groundPos,
                                           const glm::vec3& velocity, float speedMs, float fuelFraction)
     {

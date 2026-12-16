@@ -1,27 +1,18 @@
 # S-1 南极远征实施计划
 
-设计见 [S-1 南极远征](nextwandering-s1-expedition-design.md)。S2-1（生成器：地貌、路网、导航路网）已合入。一步一个提交，提交信息带编号（如
+设计见 [S-1 南极远征](nextwandering-s1-expedition-design.md)。S2-1（生成器：地貌、路网、导航路网）、S2-2（边界、双车库与起点）已合入。一步一个提交，提交信息带编号（如
 `NextWandering: ... (S2-2)`）。每步合入前都要跑：
 
 - `.\gnb.bat build NextWandering`（改了 `World/` 或单测的步骤加 `gkNextUnitTests`，再跑
   `gkNextUnitTests "[NextWandering]"`）
 - 原 S-1 回归：`antarctic-haul`、`antarctic-smoke`、`south-solo`、`semi-south`、`garage-south`、`save-areas`
-  （`shift-south` 第 105 步是既有失败）
+  （`shift-south` 第 105 步是既有失败）；动了共用代码再跑北区 `garage`、`rescue`、`fleet`、`haul`、`smoke`
 - 动了生成器或场景：`python tools/nextwandering/align.py --take antarctic --times 4,9,13,16,20,26,31,36`，
   长镜头不能变样
 
-## S2-2 地图边界、车库与起点
-
-- `gameplay.json` 的 `antarctic`：`bounds` 与 `map` 扩到 SCAD x −2100..2700、y −820..4700，`floorY` −200，
-  `roamStart` 改为 `base`。
-- 合同文件加 `garages`（`base` 为主车库、台地 `garage` 为第二车库），`FHaulBook` 读它；救援和坠井吊回送
-  最近的已开放车库，改装仍在主车库。北区不写 `garages` 时行为不变。
-- 单测：车库解析、最近车库选择、未开放车库跳过。
-- 完成标准：南区从转运站开局；`B` 救援在盆地回转运站、在台地回调度站；北区回归不变。
-
 ## S2-3 场景：据点、障碍与车队
 
-- `longtake_antarctic.scad` 新增一节，按 `wa_s1_site` / `WA_S1_HAIRPINS` 摆：转运站（车库棚、油岛、物资库）、
+- `longtake_antarctic.scad` 第 4.8 节（转运站车库与车队已在）按 `wa_s1_site` / `WA_S1_HAIRPINS` 摆：转运站物资库、
   02 站中继台、雪谷营地、天路关口、避险屋、冰川测量营；雪崩堆与残雪（`nw_state("pass_clear")`）、断涧
   钢桥（`nw_state("gully_bridge", "done")`，`deck = true`）、被困测量车与绞盘桩、冰瀑标桩、回头弯灯杆与
   路边标杆；各站 `nw_site` 和新货物 `nw_cargo`。

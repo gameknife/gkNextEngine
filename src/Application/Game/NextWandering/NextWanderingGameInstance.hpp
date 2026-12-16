@@ -217,7 +217,9 @@ private:
     std::vector<FDisplayPose> garagePoses_;
     std::function<void()> restoreGarageLighting_;
     int GarageLane(int truck) const;
-    NextWandering::FConvoyPose GaragePose(int truck, bool apron = false) const;
+    // A truck's bay at the main garage, or at `site` when given (any garage with an nw_garage hall).
+    NextWandering::FConvoyPose GaragePose(int truck, bool apron = false,
+                                          const NextWandering::FSiteMarker* site = nullptr) const;
     bool InGarageBay(int truck) const;
     std::vector<bool> apronParking_;
     void OpenGarage();

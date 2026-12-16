@@ -103,9 +103,9 @@ ON_ROAD_SITES = {
 # ---------------------------------------------------------------------------------------------
 S1_ROADS = [
     dict(name="base_west", label="西环路", width=8.0, grade=0.08,
-         pts=[(10, -440), (-260, -380), (-520, -160), (-700, 220), (-760, 620)]),
+         pts=[(10, -398), (-260, -380), (-520, -160), (-700, 220), (-760, 620)]),
     dict(name="base_east", label="东环路", width=8.0, grade=0.08,
-         pts=[(70, -440), (380, -330), (640, -60), (800, 330), (900, 700)]),
+         pts=[(76, -398), (380, -330), (640, -60), (800, 330), (900, 700)]),
     dict(name="radome_spur", label="02 站支路", width=6.5, grade=0.10, attach="base_west", bed="snow_bed",
          pts=[(-420, -260), (-300, -60), (-150, 70)]),
     # in the long take's valley shot (13 s): a snowy bed, so it reads as a track, not a stripe

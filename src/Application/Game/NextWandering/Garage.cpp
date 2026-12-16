@@ -23,10 +23,16 @@ int NextWanderingGameInstance::GarageLane(int truck) const
     return lane < static_cast<int>(NextWandering::FRuntimeLights::garageBays.size()) ? lane : -1;
 }
 
-NextWandering::FConvoyPose NextWanderingGameInstance::GaragePose(int truck, bool apron) const
+NextWandering::FConvoyPose NextWanderingGameInstance::GaragePose(int truck, bool apron,
+                                                                 const NextWandering::FSiteMarker* site) const
 {
     NextWandering::FConvoyPose pose{};
-    if (haul_.GarageSpot(pose.Position, pose.Rotation))
+    if (site)
+    {
+        pose.Position = site->Position;
+        pose.Rotation = site->Rotation;
+    }
+    if (site || haul_.GarageSpot(pose.Position, pose.Rotation))
     {
         // nw_garage: +X in site space is the outward normal, +Z runs across the doors.
         const int lane = GarageLane(truck);

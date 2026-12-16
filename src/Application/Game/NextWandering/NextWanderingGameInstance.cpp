@@ -1919,6 +1919,39 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
     SemiHud(out);
 }
 
+std::optional<float> NextWanderingGameInstance::CameraObstacle(glm::vec3 origin, glm::vec3 direction,
+                                                                 float maxDistance, int ignoredTruck)
+{
+    std::optional<float> distance;
+    GetEngine().RayCast(origin, direction, [&](Assets::RayCastResult hit)
+    {
+        if (hit.Hit && hit.T >= 0.0f && hit.T <= maxDistance)
+        {
+            distance = hit.T;
+        }
+        return true;
+    });
+    // The trucks are ray-cast invisible (they are physics vehicles, not static collision), so the
+    // camera arm tests them as boxes: chassis plus dump bed, ground to roof.
+    const int active = ActiveTruck();
+    const glm::vec3 truckHalf(config_.Vehicle.ChassisHalfExtent.x, 1.9f, config_.Vehicle.ChassisHalfExtent.z);
+    for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
+    {
+        if (i == ignoredTruck) continue;
+        const bool live = i == active;
+        const glm::vec3 ground = live ? vehicle_.GroundPosition() : convoy_.CurrentPose(i).Position;
+        const glm::quat rotation = live ? vehicle_.BodyRotation() : convoy_.CurrentPose(i).Rotation;
+        const std::optional<float> hit =
+            RayBoxDistance(origin, direction, ground + rotation * glm::vec3(0.0f, truckHalf.y, 0.0f),
+                           rotation, truckHalf);
+        if (hit && *hit <= maxDistance && (!distance || *hit < *distance))
+        {
+            distance = hit;
+        }
+    }
+    return distance;
+}
+
 void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
 {
     // "#x,y,z>tx,ty,tz": the free camera at a SCAD point looking at another, from the film or the
@@ -2533,33 +2566,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         footWorld.DeckBodies = &levelIndex_.DeckBodyIds;
         footWorld.RayCast = [this](const glm::vec3& origin, const glm::vec3& direction, float maxDistance)
         {
-            std::optional<float> distance;
-            GetEngine().RayCast(origin, direction, [&](Assets::RayCastResult hit)
-            {
-                if (hit.Hit && hit.T >= 0.0f && hit.T <= maxDistance)
-                {
-                    distance = hit.T;
-                }
-                return true;
-            });
-            // The trucks are ray-cast invisible (they are physics vehicles, not static collision), so the
-            // camera arm tests them as boxes: chassis plus dump bed, ground to roof.
-            const int active = ActiveTruck();
-            const glm::vec3 truckHalf(config_.Vehicle.ChassisHalfExtent.x, 1.9f, config_.Vehicle.ChassisHalfExtent.z);
-            for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
-            {
-                const bool live = i == active;
-                const glm::vec3 ground = live ? vehicle_.GroundPosition() : convoy_.CurrentPose(i).Position;
-                const glm::quat rotation = live ? vehicle_.BodyRotation() : convoy_.CurrentPose(i).Rotation;
-                const std::optional<float> hit =
-                    RayBoxDistance(origin, direction, ground + rotation * glm::vec3(0.0f, truckHalf.y, 0.0f),
-                                   rotation, truckHalf);
-                if (hit && *hit <= maxDistance && (!distance || *hit < *distance))
-                {
-                    distance = hit;
-                }
-            }
-            return distance;
+            return CameraObstacle(origin, direction, maxDistance, -1);
         };
         footWorld.BoundsMin = config_.Bounds.Min;
         footWorld.BoundsMax = config_.Bounds.Max;
@@ -2993,6 +3000,10 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
         else DrawBreak();
         return {Runtime::EUiDeveloperLayer::None};
     }
+    if (sceneReady_ && !orbitalMap_.IsVisible() && !winchPicker_ && !northDispatch_ &&
+        !qualityPanel_.IsOpen() && !review_.Open() && !DevTools::FUiDevPanels::Get().IsConsoleOpen() &&
+        (mode_ == EMode::Drive || mode_ == EMode::Foot || prologue_.Active))
+        ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     if (access_.truck >= 0) return {Runtime::EUiDeveloperLayer::None};
     // The HUD uses foreground draw lists, which otherwise cover the console input line.
     if (!NextWandering::northSample && DevTools::FUiDevPanels::Get().IsConsoleOpen())

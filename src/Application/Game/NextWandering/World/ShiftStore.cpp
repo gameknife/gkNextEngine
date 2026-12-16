@@ -221,6 +221,7 @@ namespace NextWandering
         }
         SaveJson snapshot = {{"tasks", tasks}, {"props", props}, {"bays", bays},
                 {"tracked", tracked_ < 0 ? "" : contracts_[tracked_].Id}};
+        if (resumeTracked_ >= 0) snapshot["resumeTracked"] = contracts_[resumeTracked_].Id;
         if (bedSwap_)
         {
             snapshot["beds"] = std::move(beds);
@@ -289,6 +290,8 @@ namespace NextWandering
                     return false;
             const auto tracked = data.at("tracked").get<std::string>();
             next.tracked_ = FindContract(tracked);
+            next.resumeTracked_ = tracked == "stranded_core" ? FindContract(data.value("resumeTracked", "")) : -1;
+            if (next.State(next.resumeTracked_) != EContractState::Active) next.resumeTracked_ = -1;
             if (tracked.empty() ? next.DoneCount() != static_cast<int>(contracts_.size()) && !fresh
                                 : next.State(next.tracked_) != EContractState::Active)
                 return false;

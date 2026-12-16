@@ -379,6 +379,8 @@ namespace NextWandering
         std::vector<std::vector<FBayItem>> bays_;
         std::vector<int> siteDrops_; // delivered-prop count per site (parallel to sites_)
         int tracked_ = -1;
+        int resumeTracked_ = -1;
+        void FinishDetour();
         std::vector<int> required_;
         int scout_ = -1, light_ = -1, heavy_ = -1;
         std::vector<float> damage_;

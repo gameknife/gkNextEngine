@@ -445,7 +445,7 @@ namespace NextWandering
             Hit(light_, 100);
             Hit(heavy_, 100);
         }
-        tracked_ = -1;
+        resumeTracked_ = tracked_ = -1;
         RecommendNext();
         ++revision_;
     }
@@ -684,8 +684,17 @@ namespace NextWandering
         return false;
     }
 
+    void FHaulBook::FinishDetour()
+    {
+        if (resumeTracked_ < 0) return;
+        tracked_ = resumeTracked_;
+        resumeTracked_ = -1;
+        if (State(tracked_) != EContractState::Active) RecommendNext();
+    }
+
     void FHaulBook::CycleTracked()
     {
+        resumeTracked_ = -1;
         const int n = static_cast<int>(contracts_.size());
         for (int step = 1; step <= n; ++step)
         {
@@ -703,6 +712,7 @@ namespace NextWandering
     {
         if (State(contract) == EContractState::Active)
         {
+            resumeTracked_ = -1;
             tracked_ = contract;
         }
     }
@@ -1173,7 +1183,8 @@ namespace NextWandering
             }
             if (State(tracked_) != EContractState::Active)
             {
-                RecommendNext();
+                if (resumeTracked_ >= 0) FinishDetour();
+                else RecommendNext();
             }
             ++revision_;
         }
@@ -1217,6 +1228,7 @@ namespace NextWandering
         if (!dryRun)
         {
             MutableBay(truck) = std::move(keep);
+            if (siteId == "stranded") FinishDetour();
             ++revision_;
         }
         return res;
@@ -1292,6 +1304,13 @@ namespace NextWandering
                 if (!dryRun)
                 {
                     MutableBay(truck).push_back({task.Cargo, instance, siteId});
+                    // A deliberate pickup at the rescue site takes a detour. Never
+                    // change navigation during the HUD's dry-run or a shared depot load.
+                    if (Expedition() && def.Id == "stranded_core" && tracked_ != c)
+                    {
+                        resumeTracked_ = tracked_;
+                        tracked_ = c;
+                    }
                     if (instance >= 0)
                     {
                         FCargoInstance& inst = instances_[static_cast<size_t>(instance)];
@@ -1441,6 +1460,7 @@ namespace NextWandering
             if (inst.Integrity <= 0.0f)
             {
                 res.Message = fmt::format("{} 撞毁了！{} 已重新备货", def->Name, SiteName(inst.Home));
+                if (item.Type == "flint_core") FinishDetour();
                 SendHome(inst);
                 continue;
             }

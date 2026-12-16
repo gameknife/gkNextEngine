@@ -174,6 +174,11 @@ namespace NextWandering
                     hud.RouteHint = "回 02 车位按 K · 9 安装维修斗";
                 }
             }
+            else if (contract == "stranded_core" && stop == "relay3")
+            {
+                road = std::span<const FTurn>(east).subspan(7);
+                hud.RouteHint = "易碎点火芯 · 沿东线向北送至 3 号中继台";
+            }
             else if (contract == "first_flint")
             {
                 if (stop == "loader")

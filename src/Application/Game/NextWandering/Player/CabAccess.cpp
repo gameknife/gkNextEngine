@@ -81,6 +81,27 @@ void NextWanderingGameInstance::BeginCabAccess(int truck, bool boarding)
         a.distance = 1.55f;
         ReleaseWinch();
     }
+    // Score both ends of the move, then keep the chosen side for the whole clip.
+    const glm::vec3 door = base + rotation * ladder + glm::vec3(0, 1.4f, 0);
+    const glm::vec3 outside = door + rotation * glm::vec3(0, 0, a.side * 1.55f);
+    constexpr glm::vec3 views[] = {{-2.75f,0.56f,3.5f}, {2.75f,0.7f,3.5f}, {0,1.8f,3.2f},
+                                   {-3,2.1f,1.4f}, {3,2.1f,1.4f}, {0,4.5f,1.6f}};
+    float best = -1.f;
+    for (auto offset : views)
+    {
+        offset.z *= a.side;
+        const auto dir = glm::normalize(rotation * offset);
+        const float length = glm::length(offset);
+        float score = 1.f;
+        for (const auto& point : {door, outside})
+            score = std::min(score, CameraObstacle(point, dir, length, truck).value_or(length) / length);
+        if (score > best)
+        {
+            best = score;
+            a.viewOffset = offset;
+        }
+        if (score >= 1.f) break;
+    }
     ClearInputState();
     suitPlayer_.BeginAccess();
     cameraHandoff_.Begin(activeCamera_, 0.28f);
@@ -169,7 +190,7 @@ NextWandering::FCameraSample NextWanderingGameInstance::TickCabAccess(float dt)
     // Keep both the contact foot and the grab rail in frame.
     const glm::vec3 focus = position + glm::vec3(0, 1.04f + a.sillHeight * heightPhase * 0.79f, 0);
     NextWandering::FCameraSample camera;
-    camera.Position = focus + outward * 3.5f - forward * 2.75f + glm::vec3(0, 0.56f, 0);
+    camera.Position = focus + rotation * a.viewOffset;
     camera.Rotation = glm::quat_cast(glm::inverse(glm::lookAtRH(camera.Position, focus, glm::vec3(0, 1, 0))));
     camera.FovDeg = 44.0f;
     camera.FocalDistance = glm::length(camera.Position - focus);

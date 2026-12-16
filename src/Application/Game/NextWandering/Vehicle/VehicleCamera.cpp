@@ -170,9 +170,14 @@ namespace NextWandering
 
         // Off-center lateral offset + low anchor keeps all 4 articulated side tires & snow sink clearly framed.
         const glm::vec3 target = bodyPos + camFwd * 1.4f + camRight * 0.9f + glm::vec3(0.0f, 0.35f, 0.0f);
-        const float range = distance_ * (vehicle.Setup().Scout() ? 0.74f : 1.f);
+        // Ease under the N-017 truss, including the trailing camera on exit.
+        const float approach = glm::smoothstep(20.f, 50.f, vehicle.SpeedKmh());
+        const float bridge = (1.f - glm::smoothstep(42.f, 62.f, std::abs(bodyPos.z + 23.f))) *
+                             (1.f - glm::smoothstep(9.f, 18.f, std::abs(bodyPos.x + 301.f)));
+        const float range = distance_ * (vehicle.Setup().Scout() ? 0.74f : 1.f) * (1.f + 0.12f * approach);
         const float horiz = std::cos(pitch_) * range;
-        const float vert = std::sin(pitch_) * range;
+        const float height = std::sin(pitch_) * range;
+        const float vert = glm::mix(height, std::min(height, 2.6f), bridge);
         const glm::vec3 eye = target - camFwd * horiz + glm::vec3(0.0f, vert, 0.0f);
 
         const glm::mat4 view = glm::lookAtRH(eye, target, glm::vec3(0.0f, 1.0f, 0.0f));

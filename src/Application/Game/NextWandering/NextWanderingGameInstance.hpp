@@ -107,6 +107,7 @@ private:
 
     void EnterFootRoam();
     void TryBoardNearestTransporter();
+    std::optional<float> CameraObstacle(glm::vec3 origin, glm::vec3 direction, float range, int ignoredTruck);
     void BeginCabAccess(int truck, bool boarding);
     NextWandering::FCameraSample TickCabAccess(float dt);
     struct FCabAccess
@@ -120,6 +121,7 @@ private:
         glm::vec3 corner{0};
         float firstLeg = 0;
         float distance = 0;
+        glm::vec3 viewOffset{0};
         float ladderX = 0;
         float ladderZ = 0;
         float sillHeight = 0;

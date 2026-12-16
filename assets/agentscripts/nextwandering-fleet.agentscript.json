@@ -130,12 +130,20 @@
     {"type":"wait-until","query":"game.wheels","op":"eq","value":8,"timeoutMs":8000,"fatal":true},
     {"type":"wait-frames","n":160},
     {"type":"screenshot","out":"screenshots/nw_heavy","ui":true},
+    {"type":"key","code":"t"},
+    {"type":"assert","query":"game.tracked","op":"eq","value":"stranded_core","fatal":true},
+    {"type":"assert","query":"game.nextStop","op":"eq","value":"relay3","fatal":true},
     {"type":"key","code":"1"},
     {"type":"key","code":"x"},
     {"type":"assert","query":"game.diffLock","op":"eq","value":true,"fatal":true},
     {"type":"assert","query":"game.chassisAligned","op":"eq","value":true,"fatal":true},
     {"type":"key","code":"w","action":"down"},
     {"type":"wait-until","query":"game.speedKmh","op":"gt","value":4,"timeoutMs":8000,"fatal":true},
-    {"type":"key","code":"w","action":"up"}
+    {"type":"key","code":"w","action":"up"},
+    {"type":"cvar","name":"nw.debugWarp","set":"relay3"},
+    {"type":"wait-frames","n":90},
+    {"type":"key","code":"t"},
+    {"type":"assert","query":"game.tracked","op":"eq","value":"west_bridge","fatal":true},
+    {"type":"assert","query":"game.nextStop","op":"eq","value":"warehouse","fatal":true}
   ]
 }

@@ -359,6 +359,8 @@ void NextWanderingGameInstance::GarageKey(SDL_Keycode key)
         {
             SetBreak(Page::None);
             haul_.BeginService(truck, true);
+            PlayMechanism("fit", 0.24f);
+            BeginHoist(0.82f);
             PushToast(fmt::format("已安装 · {} · {} · {}", book.BedName(truck), previewSetup_.EngineName(),
                                   previewSetup_.TireName()));
         }

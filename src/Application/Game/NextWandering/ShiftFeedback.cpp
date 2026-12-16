@@ -12,6 +12,26 @@
 #include <algorithm>
 #include <cmath>
 
+namespace
+{
+    constexpr const char* hoistPath = "local/nextwandering/vehicles/hoist_loop.wav";
+}
+
+void NextWanderingGameInstance::PlayMechanism(std::string_view cue, float gain)
+{
+    auto* audio = GetEngine().GetAudio();
+    if (!audio || !driveAudio_ || !haul_.Book().Expedition()) return;
+    const auto path = fmt::format("local/nextwandering/vehicles/{}.wav", cue);
+    if (Utilities::FileHelper::IsAssetAvailable(path)) audio->PlaySfx(path, gain);
+}
+
+void NextWanderingGameInstance::BeginHoist(float seconds)
+{
+    if (!driveAudio_ || !haul_.Book().Expedition() || !Utilities::FileHelper::IsAssetAvailable(hoistPath)) return;
+    PlayMechanism("hoist_start", 0.22f);
+    driveSound_.Hoist = seconds;
+}
+
 void NextWanderingGameInstance::UpdateDriveAudio(float dt, bool driving)
 {
     auto* audio = GetEngine().GetAudio();
@@ -21,8 +41,28 @@ void NextWanderingGameInstance::UpdateDriveAudio(float dt, bool driving)
     }
 
     using Mix = NextWandering::FDriveMix;
-    if (!driving || !driveAudio_)
+    auto& state = driveSound_;
+    const auto& setup = vehicle_.Setup();
+    const char* bank = !haul_.Book().Expedition() ? "default" : setup.Scout() ? "scout" : setup.Light() ? "light" : "heavy";
+    const bool switched = driving && (state.Bank != bank || state.Truck != ActiveTruck());
+    if (state.Hoist > 0.f)
     {
+        state.Hoist = driving && driveAudio_ && !switched ? std::max(0.f, state.Hoist - dt) : 0.f;
+        if (state.Hoist > 0.f)
+            audio->UpdateLoop(hoistPath, 0.125f, 0.86f + 0.16f * glm::smoothstep(0.f, 0.45f, state.Hoist));
+        else
+        {
+            audio->PauseSound(hoistPath, true);
+            if (driving && !switched)
+            {
+                PlayMechanism("hoist_stop", 0.20f);
+                PlayMechanism("latch", 0.24f);
+            }
+        }
+    }
+    if (!driving || !driveAudio_ || switched)
+    {
+        const bool wasPlaying = std::any_of(driveGains_.begin(), driveGains_.end(), [](float v) { return v > 0.f; });
         for (size_t i = 0; i < Mix::Count; ++i)
         {
             if (driveGains_[i] > 0.0f)
@@ -31,10 +71,16 @@ void NextWanderingGameInstance::UpdateDriveAudio(float dt, bool driving)
                 driveGains_[i] = 0.0f;
             }
         }
-        return;
+        if (wasPlaying && state.Powered && state.Truck >= 0)
+        {
+            audio->PauseSound(fmt::format("local/nextwandering/vehicles/{}/start.wav", state.Bank), true);
+            if (mode_ == EMode::Foot && sceneReady_) PlayMechanism(state.Bank + "/stop", 0.22f);
+        }
+        if (mode_ == EMode::Foot || !sceneReady_ || !driveAudio_) state.Truck = -1;
+        if (!driving || !driveAudio_) return;
     }
 
-    if (drivePaths_[0].empty())
+    if (drivePaths_[0].empty() || state.Bank != bank)
     {
         for (size_t i = 0; i < Mix::Count; ++i)
         {
@@ -42,11 +88,65 @@ void NextWanderingGameInstance::UpdateDriveAudio(float dt, bool driving)
             drivePaths_[i] = !NextWandering::northSample && Utilities::FileHelper::IsAssetAvailable(local)
                 ? local : fmt::format("assets/sounds/nextwandering/{}.wav", Mix::names[i]);
         }
-        spdlog::info("NextWandering drive audio: {}", drivePaths_[0]);
+        state.Bank = bank;
+        if (haul_.Book().Expedition() && (setup.Scout() || setup.Light()))
+        {
+            for (size_t i = Mix::Idle; i <= Mix::High; ++i)
+            {
+                const auto path = fmt::format("local/nextwandering/vehicles/{}/{}.wav", bank, Mix::names[i]);
+                if (Utilities::FileHelper::IsAssetAvailable(path)) drivePaths_[i] = path;
+            }
+        }
+        spdlog::info("NextWandering drive audio: {} {}", bank, drivePaths_[0]);
     }
 
+    const auto& drive = vehicle_.Drivetrain();
+    const bool powered = vehicle_.FuelLiters() > 0.f || infiniteFuel_;
+    const float speed = std::abs(vehicle_.SpeedKmh());
+    state.BumpCooldown = std::max(0.f, state.BumpCooldown - dt);
+    state.ShiftDip = std::max(0.f, state.ShiftDip - dt);
+    if (haul_.Book().Expedition())
+    {
+        if (switched || state.Powered != powered)
+        {
+            audio->PauseSound(fmt::format("local/nextwandering/vehicles/{}/{}.wav", bank, powered ? "stop" : "start"), true);
+            PlayMechanism(state.Bank + (powered ? "/start" : "/stop"), 0.21f);
+            state.BumpCooldown = 0.8f;
+            state.Braking = false;
+            state.ShiftDip = 0.f;
+        }
+        else
+        {
+            if (state.Drive.Gear != drive.Gear)
+            {
+                PlayMechanism(setup.Scout() ? "scout/gear" : setup.Light() ? "gear" : "heavy_gear", 0.32f);
+                state.ShiftDip = 0.26f;
+            }
+            if (state.Drive.Awd != drive.Awd) PlayMechanism("awd", 0.44f);
+            if (state.Drive.DiffLock != drive.DiffLock) PlayMechanism("diff", 0.36f);
+            if (state.Hand != vehicle_.HandbrakeActive())
+                PlayMechanism(state.Hand ? "hand_off" : "hand_on", 0.22f);
+            if (speed > 7.f && keyBack_ && vehicle_.ForwardSpeedMs() > 0.f) state.Braking = true;
+            if (state.Braking && (!keyBack_ || speed < 1.f))
+            {
+                PlayMechanism("brake", setup.Scout() ? 0.08f : 0.21f);
+                state.Braking = false;
+            }
+            const float shock = std::abs(vehicle_.BodyAcceleration().y);
+            if (speed > 3.f && shock > 5.f && state.BumpCooldown <= 0.f)
+            {
+                PlayMechanism("bump", std::min(0.24f, shock * 0.019f));
+                state.BumpCooldown = 0.7f;
+            }
+        }
+    }
+    state.Truck = ActiveTruck();
+    state.Drive = drive;
+    state.Hand = vehicle_.HandbrakeActive();
+    state.Powered = powered;
+
     Mix mix(vehicle_.Rpm(), vehicle_.Throttle(), haul_.Book().BayLoadFactor(ActiveTruck()),
-            vehicle_.FuelLiters() > 0.0f || infiniteFuel_, winch_.IsReeling(), vehicle_.SpeedKmh());
+            powered, winch_.IsReeling(), vehicle_.SpeedKmh());
     for (size_t i = 0; i < vehicle_.WheelContacts().size(); ++i)
     {
         if (vehicle_.WheelContacts()[i])
@@ -56,6 +156,12 @@ void NextWanderingGameInstance::UpdateDriveAudio(float dt, bool driving)
     }
     for (size_t i = 0; i < Mix::Count; ++i)
     {
+        if (haul_.Book().Expedition())
+        {
+            if (i <= Mix::High) mix.Gain[i] *= 1.f - 1.9f * state.ShiftDip;
+            if (vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab)
+                mix.Gain[i] *= i <= Mix::High ? 0.82f : 0.48f;
+        }
         float& gain = driveGains_[i];
         if (gain == 0.0f && mix.Gain[i] < 0.002f)
         {

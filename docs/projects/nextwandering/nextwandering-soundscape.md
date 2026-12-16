@@ -102,3 +102,11 @@
 - 回归脚本：`.\gnb.bat validate --script assets/agentscripts/nextwandering-soundscape.agentscript.json`，只断言没有试听文件也成立的部分（上下文切换、风声起落、关闭配乐）。
 
 自动验证听不到声音。音量、曲目分配和情绪时机要人在游戏里听过再调 JSON。
+
+### N-017 驾驶试听
+
+在本地执行 `python tools/nextwandering/vehicle_audio.py --source "<驾驶音效目录>" --runtime-root out/build/windows`。源目录下应有 `trucks/`，脚本依赖 NumPy。重启后进入远征，日志中的 `NextWandering drive audio` 会列出车型和当前怠速文件。
+
+SC-04 采用 Wrangler，LT-06 采用 Loadstar 1700，分别混合怠速、低转负荷和高转。CN171 保留原有行驶录音，启停用 Azov 4220。换挡、四驱、差速锁和手刹按车辆实际状态变化触发。KRS 58 的吊机声跟随作业时长。关闭 `nw.driveAudio` 可静音驾驶循环并停止触发机械声。
+
+试听文件仅保存在运行根目录的 `local/nextwandering/vehicles/`，不加入公开仓库和发行包。没有本地录音时会沿用原有行驶音轨，缺少的机械音效跳过。

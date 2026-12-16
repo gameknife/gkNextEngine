@@ -559,6 +559,7 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
                 const auto* truck = convoy_.GetTransporter(HaulTruck());
                 return truck && truck->OreLoad && HasVisibleMesh(*truck->OreLoad);
             });
+    reg.Add("engineBank", [this]() { return driveSound_.Bank; });
     reg.Add("driveSound", [this]()
             {
                 auto* audio = GetEngine().GetAudio();
@@ -577,6 +578,8 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
                             cues += std::string(NextWandering::FDriveMix::names[i]) + " ";
                         }
                     }
+                    if (audio->IsSoundPlaying("local/nextwandering/vehicles/hoist_loop.wav")) cues += "hoist ";
+                    if (audio->IsSoundPlaying("local/nextwandering/vehicles/diff.wav")) cues += "diff ";
                     if (audio->IsSoundPlaying("assets/sounds/nextwandering/received.wav"))
                     {
                         cues += "received ";
@@ -1554,6 +1557,11 @@ void NextWanderingGameInstance::HaulInteract(bool returnCargo)
             Checkpoint();
     }
     SyncCargoLoad();
+    if (res.Ok && res.Action != NextWandering::EHaulAction::None)
+    {
+        PlayMechanism("release", 0.2f);
+        BeginHoist(res.Cargo == "girder" ? 2.2f : res.Cargo == "flint_bulk" ? 1.5f : 0.9f);
+    }
     if (res.Ok && res.Action == NextWandering::EHaulAction::Unload && driveAudio_)
     {
         if (auto* audio = GetEngine().GetAudio())

@@ -158,6 +158,8 @@ private:
     void ResolveShotMusic();
     void UpdateSnowfall(float shotTime, float dt, bool resetMotion);
     void UpdateShotMusic(bool playing);
+    void PlayMechanism(std::string_view cue, float gain);
+    void BeginHoist(float seconds);
     void UpdateDriveAudio(float dt, bool driving);
     // Polar ambience and the music director (ShiftSoundscape.cpp); runs every frame, paused or not.
     void UpdateSoundscape(float dt);
@@ -393,6 +395,18 @@ private:
     NextWandering::FCameraSample reviewReturnCamera_;
     bool resumePhysics_ = false;
     bool driveAudio_ = true;
+    struct FDriveSoundState
+    {
+        std::string Bank;
+        int Truck = -1;
+        NextWandering::FDrivetrainState Drive{};
+        bool Hand = false;
+        bool Powered = false;
+        bool Braking = false;
+        float BumpCooldown = 0.f;
+        float ShiftDip = 0.f;
+        float Hoist = 0.f;
+    } driveSound_;
     std::array<std::string, NextWandering::FDriveMix::Count> drivePaths_{};
     std::array<float, NextWandering::FDriveMix::Count> driveGains_{};
     std::array<float, NextWandering::FDriveMix::Count> drivePitch_{};

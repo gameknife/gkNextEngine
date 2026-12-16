@@ -22,14 +22,19 @@ python tools/nextwandering/ui_glyphs.py
 [电影质感画面升级设计（零场景资产修改）](../projects/nextwandering/nextwandering-cinematic-upgrade-design.md)（已实施）、
 [北区故事线（剧情、电台、开场片、手提件送货上门）](../projects/nextwandering/nextwandering-north-story.md)。
 
-**西线复通试驾**　在无场景参数的首页按 Enter。首次驾驶满载车从东线出发，有存档时继续上次工区。
-`contracts.json` 的 `shift.required` 决定推荐顺序和交班条件。首班、架桥、西脊三单完成后仍可自由运输。
+**西线复通试驾**　在无场景参数的首页按 Enter。新档从 SC-04 侦察车起步，有存档时继续上次工区。
+北区远征按 `contracts.json` 的 `expedition.required` 完成六项主线。启用 `nw.classicFleet` 的经典车队仍按 `shift.required` 完成三单。
+
+东谷入口和抢修点附近的风积雪由 `tools/nextwandering/n017_map.py` 的 `EAST_DRIFTS` 生成。东线先按 1 用低速挡，有需要时按 Q 恢复全驱、按 X 锁差速，回到硬路按 2 恢复自动挡。主动装载抛锚车点火芯会暂时追踪中继台，交付、退货或损毁后恢复原任务，手动切换追踪会取消恢复。
+
+第一段钢梁交付后保留北侧桁架，第二段合龙和观测站复电使用可按 Space 跳过的镜头。存档只保存交付结果，读档直接恢复对应阶段。用 `nextwandering-fleet` 验证六项合同、实际雪段驾驶、点火芯绕行、两趟架桥、复电和交班。该脚本在部分站点间传送，用 `game.deliveryFilm`（bridge / ridge / off）和 `game.deliveryTime` 检查演出。
+
 `game.requiredDone`、`game.shiftComplete` 独立于全区进度。正式班次自动保存。数字 1、2 和显式指定场景的演示独立运行，不读写班次进度。
-北区关键路线在 `World/HaulWorld.cpp` 的 `GuideNorth` 里，按 `n017_map.py` 和 `n017_layout.scad` 的东、北坐标选取弯道和具名路口。改路后同步核对这些点。驾驶时只显示前方约 175 m 内的一个地标，偏离建议线超过 65 m 时保留自由驾驶和终点指引。`game.routeHint` 返回左上角实时提示，合同站点仍查 `game.nextStop`。
+北区关键路线在 `World/HaulWorld.cpp` 的 `GuideRoad` 里，按 `n017_map.py` 和 `n017_layout.scad` 的东、北坐标选取弯道和具名路口。改路后同步核对这些点。驾驶时只显示前方约 175 m 内的一个地标，偏离建议线超过 65 m 时保留自由驾驶和终点指引。`game.routeHint` 返回左上角实时提示，合同站点仍查 `game.nextStop`。
 
 **开发控制台**　按 Esc 下方的反引号键（无需 Shift）打开，输入命令后按 Enter 执行并自动关闭，Esc 取消。驾驶时可用 `nw.debugWarp relay3` 传送到中继台，停稳后按 T 交付。传送只改变位置，不会补齐货物或完成合同。控制台打开期间隐藏前景 HUD。回归脚本 `nextwandering-dev-console` 通过按键和文本输入验证首页、驾驶与交货，`game.consoleOpen` 用于查询开关状态。
 
-**交班回看**　三单完成后停车或步行按 Enter。再次按 Enter 播放 10 秒，Space 跳过，结果卡上按 Esc 返回。全图按 N 选择区域后也可按 Enter。机位取自 `bridge_w` 和 `ridge_obs`，改站点或桥长后检查桥面中心偏移和塔顶留白。`ShiftFeedback.cpp` 负责冻结和恢复物理及相机，`Shot/ShiftReview.hpp` 只计算镜头。用 `nextwandering-review` 验证，查询 `game.review`（ground / report / flight）、`game.reviewTime` 和 `game.hopperVisible`。
+**交班回看**　主线完成后停车或步行按 Enter。再次按 Enter 播放 10 秒，Space 跳过，结果卡上按 Esc 返回。全图按 N 选择区域后也可按 Enter。机位取自 `bridge_w` 和 `ridge_obs`，改站点或桥长后检查桥面中心偏移和塔顶留白。`ShiftFeedback.cpp` 负责冻结和恢复物理及相机，`Shot/ShiftReview.hpp` 只计算镜头。用 `nextwandering-review` 验证，查询 `game.review`（ground / report / flight）、`game.reviewTime` 和 `game.hopperVisible`。
 
 **北区故事**　北区合同串成一条故事线，文本全部在 `contracts.json`（合同的 `chapter` / `story` / `radio`、货物的 `desc`、`story` 开场与交班台词、`expedition` 远征班次内容），改剧情不用改代码。第一次追踪合同时自动展开委托卡（`L` 开关）并播开场电台，完成时播收尾电台。新开远征班次先播约一分钟的开场片，`Space` 跳过，`nw.prologue` 控制（验证运行默认关）。旧城七号口、钟楼西门、西脊气闸门是步行门口：车停附近，下车按 `T` 从车上抱起手提件，走进门口的圈再按 `T` 放下。代码在 `NextWanderingStory.cpp` 和 `UI/StoryHud.cpp`，用 `nextwandering-story` 验证，见[故事线设计](../projects/nextwandering/nextwandering-north-story.md)。
 

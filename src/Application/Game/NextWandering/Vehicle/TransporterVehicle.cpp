@@ -896,7 +896,8 @@ namespace NextWandering
                     if (expedition_ && !setup_.Scout() && !effectiveReverse)
                     {
                         const float buried = float(surfaceCounts[static_cast<size_t>(ESurfaceType::DeepSnow)]) / setup_.Wheels();
-                        const float resistance = low ? (drivetrain_.DiffLock ? 0.5f : 1.18f) : 2.9f;
+                        const float plough = low ? (drivetrain_.DiffLock ? 0.5f : 1.18f) : 2.9f;
+                        const float resistance = plough + 3.5f * glm::smoothstep(2.6f, 4.2f, speed);
                         totalDragForce += MassKg() * buried * resistance * glm::smoothstep(0.f, 1.2f, speed) /
                                           std::max(0.25f, speed / 4.5f);
                     }

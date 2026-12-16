@@ -883,14 +883,21 @@ module nw_ridge_station()
     }
 }
 
+// The emissive panes sit in front of the opaque hull and glass, behind the mullions.
+module nw_ridge_light(window = false, collision = "none")
+{
+    if (window)
+        we_m_emit([1.0, 0.48, 0.12], e = 8.0)
+            translate([-6, 1.50, 2.85]) we_boxc([6.5, 0.04, 1.00]);
+    else
+        translate([-1.25, 4.5, 3.4]) we_flood_lamp(w = 0.65, h = 0.20, depth = 0.16, c = we_LAMP_WARM(), e = 18.0);
+}
+
 module nw_ridge_lit(collision = "none")
 {
     gk_flatten()
     {
         // 主舱温暖室内窗光 + 门顶工作灯 + 雷达塔航空红灯 + 四角带装甲墩的冰蓝导航桩
-        we_m_emit(we_LAMP_WARM(), e = 18.0)
-            translate([-6, 1.62, 2.85]) we_boxc([6.5, 0.06, 1.00]);
-        translate([-1.25, 4.5, 3.4]) we_flood_lamp(w = 0.65, h = 0.20, depth = 0.16, c = we_LAMP_WARM(), e = 18.0);
         translate([4, 6, 19.2]) we_beacon_lamp(r = 0.36, c = we_LAMP_RED(), e = 26.0);
         for (sx = [-1, 1], sy = [-1, 1])
             translate([sx * 11, sy * 9, 0])
@@ -971,6 +978,30 @@ module nw_bridge_wreck(length = 64, depth = 7)
                 for (dx = [-4, -10, -16])
                     translate([dx, -5.85, 1.10]) rotate([-8, dx * 0.5, 0]) we_boxc([0.14, 0.14, 0.60]);
             }
+        }
+    }
+}
+
+// Launch girders sit outside the broken approaches. No drivable deck before closure.
+module nw_launch_span(length, collision = "none")
+{
+    gk_flatten()
+    {
+        bay = length / 5;
+        we_m_grime([0.16, 0.17, 0.18], s = 2.0)
+            for (i = [0:5])
+                translate([i * bay, 0, -0.16]) we_boxc([0.35, 11.4, 0.38]);
+        for (y = [-5.5, 5.5])
+        {
+            we_m_grime([0.61, 0.39, 0.09], s = 2.5)
+            {
+                translate([length / 2, y, 0.28]) we_boxc([length, 0.56, 0.52]);
+                translate([length * 0.4, y, 5.85]) we_boxc([length * 0.8, 0.56, 0.52]);
+                for (i = [0:4])
+                    we_link([i * bay, y, i % 2 == 0 ? 5.85 : 0.28],
+                            [(i + 1) * bay, y, i % 2 == 0 ? 0.28 : 5.85], 0.22, 6);
+            }
+            we_m_emit(we_LAMP_WARM(), e = 14) translate([0, y, 6.2]) cylinder(r = 0.2, h = 0.32);
         }
     }
 }
@@ -2018,6 +2049,8 @@ for (s = [n017_site("ridge_obs")])
         translate([2.4, 4.5, 0]) rotate([0, 0, 180]) nw_site(id = "door_ridge", kind = "door", r = 2.2);
         // 油岛实体始终在场，通电时只启用服务和无碰撞灯光。
         translate([-5, -10.5, 0]) nw_fuel_station();
+        nw_state(contract = "ridge_station", when = "door") nw_ridge_light();
+        nw_state(contract = "ridge_station", when = "window") nw_ridge_light(window = true);
         nw_state(contract = "ridge_station", when = "done") nw_ridge_lit();
     }
 // 中继台加油岛（首班火石送到后开放）
@@ -2053,6 +2086,8 @@ translate(BR_MID) rotate([0, 0, atan2(BR_N[1] - BR_S[1], BR_N[0] - BR_S[0])]) ro
         nw_bridge_wreck(length = BR_LEN, depth = BR_DEPTH);
         nw_bridge_closed(length = BR_LEN);
     }
+    nw_state(contract = "west_bridge", when = "half") nw_launch_span(length = BR_LEN / 2 - 2);
+    nw_state(contract = "west_bridge", when = "closing") rotate([0,0,180]) nw_launch_span(length = BR_LEN / 2 - 2);
     nw_state(contract = "west_bridge", when = "done") nw_steel_bridge(length = BR_LEN, depth = BR_DEPTH, deck = true);
 }
 // 北桥头绞盘桩（顺北半跨冰坡爬出沟时挂这里）：车困在沟底时仍在绞盘射程内，收完缆时整台车停在桥头便道上

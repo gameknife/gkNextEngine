@@ -12,7 +12,7 @@
 #include <cmath>
 
 // The north story (docs/projects/nextwandering/nextwandering-north-story.md): everything here reads
-// contracts.json "story" and the contracts' "radio" lines; nothing in this file names a contract.
+// contracts.json "story" and the contracts' "radio" lines.
 
 namespace
 {
@@ -160,6 +160,7 @@ void NextWanderingGameInstance::PrimeStory()
     storyStates_.clear();
     for (int c = 0; c < static_cast<int>(book.Contracts().size()); ++c) storyStates_.push_back(book.State(c));
     storyShiftDone_ = book.ShiftComplete();
+    teaAfterReport_ = book.Expedition() && storyShiftDone_ && !reportSeen_;
     storyAllDone_ = book.DoneCount() == static_cast<int>(book.Contracts().size());
     storyTracked_ = -2; // the tracked contract is looked at on the first update
     // A save from before the story knows nothing of what was heard: count every open job as heard.
@@ -186,6 +187,11 @@ void NextWanderingGameInstance::UpdateStory(float dt)
     const auto& contracts = book.Contracts();
     if (storyStates_.size() != contracts.size()) PrimeStory();
 
+    // Hold the completion call until the visible result, including the foreman's
+    // "bridge open". Don't announce another job over the station's first report.
+    if ((haul_.Reveal == EReveal::Bridge && haul_.RevealTime < haul_.closureTime) ||
+        (haul_.Reveal == EReveal::Ridge && haul_.RevealTime < 4.1f)) return;
+
     // Finished jobs close on their own lines; newly opened side work is announced, not forced.
     for (int c = 0; c < static_cast<int>(contracts.size()); ++c)
     {
@@ -202,7 +208,7 @@ void NextWanderingGameInstance::UpdateStory(float dt)
             soundscape_.Cue("done:" + def.Id);
         }
         else if (state == NextWandering::EContractState::Active && before == NextWandering::EContractState::Locked &&
-                 c != book.Tracked() && !heard_.contains(def.Id))
+                 haul_.Reveal == EReveal::None && c != book.Tracked() && !heard_.contains(def.Id))
         {
             std::string where = def.Chapter;
             for (const auto& system : book.Systems())
@@ -224,6 +230,15 @@ void NextWanderingGameInstance::UpdateStory(float dt)
         soundscape_.Cue("epilogue");
     }
 
+    if (haul_.Reveal != EReveal::None) return;
+
+    if (teaAfterReport_ && reportSeen_ && !hud_.RadioFeed().Busy())
+    {
+        teaAfterReport_ = false;
+        const int tea = book.FindContract("ridge_tea");
+        if (book.State(tea) == NextWandering::EContractState::Active && book.Tracked() < 0)
+            hud_.Notify(NextWandering::Ui::ENoticeKind::Info, "新委托 · 一壶热茶", "按 M 查看调度台", 7.f);
+    }
     // Tracking a job for the first time is taking it: its opening lines, and its page to read.
     const int tracked = book.Tracked();
     if (tracked != storyTracked_)
@@ -335,6 +350,47 @@ std::optional<NextWandering::FCameraSample> NextWanderingGameInstance::TickProlo
     camera.FovDeg = 42.0f;
     camera.FocalDistance = glm::length(delta);
     return camera;
+}
+
+void NextWanderingGameInstance::TickReveal(float dt, NextWandering::FCameraSample& camera)
+{
+    const bool bridge = haul_.Reveal == EReveal::Bridge;
+    const auto* site = haul_.FindSite(bridge ? "bridge_w" : "ridge_obs");
+    haul_.RevealTime += dt;
+    const float time = haul_.RevealTime;
+    const float duration = bridge ? 8.f : 12.f;
+    if (!site || time >= duration)
+    {
+        EndReveal();
+        return;
+    }
+    const float t = glm::smoothstep(0.f, duration, time);
+    const auto origin = site->Position;
+    const float rise = glm::smoothstep(5.f, duration, time);
+    const auto target = origin + (bridge ? glm::vec3(0, 2, 27) :
+        site->Rotation * glm::mix(glm::vec3(-5, 3.1f, -1.5f), glm::vec3(-1, 8, -4), rise));
+    camera.Position = origin + (bridge ? glm::vec3(49.f - 9.f * t, 16.f - 6.f * t, 3.f + 22.f * t) :
+        site->Rotation * glm::mix(glm::vec3(-3, 8, 9), glm::vec3(12, 14, 24), rise));
+    camera.Rotation = glm::quatLookAtRH(glm::normalize(target - camera.Position), glm::vec3(0,1,0));
+    camera.FocalDistance = glm::length(target - camera.Position);
+    camera.FovDeg = bridge ? 47.f : 44.f;
+    camera.Aperture = 0.f;
+}
+
+void NextWanderingGameInstance::EndReveal()
+{
+    const bool bridge = haul_.Reveal == EReveal::Bridge;
+    // Skipping the camera must still consume the contract transition exactly once.
+    haul_.RevealTime = bridge ? 8.f : 12.f;
+    if (storyPrimed_) UpdateStory(0.f);
+    if (!bridge) teaAfterReport_ = true;
+    haul_.Reveal = EReveal::None;
+    ClearInputState();
+    cameraHandoff_.Begin(activeCamera_, 0.8f);
+    if (bridge)
+        hud_.Notify(NextWandering::Ui::ENoticeKind::Milestone, "西线钢桥已通车", "向南过桥 · 回地表站取电池和给养", 6.f);
+    else
+        hud_.Notify(NextWandering::Ui::ENoticeKind::Milestone, "西线复通 · 交班完成", "西脊已恢复值守 · 停车按 Enter 查看交班记录", 9.f);
 }
 
 void NextWanderingGameInstance::EndPrologue()

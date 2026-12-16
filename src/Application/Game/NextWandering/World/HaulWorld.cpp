@@ -347,6 +347,8 @@ namespace NextWandering
 
     void FHaulWorld::Clear()
     {
+        Reveal = EReveal::None;
+        RevealTime = 0.f;
         sites_.clear();
         cargo_.clear();
         states_.clear();
@@ -411,6 +413,7 @@ namespace NextWandering
             }
             FStateBinding binding{};
             binding.State = state;
+            binding.Home = state.Node->Translation();
             std::vector<std::pair<NextBodyID, FNextPhysicsBody>> bodies;
             CollectBodies(scene, state.Node, physics, bodies);
             for (const auto& [bid, body] : bodies)
@@ -551,7 +554,22 @@ namespace NextWandering
 
     bool FHaulWorld::StateActive(const FStateBinding& binding) const
     {
-        return book_.IsDone(binding.State.Contract) == binding.State.WhenDone;
+        const auto& state = binding.State;
+        bool done = book_.IsDone(state.Contract);
+        if (state.Contract == "west_bridge")
+        {
+            const bool launching = Reveal == EReveal::Bridge && RevealTime < closureTime;
+            if (state.Phase == "closing") return launching;
+            if (state.Phase == "half")
+                return launching || (!done && book_.Delivered(book_.FindContract(state.Contract), 0) > 0);
+            done &= !launching;
+        }
+        if (state.Contract == "ridge_station" && Reveal == EReveal::Ridge)
+        {
+            const float delay = state.Phase == "door" ? 1.1f : state.Phase == "window" ? 2.5f : 4.1f;
+            done &= RevealTime >= delay;
+        }
+        return state.Phase == "pending" ? !done : done;
     }
 
     bool FHaulWorld::Transferring() const
@@ -775,10 +793,23 @@ namespace NextWandering
                     Assets::NodeUtils::SetVisibleRecursive(trucks_[t].OreLoad, groundVisible && (loaded || wear_[t].Ore > 0.f));
                 }
             }
+        }
+        if (changed || Reveal != EReveal::None || revealDirty_)
+        {
+            revealDirty_ = Reveal != EReveal::None;
             for (FStateBinding& binding : states_)
             {
                 const bool active = StateActive(binding);
+                if (active && binding.State.Phase == "closing")
+                {
+                    const float slide = 1.f - glm::smoothstep(0.8f, closureTime, RevealTime);
+                    binding.State.Node->SetTranslation(binding.Home + glm::vec3(0.f, 0.f, 21.f) * slide);
+                    binding.State.Node->RecalcTransform(true);
+                    scene.MarkTransformDirty();
+                }
+                if (!changed && binding.Applied == int(active)) continue;
                 Assets::NodeUtils::SetVisibleRecursive(binding.State.Node, groundVisible && active);
+                scene.MarkDirty();
                 if (binding.Applied != (active ? 1 : 0) && physics)
                 {
                     for (const FBodyHome& body : binding.Bodies)
@@ -789,7 +820,7 @@ namespace NextWandering
                 }
                 binding.Applied = active ? 1 : 0;
             }
-            scene.MarkDirty();
+            if (changed) scene.MarkDirty();
             appliedRevision_ = book_.Revision();
             appliedFilm_ = film;
             appliedGround_ = groundVisible;

@@ -89,7 +89,7 @@ namespace NextWandering
     struct FStateNode
     {
         std::string Contract;
-        bool WhenDone = true;
+        std::string Phase = "done";
         std::shared_ptr<Assets::Node> Node;
     };
 

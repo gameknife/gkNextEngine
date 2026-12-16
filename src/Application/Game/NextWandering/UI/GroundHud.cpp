@@ -145,7 +145,7 @@ namespace NextWandering::Ui
             }
             else
             {
-                title = haul.ContractsDone >= haul.ContractsTotal && haul.ContractsTotal > 0 ? "保障区合同全部完成" : "未追踪合同";
+                title = haul.ContractsDone >= haul.ContractsTotal && haul.ContractsTotal > 0 ? "保障区合同全部完成" : complete ? "自由驾驶" : "未追踪合同";
             }
 
             float w = std::max(Measure(EFont::Bold, code, 0.72f).x, Measure(EFont::Bold, title).x);

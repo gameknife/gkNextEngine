@@ -931,6 +931,7 @@ def build(outer, verbose=True):
         rd.update(poly=poly, prof=prof, keep=paved, ford=ford)
         roads_out[rd["name"]] = rd
 
+    pad_levels = {}
     for sid, (road, near, off) in PULLOUTS.items():
         poly = roads_out[road]["poly"]
         k = int(np.argmin(np.hypot(poly[:, 0] - near[0], poly[:, 1] - near[1])))
@@ -943,6 +944,10 @@ def build(outer, verbose=True):
         rot = math.degrees(math.atan2(t[1], t[0]))
         _, _, size, _ = SITES[sid]
         SITES[sid] = ((round(c[0], 1), round(c[1], 1)), (round(c[0], 1), round(c[1], 1)), size, round(rot, 1))
+        # The tanker sits on the uphill side of a bend. Sampling the hillside
+        # as its pad level raised the outside lane 7 m above the graded road.
+        if sid == "tanker":
+            pad_levels[SITES[sid][1]] = float(roads_out[road]["prof"][k])
     # E2 repair site: a work pad between the east line and the fallen tower, along the road, so a truck
     # parked in the ring stands level instead of rolling off down the hillside
     _, _, m, rot = east_pylons(roads_out["east_line"]["poly"])
@@ -950,7 +955,16 @@ def build(outer, verbose=True):
     SITES["pylon_e2"] = (c, c, SITES["pylon_e2"][2], round(rot, 1))
     pads = [(v[1], v[2], v[3]) for v in SITES.values() if v[1] is not None] + EXTRA_PADS
     for (pc, size, rot) in pads:
-        h = apply_pad(h, X, Y, pc, size, rot)
+        h = apply_pad(h, X, Y, pc, size, rot, pad_levels.get(pc))
+
+    # Blend the northern apron into the downhill shoulder. Keep the parking
+    # rectangle flat and leave distant terrain and the inside of the bend alone.
+    tx, ty = SITES["tanker"][1]
+    blend = smoothstep(45., 24., np.abs(X - (tx - 12.))) * smoothstep(44., 19., np.abs(Y - (ty + 25.)))
+    blend *= smoothstep(12., 23., Y - ty)
+    for _ in range(8):
+        local = (np.roll(h, 1, 0) + np.roll(h, -1, 0) + np.roll(h, 1, 1) + np.roll(h, -1, 1)) * 0.25
+        h += (local - h) * blend
 
     # Cut the west channel after grading so the bridgeheads stay level. The broken
     # spans follow the deeper bed. Keep the steep banks well past both shoulders.
@@ -1039,11 +1053,11 @@ def apply_road(h, X, Y, poly, prof, keep, width):
     return h
 
 
-def apply_pad(h, X, Y, c, size, rot):
+def apply_pad(h, X, Y, c, size, rot, level=None):
     cr, sr = math.cos(math.radians(rot)), math.sin(math.radians(rot))
     samples = [(0.0, 0.0)] + [(sx * size[0] * 0.35, sy * size[1] * 0.35) for sx in (-1, 1) for sy in (-1, 1)]
     vals = [bilinear(h, c[0] + a * cr - b * sr, c[1] + a * sr + b * cr) for (a, b) in samples]
-    target = float(np.mean(vals))
+    target = float(np.mean(vals)) if level is None else level
     dx = X - c[0]
     dy = Y - c[1]
     lx = dx * cr + dy * sr

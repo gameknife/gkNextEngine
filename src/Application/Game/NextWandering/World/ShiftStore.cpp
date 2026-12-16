@@ -292,7 +292,7 @@ namespace NextWandering
             next.tracked_ = FindContract(tracked);
             next.resumeTracked_ = tracked == "stranded_core" ? FindContract(data.value("resumeTracked", "")) : -1;
             if (next.State(next.resumeTracked_) != EContractState::Active) next.resumeTracked_ = -1;
-            if (tracked.empty() ? next.DoneCount() != static_cast<int>(contracts_.size()) && !fresh
+            if (tracked.empty() ? !(next.Expedition() && next.ShiftComplete()) && next.DoneCount() != static_cast<int>(contracts_.size()) && !fresh
                                 : next.State(next.tracked_) != EContractState::Active)
                 return false;
             if (tracked.empty()) next.RecommendNext(); // a finished save with new contracts to offer

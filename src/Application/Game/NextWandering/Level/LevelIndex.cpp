@@ -269,7 +269,7 @@ namespace NextWandering
             {
                 FStateNode state{};
                 state.Contract = Assets::Scad::MetadataString(meta, "contract", "");
-                state.WhenDone = Assets::Scad::MetadataString(meta, "when", "done") != "pending";
+                state.Phase = Assets::Scad::MetadataString(meta, "when", "done");
                 state.Node = node;
                 idx.States.push_back(std::move(state));
             }

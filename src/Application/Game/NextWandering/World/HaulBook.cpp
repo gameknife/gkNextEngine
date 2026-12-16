@@ -651,6 +651,11 @@ namespace NextWandering
 
     void FHaulBook::RecommendNext()
     {
+        if (Expedition() && ShiftComplete())
+        {
+            tracked_ = -1; // Leave the report clear until the player chooses another job.
+            return;
+        }
         if (shiftActive_)
         {
             for (int index : required_)

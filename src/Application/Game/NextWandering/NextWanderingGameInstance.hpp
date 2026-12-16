@@ -304,6 +304,10 @@ private:
     std::vector<NextWandering::EContractState> storyStates_;
     bool storyPrimed_ = false;
     int storyTracked_ = -2;
+    using EReveal = NextWandering::FHaulWorld::EReveal;
+    void TickReveal(float dt, NextWandering::FCameraSample& camera);
+    void EndReveal();
+    bool teaAfterReport_ = false;
     bool storyShiftDone_ = false;
     bool storyAllDone_ = false;
     struct FVoiceEntry

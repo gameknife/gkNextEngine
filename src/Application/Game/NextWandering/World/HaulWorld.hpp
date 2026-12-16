@@ -231,6 +231,12 @@ namespace NextWandering
         void Bind(const Assets::Scene& scene, const FLevelIndex& index, NextPhysics* physics);
         void Clear();
 
+        // Transient presentation only. Saves always contain the committed delivery.
+        enum class EReveal { None, Bridge, Ridge };
+        EReveal Reveal = EReveal::None;
+        float RevealTime = 0.f;
+        static constexpr float closureTime = 5.2f;
+
         FHaulBook& Book() { return book_; }
         const FHaulBook& Book() const { return book_; }
         const std::vector<FSiteMarker>& Sites() const { return sites_; }
@@ -291,6 +297,7 @@ namespace NextWandering
         struct FStateBinding
         {
             FStateNode State;
+            glm::vec3 Home{0.f};
             std::vector<FBodyHome> Bodies;
             int Applied = -1; // -1 unknown, 0 hidden, 1 shown
         };
@@ -309,6 +316,7 @@ namespace NextWandering
             bool WasHeld = false;
         };
 
+        bool revealDirty_ = false;
         bool StateActive(const FStateBinding& binding) const;
         bool FootSite(std::string_view id) const;
         void PlaceCargo(FCargoBinding& binding, bool film);

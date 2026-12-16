@@ -371,6 +371,42 @@ void NextWanderingGameInstance::GarageKey(SDL_Keycode key)
         GarageAppearance(true);
 }
 
+std::string NextWanderingGameInstance::DepartureAdvice() const
+{
+    const auto& book = haul_.Book();
+    if (garageFleet_ || !book.Expedition() || book.Tracked() < 0 || garageTarget_ < 0) return {};
+    const auto& job = book.Contracts()[book.Tracked()];
+    const auto& kit = previewSetup_;
+    const bool patrol = job.Id == "patrol" || job.Id == "recover_light";
+    const bool repair = job.Id == "recover_heavy";
+    const bool mine = job.Id == "first_flint";
+    const bool ridge = job.Id == "ridge_station";
+    if (patrol)
+        return kit.Scout() ? "南堆场硬路 · 侦察箱随车，越野胎即可" : "巡检与便携维修件需由 SC-04 运送";
+    if (mine || repair)
+    {
+        if (!kit.Light()) return "接管 LT-06 轻卡，再到 02 车位整备";
+        if (repair && !kit.Repair()) return "大修组件需维修斗 · 按 9 更换";
+        if (mine && (kit.Service() || kit.Bare || previewSaddle_ || previewFlat_))
+            return "散矿需带框斗 · 按 1 更换";
+        if (kit.Tire == NextWandering::ETire::Snow)
+            return repair ? "深雪胎 · 沿旧辙进抢修点，低挡配合差速锁" : "深雪胎 · 左走近路，满载提前切低挡";
+        if (kit.Tire == NextWandering::ETire::Studded)
+            return repair ? "冰钉胎 · 抢修点深雪易陷，按 4 切换轮胎" : "冰钉胎 · 蓝桩冰面可抄近路，弯前减速";
+        return repair ? "公路胎 · 沿黄桩绕行，末段深雪建议换胎" : "公路胎 · 满载走黄桩主路，避开深雪";
+    }
+    if (ridge || job.Id == "west_bridge")
+    {
+        if (kit.Scout()) return "西线工程运输 · 建议接管 CN171 重卡";
+        if (kit.Bare || kit.Service()) return "需要货台 · 按 1 选带框斗或按 2 选平板";
+        if (ridge) return previewSaddle_ ? "拖挂走盘山路 · 回头弯提前减速" :
+            kit.Heavy ? "增扭引擎 · 可走直攀便道，易碎货物低挡稳油" : "原厂动力 · 选盘山路缓升，保护电池";
+        return previewSaddle_ ? "钢梁可一次运齐 · 先挂接再装货" :
+            kit.Heavy ? "每趟一段钢梁 · 增扭起步，满油门更费油" : "每趟一段钢梁 · 按 3 预览增扭引擎";
+    }
+    return {};
+}
+
 void NextWanderingGameInstance::DrawGarage()
 {
     using namespace NextWandering::Ui;
@@ -447,6 +483,20 @@ void NextWanderingGameInstance::DrawGarage()
     const float badgeWidth = Measure(EFont::Bold, badge).x + Px(44);
     Plate(dl, {mid - badgeWidth / 2, y(32)}, {mid + badgeWidth / 2, y(86)}, 1, FPlateStyle{.AccentBar = Col::Amber});
     Text(dl, EFont::Bold, {mid - badgeWidth / 2 + Px(22), y(59) - Size(EFont::Bold) / 2}, Col::Text, badge, 1);
+    if (!garageFleet_ && book.Expedition())
+    {
+        const auto advice = DepartureAdvice();
+        const auto kit = fmt::format("灯束 {:.0f} m     碰撞减伤 {:.0f}%     绞盘 {:.0f} m", previewSetup_.BeamRange(),
+            (1.f - previewSetup_.ImpactScale()) * 100.f, std::max(28.f, config_.Winch.MaxRangeMeters) + previewSetup_.CableExtension());
+        const float cardWidth = std::min(right - left - width - Px(56),
+            std::max(Measure(EFont::Bold, advice).x, Measure(EFont::Body, kit).x) + Px(48));
+        const float x0 = mid - cardWidth * 0.5f;
+        Plate(dl, {x0, y(100)}, {x0 + cardWidth, y(advice.empty() ? 148 : 186)}, 1,
+              FPlateStyle{.AccentBar = Col::Amber});
+        if (!advice.empty())
+            label(EFont::Bold, x0 + Px(22), y(124) - Size(EFont::Bold) / 2, Col::Text, advice, cardWidth - Px(44));
+        label(EFont::Body, x0 + Px(22), y(advice.empty() ? 124 : 162) - Size(EFont::Body) / 2, Col::Secondary, kit, cardWidth - Px(44));
+    }
     if (garageFleet_)
     {
         int row = 0;
@@ -528,7 +578,8 @@ void NextWanderingGameInstance::DrawGarage()
         meter(707, "满油门耗油", current.FuelScale(1), previewSetup_.FuelScale(1), true);
         meter(742, "硬路抓地", current.Grip(Surface::PackedRoad), previewSetup_.Grip(Surface::PackedRoad));
         meter(777, "深雪抓地", current.Grip(Surface::DeepSnow), previewSetup_.Grip(Surface::DeepSnow));
-        meter(812, "黑冰抓地", current.Grip(Surface::BlackIce), previewSetup_.Grip(Surface::BlackIce));
+        const auto ice = book.Expedition() ? Surface::BareIce : Surface::BlackIce;
+        meter(812, book.Expedition() ? "裸冰抓地" : "黑冰抓地", current.Grip(ice), previewSetup_.Grip(ice));
         const float w = (span - Px(10)) * 0.5f;
         button(x, y(868), w, 56 * unit, SDLK_P, "P", preset.Saved ? "更新收藏" : "收藏方案");
         button(edge - w, y(868), w, 56 * unit, SDLK_L, "L", "调用收藏");
@@ -550,6 +601,9 @@ void NextWanderingGameInstance::DrawGarage()
     Plate(dl, {hx, foot}, {hx + hw, foot + 62 * unit}, 1);
     label(EFont::Body, hx + Px(18), foot + 31 * unit - Size(EFont::Body) / 2, Col::Secondary, help, hw - Px(36));
     std::string note = garageNotice_;
+    if (!garageFleet_ && note.empty() && book.Expedition() && previewSetup_.Repair() && book.Tracked() >= 0 &&
+        book.Contracts()[book.Tracked()].Id == "recover_heavy")
+        note = "维修斗已选 · 安装后按 T 装大修组件";
     if (!garageFleet_ && note.empty() && previewSetup_.Scout())
         note = "侦察箱 · 巡线检测仪、便携维修件或测绘仪器";
     if (!garageFleet_ && note.empty() && previewSetup_.Service())
@@ -558,6 +612,7 @@ void NextWanderingGameInstance::DrawGarage()
     {
         const auto& contract = book.Contracts()[book.Tracked()];
         int slots = 0;
+        float remainingKg = 0.f;
         bool bulk = false;
         for (int i = 0; i < static_cast<int>(contract.Tasks.size()); ++i)
         {
@@ -566,6 +621,8 @@ void NextWanderingGameInstance::DrawGarage()
             if (remaining <= 0)
                 continue;
             const auto* cargo = book.CargoType(task.Cargo);
+            if (!cargo) continue;
+            remainingKg += cargo->MassKg * remaining;
             slots += (cargo->Bulk ? 2 : cargo->Slots) * remaining;
             bulk |= cargo->Bulk;
         }
@@ -573,6 +630,7 @@ void NextWanderingGameInstance::DrawGarage()
             : previewSaddle_ ? fmt::format("短挂 {} 趟    长挂 {} 趟", (slots + 3) / 4, (slots + 4) / 5)
                              : fmt::format("至少 {} 趟", (slots + 1) / 2);
         note = contract.Id == "recover_heavy" ? "按 9 选维修斗 · 安装后按 T 装大修组件" :
+            book.Expedition() ? fmt::format("{}   /   待运 {:.2f} 吨 · {} 格 · {}", contract.Title, remainingKg / 1000.f, slots, trips) :
             fmt::format("{}    /    剩余 {} 格    ·    {}", contract.Title, slots, trips);
     }
     if (!note.empty())

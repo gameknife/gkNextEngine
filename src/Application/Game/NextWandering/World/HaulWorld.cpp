@@ -673,7 +673,8 @@ namespace NextWandering
         if (shockCooldown_ <= 0.f && damage >= 0.8f)
         {
             shockCooldown_ = 0.45f;
-            book_.Hit(truck, damage);
+            // The guard cushions the truck. Fragile cargo still takes the full shock.
+            book_.Hit(truck, damage * (book_.Expedition() ? book_.Setup(truck).ImpactScale() : 1.f));
             if (book_.BedSwapEnabled()) res.Toast = fmt::format("撞击 · 车辆损坏 {:.0f}%", book_.Damage(truck));
             if (book_.HasFragile(truck))
             {

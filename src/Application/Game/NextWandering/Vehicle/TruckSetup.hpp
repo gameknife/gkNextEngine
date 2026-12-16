@@ -44,6 +44,10 @@ namespace NextWandering
         EChassis Chassis = EChassis::Heavy;
         EModule Module = EModule::None;
 
+        float ImpactScale() const { return Guard ? 0.75f : 1.f; }
+        float CableExtension() const { return Rack ? 8.f : 0.f; }
+        float BeamRange() const { return Lamps ? 48.f : 36.f; }
+
         bool Scout() const { return Chassis == EChassis::Scout; }
         bool Light() const { return Chassis == EChassis::Light; }
         bool Service() const { return Module != EModule::None; }

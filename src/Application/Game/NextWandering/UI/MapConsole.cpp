@@ -1387,7 +1387,7 @@ namespace NextWandering::Ui
                 }
                 Icon(dl, ImVec2(x + Px(18.0f), y + Px(16.0f)), ICON_FA_TRUCK, t->Player ? Col::Amber : Col::Text, a, 1.0f);
                 Text(dl, EFont::Bold, ImVec2(x + Px(48.0f), y), Col::Text, t->Code, a, false, 1.15f);
-                Caption(dl, ImVec2(x + Px(49.0f), y + Px(30.0f)), Col::Secondary, "CN171 8X8 TRANSPORTER", a);
+                Caption(dl, ImVec2(x + Px(49.0f), y + Px(30.0f)), Col::Secondary, t->ChassisLabel, a);
                 y += Px(58.0f);
                 dl->AddLine(ImVec2(x, y), ImVec2(x + w, y), Alpha(Col::Hairline, a));
                 const char* status = t->Active ? "驾驶中" : (t->Player ? "本车 · 停放" : "车队待命");
@@ -1395,6 +1395,8 @@ namespace NextWandering::Ui
                 y = ConsoleInfoRow(dl, x, w, y, "燃料", fmt::format("{:.0f}%", t->FuelFraction * 100.0f),
                                    t->FuelFraction < 0.2f ? Col::Danger : Col::Text, a);
                 y = ConsoleInfoRow(dl, x, w, y, t->BedName, fmt::format("{}/{}", t->BayUsed, t->BayCapacity), Col::Text, a);
+                if (t->Tyres)
+                    y = ConsoleInfoRow(dl, x, w, y, "轮胎", t->Tyres, Col::Text, a);
                 if (!t->Equipment.empty())
                     y = ConsoleInfoRow(dl, x, w, y, "配置", t->Equipment, Col::Text, a);
                 if (!t->RelayStation.empty())

@@ -161,6 +161,8 @@ namespace NextWandering
         std::string Equipment;
         std::string BedName;
         int BayUsed = 0;
+        const char* ChassisLabel = "CN171 8X8 TRANSPORTER";
+        const char* Tyres = nullptr;
     };
 
     struct FHaulHud

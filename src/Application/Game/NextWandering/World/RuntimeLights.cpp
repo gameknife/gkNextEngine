@@ -155,7 +155,7 @@ namespace NextWandering
                                 bool showGround,
                                 float shotTime,
                                 float decorTime,
-                                bool enabled)
+                                bool enabled, float beamRange)
     {
         auto& env = scene.GetEnvSettings();
         env.Atmosphere.VolumetricSpots = {};
@@ -268,7 +268,10 @@ namespace NextWandering
             const glm::vec3 fwd = glm::normalize(rot * glm::vec3(1.0f, 0.0f, 0.0f));
             const glm::vec3 up = glm::normalize(rot * glm::vec3(0.0f, 1.0f, 0.0f));
             const glm::vec3 right = glm::normalize(rot * glm::vec3(0.0f, 0.0f, 1.0f));
-            const glm::vec3 beamDir = glm::normalize(fwd - up * 0.08f);
+            const float range = !inShot && truckOrder[i] == activeTruckIndex ? beamRange : 36.f;
+            const bool auxiliary = range > 36.f;
+            const float width = auxiliary ? 0.95f : 0.65f;
+            const glm::vec3 beamDir = glm::normalize(fwd - up * (auxiliary ? 0.055f : 0.08f));
 
             const bool scout = truck.Id == "scout_04";
             const auto ground = truck.Chassis ? truck.Chassis->WorldTranslation() : pos;
@@ -276,8 +279,8 @@ namespace NextWandering
                 glm::vec3(5.7f, 1.94f, 1.16f) : glm::vec3(6.08f, 1.44f, 1.08f);
             const glm::vec3 leftLamp = ground + rot * (lamp * glm::vec3(1, 1, -1));
             const glm::vec3 rightLamp = ground + rot * lamp;
-            lights[slot++] = MakeAreaQuad(leftLamp, right, up, beamDir, 0.65f, 0.40f, headlightMatIdx_);
-            lights[slot++] = MakeAreaQuad(rightLamp, right, up, beamDir, 0.65f, 0.40f, headlightMatIdx_);
+            lights[slot++] = MakeAreaQuad(leftLamp, right, up, beamDir, width, 0.40f, headlightMatIdx_);
+            lights[slot++] = MakeAreaQuad(rightLamp, right, up, beamDir, width, 0.40f, headlightMatIdx_);
 
             const glm::vec3 tailPos = ground + rot * (scout ? glm::vec3(-2.7f, 1.26f, 0) : glm::vec3(-6.15f, 1.55f, 0.0f));
             lights[slot++] = MakeAreaQuad(tailPos, -right, up, glm::normalize(-fwd - up * 0.18f),
@@ -308,12 +311,12 @@ namespace NextWandering
             // Populate analytic volumetric headlight cones (up to 2 lead/active trucks = 4 cones).
             if (spotCursor + 2 <= env.Atmosphere.VolumetricSpots.size() && distToCam < 130.0f)
             {
-                const glm::vec3 coneRadiance(340.0f, 360.0f, 395.0f);
+                const auto coneRadiance = glm::vec3(340.f, 360.f, 395.f) * (auxiliary ? 1.25f : 1.f);
                 const float fogGain = (inShot && shotTime < 4.2f) ? 1.85f : 1.25f;
-                const float cosHalf = std::cos(glm::radians(21.0f));
+                const float cosHalf = std::cos(glm::radians(auxiliary ? 26.0f : 21.0f));
                 env.Atmosphere.VolumetricSpots[spotCursor++] = {
                     .Origin = leftLamp,
-                    .Range = 36.0f,
+                    .Range = range,
                     .Direction = beamDir,
                     .CosHalfAngle = cosHalf,
                     .Radiance = coneRadiance,
@@ -321,7 +324,7 @@ namespace NextWandering
                 };
                 env.Atmosphere.VolumetricSpots[spotCursor++] = {
                     .Origin = rightLamp,
-                    .Range = 36.0f,
+                    .Range = range,
                     .Direction = beamDir,
                     .CosHalfAngle = cosHalf,
                     .Radiance = coneRadiance,

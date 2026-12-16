@@ -62,6 +62,7 @@ namespace NextWandering
         const std::string& AttachedAnchorLabel() const { return attachedLabel_; }
         float LockedLength() const { return lockedLength_; }
         float CableLength() const { return currentLength_; }
+        void SetExtension(float meters) { maxRange_ = std::max(28.f, config_.MaxRangeMeters) + meters; }
         bool InRange(float distance) const { return distance >= 2.2f && distance <= maxRange_; }
         FWinchAnchorCandidate Candidate(size_t index, float distance) const;
         float MaxRange() const { return maxRange_; }

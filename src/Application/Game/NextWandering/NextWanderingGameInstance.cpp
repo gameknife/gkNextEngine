@@ -763,6 +763,10 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
         return std::count_if(rig->IceStuds.begin(), rig->IceStuds.end(), visible) +
                std::count_if(rig->SnowLugs.begin(), rig->SnowLugs.end(), visible);
     });
+    reg.Add("departureAdvice", [this]() { return DepartureAdvice(); });
+    reg.Add("winchRange", [this]() { return static_cast<double>(winch_.MaxRange()); });
+    reg.Add("impactScale", [this]() { return static_cast<double>(vehicle_.Setup().ImpactScale()); });
+    reg.Add("beamRange", [this]() { return static_cast<double>(vehicle_.Setup().BeamRange()); });
     reg.Add("heavyEngine", [this]() { return vehicle_.Setup().Heavy; });
     reg.Add("tires", [this]() -> std::string { return vehicle_.Setup().TireId(); });
     reg.Add("flatbed", [this]() { return haul_.Book().Flatbed(HaulTruck()); });
@@ -1984,6 +1988,12 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
         {
             const auto setup = haul_.Book().Setup(i);
             const auto& book = haul_.Book();
+            if (book.Expedition())
+            {
+                if (setup.Scout()) truck.ChassisLabel = "4X4 SCOUT";
+                if (setup.Light()) truck.ChassisLabel = "6X6 LIGHT TRUCK";
+                truck.Tyres = setup.TireName();
+            }
             truck.Equipment = fmt::format("{} · 损坏 {:.0f}%", setup.EngineName(), book.Damage(i));
             if (setup.Service()) truck.Equipment += fmt::format(" · {}{}", book.Stock(i), setup.Repair() ? " 件" : " L");
         }
@@ -2884,6 +2894,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         }
         {
             SCOPED_CPU_TIMER("nw winch");
+            winch_.SetExtension(haul_.Book().Expedition() ? vehicle_.Setup().CableExtension() : 0.f);
             const bool supported = winch_.HasSupport();
             if (towVehicle_.IsActive()) TickTow(dt, towIn);
             winch_.Tick(dt, physics, vehicle_, winchReel, towVehicle_.IsActive() ? &towVehicle_ : nullptr, towHook_);
@@ -3072,7 +3083,8 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         SCOPED_CPU_TIMER("nw runtime lights");
         runtimeLights_.Update(GetEngine().GetScene(), levelIndex_, activeCamera_.Position,
                               ActiveTruck(), !roaming, truckBraking, (lastStageMask_ & 1u) != 0u,
-                              shotTime, shotClock_.DecorTime(), runtimeLightsEnabled_);
+                              shotTime, shotClock_.DecorTime(), runtimeLightsEnabled_,
+                              haul_.Book().Expedition() && vehicle_.IsActive() ? vehicle_.Setup().BeamRange() : 36.f);
     }
     {
         SCOPED_CPU_TIMER("nw snowfall");

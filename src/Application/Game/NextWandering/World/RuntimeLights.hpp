@@ -45,7 +45,7 @@ namespace NextWandering
                     bool showGround,
                     float shotTime,
                     float decorTime,
-                    bool enabled);
+                    bool enabled, float beamRange = 36.f);
 
     private:
         uint32_t baseLightIndex_ = 0;

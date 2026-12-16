@@ -233,6 +233,7 @@ private:
     void CloseGarage();
     void GarageAppearance(bool preview);
     void GarageKey(SDL_Keycode key);
+    std::string DepartureAdvice() const;
     void DrawGarage();
     NextWandering::FCameraSample GarageCamera() const;
     NextWandering::FTruckSetup previewSetup_;

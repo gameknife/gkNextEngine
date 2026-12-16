@@ -521,6 +521,12 @@ namespace NextWandering
         {
             FWheelHistory history{};
             glm::vec2 previous{0.0f};
+            float remaining = 0.f;
+            if (trail.Bogged)
+            {
+                for (size_t i = 1; i < trail.Points.size(); ++i)
+                    remaining += glm::distance(trail.Points[i - 1], trail.Points[i]);
+            }
             for (size_t i = 0; i < trail.Points.size(); ++i)
             {
                 const glm::vec2 point = trail.Points[i] + FTrailLanes::Side(trail.Points, i) * lane;
@@ -529,6 +535,8 @@ namespace NextWandering
                     previous = point;
                     continue;
                 }
+                if (trail.Bogged)
+                    remaining -= glm::distance(trail.Points[i - 1], trail.Points[i]);
                 const glm::vec2 travel = point - previous;
                 const float length = glm::length(travel);
                 if (length < 1e-3f)
@@ -553,10 +561,22 @@ namespace NextWandering
                 }
                 vehicleAxis_ = travel / length;
                 passDistance_ += length;
-                // An old rut has settled: a slightly narrower, fainter tread under fresh snow.
-                const float width = wheel * fx.MarkWidth * (1.0f - 0.12f * age);
-                atlas_->Stamp(receiver->Layer, previous, point, width, fx.MarkStrength * (1.0f - 0.45f * age), fx.Mark);
-                AddBerms(*receiver, history, fx, previous, point, width, 0.25f, age, true);
+                // At a failed stop the axles dig two pockets, a wheelbase apart.
+                // A through lane stays narrow and easy to distinguish from the dead ends.
+                const bool deep = finish == EGroundFinish::DeepSnow;
+                const float axle = std::min(remaining, std::abs(remaining - 4.8f));
+                const float dig = trail.Bogged && (deep || finish == EGroundFinish::ShallowSnow)
+                    ? 1.f - glm::smoothstep(0.25f, 1.45f, axle) : 0.f;
+                const float width = wheel * fx.MarkWidth * (1.f - 0.12f * age + 0.55f * dig);
+                const bool worn = deep && (trail.Firm || trail.Bogged);
+                const auto mark = worn ? GroundFinishFx(EGroundFinish::ShallowSnow).Mark : fx.Mark;
+                const float base = fx.MarkStrength * (1.f - 0.45f * age);
+                const float strength = deep && trail.Bogged ? base * (0.63f + 0.68f * dig) : base + 0.22f * dig;
+                atlas_->Stamp(receiver->Layer, previous, point, width, strength, mark);
+                // Repeated attempts flatten old walls except for the piles left at the last stop.
+                auto settled = fx;
+                if (worn) settled.BermHeight *= trail.Firm ? 0.58f : 0.36f + 0.51f * dig;
+                AddBerms(*receiver, history, settled, previous, point, width, 0.25f + 0.75f * dig, age, true);
                 previous = point;
             }
         }
@@ -683,6 +703,10 @@ namespace NextWandering
                 continue;
             }
             history.Last = now;
+            // A packed trail through deep snow exposes soil under the tyres, but
+            // retain the surrounding drift's geometry for the side walls.
+            const auto mark = finish == EGroundFinish::DeepSnow && vehicle.WheelSurfaces()[i] == ESurfaceType::ShallowSnow
+                ? GroundFinishFx(EGroundFinish::ShallowSnow).Mark : fx.Mark;
             const float slip = vehicle.WheelSlips()[i];
             const float slipStrength = std::clamp(slip, 0.0f, 1.0f);
             const float rut = vehicle.WheelRuts()[i];
@@ -695,7 +719,7 @@ namespace NextWandering
                 if (jump < 0.04f && slip > 0.55f && i < telemetry.wheelAngularVelocity.size() &&
                     std::abs(telemetry.wheelAngularVelocity[i]) * wheelRadius > 0.6f)
                 {
-                    atlas_->Stamp(receiver.Layer, now, now, width * 1.12f, std::min(strength + 0.12f, 1.0f), fx.Mark);
+                    atlas_->Stamp(receiver.Layer, now, now, width * 1.12f, std::min(strength + 0.12f, 1.0f), mark);
                 }
                 continue;
             }
@@ -717,7 +741,7 @@ namespace NextWandering
                 const bool reusesRut = atlas_->Sample(receiver.Layer, middle) > 0.55f &&
                     atlas_->Sample(receiver.Layer, end + lead) > 0.55f;
                 CutCrossingRidges(receiver.Layer, start, end, width);
-                atlas_->Stamp(receiver.Layer, start, end, width, strength, fx.Mark);
+                atlas_->Stamp(receiver.Layer, start, end, width, strength, mark);
                 if (reusesRut)
                 {
                     ++reusedStrokeCount_;

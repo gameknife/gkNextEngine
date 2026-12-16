@@ -313,7 +313,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
   冰碛砂砾 → `gravel`，裸冰 / 岩坡 / 冰河床 → `ice`；不是带印地形的接触（桥面、冰桥）按物理路况换算（`FinishForSurface`）。
   每种外观一行参数（`groundFinishFx`）：喷溅样式与起喷速度、印痕种类 / 强度 / 宽度、雪垄样式 / 高 / 宽 / 随车辙加深的增高。
   调外观只改这张表。
-- **动态车辙**由玩家车逐轮写入场景分块（`FGroundMarkAtlas`，每 texel 2 位种类 + 6 位强度）：雪地是压亮的雪辙，泥地是发黑发亮的泥辙，
+- **动态车辙**由玩家车逐轮写入场景分块（`FGroundMarkAtlas`，每 texel 2 位种类 + 6 位强度）：浅雪走 Mud 通道，在浅色底上以世界坐标噪声混合灰褐土块和残雪，保留雪垄与雪粉。深雪内的压实引导辙也会露泥。未碾过的深雪和压实雪面仍留压亮的雪辙，泥地是发黑发亮的泥辙，
   混凝土是变暗的湿印，砾石是变粗变浅的擦痕，冰面不留印。笔画沿**轮毂中心**而不是触地点走：触地点会在胎面上左右跳，
   会让车辙抖成锯齿、让雪垄落到上一笔的印痕上。浅雪、深雪和泥地在近处摆出雪垄 / 泥边：同一条线的笔画连成**链**，
   直线段并成最长 1.55 m 的一块，拐弯或地面起伏处另起一块，相接处两块都用开口端（共 4 种端口网格），整条垄看不出接缝；
@@ -523,6 +523,6 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
 
 ### N-017 工区表现回归
 
-- `nextwandering-wheel-tracks` 对照冰面与深雪，`game.snowLoad` 查询当前驾驶车辆的轮侧带雪量。旧辙走 `nextwandering-trail`，南堆场岔出的痕迹仅供辨认方向。
+- `nextwandering-wheel-tracks` 对照冰面与深雪，`game.snowLoad` 查询当前驾驶车辆的轮侧带雪量。旧辙走 `nextwandering-trail`，南堆场岔出的痕迹仅供辨认方向。东谷 `nw_dig_line` 的 xy 按驶入方向排列，末端与向后 4.8 米处模拟两轴空转刨坑，不加入压实车道。只有原有 firm 引导辙降低深雪阻力。
 - `nextwandering-fleet` 中 `game.occupied`、`game.relieved`、`game.crew`、`game.observer` 分别统计已启用的待援驾驶室、获救人员、桥头工程组与观测窗剪影节点组，不代表镜头内可见人数。改动救援坐标时同步检查 `n017_shift.scad` 的车窗贴合和车辆脱困净空。
 - 修改场景后先构建 NextWandering 同步 SCAD，再跑 `nextwandering-shift-views` 对照升降井、南堆场、中继台、东谷两处积雪及桥头固定机位。该脚本关闭降雪以检查几何，实际天气与复电镜头看 fleet。

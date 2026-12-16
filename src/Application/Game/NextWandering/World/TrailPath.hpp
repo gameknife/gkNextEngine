@@ -20,6 +20,7 @@ namespace NextWandering
         float Wheel = 0.62f;           // tyre width of the vehicle that made it
         float Age = 0.35f;             // 0 fresh .. 1 snowed over: fainter marks, lower and rounder berms
         bool Firm = true;
+        bool Bogged = false; // An abandoned attempt, with churn at the stopping axles.
 
         // Uniform Catmull-Rom through the control points, resampled every `spacing`
         // metres along the curve. Sparse authored corners become a line a truck could have driven.

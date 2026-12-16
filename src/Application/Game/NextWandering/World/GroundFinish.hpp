@@ -75,7 +75,7 @@ namespace NextWandering
             {"none", ESprayLook::None, 99.f, 100.f, 0.f, 0.f, EMark::Snow, 0.f, 1.f, EBermLook::None, 0.f, 0.f, 0.f},
             {"concrete", ESprayLook::RoadMist, 5.f, 16.f, 0.55f, 0.60f, EMark::Wet, 0.42f, 0.85f, EBermLook::None, 0.f, 0.f, 0.f},
             {"packed_snow", ESprayLook::Powder, 3.f, 13.f, 0.55f, 0.80f, EMark::Snow, 0.57f, 1.00f, EBermLook::None, 0.f, 0.f, 0.f},
-            {"shallow_snow", ESprayLook::Powder, 1.8f, 10.5f, 1.00f, 0.85f, EMark::Snow, 0.78f, 1.35f,
+            {"shallow_snow", ESprayLook::Powder, 1.8f, 10.5f, 1.00f, 0.85f, EMark::Mud, 0.78f, 1.35f,
              EBermLook::ShallowSnow, 0.19f, 0.62f, 0.90f},
             {"deep_snow", ESprayLook::DeepSnow, 0.8f, 7.f, 1.00f, 1.00f, EMark::Snow, 0.86f, 1.60f,
              EBermLook::DeepSnow, 0.44f, 1.05f, 0.50f},

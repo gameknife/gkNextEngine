@@ -21,6 +21,15 @@ module nw_snow_picket(lean, collision="none")
     }
 }
 
+// The old drivers backed out and tried a different line. These ruts never
+// enter the lane grip map. Endpoints mark the last position of the front axle.
+module nw_dig_line(xy,age,wheel=0.62,gauge=3.1,collision="none") {}
+nw_dig_line(xy=[331,-185, 339,-181, 345,-179, 351,-177, 357,-175.5],age=0.58);
+nw_dig_line(xy=[341,-180, 346,-179.6, 351,-180.5, 355,-181.9, 359,-182.2],age=0.31,wheel=0.69);
+nw_dig_line(xy=[348,-180, 353,-180.8, 358,-181, 362,-179.6, 366,-179.2],age=0.47);
+nw_dig_line(xy=[407,-163, 414,-161, 420,-161, 426,-160.6, 432,-159.2],age=0.54);
+nw_dig_line(xy=[420,-160.4, 424,-160, 428,-159, 433,-157, 437,-155],age=0.29,wheel=0.71);
+
 // First buried cut, then the approach to CN171. Pairs thin out as the road disappears.
 for (p=[[321,-190,44,0.35],[333,-175,15,0.52],[345,-172,5,0.96],[357,-185,7,0.79],
         [369,-171,12,0.6],[385,-181,23,0.34],[406,-155,18,0.5],[417,-165,21,0.78],

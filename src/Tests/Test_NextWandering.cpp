@@ -106,6 +106,9 @@ TEST_CASE("Ground finishes give every surface its own spray, mark and berm", "[U
     CHECK(GroundFinishFx(EGroundFinish::Mud).Spray == ESprayLook::Mud);
     const FGroundFinishFx& shallow = GroundFinishFx(EGroundFinish::ShallowSnow);
     const FGroundFinishFx& deep = GroundFinishFx(EGroundFinish::DeepSnow);
+    CHECK(shallow.Mark == Assets::FGroundMarkAtlas::EKind::Mud);
+    CHECK(shallow.Berm == EBermLook::ShallowSnow);
+    CHECK(deep.Mark == Assets::FGroundMarkAtlas::EKind::Snow);
     CHECK(deep.BermHeight > 2.0f * shallow.BermHeight);
     CHECK(deep.BermWidth > shallow.BermWidth);
     CHECK(GroundFinishFx(EGroundFinish::Mud).BermHeight < shallow.BermHeight);

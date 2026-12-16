@@ -339,6 +339,7 @@ namespace Common
             // a hard surface), w scuff (dry ground turned over).
             const float4 mark = SampleGroundMark(markAtlas, groundLayer, inVertex.Position.xz);
             marked = any(mark > 0.0f);
+            const float3 substrate = outAlbedo.rgb;
             outAlbedo.rgb *= 1.0f - mark.x * float3(0.42f, 0.35f, 0.28f) - mark.y * float3(0.38f, 0.43f, 0.48f) -
                 mark.z * float3(0.40f, 0.39f, 0.37f) - mark.w * float3(0.20f, 0.23f, 0.26f);
             // Only the compressed center polishes. The feathered edges blend into loose snow.
@@ -347,6 +348,23 @@ namespace Common
             roughness *= 1.0f - mark.y * 0.66f - mark.z * 0.55f;
             roughness = lerp(roughness, min(roughness, polishedSnowRoughness), snowPolish);
             roughness = lerp(roughness, 1.0f, mark.w * 0.35f);
+
+            // Mud on a pale substrate: a tyre has torn through a thin crust.
+            // Keep fragments of snow in the tread and let the shoulder feather
+            // into the original surface. Dark mud beds retain their wet finish.
+            if (mark.y > 0.0f)
+            {
+                const float crust = smoothstep(0.24f, 0.54f, min(substrate.r, min(substrate.g, substrate.b)));
+                const float2 p = inVertex.Position.xz;
+                const float clump = MacroNoise(p * 3.1f);
+                const float grit = MacroNoise(p * 13.0f + 5.4f);
+                const float churn = mark.y + clump * 0.35f + grit * 0.28f;
+                const float exposed = crust * smoothstep(0.33f, 0.94f, churn) * saturate(mark.y * 2.0f);
+                const float3 soil = lerp(float3(0.38f, 0.248f, 0.145f), float3(0.148f, 0.081f, 0.038f),
+                                         saturate(churn - 0.32f));
+                outAlbedo.rgb = lerp(outAlbedo.rgb, soil * (1.0f + grit * 0.32f), exposed);
+                roughness = lerp(roughness, 0.79f - 0.21f * exposed + 0.07f * grit, crust * saturate(mark.y * 3.0f));
+            }
         }
 
         // Normal map handling

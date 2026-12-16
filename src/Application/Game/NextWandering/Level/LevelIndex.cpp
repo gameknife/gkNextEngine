@@ -222,7 +222,7 @@ namespace NextWandering
                     idx.Sites.push_back(std::move(site));
                 }
             }
-            else if (name == "nw_trail_line")
+            else if (name == "nw_trail_line" || name == "nw_dig_line")
             {
                 // nw_trail flattens its [[x, y], ...] path into "xy=x0,y0,x1,y1,..." (SCAD local, metres).
                 std::vector<glm::vec2> controls;
@@ -243,7 +243,8 @@ namespace NextWandering
                 trail.Gauge = static_cast<float>(Assets::Scad::MetadataNumber(meta, "gauge", trail.Gauge));
                 trail.Wheel = static_cast<float>(Assets::Scad::MetadataNumber(meta, "wheel", trail.Wheel));
                 trail.Age = static_cast<float>(Assets::Scad::MetadataNumber(meta, "age", trail.Age));
-                trail.Firm = Assets::Scad::MetadataBool(meta, "firm", trail.Firm);
+                trail.Bogged = name == "nw_dig_line";
+                trail.Firm = !trail.Bogged && Assets::Scad::MetadataBool(meta, "firm", trail.Firm);
                 trail.Points = FTrailPath::Smooth(controls, 0.45f);
                 if (trail.Points.size() >= 2)
                 {

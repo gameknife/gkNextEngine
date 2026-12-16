@@ -42984,7 +42984,7 @@
               "default": "9"
             }
           ],
-          "line": 6424,
+          "line": 6546,
           "footprint": [
             1.04,
             1.2
@@ -43018,7 +43018,7 @@
               "default": "6"
             }
           ],
-          "line": 6337,
+          "line": 6459,
           "footprint": [
             2.6,
             0.36
@@ -43044,7 +43044,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 6524,
+          "line": 6646,
           "footprint": [
             0.81,
             3.7
@@ -43070,7 +43070,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 6505,
+          "line": 6627,
           "footprint": [
             0.32,
             3.02
@@ -43096,7 +43096,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 6544,
+          "line": 6666,
           "footprint": [
             1.42,
             3.12
@@ -43172,7 +43172,7 @@
               "default": "2.5"
             }
           ],
-          "line": 4759,
+          "line": 4881,
           "footprint": [
             5.17,
             114.27
@@ -43218,7 +43218,7 @@
               "default": "32"
             }
           ],
-          "line": 3259,
+          "line": 3381,
           "footprint": [
             18.55,
             236.3
@@ -43248,7 +43248,7 @@
               "default": "9.5"
             }
           ],
-          "line": 5665,
+          "line": 5787,
           "footprint": [
             20.6,
             20.6
@@ -43274,7 +43274,7 @@
               "default": "14"
             }
           ],
-          "line": 6013,
+          "line": 6135,
           "footprint": [
             30.3,
             35.78
@@ -43308,7 +43308,7 @@
               "default": "1"
             }
           ],
-          "line": 2443,
+          "line": 2565,
           "footprint": [
             53.2,
             24.85
@@ -43334,7 +43334,7 @@
               "default": "1"
             }
           ],
-          "line": 6113,
+          "line": 6235,
           "footprint": [
             71.7,
             36.38
@@ -43355,7 +43355,7 @@
           "category": "bldg",
           "params": "",
           "paramList": [],
-          "line": 2147,
+          "line": 2269,
           "footprint": [
             32.58,
             35.23
@@ -43376,7 +43376,7 @@
           "category": "bldg",
           "params": "",
           "paramList": [],
-          "line": 2258,
+          "line": 2380,
           "footprint": [
             35.6,
             35.6
@@ -43402,7 +43402,7 @@
               "default": "1"
             }
           ],
-          "line": 5538,
+          "line": 5660,
           "footprint": [
             21.91,
             18.26
@@ -43428,7 +43428,7 @@
               "default": "1"
             }
           ],
-          "line": 5729,
+          "line": 5851,
           "footprint": [
             22.0,
             15.0
@@ -43454,7 +43454,7 @@
               "default": "1"
             }
           ],
-          "line": 5610,
+          "line": 5732,
           "footprint": [
             15.8,
             14.0
@@ -43480,7 +43480,7 @@
               "default": "1"
             }
           ],
-          "line": 5798,
+          "line": 5920,
           "footprint": [
             18.12,
             16.14
@@ -43506,7 +43506,7 @@
               "default": "1"
             }
           ],
-          "line": 6471,
+          "line": 6593,
           "footprint": [
             9.73,
             5.15
@@ -43705,7 +43705,7 @@
           "category": "dr",
           "params": "",
           "paramList": [],
-          "line": 5134,
+          "line": 5256,
           "footprint": [
             5.27,
             4.66
@@ -43731,7 +43731,7 @@
               "default": "8"
             }
           ],
-          "line": 5265,
+          "line": 5387,
           "footprint": [
             3.31,
             1.56
@@ -43757,7 +43757,7 @@
               "default": "8"
             }
           ],
-          "line": 5211,
+          "line": 5333,
           "footprint": [
             2.48,
             1.05
@@ -43778,7 +43778,7 @@
           "category": "dr",
           "params": "",
           "paramList": [],
-          "line": 5089,
+          "line": 5211,
           "footprint": [
             6.03,
             3.55
@@ -43816,7 +43816,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 6273,
+          "line": 6395,
           "footprint": [
             1221.01,
             871.06
@@ -43926,7 +43926,7 @@
               "default": "we_HAZARD()"
             }
           ],
-          "line": 6377,
+          "line": 6499,
           "footprint": [
             0.87,
             0.9
@@ -43947,7 +43947,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 4359,
+          "line": 4481,
           "footprint": [
             13.8,
             4.2
@@ -43972,7 +43972,7 @@
               "name": "c"
             }
           ],
-          "line": 4390,
+          "line": 4512,
           "footprint": [
             3.07,
             4.34
@@ -43993,7 +43993,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 4305,
+          "line": 4427,
           "footprint": [
             15.11,
             3.82
@@ -44014,7 +44014,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 4451,
+          "line": 4573,
           "footprint": [
             15.18,
             4.1
@@ -44040,7 +44040,7 @@
               "default": "1"
             }
           ],
-          "line": 4485,
+          "line": 4607,
           "footprint": [
             11.3,
             3.53
@@ -44061,7 +44061,7 @@
           "category": "hl",
           "params": "",
           "paramList": [],
-          "line": 4537,
+          "line": 4659,
           "footprint": [
             1.98,
             3.72
@@ -44200,7 +44200,7 @@
               "default": "5.4"
             }
           ],
-          "line": 6307,
+          "line": 6429,
           "ok": false
         },
         {
@@ -44693,7 +44693,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2958,
+          "line": 3080,
           "footprint": [
             122.57,
             31.4
@@ -44773,7 +44773,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 6205,
+          "line": 6327,
           "footprint": [
             1318.86,
             526.84
@@ -44867,7 +44867,7 @@
               "default": "true"
             }
           ],
-          "line": 3386,
+          "line": 3508,
           "footprint": [
             1416.31,
             1479.21
@@ -44917,7 +44917,7 @@
               "default": "56"
             }
           ],
-          "line": 4819,
+          "line": 4941,
           "footprint": [
             351.02,
             351.02
@@ -44943,7 +44943,7 @@
               "default": "we_ARMOR()"
             }
           ],
-          "line": 6398,
+          "line": 6520,
           "footprint": [
             3.2,
             1.78
@@ -45017,7 +45017,7 @@
               "default": "1.4"
             }
           ],
-          "line": 6459,
+          "line": 6581,
           "footprint": [
             0.49,
             0.49
@@ -45118,7 +45118,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3066,
+          "line": 3188,
           "footprint": [
             122.57,
             17.73
@@ -45152,7 +45152,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3197,
+          "line": 3319,
           "footprint": [
             31.3,
             6.08
@@ -45232,7 +45232,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2849,
+          "line": 2971,
           "footprint": [
             51.79,
             4.45
@@ -45292,7 +45292,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 4546,
+          "line": 4668,
           "footprint": [
             1.98,
             3.72
@@ -45394,7 +45394,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3339,
+          "line": 3461,
           "footprint": [
             1.64,
             84.22
@@ -45450,7 +45450,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2116,
+          "line": 2238,
           "footprint": [
             14.3,
             1.68
@@ -45476,7 +45476,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2239,
+          "line": 2361,
           "footprint": [
             3.34,
             3.29
@@ -45502,7 +45502,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 6486,
+          "line": 6608,
           "footprint": [
             4.6,
             1.85
@@ -45616,7 +45616,7 @@
               "default": "2.6"
             }
           ],
-          "line": 4934,
+          "line": 5056,
           "footprint": [
             140.54,
             136.87
@@ -45652,7 +45652,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 5292,
+          "line": 5414,
           "footprint": [
             10.18,
             0.18
@@ -45682,7 +45682,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 5457,
+          "line": 5579,
           "footprint": [
             4.24,
             3.33
@@ -45712,7 +45712,7 @@
               "default": "true"
             }
           ],
-          "line": 2710,
+          "line": 2832,
           "footprint": [
             4.11,
             3.68
@@ -45746,7 +45746,7 @@
               "default": "true"
             }
           ],
-          "line": 5311,
+          "line": 5433,
           "footprint": [
             6.47,
             3.79
@@ -45796,7 +45796,7 @@
               "default": "0"
             }
           ],
-          "line": 2788,
+          "line": 2910,
           "footprint": [
             51.79,
             5.45
@@ -45826,7 +45826,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 5522,
+          "line": 5644,
           "footprint": [
             11.34,
             9.12
@@ -45856,7 +45856,7 @@
               "default": "true"
             }
           ],
-          "line": 5366,
+          "line": 5488,
           "footprint": [
             7.72,
             5.91
@@ -45882,7 +45882,7 @@
               "default": "true"
             }
           ],
-          "line": 2666,
+          "line": 2788,
           "footprint": [
             2.8,
             1.55
@@ -45912,7 +45912,7 @@
               "default": "true"
             }
           ],
-          "line": 4999,
+          "line": 5121,
           "footprint": [
             5.34,
             2.86
@@ -45946,7 +45946,7 @@
               "default": "1"
             }
           ],
-          "line": 4727,
+          "line": 4849,
           "footprint": [
             23.67,
             21.46
@@ -45976,7 +45976,7 @@
               "default": "true"
             }
           ],
-          "line": 2547,
+          "line": 2669,
           "footprint": [
             10.61,
             8.26
@@ -46006,7 +46006,7 @@
               "default": "true"
             }
           ],
-          "line": 4552,
+          "line": 4674,
           "footprint": [
             1.15,
             1.19
@@ -46040,7 +46040,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 5498,
+          "line": 5620,
           "footprint": [
             19.8,
             5.39
@@ -46078,7 +46078,7 @@
               "default": "true"
             }
           ],
-          "line": 4598,
+          "line": 4720,
           "footprint": [
             65.12,
             10.2
@@ -46104,7 +46104,7 @@
               "default": "40"
             }
           ],
-          "line": 5912,
+          "line": 6034,
           "footprint": [
             40.43,
             0.86
@@ -46134,7 +46134,7 @@
               "default": "4"
             }
           ],
-          "line": 5940,
+          "line": 6062,
           "footprint": [
             120.28,
             8.89
@@ -46194,7 +46194,7 @@
               "default": "true"
             }
           ],
-          "line": 2520,
+          "line": 2642,
           "footprint": [
             48.0,
             12.25
@@ -46241,7 +46241,7 @@
               "default": "0"
             }
           ],
-          "line": 4914,
+          "line": 5036,
           "footprint": [
             0.0,
             0.05
@@ -46267,19 +46267,19 @@
               "default": "\"none\""
             }
           ],
-          "line": 1754,
+          "line": 1844,
           "footprint": [
-            5.64,
+            5.89,
             2.72
           ],
           "height": 3.96,
-          "zMin": 0.42,
+          "zMin": 0.4,
           "center": [
-            0.05,
+            0.0,
             0.0
           ],
-          "triangles": 2128,
-          "colors": 67,
+          "triangles": 8738,
+          "colors": 162,
           "warnings": 0,
           "ok": true
         },
@@ -46293,19 +46293,40 @@
               "default": "\"none\""
             }
           ],
-          "line": 1813,
+          "line": 1904,
           "footprint": [
-            1.26,
-            2.12
+            1.25,
+            2.11
           ],
-          "height": 2.0,
-          "zMin": 1.55,
+          "height": 1.98,
+          "zMin": 1.57,
           "center": [
-            -2.04,
+            -2.02,
             0.0
           ],
-          "triangles": 72,
-          "colors": 6,
+          "triangles": 624,
+          "colors": 30,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_scout_cab_trim",
+          "category": "scout",
+          "params": "",
+          "paramList": [],
+          "line": 1755,
+          "footprint": [
+            2.97,
+            2.58
+          ],
+          "height": 2.76,
+          "zMin": 0.73,
+          "center": [
+            0.0,
+            -0.01
+          ],
+          "triangles": 3504,
+          "colors": 61,
           "warnings": 0,
           "ok": true
         },
@@ -46319,7 +46340,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1834,
+          "line": 1947,
           "footprint": [
             0.14,
             2.23
@@ -46345,7 +46366,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1826,
+          "line": 1939,
           "footprint": [
             0.23,
             1.89
@@ -46371,10 +46392,10 @@
               "default": "\"none\""
             }
           ],
-          "line": 1842,
+          "line": 1955,
           "footprint": [
             1.9,
-            1.96
+            1.97
           ],
           "height": 3.17,
           "zMin": 2.65,
@@ -46382,8 +46403,29 @@
             -0.34,
             0.0
           ],
-          "triangles": 60,
-          "colors": 5,
+          "triangles": 836,
+          "colors": 16,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "we_scout_recovery",
+          "category": "scout",
+          "params": "",
+          "paramList": [],
+          "line": 1811,
+          "footprint": [
+            5.89,
+            2.71
+          ],
+          "height": 1.48,
+          "zMin": 0.4,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 3130,
+          "colors": 36,
           "warnings": 0,
           "ok": true
         },
@@ -46439,7 +46481,7 @@
               "default": "we_ARMOR()"
             }
           ],
-          "line": 6325,
+          "line": 6447,
           "footprint": [
             3.8,
             0.19
@@ -46533,7 +46575,7 @@
               "default": "true"
             }
           ],
-          "line": 6347,
+          "line": 6469,
           "footprint": [
             6.38,
             0.6
@@ -46559,7 +46601,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3366,
+          "line": 3488,
           "footprint": [
             1381.56,
             1436.64
@@ -46613,7 +46655,7 @@
               "default": "true"
             }
           ],
-          "line": 3598,
+          "line": 3720,
           "footprint": [
             9200.0,
             9200.0
@@ -46655,7 +46697,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3680,
+          "line": 3802,
           "ok": false
         },
         {
@@ -46684,7 +46726,7 @@
               "default": "40"
             }
           ],
-          "line": 3670,
+          "line": 3792,
           "footprint": [
             8366.98,
             8367.62
@@ -46718,7 +46760,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3712,
+          "line": 3834,
           "footprint": [
             9402.4,
             7858.68
@@ -46748,7 +46790,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3628,
+          "line": 3750,
           "footprint": [
             9200.0,
             9200.0
@@ -46798,7 +46840,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3636,
+          "line": 3758,
           "ok": false
         },
         {
@@ -46811,7 +46853,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2735,
+          "line": 2857,
           "footprint": [
             2960.0,
             2960.0
@@ -46837,7 +46879,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3528,
+          "line": 3650,
           "footprint": [
             1416.31,
             1479.21
@@ -46871,7 +46913,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3752,
+          "line": 3874,
           "footprint": [
             100586.86,
             99878.82
@@ -46897,7 +46939,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 2751,
+          "line": 2873,
           "footprint": [
             274.0,
             196.0
@@ -46931,7 +46973,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3973,
+          "line": 4095,
           "footprint": [
             602.4,
             512.1
@@ -46969,7 +47011,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 4094,
+          "line": 4216,
           "footprint": [
             602.4,
             602.4
@@ -46999,7 +47041,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 3737,
+          "line": 3859,
           "footprint": [
             4590.0,
             4590.0
@@ -47024,7 +47066,7 @@
               "name": "seed"
             }
           ],
-          "line": 3905,
+          "line": 4027,
           "footprint": [
             52.0,
             52.0
@@ -47064,7 +47106,7 @@
               "name": "finishes"
             }
           ],
-          "line": 3955,
+          "line": 4077,
           "footprint": [
             74.8,
             74.8
@@ -47089,7 +47131,7 @@
               "name": "positions"
             }
           ],
-          "line": 3947,
+          "line": 4069,
           "footprint": [
             76.0,
             76.0
@@ -47110,7 +47152,7 @@
           "category": "sta",
           "params": "",
           "paramList": [],
-          "line": 3934,
+          "line": 4056,
           "footprint": [
             24.0,
             24.0
@@ -47136,7 +47178,7 @@
               "default": "1"
             }
           ],
-          "line": 3879,
+          "line": 4001,
           "footprint": [
             15.8,
             23.4
@@ -47182,7 +47224,7 @@
               "name": "surface"
             }
           ],
-          "line": 3833,
+          "line": 3955,
           "ok": false
         },
         {
@@ -47195,7 +47237,7 @@
               "default": "96"
             }
           ],
-          "line": 3863,
+          "line": 3985,
           "footprint": [
             97.8,
             2.4
@@ -47253,7 +47295,7 @@
               "default": "2.0"
             }
           ],
-          "line": 3803,
+          "line": 3925,
           "footprint": [
             1.1,
             1.05
@@ -47289,7 +47331,7 @@
               "default": "4"
             }
           ],
-          "line": 3850,
+          "line": 3972,
           "footprint": [
             16.0,
             1.4
@@ -47327,7 +47369,7 @@
               "default": "\"T01\""
             }
           ],
-          "line": 6442,
+          "line": 6564,
           "footprint": [
             6.08,
             6.53
@@ -47348,7 +47390,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1928,
+          "line": 2050,
           "footprint": [
             2.48,
             3.36
@@ -47369,7 +47411,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1869,
+          "line": 1991,
           "footprint": [
             8.83,
             3.22
@@ -47390,7 +47432,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 2062,
+          "line": 2184,
           "footprint": [
             8.32,
             2.42
@@ -47411,7 +47453,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 1995,
+          "line": 2117,
           "footprint": [
             6.17,
             2.23
@@ -47432,7 +47474,7 @@
           "category": "tk",
           "params": "",
           "paramList": [],
-          "line": 2094,
+          "line": 2216,
           "footprint": [
             0.52,
             1.02
@@ -47504,7 +47546,7 @@
               "default": "true"
             }
           ],
-          "line": 5077,
+          "line": 5199,
           "footprint": [
             6.48,
             4.66
@@ -47530,7 +47572,7 @@
               "default": "true"
             }
           ],
-          "line": 1856,
+          "line": 1978,
           "footprint": [
             12.1,
             4.27
@@ -47580,7 +47622,7 @@
               "default": "\"\""
             }
           ],
-          "line": 4283,
+          "line": 4405,
           "footprint": [
             15.22,
             4.34
@@ -49406,7 +49448,7 @@
           "category": "flint",
           "params": "",
           "paramList": [],
-          "line": 793,
+          "line": 885,
           "footprint": [
             36.76,
             51.76
@@ -49427,7 +49469,7 @@
           "category": "fuel",
           "params": "",
           "paramList": [],
-          "line": 431,
+          "line": 523,
           "footprint": [
             9.2,
             8.11
@@ -49448,7 +49490,7 @@
           "category": "garage",
           "params": "",
           "paramList": [],
-          "line": 777,
+          "line": 869,
           "footprint": [
             9.73,
             11.17
@@ -49477,7 +49519,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 418,
+          "line": 510,
           "footprint": [
             0.18,
             0.19
@@ -49515,7 +49557,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 38,
+          "line": 40,
           "footprint": [
             2.76,
             2.24
@@ -49534,9 +49576,14 @@
         {
           "name": "nw_garage",
           "category": "misc",
-          "params": "",
-          "paramList": [],
-          "line": 596,
+          "params": "label = \"LIFT 03\"",
+          "paramList": [
+            {
+              "name": "label",
+              "default": "\"LIFT 03\""
+            }
+          ],
+          "line": 688,
           "footprint": [
             81.8,
             50.78
@@ -49562,7 +49609,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1152,
+          "line": 1244,
           "footprint": [
             0.55,
             2.69
@@ -49592,7 +49639,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1113,
+          "line": 1205,
           "footprint": [
             10.92,
             3.32
@@ -49630,7 +49677,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 20,
+          "line": 22,
           "footprint": [
             36.3,
             36.34
@@ -49655,7 +49702,7 @@
               "name": "lane"
             }
           ],
-          "line": 1338,
+          "line": 1430,
           "footprint": [
             7.76,
             1.63
@@ -49685,7 +49732,39 @@
               "default": "\"done\""
             }
           ],
-          "line": 15,
+          "line": 17,
+          "ok": false
+        },
+        {
+          "name": "nw_trail",
+          "category": "misc",
+          "params": "path, gauge = 3.1, wheel = 0.62, age = 0.35, firm = true, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "path"
+            },
+            {
+              "name": "gauge",
+              "default": "3.1"
+            },
+            {
+              "name": "wheel",
+              "default": "0.62"
+            },
+            {
+              "name": "age",
+              "default": "0.35"
+            },
+            {
+              "name": "firm",
+              "default": "true"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 501,
           "ok": false
         },
         {
@@ -49693,7 +49772,7 @@
           "category": "misc",
           "params": "",
           "paramList": [],
-          "line": 938,
+          "line": 1030,
           "footprint": [
             54.8,
             33.67
@@ -49723,7 +49802,7 @@
               "default": "3"
             }
           ],
-          "line": 1211,
+          "line": 1303,
           "footprint": [
             9.0,
             3.0
@@ -49753,7 +49832,7 @@
               "default": "0"
             }
           ],
-          "line": 1267,
+          "line": 1359,
           "footprint": [
             52.0,
             46.36
@@ -49778,7 +49857,7 @@
               "name": "lane"
             }
           ],
-          "line": 1288,
+          "line": 1380,
           "footprint": [
             16.66,
             7.22
@@ -49808,7 +49887,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1163,
+          "line": 1255,
           "footprint": [
             1.56,
             0.57
@@ -49829,7 +49908,7 @@
           "category": "service",
           "params": "",
           "paramList": [],
-          "line": 527,
+          "line": 619,
           "footprint": [
             43.51,
             19.83
@@ -49850,7 +49929,7 @@
           "category": "shed",
           "params": "",
           "paramList": [],
-          "line": 1369,
+          "line": 1461,
           "footprint": [
             38.0,
             21.36
@@ -49867,6 +49946,34 @@
           "ok": true
         },
         {
+          "name": "nw_trail_line",
+          "category": "trail",
+          "params": "xy, gauge, wheel, age, firm, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "xy"
+            },
+            {
+              "name": "gauge"
+            },
+            {
+              "name": "wheel"
+            },
+            {
+              "name": "age"
+            },
+            {
+              "name": "firm"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 507,
+          "ok": false
+        },
+        {
           "name": "nw_winch_post",
           "category": "winch",
           "params": "winch = true",
@@ -49876,7 +49983,7 @@
               "default": "true"
             }
           ],
-          "line": 392,
+          "line": 469,
           "footprint": [
             1.55,
             1.55
@@ -49906,7 +50013,7 @@
               "default": "\"none\""
             }
           ],
-          "line": 1248,
+          "line": 1340,
           "footprint": [
             42.0,
             17.0
@@ -49919,6 +50026,1577 @@
           ],
           "triangles": 6,
           "colors": 3,
+          "warnings": 0,
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "kit_wandering_rama",
+      "file": "kit_wandering_rama.scad",
+      "prefix": "wr_",
+      "scaleClass": "mid",
+      "modules": [
+        {
+          "name": "wr_bldg_hull_buttress",
+          "category": "bldg",
+          "params": "h = 48, seed = 1",
+          "paramList": [
+            {
+              "name": "h",
+              "default": "48"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 1040,
+          "footprint": [
+            40.59,
+            22.0
+          ],
+          "height": 52.48,
+          "zMin": -8.0,
+          "center": [
+            11.3,
+            0.0
+          ],
+          "triangles": 308,
+          "colors": 11,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_bldg_izba",
+          "category": "bldg",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 669,
+          "footprint": [
+            9.73,
+            8.64
+          ],
+          "height": 5.89,
+          "zMin": 0.0,
+          "center": [
+            0.12,
+            -0.67
+          ],
+          "triangles": 1852,
+          "colors": 21,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_bldg_motor_depot",
+          "category": "bldg",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 800,
+          "footprint": [
+            23.0,
+            14.2
+          ],
+          "height": 13.91,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 440,
+          "colors": 32,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_bldg_pump_sluice",
+          "category": "bldg",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 872,
+          "footprint": [
+            14.5,
+            15.1
+          ],
+          "height": 6.3,
+          "zMin": -2.4,
+          "center": [
+            0.0,
+            -0.75
+          ],
+          "triangles": 404,
+          "colors": 13,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_bldg_solarium_relay",
+          "category": "bldg",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 912,
+          "footprint": [
+            15.2,
+            15.7
+          ],
+          "height": 15.74,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            -0.25
+          ],
+          "triangles": 756,
+          "colors": 32,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_bldg_spaceport_railhead",
+          "category": "bldg",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 972,
+          "footprint": [
+            34.0,
+            35.27
+          ],
+          "height": 15.58,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            8.62
+          ],
+          "triangles": 1324,
+          "colors": 61,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_bldg_timber_mill",
+          "category": "bldg",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 736,
+          "footprint": [
+            21.65,
+            11.5
+          ],
+          "height": 7.58,
+          "zMin": 0.0,
+          "center": [
+            1.38,
+            0.0
+          ],
+          "triangles": 916,
+          "colors": 44,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_gable_roof",
+          "category": "gable",
+          "params": "L = 8, D = 6, h = 2.0, ov = 0.45",
+          "paramList": [
+            {
+              "name": "L",
+              "default": "8"
+            },
+            {
+              "name": "D",
+              "default": "6"
+            },
+            {
+              "name": "h",
+              "default": "2.0"
+            },
+            {
+              "name": "ov",
+              "default": "0.45"
+            }
+          ],
+          "line": 206,
+          "footprint": [
+            8.9,
+            6.9
+          ],
+          "height": 2.0,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 8,
+          "colors": 1,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_ground_corduroy",
+          "category": "ground",
+          "params": "L = 14, W = 5.4, seed = 1",
+          "paramList": [
+            {
+              "name": "L",
+              "default": "14"
+            },
+            {
+              "name": "W",
+              "default": "5.4"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 344,
+          "footprint": [
+            14.0,
+            6.2
+          ],
+          "height": 0.39,
+          "zMin": -0.13,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 1052,
+          "colors": 34,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_ground_mud_mire",
+          "category": "ground",
+          "params": "L = 22, W = 7.6, seed = 1",
+          "paramList": [
+            {
+              "name": "L",
+              "default": "22"
+            },
+            {
+              "name": "W",
+              "default": "7.6"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 292,
+          "footprint": [
+            21.56,
+            6.99
+          ],
+          "height": 0.52,
+          "zMin": -0.2,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 800,
+          "colors": 11,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_ground_pdn_apron",
+          "category": "ground",
+          "params": "L = 24, D = 16, seed = 1",
+          "paramList": [
+            {
+              "name": "L",
+              "default": "24"
+            },
+            {
+              "name": "D",
+              "default": "16"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 265,
+          "footprint": [
+            24.6,
+            16.6
+          ],
+          "height": 0.2,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 3060,
+          "colors": 31,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_ground_pdn_road",
+          "category": "ground",
+          "params": "L = 18, W = 7.2, wear = 1, seed = 1",
+          "paramList": [
+            {
+              "name": "L",
+              "default": "18"
+            },
+            {
+              "name": "W",
+              "default": "7.2"
+            },
+            {
+              "name": "wear",
+              "default": "1"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 221,
+          "footprint": [
+            18.4,
+            8.3
+          ],
+          "height": 0.28,
+          "zMin": -0.08,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 1032,
+          "colors": 38,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_m_brick",
+          "category": "m",
+          "params": "c = wr_BRICK_RED(), s = 1.3",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "wr_BRICK_RED()"
+            },
+            {
+              "name": "s",
+              "default": "1.3"
+            }
+          ],
+          "line": 95,
+          "ok": false
+        },
+        {
+          "name": "wr_m_conc",
+          "category": "m",
+          "params": "c = wr_CONC_PDN(), s = 2.8",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "wr_CONC_PDN()"
+            },
+            {
+              "name": "s",
+              "default": "2.8"
+            }
+          ],
+          "line": 90,
+          "ok": false
+        },
+        {
+          "name": "wr_m_emit",
+          "category": "m",
+          "params": "c = [1.0, 0.68, 0.30], e = 10.0",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "[1.0, 0.68, 0.30]"
+            },
+            {
+              "name": "e",
+              "default": "10.0"
+            }
+          ],
+          "line": 164,
+          "ok": false
+        },
+        {
+          "name": "wr_m_glass",
+          "category": "m",
+          "params": "",
+          "paramList": [],
+          "line": 159,
+          "ok": false
+        },
+        {
+          "name": "wr_m_mud_crust",
+          "category": "m",
+          "params": "c = wr_MUD_CRUST()",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "wr_MUD_CRUST()"
+            }
+          ],
+          "line": 126,
+          "ok": false
+        },
+        {
+          "name": "wr_m_mud_wet",
+          "category": "m",
+          "params": "c = wr_MUD_DEEP()",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "wr_MUD_DEEP()"
+            }
+          ],
+          "line": 120,
+          "ok": false
+        },
+        {
+          "name": "wr_m_paint",
+          "category": "m",
+          "params": "c = wr_TRUCK_OLIVE(), r = 0.54",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "wr_TRUCK_OLIVE()"
+            },
+            {
+              "name": "r",
+              "default": "0.54"
+            }
+          ],
+          "line": 137,
+          "ok": false
+        },
+        {
+          "name": "wr_m_plaster",
+          "category": "m",
+          "params": "c = wr_PLASTER_W(), s = 3.0",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "wr_PLASTER_W()"
+            },
+            {
+              "name": "s",
+              "default": "3.0"
+            }
+          ],
+          "line": 100,
+          "ok": false
+        },
+        {
+          "name": "wr_m_puddle",
+          "category": "m",
+          "params": "c = wr_MUD_WATER()",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "wr_MUD_WATER()"
+            }
+          ],
+          "line": 132,
+          "ok": false
+        },
+        {
+          "name": "wr_m_roof_corrugated",
+          "category": "m",
+          "params": "c = wr_ROOF_SLATE(), s = 1.8",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "wr_ROOF_SLATE()"
+            },
+            {
+              "name": "s",
+              "default": "1.8"
+            }
+          ],
+          "line": 115,
+          "ok": false
+        },
+        {
+          "name": "wr_m_rubber",
+          "category": "m",
+          "params": "",
+          "paramList": [],
+          "line": 154,
+          "ok": false
+        },
+        {
+          "name": "wr_m_rust_steel",
+          "category": "m",
+          "params": "c = [0.19, 0.18, 0.17]",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "[0.19, 0.18, 0.17]"
+            }
+          ],
+          "line": 143,
+          "ok": false
+        },
+        {
+          "name": "wr_m_steel",
+          "category": "m",
+          "params": "c = wr_STEEL_HULL(), r = 0.44, m = 0.58",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "wr_STEEL_HULL()"
+            },
+            {
+              "name": "r",
+              "default": "0.44"
+            },
+            {
+              "name": "m",
+              "default": "0.58"
+            }
+          ],
+          "line": 149,
+          "ok": false
+        },
+        {
+          "name": "wr_m_stone",
+          "category": "m",
+          "params": "c = [0.27, 0.26, 0.24], s = 2.2",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "[0.27, 0.26, 0.24]"
+            },
+            {
+              "name": "s",
+              "default": "2.2"
+            }
+          ],
+          "line": 110,
+          "ok": false
+        },
+        {
+          "name": "wr_m_vault",
+          "category": "m",
+          "params": "c = wr_VAULT_RIB(), r = 0.72, m = 0.28, e = 1.15",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "wr_VAULT_RIB()"
+            },
+            {
+              "name": "r",
+              "default": "0.72"
+            },
+            {
+              "name": "m",
+              "default": "0.28"
+            },
+            {
+              "name": "e",
+              "default": "1.15"
+            }
+          ],
+          "line": 171,
+          "ok": false
+        },
+        {
+          "name": "wr_m_vault_land",
+          "category": "m",
+          "params": "c = wr_SKY_FIELD1(), e = 1.22",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "wr_SKY_FIELD1()"
+            },
+            {
+              "name": "e",
+              "default": "1.22"
+            }
+          ],
+          "line": 176,
+          "ok": false
+        },
+        {
+          "name": "wr_m_wood",
+          "category": "m",
+          "params": "c = wr_LOG_AGED(), s = 1.5",
+          "paramList": [
+            {
+              "name": "c",
+              "default": "wr_LOG_AGED()"
+            },
+            {
+              "name": "s",
+              "default": "1.5"
+            }
+          ],
+          "line": 105,
+          "ok": false
+        },
+        {
+          "name": "wr_mega_rama_endcap",
+          "category": "mega",
+          "params": "R = 1250, north = true, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "R",
+              "default": "1250"
+            },
+            {
+              "name": "north",
+              "default": "true"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1568,
+          "footprint": [
+            2518.0,
+            461.0
+          ],
+          "height": 1259.0,
+          "zMin": -1259.0,
+          "center": [
+            0.0,
+            211.5
+          ],
+          "triangles": 4484,
+          "colors": 130,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_mega_sky_cloud",
+          "category": "mega",
+          "params": "w = 180, seed = 1, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "w",
+              "default": "180"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1683,
+          "footprint": [
+            202.11,
+            95.73
+          ],
+          "height": 29.04,
+          "zMin": -22.24,
+          "center": [
+            2.43,
+            2.63
+          ],
+          "triangles": 350,
+          "colors": 1,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_mega_sky_landstrip",
+          "category": "mega",
+          "params": "R = 1255, L = 3100, side = 1, seed = 1, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "R",
+              "default": "1255"
+            },
+            {
+              "name": "L",
+              "default": "3100"
+            },
+            {
+              "name": "side",
+              "default": "1"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1498,
+          "footprint": [
+            962.49,
+            3100.0
+          ],
+          "height": 1234.58,
+          "zMin": 38.29,
+          "center": [
+            792.98,
+            0.0
+          ],
+          "triangles": 1720,
+          "colors": 87,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_mega_sky_shell",
+          "category": "mega",
+          "params": "R = 1310, L = 3600, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "R",
+              "default": "1310"
+            },
+            {
+              "name": "L",
+              "default": "3600"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1703,
+          "footprint": [
+            2634.0,
+            3600.0
+          ],
+          "height": 1317.0,
+          "zMin": -1141.49,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 600,
+          "colors": 30,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_mega_solarium_strip",
+          "category": "mega",
+          "params": "R = 1235, L = 3200, ang = 180, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "R",
+              "default": "1235"
+            },
+            {
+              "name": "L",
+              "default": "3200"
+            },
+            {
+              "name": "ang",
+              "default": "180"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1478,
+          "footprint": [
+            117.6,
+            3200.0
+          ],
+          "height": 1252.0,
+          "zMin": 1209.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 52,
+          "colors": 3,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_mega_valley_apron",
+          "category": "mega",
+          "params": "R = 1250, L = 1040, seed = 1, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "R",
+              "default": "1250"
+            },
+            {
+              "name": "L",
+              "default": "1040"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1731,
+          "footprint": [
+            1349.52,
+            1048.0
+          ],
+          "height": -1065.24,
+          "zMin": -1267.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 800,
+          "colors": 40,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_mega_vault_rib",
+          "category": "mega",
+          "params": "R = 1250, W = 34, collision = \"none\"",
+          "paramList": [
+            {
+              "name": "R",
+              "default": "1250"
+            },
+            {
+              "name": "W",
+              "default": "34"
+            },
+            {
+              "name": "collision",
+              "default": "\"none\""
+            }
+          ],
+          "line": 1441,
+          "footprint": [
+            2566.0,
+            34.0
+          ],
+          "height": 1283.0,
+          "zMin": -1220.45,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 1632,
+          "colors": 88,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_beam",
+          "category": "misc",
+          "params": "a, b, r = 0.09, fn = 6",
+          "paramList": [
+            {
+              "name": "a"
+            },
+            {
+              "name": "b"
+            },
+            {
+              "name": "r",
+              "default": "0.09"
+            },
+            {
+              "name": "fn",
+              "default": "6"
+            }
+          ],
+          "line": 194,
+          "ok": false
+        },
+        {
+          "name": "wr_boxc",
+          "category": "misc",
+          "params": "s",
+          "paramList": [
+            {
+              "name": "s"
+            }
+          ],
+          "line": 183,
+          "footprint": [
+            1.0,
+            1.0
+          ],
+          "height": 0.5,
+          "zMin": -0.5,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 12,
+          "colors": 1,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_slab",
+          "category": "misc",
+          "params": "L = 4, D = 4, t = 0.2",
+          "paramList": [
+            {
+              "name": "L",
+              "default": "4"
+            },
+            {
+              "name": "D",
+              "default": "4"
+            },
+            {
+              "name": "t",
+              "default": "0.2"
+            }
+          ],
+          "line": 188,
+          "footprint": [
+            4.0,
+            4.0
+          ],
+          "height": 0.2,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 12,
+          "colors": 1,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_nature_birch",
+          "category": "nature",
+          "params": "h = 11.5, autumn = 1, seed = 1",
+          "paramList": [
+            {
+              "name": "h",
+              "default": "11.5"
+            },
+            {
+              "name": "autumn",
+              "default": "1"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 506,
+          "footprint": [
+            6.23,
+            6.25
+          ],
+          "height": 11.68,
+          "zMin": -0.1,
+          "center": [
+            0.46,
+            0.63
+          ],
+          "triangles": 766,
+          "colors": 20,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_nature_birch_clump",
+          "category": "nature",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 537,
+          "footprint": [
+            6.84,
+            7.19
+          ],
+          "height": 12.38,
+          "zMin": -0.14,
+          "center": [
+            -0.71,
+            0.11
+          ],
+          "triangles": 2298,
+          "colors": 60,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_nature_boulder",
+          "category": "nature",
+          "params": "s = 1.6, seed = 1",
+          "paramList": [
+            {
+              "name": "s",
+              "default": "1.6"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 646,
+          "footprint": [
+            3.45,
+            2.64
+          ],
+          "height": 1.74,
+          "zMin": -0.3,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 104,
+          "colors": 2,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_nature_reeds",
+          "category": "nature",
+          "params": "r = 2.0, seed = 1",
+          "paramList": [
+            {
+              "name": "r",
+              "default": "2.0"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 588,
+          "footprint": [
+            3.93,
+            3.84
+          ],
+          "height": 2.25,
+          "zMin": -0.06,
+          "center": [
+            -0.04,
+            0.15
+          ],
+          "triangles": 432,
+          "colors": 24,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_nature_scots_pine",
+          "category": "nature",
+          "params": "h = 15.0, seed = 1",
+          "paramList": [
+            {
+              "name": "h",
+              "default": "15.0"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 548,
+          "footprint": [
+            7.82,
+            8.33
+          ],
+          "height": 14.9,
+          "zMin": -0.1,
+          "center": [
+            0.25,
+            0.85
+          ],
+          "triangles": 598,
+          "colors": 18,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_nature_spruce",
+          "category": "nature",
+          "params": "h = 13.5, seed = 1",
+          "paramList": [
+            {
+              "name": "h",
+              "default": "13.5"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 570,
+          "footprint": [
+            5.87,
+            5.88
+          ],
+          "height": 14.74,
+          "zMin": -0.1,
+          "center": [
+            -0.06,
+            0.04
+          ],
+          "triangles": 930,
+          "colors": 8,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_nature_stump_log",
+          "category": "nature",
+          "params": "kind = 0, seed = 1",
+          "paramList": [
+            {
+              "name": "kind",
+              "default": "0"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 615,
+          "footprint": [
+            1.34,
+            1.45
+          ],
+          "height": 0.84,
+          "zMin": -0.16,
+          "center": [
+            0.08,
+            -0.01
+          ],
+          "triangles": 216,
+          "colors": 7,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_nature_willow_shrub",
+          "category": "nature",
+          "params": "r = 2.2, seed = 1",
+          "paramList": [
+            {
+              "name": "r",
+              "default": "2.2"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 579,
+          "footprint": [
+            5.56,
+            5.51
+          ],
+          "height": 2.41,
+          "zMin": -0.21,
+          "center": [
+            -0.05,
+            0.04
+          ],
+          "triangles": 288,
+          "colors": 6,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_part_mud_wheel",
+          "category": "part",
+          "params": "r = 0.78, w = 0.56, muddy = true",
+          "paramList": [
+            {
+              "name": "r",
+              "default": "0.78"
+            },
+            {
+              "name": "w",
+              "default": "0.56"
+            },
+            {
+              "name": "muddy",
+              "default": "true"
+            }
+          ],
+          "line": 1242,
+          "footprint": [
+            1.61,
+            0.6
+          ],
+          "height": 0.84,
+          "zMin": -0.84,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 264,
+          "colors": 13,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_prop_barricade",
+          "category": "prop",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 1218,
+          "footprint": [
+            3.2,
+            0.64
+          ],
+          "height": 1.19,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 176,
+          "colors": 7,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_prop_bridge_concrete",
+          "category": "prop",
+          "params": "L = 36, W = 8.4, broken = false, seed = 1",
+          "paramList": [
+            {
+              "name": "L",
+              "default": "36"
+            },
+            {
+              "name": "W",
+              "default": "8.4"
+            },
+            {
+              "name": "broken",
+              "default": "false"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 381,
+          "footprint": [
+            36.8,
+            10.04
+          ],
+          "height": 1.36,
+          "zMin": -6.3,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 540,
+          "colors": 45,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_prop_bridge_timber",
+          "category": "prop",
+          "params": "L = 26, W = 5.4, seed = 1",
+          "paramList": [
+            {
+              "name": "L",
+              "default": "26"
+            },
+            {
+              "name": "W",
+              "default": "5.4"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 461,
+          "footprint": [
+            26.8,
+            5.8
+          ],
+          "height": 0.44,
+          "zMin": -4.5,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 1964,
+          "colors": 73,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_prop_fence_wood",
+          "category": "prop",
+          "params": "L = 8.0, seed = 1",
+          "paramList": [
+            {
+              "name": "L",
+              "default": "8.0"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 1197,
+          "footprint": [
+            8.0,
+            0.11
+          ],
+          "height": 1.38,
+          "zMin": -0.0,
+          "center": [
+            0.0,
+            0.03
+          ],
+          "triangles": 276,
+          "colors": 23,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_prop_fuel_cistern",
+          "category": "prop",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 1170,
+          "footprint": [
+            6.4,
+            3.4
+          ],
+          "height": 2.86,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 412,
+          "colors": 7,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_prop_log_stack",
+          "category": "prop",
+          "params": "L = 6.4, seed = 1",
+          "paramList": [
+            {
+              "name": "L",
+              "default": "6.4"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 1146,
+          "footprint": [
+            6.5,
+            2.67
+          ],
+          "height": 1.55,
+          "zMin": -0.1,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 384,
+          "colors": 10,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_prop_power_pole",
+          "category": "prop",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 1085,
+          "footprint": [
+            1.41,
+            2.35
+          ],
+          "height": 8.8,
+          "zMin": -0.32,
+          "center": [
+            -0.55,
+            0.24
+          ],
+          "triangles": 176,
+          "colors": 5,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_prop_road_sign",
+          "category": "prop",
+          "params": "kind = 0, seed = 1",
+          "paramList": [
+            {
+              "name": "kind",
+              "default": "0"
+            },
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 1110,
+          "footprint": [
+            3.6,
+            1.4
+          ],
+          "height": 4.05,
+          "zMin": 0.0,
+          "center": [
+            0.0,
+            0.0
+          ],
+          "triangles": 1148,
+          "colors": 4,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_veh_storm_8x8",
+          "category": "veh",
+          "params": "cargo = \"logs\", muddy = true",
+          "paramList": [
+            {
+              "name": "cargo",
+              "default": "\"logs\""
+            },
+            {
+              "name": "muddy",
+              "default": "true"
+            }
+          ],
+          "line": 1262,
+          "footprint": [
+            10.22,
+            3.24
+          ],
+          "height": 3.6,
+          "zMin": -0.06,
+          "center": [
+            -0.12,
+            0.0
+          ],
+          "triangles": 3056,
+          "colors": 134,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_veh_tractor_skidder",
+          "category": "veh",
+          "params": "seed = 1",
+          "paramList": [
+            {
+              "name": "seed",
+              "default": "1"
+            }
+          ],
+          "line": 1400,
+          "footprint": [
+            4.52,
+            2.65
+          ],
+          "height": 2.3,
+          "zMin": 0.0,
+          "center": [
+            0.33,
+            0.0
+          ],
+          "triangles": 728,
+          "colors": 10,
+          "warnings": 0,
+          "ok": true
+        },
+        {
+          "name": "wr_veh_ural_tanker",
+          "category": "veh",
+          "params": "tilted = false",
+          "paramList": [
+            {
+              "name": "tilted",
+              "default": "false"
+            }
+          ],
+          "line": 1361,
+          "footprint": [
+            7.2,
+            2.61
+          ],
+          "height": 2.68,
+          "zMin": -0.05,
+          "center": [
+            -0.2,
+            0.0
+          ],
+          "triangles": 2024,
+          "colors": 86,
           "warnings": 0,
           "ok": true
         }

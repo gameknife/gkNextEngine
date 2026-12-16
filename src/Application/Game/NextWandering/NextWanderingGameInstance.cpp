@@ -433,6 +433,20 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
         cvars.RegisterString("nw.testTrack", "", &testTrack_, NextCVar::ECVarFlags::None,
                              "Track an active contract by id, as the map console would",
                              [this]() { if (sceneReady_) TrackContractFromMap(testTrack_); });
+        cvars.RegisterString("nw.testComplete", "", &testComplete_, NextCVar::ECVarFlags::None,
+                             "Finish an active contract at once, as if every task were delivered (tests skip to a later chapter)",
+                             [this]()
+                             {
+                                 if (!sceneReady_ || testComplete_.empty()) return;
+                                 NextWandering::FHaulBook& book = haul_.Book();
+                                 const int previous = book.Tracked();
+                                 const bool wasComplete = book.ShiftComplete();
+                                 const NextWandering::FHaulResult res = book.CompleteForTest(testComplete_);
+                                 PushToast(res.Message);
+                                 if (!res.Ok) return;
+                                 if (workLive_) saveDirty_ = true;
+                                 AnnounceHaul(res, ActiveTruck(), previous, wasComplete);
+                             });
     }
     // Validation runs start from defaults; the film would hold every new-shift script for a minute.
     cvars.RegisterBool("nw.prologue", !GetEngine().GetOptions().AgentValidation, &prologueEnabled_, NextCVar::ECVarFlags::None,

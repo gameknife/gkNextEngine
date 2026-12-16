@@ -99,6 +99,7 @@ private:
     } driveProbe_;
     bool testSaveError_ = false;
     std::string testTrack_;
+    std::string testComplete_;
     bool rescueFromMenu_ = false;
     glm::vec3 breakPosition_{};
     float breakFuel_ = 0;

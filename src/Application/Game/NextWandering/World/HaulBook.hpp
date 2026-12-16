@@ -265,6 +265,9 @@ namespace NextWandering
         int CargoSlots(int truck, const FCargoTypeDef& cargo) const;
         bool Fits(int truck, const FCargoTypeDef& cargo) const;
         FHaulResult ReturnAt(int truck, const std::string& siteId);
+        // Tests only (nw.testComplete): finish an active contract at once, its cargo moved from the
+        // depot straight to the drop site, as if every task were delivered.
+        FHaulResult CompleteForTest(std::string_view id);
         // The main garage: fleet bays, workshop (K) and the default station.
         const std::string& GarageSite() const { return garageSite_; }
         // Every site a rescue can bring a truck or the suit back to, main garage first.

@@ -1205,6 +1205,48 @@ namespace NextWandering
         return res;
     }
 
+    FHaulResult FHaulBook::CompleteForTest(std::string_view id)
+    {
+        FHaulResult res{};
+        const int c = FindContract(id);
+        if (State(c) != EContractState::Active)
+        {
+            res.Message = fmt::format("合同 {} 不在进行中", id);
+            return res;
+        }
+        const FContractDef& def = contracts_[static_cast<size_t>(c)];
+        FContractProgress& p = progress_[static_cast<size_t>(c)];
+        for (size_t t = 0; t < def.Tasks.size(); ++t)
+        {
+            const FTaskDef& task = def.Tasks[t];
+            int missing = task.Count - p.Delivered[t];
+            for (FCargoInstance& inst : instances_)
+            {
+                if (missing <= 0) break;
+                if (inst.Where != ECargoLocation::Depot || inst.Type != task.Cargo || inst.Home != task.From) continue;
+                inst.Where = ECargoLocation::Delivered;
+                inst.Site = task.To;
+                for (size_t s = 0; s < sites_.size(); ++s)
+                {
+                    if (sites_[s].Id == task.To) inst.DropIndex = siteDrops_[s]++;
+                }
+                --missing;
+            }
+            p.Delivered[t] = task.Count;
+        }
+        RefreshStates(&res.Completed);
+        if (State(tracked_) != EContractState::Active)
+        {
+            if (resumeTracked_ >= 0) FinishDetour();
+            else RecommendNext();
+        }
+        ++revision_;
+        res.Ok = true;
+        res.Action = EHaulAction::Unload;
+        res.Message = fmt::format("[test] 完成合同 {}", def.Title);
+        return res;
+    }
+
     FHaulResult FHaulBook::ReturnAt(int truck, const std::string& siteId)
     {
         auto result = TryReturn(truck, siteId, false);

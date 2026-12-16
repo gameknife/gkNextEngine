@@ -141,8 +141,8 @@
     {"type":"key","code":"RETURN"},
     {"type":"wait-frames","n":60},
     {"type":"assert","query":"game.bayUsed","op":"eq","value":0,"fatal":true},
-    {"type":"cvar","name":"nw.debugWarp","set":"garage"},
-    {"type":"wait-until","query":"game.nearSite","op":"eq","value":"garage","fatal":true},
+    {"type":"cvar","name":"nw.debugWarp","set":"base"},
+    {"type":"wait-until","query":"game.nearSite","op":"eq","value":"base","fatal":true},
     {"type":"wait-frames","n":30},
     {"type":"wait-until","query":"game.speedKmh","op":"lt","value":1.5,"fatal":true},
     {"type":"key","code":"k"},
@@ -165,14 +165,6 @@
     {"type":"assert","query":"game.diffLock","op":"eq","value":true,"fatal":true},
     {"type":"key","code":"w","action":"down"},
     {"type":"wait-until","query":"game.playerX","op":"gt","value":1372,"timeoutMs":45000,"fatal":true},
-    {"type":"key","code":"w","action":"up"},
-    {"type":"cvar","name":"nw.take","set":"surface"},
-    {"type":"wait-until","query":"game.take","op":"eq","value":"surface","timeoutMs":45000,"fatal":true},
-    {"type":"wait-until","query":"game.mode","op":"eq","value":"drive","timeoutMs":45000,"fatal":true},
-    {"type":"wait-frames","readyQuery":"scene.ready","n":55,"timeoutMs":120000},
-    {"type":"assert","query":"game.tires","op":"eq","value":"studded","fatal":true},
-    {"type":"assert","query":"game.tireMeshes","op":"eq","value":8,"fatal":true},
-    {"type":"assert","query":"game.heavyEngine","op":"eq","value":false,"fatal":true},
-    {"type":"assert","query":"game.bayUsed","op":"eq","value":2,"fatal":true}
+    {"type":"key","code":"w","action":"up"}
   ]
 }

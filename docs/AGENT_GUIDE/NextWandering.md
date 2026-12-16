@@ -32,9 +32,9 @@ python tools/nextwandering/ui_glyphs.py
 `game.requiredDone`、`game.shiftComplete` 独立于全区进度。正式班次自动保存。数字 1、2 和显式指定场景的演示独立运行，不读写班次进度。
 北区关键路线在 `World/HaulWorld.cpp` 的 `GuideRoad` 里，按 `n017_map.py` 和 `n017_layout.scad` 的东、北坐标选取弯道和具名路口。改路后同步核对这些点。驾驶时只显示前方约 175 m 内的一个地标，偏离建议线超过 65 m 时保留自由驾驶和终点指引。`game.routeHint` 返回左上角实时提示，合同站点仍查 `game.nextStop`。
 
-**开发控制台**　按 Esc 下方的反引号键（无需 Shift）打开，输入命令后按 Enter 执行并自动关闭，Esc 取消。驾驶时可用 `nw.debugWarp relay3` 传送到中继台，停稳后按 T 交付。传送只改变位置，不会补齐货物或完成合同。控制台打开期间隐藏前景 HUD。回归脚本 `nextwandering-dev-console` 通过按键和文本输入验证首页、驾驶与交货，`game.consoleOpen` 用于查询开关状态。
+**开发控制台**　按 Esc 下方的反引号键（无需 Shift）打开，输入命令后按 Enter 执行并自动关闭，Esc 取消。驾驶时可用 `nw.debugWarp relay3` 传送到中继台，停稳后按 T 交付。传送只改变位置，不会补齐货物或完成合同。控制台打开期间隐藏前景 HUD。回归已合并进 `nextwandering-console`，`game.consoleOpen` 用于查询开关状态。
 
-**交班回看**　主线完成后停车或步行按 Enter。再次按 Enter 播放 10 秒，Space 跳过，结果卡上按 Esc 返回。全图按 N 选择区域后也可按 Enter。机位取自 `bridge_w` 和 `ridge_obs`，改站点或桥长后检查桥面中心偏移和塔顶留白。`ShiftFeedback.cpp` 负责冻结和恢复物理及相机，`Shot/ShiftReview.hpp` 只计算镜头。用 `nextwandering-review` 验证，查询 `game.review`（ground / report / flight）、`game.reviewTime` 和 `game.hopperVisible`。
+**交班回看**　主线完成后停车或步行按 Enter。再次按 Enter 播放 10 秒，Space 跳过，结果卡上按 Esc 返回。全图按 N 选择区域后也可按 Enter。机位取自 `bridge_w` 和 `ridge_obs`，改站点或桥长后检查桥面中心偏移和塔顶留白。`ShiftFeedback.cpp` 负责冻结和恢复物理及相机，`Shot/ShiftReview.hpp` 只计算镜头。回归已合并进 `nextwandering-fleet` 末尾，查询 `game.review`（ground / report / flight）、`game.reviewTime` 和 `game.hopperVisible`。
 
 **北区故事**　北区合同串成一条故事线，文本全部在 `contracts.json`（合同的 `chapter` / `story` / `radio`、货物的 `desc`、`story` 开场与交班台词、`expedition` 远征班次内容），改剧情不用改代码。第一次追踪合同时自动展开委托卡（`L` 开关）并播开场电台，完成时播收尾电台。新开远征班次先播约一分钟的开场片，`Space` 按两次跳过，`nw.prologue` 控制（验证运行默认关）。旧城七号口、钟楼西门、西脊气闸门是步行门口：车停附近，下车按 `T` 从车上抱起手提件，走进门口的圈再按 `T` 放下。代码在 `NextWanderingStory.cpp` 和 `UI/StoryHud.cpp`，用 `nextwandering-story` 验证，见[故事线设计](../projects/nextwandering/nextwandering-north-story.md)。
 
@@ -46,7 +46,7 @@ python tools/nextwandering/ui_glyphs.py
 
 **氛围与配乐**　驾驶和步行时，6 条环境床（开阔风、强风、高处呼啸、工业站、冰面、车库）和 6 组点缀音按地形高度、离站点远近、脚下冰面混合。配乐大部分时间安静：开班先留 25–45 秒风声，平静曲之间静 80–170 秒，车被困时让位。完成合同、北区故事节点、班次结束和开场片各有短乐句或情绪曲，对白播放时配乐压低。规则全部在 `soundscape.json`，代码在 `World/Soundscape.hpp`（导演，可单测）和 `ShiftSoundscape.cpp`（上下文与驱动量）。试听配乐与环境声来自本机 SnowRunner 导出，用 `python tools/nextwandering/soundscape.py import --source <导出目录>` 导入运行根目录的 `local/nextwandering/soundscape/`，不纳入版本管理或发行清单；没有试听文件时只有两条原创风声（`soundscape.py synth`），NextWanderingNorth 也只用原创声音。用 `nextwandering-soundscape` 验证。见[氛围声与配乐](../projects/nextwandering/nextwandering-soundscape.md)。
 
-数字 1、2 和显式场景参数仍进入原演示。验收见 `nextwandering-shift-north` 和 `nextwandering-cargo-origin`。
+数字 1、2 和显式场景参数仍进入原演示。正式班次验收见 `nextwandering-fleet`，货源防串单由 `Test_NextWandering.cpp` 单测覆盖。
 详见[独立游戏设计](../projects/nextwandering/nextwandering-indie-design.md)。
 
 ## 后斗换装与分批交付
@@ -56,7 +56,7 @@ python tools/nextwandering/ui_glyphs.py
 - 带框斗可装整斗散料。平板只装实物，当前用载荷系数减少 0.10 模拟减重，影响阻力和油耗。相同冲击下易损货损伤乘 1.25。单段梁的货重仍为原整车参考载荷的一半。
 - 西桥每段钢梁占两格。首交后合同显示 1/2，断桥保持，按北向路线回仓。若第二段已在别车上，用 M 接管。第二段交完再通车。旧档整斗散料直接换算，超过两格的实物保留在旧斗里，交完或退空后回到两格。
 - 本地验收可在启动进程时设置环境变量 `NW_TRIAL=1`，使用独立的 `trial` 存档目录。正常启动继续读取 `work`。测试脚本仍走隔离路径。北区可用 `nw.debugWarp` 依次前往 `relay3`、`warehouse`、`bridge_w`、`warehouse`、`bridge_w`、`garage`，每站停稳操作。
-- [改装脚本](../../assets/agentscripts/nextwandering-bed-swap.agentscript.json)检查带货拒绝、取消、围板显隐和散料限制。[两趟修桥](../../assets/agentscripts/nextwandering-bridge-two-trips.agentscript.json)检查首交返仓和最终通桥。可查询 `game.flatbed`、`game.frameVisible`、`game.workshop`、`game.bayCapacity`。
+- 后斗换装与围板显隐由 [三维车库脚本](../../assets/agentscripts/nextwandering-garage.agentscript.json) 和单测 `Test_NextWandering.cpp` 覆盖，两趟修桥由 [北区远征车队](../../assets/agentscripts/nextwandering-fleet.agentscript.json) 覆盖。可查询 `game.flatbed`、`game.frameVisible`、`game.workshop`、`game.bayCapacity`。
 
 ## 引擎与轮胎
 
@@ -107,7 +107,7 @@ python tools/nextwandering/ui_glyphs.py
 - 雪坡先用 **1** 低挡，检查 AWD 灯，未亮再按 **Q**，按 **X** 锁差速。高挡起步、关闭全驱、带载原地空转会挖深松软地面。仪表显示当前轮下最深的车辙百分比。浅陷时及时收油、低挡绕行或倒出。切换车辆不会填平坑，换区或重新读档后地面重置。
 - 翻覆或陷深达到 72% 且车速低于 4 km/h 时，可用 **M** 调另一辆已入队的车。与受困车相距 **10–26 米** 停稳，按 **P** 接索，系统自动切回受困车，支援车留在原地作锚点。深车辙建议在车头或车尾方向拉开约 23 米，给受困车留出驶离旧辙的距离。按住 **F** 绞收，**G** 脱钩。翻正或距离过近自动脱索。车队有可用援车时重度受困不能靠 R 免费移位。没有援车时仍可 R 自救，**B** 保留回库选项。
 - 快速体验可在独立档控制台输入 `nw.debugWarp @222,-403,0`。满载公路胎重卡关全驱，按 3 挂高挡后按住 W。对照组请在新鲜地面用 1、全驱和差速锁。西脊泥滩用 `nw.debugWarp @-465,155,0`。翻覆演练用 `nw.debugWarp @222,-403,0,96`，最后一项是初始横滚角。换车后用 `nw.debugWarp @222,-422,-90` 布置援车。
-- `nextwandering-crawl`、`nextwandering-ruts`、`nextwandering-rescue` 分别覆盖低挡通行和泥地识别、高挡陷车和拖出、倒扣后的双车扶正。调试传送只用于布置现场，车辙、翻滚与救援都走实际物理更新。
+- `nextwandering-recovery` 统一覆盖高挡陷车和拖出、低挡通行与泥地识别、倒扣后的双车扶正。调试传送只用于布置现场，车辙、翻滚与救援都走实际物理更新。
 
 ### NW-10E 重载试驾
 
@@ -115,11 +115,11 @@ PowerShell 可用 `$env:NW_TRIAL='load'` 选择 `load-trial`，未准备存档�
 
 回归脚本均放在 `assets/agentscripts/`。逐个运行 `gnb.bat validate --script assets/agentscripts/nextwandering-load-drive.agentscript.json` 等，先等前一次退出。
 
-- `nextwandering-load-drive` 用同一 CN171、原厂引擎、公路胎，在同一路段先满载再空载。查 `runner.log` 的 `[NW drive]` 比较前 20 米、油耗及约 33 km/h 起刹到低于 1 km/h 的位移。制动触发位置随加速变化，日志地表取停止时主导轮面。脚本还检查吊装、扶正和西桥两趟交付。
-- `nextwandering-load-reverse` 测 S05 两梁一盘、倒车限速、R 后的铰接和货物。`nextwandering-semi-relay` 测原仓位倒回、换车接挂、部分交付及 B 退货。`nextwandering-semi-couple` 测 S04 支腿与 6.5 吨钢梁。`nextwandering-truck-setup` 和 `nextwandering-wheel-tracks` 测轮胎、地表与积雪。
+- `nextwandering-load-drive` 用同一 CN171、原厂引擎、公路胎，在同一路段先满载再空载。查 `runner.log` 的 `[NW drive]` 比较前 20 米、油耗及约 33 km/h 起刹到低于 1 km/h 的位移。制动触发位置随加速变化，日志地表取停止时主导轮面。脚本还检查吊装与 R 扶正保货。
+- `nextwandering-semi-relay` 统一覆盖 S05 两梁一盘、原仓位倒回、换车接挂、倒车限速与 R 扶正、部分交付、B 退货及 S04 倒车接挂与支腿收放。`nextwandering-truck-setup` 和 `nextwandering-wheel-tracks` 测轮胎、地表与积雪。
 - 站间传送只布置测试现场。转弯手感、窄位修正、真实翻覆和倒车镜性能仍需人工检查。
 
-验证用 [北区车库](../../assets/agentscripts/nextwandering-garage.agentscript.json) 和 [南区车库](../../assets/agentscripts/nextwandering-garage-south.agentscript.json)。运行 `python tools/nextwandering/verify_save.py --garage` 检查跨进程收藏和调用。存档的 `vehicles[车辆 ID].preset` 可缺省，旧档首次进入没有收藏。
+验证用 [北区车库](../../assets/agentscripts/nextwandering-garage.agentscript.json) 和 [S-1 章节脚本](../../assets/agentscripts/nextwandering-s1-chapters.agentscript.json)（开头含南区车库验证）。运行 `python tools/nextwandering/verify_save.py --garage` 检查跨进程收藏和调用。存档的 `vehicles[车辆 ID].preset` 可缺省，旧档首次进入没有收藏。
 
 ## 半挂运输
 
@@ -127,7 +127,7 @@ PowerShell 可用 `$env:NW_TRIAL='load'` 选择 `load-trial`，未准备存档�
 2. 北区综合仓库、南区物资总库各有 **S04** 和 **S05**。按 **M** 看挂车位置、载货和牵引车。靠近目标挂车，按 **I** 切俯视，**4 → W** 倒车，空格停稳。主销水平距离 ≤1.5 米、偏角 ≤18°、高度差 ≤0.65 米时按 **Y** 接挂。再按 **2** 回自动挡，**I** 退出俯视。按 **T** 每次装一件，到站一次卸下本站所需货物。
 3. 在平地拉直停稳，**Y** 摘挂。货物留在原挂车，开走车头后，用 **M → 2** 接管另一台装好牵引座的车来接。**R** 轻度扶正保货，重度受困时优先派车支援。**B** 整组救援会退回实物并将挂车送回仓库。只救车头请先摘挂。**Esc → 5 → 6 / 7 → Enter** 单独召回已摘下的短挂或长挂，实物退库。已交进度保留。
 4. 独立试玩可先在 PowerShell 设置 `$env:NW_TRIAL='semi'` 再启动游戏，使用 `semi-trial` 目录。新北区班次在控制台输入 `nw.debugWarp relay3`，停稳按 T 交完首班，再用 `nw.debugWarp garage` 改装。`nw.debugWarp S04` 或 `nw.debugWarp S05` 只把未挂接车头放到主销前，需要自行倒车接挂。要快速验货可用 `nw.debugWarp @-300,54,-90` 到西桥。先装两段梁，再给长挂装电缆，西桥交完应剩一格。
-5. [四格接挂](../../assets/agentscripts/nextwandering-semi-couple.agentscript.json)、[混装接力](../../assets/agentscripts/nextwandering-semi-relay.agentscript.json)、[南区分站](../../assets/agentscripts/nextwandering-semi-south.agentscript.json)均用 `gnb validate --script`。跨进程复测用 `python tools/nextwandering/verify_save.py --trailers`，原有直车回归仍用无参数版本。
+5. [北区半挂综合](../../assets/agentscripts/nextwandering-semi-relay.agentscript.json)与[南区分站](../../assets/agentscripts/nextwandering-semi-south.agentscript.json)均用 `gnb validate --script`。跨进程复测用 `python tools/nextwandering/verify_save.py --trailers`，原有直车回归仍用无参数版本。
 
 ## 南区两翼接力
 
@@ -144,14 +144,14 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 
 四单完成即可交班，支线独立计数。复电后可先做第二环。东翼追踪第二环且下一站是总库时，优先在调度站停车区、总库和吊装台找空车。油量至少 20%，按距总库最近选择。按 M 可查看推荐站点、车号、燃油、装载，Enter 接管。没有合适车辆就自行返程。若所需实货都在别车上，先定位载货车。车辆停在作业圈外不会被当成站内车辆，调度站另含 46 米停车区。
 
-[合同配置](../../assets/configs/nextwandering/contracts_antarctic.json)记录八单和四份关键合同的推荐顺序。[双车脚本](../../assets/agentscripts/nextwandering-shift-south.agentscript.json)检查直达、装卸、接管与回放。[单车脚本](../../assets/agentscripts/nextwandering-south-solo.agentscript.json)先交热融站支线，再做第二环后出渣。脚本以调试传送衔接站点。双车脚本在出渣坡道上用低挡和差速锁满载行驶 160 米，检查能否越过矿道交叉口并保持整斗载货。两条矿车线在坡道前折返，跨翼环道仍有车流。全程驾驶手感和实际往返耗时需人工验收。
+[合同配置](../../assets/configs/nextwandering/contracts_antarctic.json)记录八单和四份关键合同的推荐顺序。[双车脚本](../../assets/agentscripts/nextwandering-shift-south.agentscript.json)检查直达、装卸、接管与回放（单车支线与反序逻辑由 `Test_NextWandering.cpp` 单测覆盖）。脚本以调试传送衔接站点。双车脚本在出渣坡道上用低挡和差速锁满载行驶 160 米，检查能否越过矿道交叉口并保持整斗载货。两条矿车线在坡道前折返，跨翼环道仍有车流。全程驾驶手感和实际往返耗时需人工验收。
 
 ## 暂停与救援
 
 - 从首页按 Enter 进入的班次和独立北风线样板都使用地面暂停菜单。地面按 Esc 或游戏失焦时暂停。全图或调度台打开时，Esc 先收图。交班回看沿用原先的跳过与返回。首页数字键进入的演示保留原有 Esc 操作说明和 B 快速救援。
 - 暂停后可鼠标点击或按键选择。Enter / Esc 继续，2 看操作，3 切换本次运行的驾驶音效、飘雪和界面，设置页再按 4 回到游戏并打开画质面板，5、6 开关背景音乐和环境音效。可存档班次按 4 选工区，F6 保存并继续。驾驶时按 5 查看救援说明。6 进入退出确认，Enter 退出，原版可按 1 返回首页。退出前提示续玩停车点，无法保存时保留现场，可重试或二次确认停止写档。操作系统强制终止进程不会经过这个确认页。
 - 行车中有货按 B 先确认，Enter 退货回库，Esc 取消。空车直接救援。R 轻度扶正保留货物，深陷和翻覆按 P 发起车队救援。关卡加载失败后可按 Enter 重试，Esc 返回原版首页或退出单趟样板。
-- [ShiftPause.cpp](../../src/Application/Game/NextWandering/ShiftPause.cpp) 在进入和离开时清理输入，只恢复自己暂停的物理。暂停期间跳过游戏更新、驾驶循环音效和鼠标镜头。验证命令为 `.\gnb.bat validate --script assets/agentscripts/nextwandering-pause.agentscript.json`。脚本用坡上挂绞盘 30 秒检查物理步数、车位、油量、货舱和恢复输入。仅自动验证注册 `nw.testFocusLost` 和 `nw.testSaveError`，用于模拟失焦和写盘失败。人工仍要验证实际窗口切换。
+- [ShiftPause.cpp](../../src/Application/Game/NextWandering/ShiftPause.cpp) 在进入和离开时清理输入，只恢复自己暂停的物理。暂停期间跳过游戏更新、驾驶循环音效和鼠标镜头。验证命令为 `.\gnb.bat validate --script assets/agentscripts/nextwandering-pause.agentscript.json`。脚本用坡上挂绞盘 5 秒检查物理步数、车位、油量、货舱和恢复输入。仅自动验证注册 `nw.testFocusLost` 和 `nw.testSaveError`，用于模拟失焦和写盘失败。人工仍要验证实际窗口切换。
 
 ## 按站存档与验证
 
@@ -159,7 +159,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 - 车辆停稳在站点作业圈内会更新续玩停车点。装卸、退货、货损、换车、救援、追踪变化会触发保存，交班、切区、正常卸载场景时同步提交。F6 手动保存。续玩时保货、保油，按站重新停车，失效站点回车库。未动过的车辆保留初始位置。坡上姿态、速度和绞盘连接不写入存档。
 - 桌面正式档在 `NextPlatform::UserPaths::GetUserDataDir("NextWandering")/work`，Windows 默认是 `%APPDATA%\gkNextRenderer\NextWandering\work`。主档 `shift.json`，备份 `shift.bak`。同目录临时文件写后重读校验，再替换主档。版本过新或主备都无法读取时保留原件，进入不保存的试驾。写入失败时先处理磁盘空间或权限，再按 F6 重试。Ctrl+F7 只在失败时进入放弃确认，确认后本次不再写档。
 - `ShiftPersistence.cpp` 负责车辆及工区切换，`World/ShiftStore.cpp` 负责文件与合同簿快照。实物以来源、品种、编号对应，货舱按车辆显式 ID 关联。任务以合同、品种、来源、终点定位。只在全部校验成功后替换初装货和任务进度，恢复场景时不派发完成事件。
-- `gnb validate` 只用内存档，单跑 `nextwandering-save-read` 会构造已交一根钢梁的独立夹具。`nextwandering-save-areas` 验证双区往返。运行 `python tools/nextwandering/verify_save.py` 生成一次性 `NW_TEST_SAVE_SLOT`，串行启动多个进程验证主档、交班前后重启、备份修复和停车点失效。该变量仅对验证进程生效，路径是系统临时目录下的 `NextWandering-validation/<slot>`，日常批量验证请勿设置。
+- `gnb validate` 只用内存档，`nextwandering-save-write` / `nextwandering-save-read` 放在 `assets/agentscripts/fixtures/` 专供 `verify_save.py` 调用（`--all` 自动跳过）。`nextwandering-save-areas` 验证双区切换与恢复。运行 `python tools/nextwandering/verify_save.py` 生成一次性 `NW_TEST_SAVE_SLOT`，串行启动多个进程验证主档、交班前后重启、备份修复和停车点失效。该变量仅对验证进程生效，路径是系统临时目录下的 `NextWandering-validation/<slot>`，日常批量验证请勿设置。
 - 查询 `game.saveStatus` 可能返回 `empty / ready / backup / invalid / newer / failed`。`game.resumed` 表示当前工区是否恢复过，`game.resumeSite` 是当前车的续玩站点，`game.pendingResult` 表示三单已完成且尚未打开交班记录。
 
 ## 1. 架构与目录
@@ -224,7 +224,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
     `[[x, y], ...]` 折点，加载时按 Catmull-Rom 平滑、每 0.45 m 重采样，按轮距铺两条轮印和两侧雪垄（随所经地表：深雪高墙、浅雪矮垄、
     泥地泥边，压实路和冰面只留印）。`age` 越大轮印越淡、雪垄越低越宽。`firm` 时辙内的深雪按浅雪行驶（`FTrailLanes`），
     车辙因此既是提示也是一条真能走的路；玩家沿辙开会复用旧辙，不再堆新雪垄。用在希望玩家越野穿过的雪地：
-    东谷雪槽里那条从东线路口翻过雪坎通向抛锚车的辙就是示例（`nextwandering-trail` 验证）。折点放在坡度合理处，
+    东谷雪槽里那条从东线路口翻过雪坎通向抛锚车的辙就是示例（`nextwandering-wheel-tracks` 验证）。折点放在坡度合理处，
     `gnb validate` 里用 `game.groundY` 沿线采样能看出能不能开。
 - **每段镜头自己的货运地图**：`gameplay.json` 每个 take 写 `contracts`（合同文件）、`roamStart`（没有在开的车时 `F8` 落在哪个站点旁的车队车边上）、
   `map`（全图范围 `min` / `max`，以及井 / 坑：`pitCenter`、`pitRadius`、`pitBelowY`，小地图把这里画成坑谷、全图地面均高不算它）和
@@ -332,8 +332,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
   `wheelTrackRidges`（当前画出的块数）、`wheelTrackRidgeTotal`、`wheelTrackLinkedRidges`（与邻块相接的次数，连续的垄应接近总块数）、
   `wheelTrackCutRidges`、`wheelTrackTrails` / `wheelTrackTrailRidges`（预置车辙条数与它铺的雪垄块数）、`wheelFinish`（多数着地轮下的外观码）、
   `sprayLook`（多数轮子的喷溅样式）。`track_surface="mud"` 模块元数据可让该模块下的 `gk_terrain` 整片按泥地留辙。
-  `nextwandering-yard-tracks`（混凝土湿印、堆场浅雪连续雪垄）、`nextwandering-wheel-tracks`（深雪雪墙、交叉切开）、
-  `nextwandering-trail`（预置车辙）覆盖这些行为。
+  `nextwandering-wheel-tracks` 统一覆盖裸冰、混凝土湿印、堆场浅雪连续雪垄、预置车辙 `nw_trail`、深雪雪墙、交叉切开与远距剔除。
 - **Agent Queries**（`game.*`）：`mode`、`shotTime`、`beat`、`paused`、`camKeyCount`、`convoyCount`、`liveRebuilds`、`nearTransporter`、`gearMode`、`awd`、`diffLock`、`surface`、`speedKmh`、`fuel`、`winchAttached`、`winchHook`、`winchCandidates`、`winchTargetZ`（F 此刻会挂上的锚点世界 Z，射程内没有时为 0）、`cameraView`、`playerX`、`playerZ`、`groundY`（脚下地面高度），以及当前相机世界坐标 `camX`、`camY`、`camZ`（对位时确认机位）；场景动态有 `motionParts`（会动的部件数）、
   `motionVehicles`（沿路线行驶的车数）、`vehicle0Travel`（第一辆车的里程，长镜头里等于 `anim_phase + anim_speed × shotTime`）。
 - **步行查询**：`footGait`（`idle` / `walk` / `jog` / `sprint`，按输入）、`footSpeed`（实测水平速度 m/s）、`footAnim`
@@ -355,8 +354,9 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
 .\gnb.bat build NextWandering gkNextUnitTests
 .\out\build\windows\bin\gkNextUnitTests.exe "[NextWandering]"
 .\gnb.bat validate --lint
+.\gnb.bat validate --all --target NextWandering --tag nw-core   # 日常快速回归（7 个核心脚本）
+.\gnb.bat validate --all --target NextWandering                 # 完整回归（20 个脚本）
 .\gnb.bat validate --script assets/agentscripts/nextwandering-smoke.agentscript.json
-.\gnb.bat validate --script assets/agentscripts/nextwandering-snow.agentscript.json
 .\gnb.bat validate --script assets/agentscripts/nextwandering-haul.agentscript.json
 .\gnb.bat validate --script assets/agentscripts/nextwandering-console.agentscript.json
 $env:PYTHONUTF8=1; python tools/nextwandering/align.py --beats 1-10 --frames 40 --ui
@@ -439,8 +439,7 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
 - **沟里不要有路**：`road` 跨过干沟（`river ... "dry"`）时，填方超过 0.9 m 的一段不压平，但路面标记照样铺进沟底，
   车会按压实路开下去再开上来。要一道真正的沟，就把道路在两岸断开。断开后两岸各自压平、不再等高，
   跨沟结构按两端路面高度带坡（`BRIDGE_ZS` / `BRIDGE_ZN`），否则桥头留台阶，车在黑冰上爬不上去。
-- **未架桥时重车需借力出沟**。西沟在路基整平后再下切，中心额外下切 9 m。跑 `nextwandering-west-gully`，满载车从两岸直冲都应滞留沟内。
-  再跑 `nextwandering-haul` 第 8 段（南岸下沟 → 深雪 → 绞盘出沟 → 脱钩不滑回）。
+- **未架桥时重车需借力出沟**。西沟在路基整平后再下切，中心额外下切 9 m。跑 `nextwandering-haul` 第 8 段（南岸下沟 → 深雪 → 绞盘出沟 → 脱钩不滑回）。
   沟底中线不能横着放障碍，北桥头绞盘桩要在沟底车头 32 m 射程内，又要远到收完缆时整车停在便道上。
   南桥头路边有一块漂砾也是锚点，脚本挂钩前要等 `game.winchTargetZ` 指向北桥头的桩。
 - **改地图走生成器**：`python3 tools/nextwandering/n017_map.py` 重写高度场和 `n017_layout.scad`，再构建 NextWandering
@@ -454,7 +453,7 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
 ## 7. 步行角色与 3C
 
 - **上下车**：地面按 `E`。12 m 内登车，车速超过 1 km/h 时先停稳。角色从近侧接近踏板、交替攀梯并转身进驾驶室。下车沿原侧下梯，退开后恢复步行控制。期间车辆拉手刹，重复按键无效。`F8` 切换电影和勘路，车库仍用 Tab 切换页签。
-- `Player/CabAccess.cpp` 负责路径、机位和交接。`we_suit.scad` 提供重卡、轻卡和侦察车各自的 `board` / `exit` 片段。用 `nextwandering-cab-access` 验证，查询 `game.cabAccess`（idle / boarding / exiting）及 `game.footAnim`。
+- `Player/CabAccess.cpp` 负责路径、机位和交接。`we_suit.scad` 提供重卡、轻卡和侦察车各自的 `board` / `exit` 片段。回归已合并进 `nextwandering-smoke`，查询 `game.cabAccess`（idle / boarding / exiting）及 `game.footAnim`。
 
 - **防寒服资产契约**（`we_suit.scad`）：1 单位 = 1 m、Z 向上、面朝 −Y，`_r` 骨骼在 −X。
   - 服装主色写 `ROLECOLOR`（`[1, 0, 1]` 占位色），运行时按 `nw.suitColor` 换成红或白；黑色侧片、护膝、靴子等不写占位色。
@@ -525,6 +524,5 @@ $env:PYTHONUTF8=1; python tools/nextwandering/align.py --times "30" --view "-20,
 
 ### N-017 工区表现回归
 
-- `nextwandering-wheel-tracks` 对照冰面与深雪，`game.snowLoad` 查询当前驾驶车辆的轮侧带雪量。旧辙走 `nextwandering-trail`，南堆场岔出的痕迹仅供辨认方向。东谷 `nw_dig_line` 的 xy 按驶入方向排列，末端与向后 4.8 米处模拟两轴空转刨坑，不加入压实车道。只有原有 firm 引导辙降低深雪阻力。
+- `nextwandering-wheel-tracks` 统一对照冰面、车场压实路、预置旧辙与深雪，`game.snowLoad` 查询当前驾驶车辆的轮侧带雪量，南堆场岔出的痕迹仅供辨认方向。东谷 `nw_dig_line` 的 xy 按驶入方向排列，末端与向后 4.8 米处模拟两轴空转刨坑，不加入压实车道。只有原有 firm 引导辙降低深雪阻力。
 - `nextwandering-fleet` 中 `game.occupied`、`game.relieved`、`game.crew`、`game.observer` 分别统计已启用的待援驾驶室、获救人员、桥头工程组与观测窗剪影节点组，不代表镜头内可见人数。改动救援坐标时同步检查 `n017_shift.scad` 的车窗贴合和车辆脱困净空。
-- 修改场景后先构建 NextWandering 同步 SCAD，再跑 `nextwandering-shift-views` 对照升降井、南堆场、中继台、东谷两处积雪及桥头固定机位。该脚本关闭降雪以检查几何，实际天气与复电镜头看 fleet。

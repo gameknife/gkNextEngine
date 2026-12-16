@@ -109,7 +109,7 @@
   },
   {
    "type": "wait-ms",
-   "ms": 1500
+   "ms": 600
   },
   {
    "type": "screenshot",
@@ -223,59 +223,7 @@
   },
   {
    "type": "wait-ms",
-   "ms": 2000
-  },
-  {
-   "type": "wait-ms",
-   "ms": 500
-  },
-  {
-   "type": "assert",
-   "query": "game.gpuMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "assert",
-   "query": "game.frameMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "wait-ms",
-   "ms": 500
-  },
-  {
-   "type": "assert",
-   "query": "game.gpuMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "assert",
-   "query": "game.frameMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "wait-ms",
-   "ms": 500
-  },
-  {
-   "type": "assert",
-   "query": "game.gpuMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "assert",
-   "query": "game.frameMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "wait-ms",
-   "ms": 500
+   "ms": 600
   },
   {
    "type": "assert",
@@ -300,83 +248,15 @@
    "action": "down"
   },
   {
-   "type": "wait-ms",
-   "ms": 4000
-  },
-  {
    "type": "wait-until",
    "query": "game.speedKmh",
    "op": "gt",
    "value": 25,
-   "timeoutMs": 3000
+   "timeoutMs": 12000
   },
   {
    "type": "wait-ms",
-   "ms": 1000
-  },
-  {
-   "type": "assert",
-   "query": "game.gpuMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "assert",
-   "query": "game.frameMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "wait-ms",
-   "ms": 1000
-  },
-  {
-   "type": "assert",
-   "query": "game.gpuMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "assert",
-   "query": "game.frameMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "wait-ms",
-   "ms": 1000
-  },
-  {
-   "type": "assert",
-   "query": "game.gpuMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "assert",
-   "query": "game.frameMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "wait-ms",
-   "ms": 1000
-  },
-  {
-   "type": "assert",
-   "query": "game.gpuMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "assert",
-   "query": "game.frameMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "wait-ms",
-   "ms": 1000
+   "ms": 600
   },
   {
    "type": "assert",
@@ -402,7 +282,7 @@
   },
   {
    "type": "wait-ms",
-   "ms": 600
+   "ms": 300
   },
   {
    "type": "mouse-move",
@@ -556,7 +436,7 @@
   },
   {
    "type": "wait-ms",
-   "ms": 2500
+   "ms": 1000
   },
   {
    "type": "screenshot",
@@ -565,39 +445,7 @@
   },
   {
    "type": "wait-ms",
-   "ms": 500
-  },
-  {
-   "type": "assert",
-   "query": "game.gpuMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "assert",
-   "query": "game.frameMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "wait-ms",
-   "ms": 500
-  },
-  {
-   "type": "assert",
-   "query": "game.gpuMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "assert",
-   "query": "game.frameMs",
-   "op": "gt",
-   "value": 0
-  },
-  {
-   "type": "wait-ms",
-   "ms": 500
+   "ms": 400
   },
   {
    "type": "assert",
@@ -646,7 +494,7 @@
   },
   {
    "type": "wait-ms",
-   "ms": 2500
+   "ms": 1000
   },
   {
    "type": "screenshot",

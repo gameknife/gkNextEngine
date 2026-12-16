@@ -1,8 +1,9 @@
 {
   "name": "nextwandering-console",
+  "description": "Orbital map console tabs, picking, dragging, fleet switch, plus backtick dev console warp (merged with dev-console).",
   "target": "NextWandering",
   "scene": "assets/scad/source/wandering/longtake_surface.scad",
-  "tags": ["nextwandering"],
+  "tags": ["nextwandering", "nw-core"],
   "defaults": {
     "waitFrames": 2,
     "stepTimeoutMs": 20000
@@ -127,7 +128,22 @@
     { "type": "assert", "query": "game.activeTruck", "op": "eq", "value": 1 },
     { "type": "assert", "query": "game.mapOpen", "op": "eq", "value": false },
     { "type": "wait-until", "query": "game.mapProgress", "op": "le", "value": 0, "timeoutMs": 8000 },
-    { "type": "wait-ms", "ms": 1500 },
-    { "type": "screenshot", "out": "screenshots/nw_console_drive_landed", "ui": true }
+    { "type": "wait-ms", "ms": 800 },
+    { "type": "screenshot", "out": "screenshots/nw_console_drive_landed", "ui": true },
+
+    { "type": "log", "message": "10. Dev console (`): warp via typed command and Esc cancel (formerly dev-console)" },
+    { "type": "key", "code": "GRAVE" },
+    { "type": "assert", "query": "game.consoleOpen", "op": "eq", "value": true },
+    { "type": "wait-frames", "n": 6 },
+    { "type": "text", "value": "nw.debugWarp relay3" },
+    { "type": "wait-frames", "n": 4 },
+    { "type": "screenshot", "out": "screenshots/nw_dev_command", "ui": true },
+    { "type": "key", "code": "RETURN" },
+    { "type": "wait-until", "query": "game.nearSite", "op": "eq", "value": "relay3", "timeoutMs": 6000, "fatal": true },
+    { "type": "assert", "query": "game.consoleOpen", "op": "eq", "value": false },
+    { "type": "key", "code": "GRAVE" },
+    { "type": "assert", "query": "game.consoleOpen", "op": "eq", "value": true },
+    { "type": "key", "code": "ESCAPE" },
+    { "type": "assert", "query": "game.consoleOpen", "op": "eq", "value": false }
   ]
 }

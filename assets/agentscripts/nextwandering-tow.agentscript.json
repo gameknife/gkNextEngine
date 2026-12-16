@@ -1,6 +1,7 @@
 {
   "name": "nextwandering-tow",
   "target": "NextWandering",
+  "tags": ["nextwandering"],
   "defaults": {
     "waitFrames": 2,
     "stepTimeoutMs": 60000

@@ -359,6 +359,7 @@ namespace NextWandering
             TextWrapped(draw, EFont::Body, {x0, y0 + 82.0f * u}, Col::Secondary, "当前存档的进度会被清空，从北区开场重新开始。",
                         boxW, 1.0f, 20.0f * u / Size(EFont::Body));
             // Enter confirms and Esc cancels (OnKey), so the highlight starts on the confirm row.
+            ImGui::PushID("confirmNewGame");
             FMenuList dialog{.Draw = draw, .Left = x0 + 18.0f * u, .Unit = u, .Selected = confirmRow_};
             dialog.Y = y0 + 140.0f * u;
             if (dialog.Item("清空存档并开始"))
@@ -368,6 +369,7 @@ namespace NextWandering
             }
             if (dialog.Item("取消")) confirmNewGame = false;
             if (dialog.Hovered >= 0) confirmRow_ = dialog.Hovered;
+            ImGui::PopID();
         }
         else
         {

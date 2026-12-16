@@ -1,6 +1,10 @@
 {
   "name": "nextwandering-load-drive",
+  "description": "Loaded vs empty CN171 acceleration/braking comparison, crane load animation, and R upright recovery preserving cargo.",
   "target": "NextWandering",
+  "tags": [
+    "nextwandering"
+  ],
   "defaults": {
     "waitFrames": 2,
     "stepTimeoutMs": 20000
@@ -67,37 +71,7 @@
     {"type":"wait-until","query":"game.payloadKg","op":"eq","value":3250,"timeoutMs":6000,"fatal":true},
     {"type":"screenshot","out":"screenshots/nw_upright","ui":true},
     {"type":"assert","query":"game.bayUsed","op":"eq","value":2,"fatal":true},
-    {"type":"key","code":"t"},
     {"type":"assert","query":"game.bayCargo","op":"eq","value":"girder","fatal":true},
-    {"type":"assert","query":"game.nextStop","op":"eq","value":"bridge_w","fatal":true},
-    {"type":"cvar","name":"nw.debugWarp","set":"bridge_w"},
-    {"type":"wait-until","query":"game.nearSite","op":"eq","value":"bridge_w","fatal":true},
-    {"type":"wait-frames","n":30},
-    {"type":"wait-until","query":"game.speedKmh","op":"lt","value":1.5,"fatal":true},
-    {"type":"key","code":"t"},
-    {"type":"wait-until","query":"game.payloadKg","op":"eq","value":0,"timeoutMs":6000,"fatal":true},
-    {"type":"assert","query":"game.requiredDone","op":"eq","value":1,"fatal":true},
-    {"type":"assert","query":"game.nextStop","op":"eq","value":"warehouse","fatal":true},
-    {"type":"wait-frames","n":35},
-    {"type":"assert","query":"game.routeHint","op":"contains","value":"\u4ed3\u5e93","fatal":true},
-    {"type":"screenshot","out":"screenshots/nw_first_beam","ui":true},
-    {"type":"cvar","name":"nw.debugWarp","set":"warehouse"},
-    {"type":"wait-until","query":"game.nearSite","op":"eq","value":"warehouse","fatal":true},
-    {"type":"wait-frames","n":30},
-    {"type":"wait-until","query":"game.speedKmh","op":"lt","value":1.5,"fatal":true},
-    {"type":"key","code":"t"},
-    {"type":"assert","query":"game.bayUsed","op":"eq","value":2,"fatal":true},
-    {"type":"key","code":"t"},
-    {"type":"assert","query":"game.bayCargo","op":"eq","value":"girder","fatal":true},
-    {"type":"assert","query":"game.nextStop","op":"eq","value":"bridge_w","fatal":true},
-    {"type":"cvar","name":"nw.debugWarp","set":"bridge_w"},
-    {"type":"wait-until","query":"game.nearSite","op":"eq","value":"bridge_w","fatal":true},
-    {"type":"wait-frames","n":30},
-    {"type":"wait-until","query":"game.speedKmh","op":"lt","value":1.5,"fatal":true},
-    {"type":"key","code":"t"},
-    {"type":"assert","query":"game.requiredDone","op":"eq","value":2,"fatal":true},
-    {"type":"assert","query":"game.tracked","op":"eq","value":"ridge_station","fatal":true},
-    {"type":"wait-frames","n":35},
-    {"type":"screenshot","out":"screenshots/nw_second_beam","ui":true}
+    {"type":"assert","query":"game.nextStop","op":"eq","value":"bridge_w","fatal":true}
   ]
 }

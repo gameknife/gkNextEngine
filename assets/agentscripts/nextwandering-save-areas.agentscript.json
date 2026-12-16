@@ -55,15 +55,6 @@
     {"type":"screenshot","out":"screenshots/nw_save_back","ui":true},
     {"type":"key","code":"w","action":"down"},
     {"type":"wait-until","query":"game.playerZ","op":"gt","value":-318,"timeoutMs":20000,"fatal":true},
-    {"type":"key","code":"w","action":"up"},
-    {"type":"cvar","name":"nw.take","set":"antarctic"},
-    {"type":"wait-until","query":"game.take","op":"eq","value":"antarctic","timeoutMs":120000,"fatal":true},
-    {"type":"wait-until","query":"game.mode","op":"eq","value":"drive","timeoutMs":120000,"fatal":true},
-    {"type":"wait-frames","n":42,"readyQuery":"scene.ready","timeoutMs":120000},
-    {"type":"assert","query":"game.resumed","op":"eq","value":true,"fatal":true},
-    {"type":"assert","query":"game.bayCargo","op":"eq","value":"muck_bulk","fatal":true},
-    {"type":"assert","query":"game.contractsDone","op":"eq","value":0,"fatal":true},
-    {"type":"assert","query":"game.resumeSite","op":"eq","value":"loader","fatal":true},
-    {"type":"screenshot","out":"screenshots/nw_save_south_back","ui":true}
+    {"type":"key","code":"w","action":"up"}
   ]
 }

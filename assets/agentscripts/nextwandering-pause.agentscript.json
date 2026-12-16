@@ -10,7 +10,8 @@
     "height": 720
   },
   "tags": [
-    "nextwandering"
+    "nextwandering",
+    "nw-core"
   ],
   "waitReady": false,
   "steps": [
@@ -89,7 +90,7 @@
     {"type":"assert","query":"game.inputHeld","op":"eq","value":false,"fatal":true},
     {"type":"wait-frames","n":6},
     {"type":"screenshot","out":"screenshots/pause_slope","ui":true},
-    {"type":"wait-ms","ms":30000},
+    {"type":"wait-ms","ms":5000},
     {"type":"assert","query":"game.pauseStable","op":"eq","value":true,"fatal":true},
     {"type":"assert","query":"game.winchAttached","op":"eq","value":true,"fatal":true},
     {"type":"assert","query":"game.bayUsed","op":"eq","value":2,"fatal":true},

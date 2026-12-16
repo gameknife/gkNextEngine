@@ -10,7 +10,8 @@
     "height": 720
   },
   "tags": [
-    "nextwandering"
+    "nextwandering",
+    "nw-core"
   ],
   "waitReady": false,
   "steps": [

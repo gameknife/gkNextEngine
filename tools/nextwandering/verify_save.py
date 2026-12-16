@@ -52,7 +52,7 @@ def write_fixture(path, doc):
 
 def verify(slot):
     file = slot / "shift.json"
-    run(slot, SCRIPTS / "nextwandering-save-write.agentscript.json")
+    run(slot, SCRIPTS / "fixtures" / "nextwandering-save-write.agentscript.json")
     original = file.read_bytes()
     partial = json.loads(original)
     area = partial["data"]["areas"]["surface"]
@@ -61,7 +61,7 @@ def verify(slot):
     assert area["book"]["beds"][area["active"]] == "flat"
     assert area["book"]["setups"][area["active"]] == {"engine": "heavy", "tires": "snow", "lamps": False, "guard": False, "rack": False}
 
-    run(slot, SCRIPTS / "nextwandering-save-read.agentscript.json")
+    run(slot, SCRIPTS / "fixtures" / "nextwandering-save-read.agentscript.json")
     probe(slot, "nw-checkpoint-complete", [
         check("shiftComplete", True), check("pendingResult", True), check("bayUsed", 0),
         check("hopperVisible", False), check("resumeSite", "ridge_obs"),

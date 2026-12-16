@@ -1,7 +1,11 @@
 {
  "name": "nextwandering-s1-chapters",
- "description": "S-1 南极远征：从南麓转运站开局，按章节完成南麓、天路、冰川的 9 份新合同（站点间用 debugWarp 跳转），检查路网导航提示、装货、雪崩堆清除、断涧半跨与合龙、加油开放和冰川补给线。",
+ "description": "S-1 南极远征：先验南区车库（原 garage-south），再按章节完成南麓、天路、冰川的 9 份新合同，检查路网导航提示、装货、雪崩堆清除、断涧半跨与合龙、加油开放和冰川补给线。",
  "target": "NextWandering",
+ "tags": [
+  "nextwandering",
+  "nw-core"
+ ],
  "defaults": {
   "waitFrames": 2,
   "stepTimeoutMs": 20000
@@ -70,6 +74,127 @@
    "type": "screenshot",
    "out": "screenshots/s1_start",
    "ui": true
+  },
+  {
+   "type": "log",
+   "message": "South garage bay, workshop setup preview and fleet tab (formerly garage-south)"
+  },
+  {
+   "type": "cvar",
+   "name": "nw.debugWarp",
+   "set": "base"
+  },
+  {
+   "type": "wait-until",
+   "query": "game.nearSite",
+   "op": "eq",
+   "value": "base",
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 24
+  },
+  {
+   "type": "wait-until",
+   "query": "game.speedKmh",
+   "op": "lt",
+   "value": 1.5,
+   "fatal": true
+  },
+  {
+   "type": "assert",
+   "query": "game.inGarageBay",
+   "op": "eq",
+   "value": true,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "k"
+  },
+  {
+   "type": "assert",
+   "query": "game.workshop",
+   "op": "eq",
+   "value": true,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "3"
+  },
+  {
+   "type": "key",
+   "code": "4"
+  },
+  {
+   "type": "key",
+   "code": "4"
+  },
+  {
+   "type": "wait-frames",
+   "n": 16
+  },
+  {
+   "type": "screenshot",
+   "out": "screenshots/nw_garage_south",
+   "ui": true
+  },
+  {
+   "type": "key",
+   "code": "TAB"
+  },
+  {
+   "type": "key",
+   "code": "UP"
+  },
+  {
+   "type": "wait-frames",
+   "n": 16
+  },
+  {
+   "type": "assert",
+   "query": "game.garageCount",
+   "op": "eq",
+   "value": 1,
+   "fatal": true
+  },
+  {
+   "type": "assert",
+   "query": "game.garageTarget",
+   "op": "eq",
+   "value": 3,
+   "fatal": true
+  },
+  {
+   "type": "assert",
+   "query": "game.garageCameraX",
+   "op": "eq",
+   "value": 13.5,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "RETURN"
+  },
+  {
+   "type": "assert",
+   "query": "game.garageFleet",
+   "op": "eq",
+   "value": false,
+   "fatal": true
+  },
+  {
+   "type": "key",
+   "code": "ESCAPE"
+  },
+  {
+   "type": "assert",
+   "query": "game.workshop",
+   "op": "eq",
+   "value": false,
+   "fatal": true
   },
   {
    "type": "cvar",

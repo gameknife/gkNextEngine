@@ -412,6 +412,8 @@ namespace NextWandering
         Exit(physics);
         setup_ = setup;
         transfer_ = {};
+        ride_ = rideRate_ = rideOffset_ = glm::vec3(0.f);
+        rideRotation_ = glm::quat(1.f, 0.f, 0.f, 0.f);
         payload_ = {};
         deckBodies_ = deckBodies;
         if (!physics || !rig.Root)
@@ -570,6 +572,8 @@ namespace NextWandering
             return;
         }
         transfer_.Sampled = false;
+        ride_ = rideRate_ = rideOffset_ = glm::vec3(0.f);
+        rideRotation_ = glm::quat(1.f, 0.f, 0.f, 0.f);
         transfer_.Accel = {};
         const glm::vec3 lifted = groundPos + glm::vec3(0.0f, kChassisOriginHeight + 0.45f, 0.0f);
         physics->SetVehicleBodyTransform(vehicleId_, lifted, glm::normalize(rot));
@@ -924,6 +928,31 @@ namespace NextWandering
             fuelLiters_ = std::max(0.0f, fuelLiters_ - burnPerSec * dt);
         }
 
+        if (expedition_)
+        {
+            // A compliant cab on top of Jolt suspension. Integrate in small steps
+            // so crossing a seam at low frame rate cannot wind up the spring.
+            const auto a = BodyAcceleration();
+            const float load = glm::clamp(payload_.Kg / 6500.f, 0.f, 1.f);
+            const float compliance = (setup_.Scout() ? 1.24f : setup_.Light() ? 1.f : 0.78f) + 0.32f * load;
+            const float frequency = (setup_.Scout() ? 15.f : setup_.Light() ? 12.f : 10.f) - 1.4f * load;
+            const float sink = *std::max_element(wheelSinks_.begin(), wheelSinks_.begin() + setup_.Wheels());
+            const float contact = std::count(wheelContacts_.begin(), wheelContacts_.begin() + setup_.Wheels(), true)
+                                / static_cast<float>(setup_.Wheels());
+            const glm::vec3 limits(0.021f, 0.032f, 0.085f);
+            const auto target = glm::clamp(glm::vec3(a.x * 0.0034f, -a.z * 0.005f,
+                -a.y * 0.007f - 0.19f * sink - 0.032f * load) * compliance * contact, -limits, limits);
+            for (float remaining = dt; remaining > 0.f; remaining -= 0.008f)
+            {
+                const float step = std::min(remaining, 0.008f);
+                rideRate_ += ((target - ride_) * frequency - 1.42f * rideRate_) * frequency * step;
+                ride_ = glm::clamp(ride_ + rideRate_ * step, -limits, limits);
+            }
+            rideRotation_ = glm::angleAxis(ride_.x, glm::vec3(0,0,1)) * glm::angleAxis(ride_.y, glm::vec3(1,0,0));
+            rideOffset_ = {0.f, ride_.z, 0.f};
+            renderBodyPos_ += renderBodyRot_ * rideOffset_;
+            renderBodyRot_ = renderBodyRot_ * rideRotation_;
+        }
         ApplyVisuals(physics);
     }
 
@@ -969,8 +998,9 @@ namespace NextWandering
             glm::quat localRot(1.0f, 0.0f, 0.0f, 0.0f);
             if (physics->GetVehicleInterpolatedWheelLocalTransform(vehicleId_, i, localPos, localRot))
             {
-                wheel->SetTranslation(localPos - glm::vec3(0.0f, wheelSinks_[i], 0.0f));
-                wheel->SetRotation(localRot);
+                const auto undoRide = glm::conjugate(rideRotation_);
+                wheel->SetTranslation(undoRide * (localPos - rideOffset_ - glm::vec3(0.0f, wheelSinks_[i], 0.0f)));
+                wheel->SetRotation(undoRide * localRot);
             }
         }
         nodes_.Root->RecalcTransform(true);

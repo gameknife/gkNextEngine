@@ -169,12 +169,14 @@ namespace NextWandering
         const glm::vec3 camRight = glm::normalize(glm::cross(camFwd, glm::vec3(0.0f, 1.0f, 0.0f)));
 
         // Off-center lateral offset + low anchor keeps all 4 articulated side tires & snow sink clearly framed.
-        const glm::vec3 target = bodyPos + camFwd * 1.4f + camRight * 0.9f + glm::vec3(0.0f, 0.35f, 0.0f);
+        const auto motion = vehicle.RideMotion() * std::clamp(shakeScale, 0.f, 1.f);
+        const glm::vec3 target = bodyPos + camFwd * 1.4f + camRight * (0.9f - 6.f * motion.y)
+                               + glm::vec3(0.0f, 0.35f - 0.65f * motion.z, 0.0f);
         // Ease under the N-017 truss, including the trailing camera on exit.
         const float approach = glm::smoothstep(20.f, 50.f, vehicle.SpeedKmh());
         const float bridge = (1.f - glm::smoothstep(42.f, 62.f, std::abs(bodyPos.z + 23.f))) *
                              (1.f - glm::smoothstep(9.f, 18.f, std::abs(bodyPos.x + 301.f)));
-        const float range = distance_ * (vehicle.Setup().Scout() ? 0.74f : 1.f) * (1.f + 0.12f * approach);
+        const float range = distance_ * (vehicle.Setup().Scout() ? 0.74f : 1.f) * (1.f + 0.12f * approach + 1.25f * motion.x * (1.f - bridge));
         const float horiz = std::cos(pitch_) * range;
         const float height = std::sin(pitch_) * range;
         const float vert = glm::mix(height, std::min(height, 2.6f), bridge);

@@ -119,6 +119,7 @@ namespace NextWandering
         glm::vec3 LoadCenter() const { return payload_.Center(setup_.Tare(config_.MassKg), setup_.EmptyCenter(config_.CenterOfMassOffset)); }
         glm::vec3 BodyAcceleration() const { return glm::conjugate(bodyRot_) * transfer_.Accel; }
         bool Overturned() const { return (bodyRot_ * glm::vec3(0, 1, 0)).y < 0.38f; }
+        glm::vec3 RideMotion() const { return ride_; }
         float CargoLoad() const { return cargoLoad_; }
 
         void SetGear(EGearMode gear);
@@ -181,6 +182,10 @@ namespace NextWandering
 
         FPayload payload_;
         FLoadTransfer transfer_;
+        // Visual secondary suspension: pitch, roll (radians), vertical travel (m).
+        glm::vec3 ride_{0.f}, rideRate_{0.f};
+        glm::quat rideRotation_{1.f, 0.f, 0.f, 0.f};
+        glm::vec3 rideOffset_{0.f};
         FTruckSetup setup_;
         bool expedition_ = false;
         float damage_ = 0.f;

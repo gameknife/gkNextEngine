@@ -430,6 +430,8 @@ private:
     int playerTruckIdx_ = -1;            // last truck the player drove (spawn point when roaming starts)
     std::vector<float> truckFuel_;       // litres per convoy truck; < 0 = full tank
     bool refuelingNow_ = false;
+    float driftSeconds_ = 0.f;
+    float exitSnowSeconds_ = 0.f;
     float slippingSeconds_ = 0.0f;
     bool truckNearBoundary_ = false;     // the driven truck is inside the work area's warning band
     std::string debugWarp_;

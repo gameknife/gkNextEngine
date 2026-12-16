@@ -577,6 +577,11 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("nearTransporter", [this]() { return nearTransporterIdx_ >= 0; });
     reg.Add("gearMode", [this]() -> std::string { return vehicle_.Drivetrain().GearCode(); });
     reg.Add("awd", [this]() { return vehicle_.Drivetrain().Awd; });
+    reg.Add("groundedWheels", [this]() {
+        const auto& contacts = vehicle_.WheelContacts();
+        return static_cast<int>(std::count(contacts.begin(), contacts.end(), true));
+    });
+    reg.Add("bodyTilt", [this]() { return static_cast<double>(std::abs((vehicle_.BodyRotation() * glm::vec3(0,0,1)).y)); });
     reg.Add("diffLock", [this]() { return vehicle_.Drivetrain().DiffLock; });
     reg.Add("surface", [this]() -> std::string { return NextWandering::FSurfaceQuery::SurfaceCode(vehicle_.DominantSurface()); });
     reg.Add("footGait", [this]() -> std::string { return NextWandering::FSuitPlayer::GaitName(suitPlayer_.Gait()); });
@@ -1347,13 +1352,14 @@ void NextWanderingGameInstance::SyncCargoLoad(NextWandering::FTransporterVehicle
         const float hauled = book.Towing(idx) ? book.Payload(book.Carrier(idx)).Kg : payload.Kg;
         const float reference = book.Setup(idx).Scout() ? 1500.f : 4150.f;
         const float factor = std::min(1.f, hauled / reference) - (book.Flatbed(idx) ? 0.10f : 0.f);
+        rig.SetExpedition(book.Expedition());
         rig.SetCargoLoad(factor, payload);
     }
 }
 
 bool NextWanderingGameInstance::BoardTruck(int idx)
 {
-    slippingSeconds_ = 0.0f;
+    driftSeconds_ = exitSnowSeconds_ = slippingSeconds_ = 0.0f;
     const NextWandering::FTransporterNodeSet* rig = convoy_.GetTransporter(idx);
     if (!rig || !IsFleetTruck(idx)) return false;
     if (idx != ActiveTruck())
@@ -1603,7 +1609,7 @@ void NextWanderingGameInstance::RecoverToGarage()
         return;
     }
     ReleaseWinch();
-    slippingSeconds_ = 0.0f;
+    driftSeconds_ = exitSnowSeconds_ = slippingSeconds_ = 0.0f;
     if (haul_.Book().BedSwapEnabled()) pos = GaragePose(truck).Position;
     const int returned = haul_.Book().ReturnTruckCargo(truck);
     if (haul_.Book().Uncouple(truck) && !ResetSemi(focus_))
@@ -1879,6 +1885,22 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
                 supportAvailable ? "M 换车靠近后按 P 支援" : "F 绞收或 R 就近扶正");
         else if (std::abs((vehicle_.BodyRotation() * glm::vec3(0,0,1)).y) > 0.52f)
             out.RouteHint = "侧倾过大 · 缓收油门，避免急转";
+        else if (haul_.Book().Expedition() && !vehicle_.Setup().Scout() &&
+                 (driftSeconds_ > (vehicle_.Setup().Light() ? 0.55f : 2.5f) || slippingSeconds_ > 1.f) &&
+                 vehicle_.DominantSurface() == NextWandering::ESurfaceType::DeepSnow &&
+                 !vehicle_.Drivetrain().DiffLock && vehicle_.Drivetrain().Gear != NextWandering::EGearMode::Reverse)
+        {
+            const auto& drive = vehicle_.Drivetrain();
+            if (!drive.Awd) out.RouteHint = "深雪 · 按 Q 开启全轮驱动";
+            else if (drive.Gear != NextWandering::EGearMode::Low) out.RouteHint = "积雪阻力大 · 按 1 换低速挡，缓踩油门";
+            else if (vehicle_.Setup().Repair() || slippingSeconds_ > 1.f || !vehicle_.Setup().Light())
+                out.RouteHint = "按 X 锁差速 · 让抓地的车轮带车脱困";
+            else out.RouteHint = "低速挡 · 顺着旧车辙稳住油门";
+        }
+        else if (exitSnowSeconds_ > 0.f && haul_.Book().Expedition() &&
+                 vehicle_.DominantSurface() == NextWandering::ESurfaceType::PackedRoad &&
+                 vehicle_.Drivetrain().Gear == NextWandering::EGearMode::Low)
+            out.RouteHint = "已回硬路 · 按 2 恢复自动挡，自动解锁差速器";
         else if (vehicle_.RutDepth() > 0.25f)
             out.RouteHint = !vehicle_.Drivetrain().Awd ? "车辙加深 · 收油 · Q 全驱 · 1 低挡 · X 差速锁"
                 : vehicle_.Drivetrain().Gear != NextWandering::EGearMode::Low ? "车辙加深 · 收油 · 1 低挡 · X 差速锁"
@@ -2613,10 +2635,11 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         if (GetEngine().GetOptions().AgentValidation)
         {
             tractionLogTime_ += dt;
-            if (tractionLogTime_ >= 0.5f && (vehicle_.Overturned() || winch_.HasSupport() || vehicle_.RutDepth() > 0.02f))
+            if (tractionLogTime_ >= 0.5f && (vehicle_.Overturned() || winch_.HasSupport() || vehicle_.RutDepth() > 0.02f || driftSeconds_ > 0.f))
             {
                 tractionLogTime_ = 0.f;
-                SPDLOG_INFO("[NW traction] speed {:.1f} rut {:.3f} up {:.3f} assistance {} reel {}",
+                SPDLOG_INFO("[NW traction] {} lock {} speed {:.1f} rut {:.3f} up {:.3f} assistance {} reel {}",
+                            vehicle_.Drivetrain().GearCode(), vehicle_.Drivetrain().DiffLock,
                             vehicle_.SpeedKmh(), vehicle_.RutDepth(), (vehicle_.BodyRotation() * glm::vec3(0,1,0)).y,
                             winch_.HasSupport(), winchReel);
             }
@@ -2661,6 +2684,18 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         }
         const bool stalled = driveIn.Throttle > 0.0f && !driveIn.Handbrake && !winchReel &&
                              vehicle_.SpeedKmh() < 5.0f && spinning >= 2;
+        const bool deep = vehicle_.DominantSurface() == NextWandering::ESurfaceType::DeepSnow;
+        if (deep && driveIn.Throttle > 0.f && !driveIn.Handbrake)
+        {
+            driftSeconds_ += dt;
+            exitSnowSeconds_ = 0.f;
+        }
+        else if (!deep)
+        {
+            if (driftSeconds_ > 0.5f) exitSnowSeconds_ = 6.f;
+            driftSeconds_ = 0.f;
+            exitSnowSeconds_ = std::max(0.f, exitSnowSeconds_ - dt);
+        }
         slippingSeconds_ = stalled ? std::min(9.0f, slippingSeconds_ + dt) : std::max(0.0f, slippingSeconds_ - dt * 3.0f);
         UpdateTruckBounds();
 

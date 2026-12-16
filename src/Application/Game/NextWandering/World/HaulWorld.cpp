@@ -352,7 +352,6 @@ namespace NextWandering
         terrains_.clear();
         relayBeacon_.reset();
         appliedRevision_ = 0;
-        hasPrevVel_ = false;
     }
 
     void FHaulWorld::Bind(const Assets::Scene& scene, const FLevelIndex& index, NextPhysics* physics)
@@ -504,15 +503,27 @@ namespace NextWandering
         FHaulTickResult res{};
         const float dt = std::clamp(deltaSeconds, 1.0e-4f, 0.1f);
 
-        if (hasPrevVel_)
+        // Include the vertical velocity change on landing. A single impact may
+        // span multiple simulation steps; never count its rebound a second time.
+        shockCooldown_ = std::max(0.f, shockCooldown_ - dt);
+        float damage = 0.f;
+        size_t kept = 0;
+        for (size_t i = 0; i < shockCount_; ++i)
         {
-            const float damage = FHaulBook::ShockDamage(glm::length(velocity - prevVel_), dt);
-            if (damage >= 0.8f)
-            {
-                book_.Hit(truck, damage);
-                if (book_.BedSwapEnabled()) res.Toast = fmt::format("撞击 · 车辆损坏 {:.0f}%", book_.Damage(truck));
-            }
-            if (damage >= 0.8f && book_.HasFragile(truck))
+            auto sample = shocks_[i];
+            sample.Age += dt;
+            if (sample.Age > 0.125f) continue;
+            damage = std::max(damage, FHaulBook::ShockDamage(glm::length(velocity - sample.Velocity), sample.Age));
+            if (kept < shocks_.size() - 1) shocks_[kept++] = sample;
+        }
+        shocks_[kept++] = {velocity, 0.f};
+        shockCount_ = kept;
+        if (shockCooldown_ <= 0.f && damage >= 0.8f)
+        {
+            shockCooldown_ = 0.45f;
+            book_.Hit(truck, damage);
+            if (book_.BedSwapEnabled()) res.Toast = fmt::format("撞击 · 车辆损坏 {:.0f}%", book_.Damage(truck));
+            if (book_.HasFragile(truck))
             {
                 const FHaulResult hit = book_.ApplyShock(truck, damage);
                 res.Toast = !hit.Message.empty()
@@ -520,8 +531,7 @@ namespace NextWandering
                     : fmt::format("警告：剧烈撞击！易碎货物完好度 {:.0f}%", book_.FragileIntegrity(truck));
             }
         }
-        prevVel_ = velocity;
-        hasPrevVel_ = true;
+
 
         if (fuelFraction < 0.995f && std::abs(speedMs) < 2.8f)
         {

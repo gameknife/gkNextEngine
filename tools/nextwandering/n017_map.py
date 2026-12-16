@@ -447,6 +447,10 @@ ROADS = [
          pts=[(-292, 100), (-400, 150), (-520, 160), (-598, 184)]),
 ]
 
+# Wind fills the cut before the ford and the rescue approach. Keep the graded bed
+# and its shoulders continuous; remove only buried pavement, never the heightfield.
+EAST_DRIFTS = [((352, -179), 27, 13, 4), ((434, -152), 29, 21, 20)]
+
 # Deep-snow drift fields (polar palette "grass_dark" -> DeepSnow) besides river beds and the valley
 DRIFTS = [
     dict(c=(-360, -170), rx=60, ry=34, rot=20), dict(c=(-215, -440), rx=48, ry=30, rot=-30),
@@ -920,7 +924,11 @@ def build(outer, verbose=True):
             poly = catmull_rom(pts, 3.0)
         prof, keep_r, ford = grade_road(h, poly, rd, polys)
         h = apply_road(h, X, Y, poly, prof, keep_r, rd["width"])
-        rd.update(poly=poly, prof=prof, keep=keep_r & ~ford, ford=ford)
+        paved = keep_r & ~ford
+        if rd["name"] == "east_line":
+            (x, y), rx, _, _ = EAST_DRIFTS[0]
+            paved &= np.hypot(poly[:, 0] - x, poly[:, 1] - y) > rx
+        rd.update(poly=poly, prof=prof, keep=paved, ford=ford)
         roads_out[rd["name"]] = rd
 
     for sid, (road, near, off) in PULLOUTS.items():
@@ -1063,6 +1071,8 @@ def surface_paints(feat):
     paints.append(("grass_dark", band_polygon(feat["east_valley"], np.linspace(28, 20, 8), 20.0, 0.3, 4)))
     for i, b in enumerate(DRIFTS):
         paints.append(("grass_dark", blob_polygon(b["c"], b["rx"], b["ry"], b["rot"], 16, 0.22, i)))
+    for center, rx, ry, angle in EAST_DRIFTS:
+        paints.append(("grass_dark", blob_polygon(center, rx, ry, angle, 18, 0.10, 17)))
     paints.append(("dry_grass", feat["lake_outline"]))
     paints.append(("dry_grass", band_polygon(gl, np.array(GLACIER_HALF) * 0.9, 16.0, 0.08, 5)))
     return paints

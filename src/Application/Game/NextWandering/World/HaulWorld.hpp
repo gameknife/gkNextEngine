@@ -261,7 +261,8 @@ namespace NextWandering
                                   const glm::vec3& velocity, float speedMs, float fuelFraction);
         void ResetShockTracking()
         {
-            hasPrevVel_ = false;
+            shockCount_ = 0;
+            shockCooldown_ = 0.f;
             movingCarrier_ = -1;
             cargoOffset_ = cargoSpeed_ = glm::vec3(0);
         }
@@ -343,7 +344,13 @@ namespace NextWandering
         uint64_t appliedRevision_ = 0;
         bool appliedFilm_ = false;
         bool appliedGround_ = true;
-        bool hasPrevVel_ = false;
-        glm::vec3 prevVel_{0.0f};
+        struct FShockSample
+        {
+            glm::vec3 Velocity;
+            float Age;
+        };
+        std::array<FShockSample, 64> shocks_{};
+        size_t shockCount_ = 0;
+        float shockCooldown_ = 0.f;
     };
 }

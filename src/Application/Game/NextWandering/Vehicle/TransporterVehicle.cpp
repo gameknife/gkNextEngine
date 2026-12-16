@@ -338,7 +338,7 @@ namespace NextWandering
                 w.suspensionPreload = 0.0f;
                 w.suspensionFrequency = axle < 2 ? cfg.FrontSuspensionFrequency : cfg.RearSuspensionFrequency;
                 w.suspensionFrequency *= setup.Scout() ? 1.34f : setup.Light() && axle == 0 ? 1.15f : 1.f;
-                w.suspensionDamping = cfg.SuspensionDamping;
+                w.suspensionDamping = setup.Scout() ? cfg.SuspensionDamping : std::max(cfg.SuspensionDamping, 0.85f);
                 w.steered = (axle == 0 || axle == 1);
                 w.steerAngleScale = (axle == 1) ? secondSteerScale : 1.0f;
                 w.driven = (axle >= 2); // Rear 4 wheels driven by default; AWD enables all 8
@@ -649,6 +649,17 @@ namespace NextWandering
             currentSteer_ = std::clamp(currentSteer_, -limit, limit);
         }
 
+        // Preserve full low-speed lock. At road speeds limit lateral acceleration
+        // before a high-grip shoulder can trip a laden truck.
+        const float load = std::clamp(payload_.Kg / 3250.f, 0.f, 1.f);
+        if (!setup_.Scout())
+        {
+            const float lateral = (setup_.Light() ? 6.0f : 5.2f) - 0.9f * load;
+            const float wheelbase = kAxleX[0] - kAxleX[3];
+            const float limit = std::atan2(lateral * std::abs(wheelbase), forwardSpeed_ * forwardSpeed_) /
+                                glm::radians(std::max(1.f, config_.MaxSteerAngleDeg));
+            currentSteer_ = std::clamp(currentSteer_, -limit, limit);
+        }
         bool effectiveReverse = false;
         const bool hasFuel = infiniteFuel || fuelLiters_ > 0.01f;
         FNextVehicleInput physInput =
@@ -658,6 +669,11 @@ namespace NextWandering
         {
             physInput.throttle = 0.f;
             physInput.brake = std::max(physInput.brake, input.ServiceBrake);
+        }
+        if (!setup_.Scout() && physInput.throttle > 0.f)
+        {
+            const float cruise = (55.f - (setup_.Light() ? 5.f : 10.f) * load) / 3.6f;
+            physInput.throttle *= 1.f - glm::smoothstep(cruise - 1.25f, cruise, forwardSpeed_);
         }
         physInput.steer = currentSteer_;
 
@@ -672,7 +688,7 @@ namespace NextWandering
             {
                 currentThrottle_ = 0.0f;
             }
-            currentThrottle_ = MoveTowards(currentThrottle_, physInput.throttle, 3.5f * dt);
+            currentThrottle_ = MoveTowards(currentThrottle_, physInput.throttle, (setup_.Scout() ? 3.5f : setup_.Light() ? 2.6f : 1.9f) * dt);
         }
         physInput.throttle = currentThrottle_ * (1.f - damage_ * 0.0065f);
 
@@ -692,7 +708,7 @@ namespace NextWandering
         float rutDrag = 0.f;
         float deepest = 0.f;
         const bool low = drivetrain_.Gear == EGearMode::Low;
-        const float range = low ? (drivetrain_.DiffLock ? 0.09f : 0.28f) :
+        const float range = low ? (drivetrain_.DiffLock ? 0.09f : expedition_ ? 0.16f : 0.28f) :
             effectiveReverse ? 0.35f : drivetrain_.Gear == EGearMode::High ? 3.8f : 0.40f;
         const float tyre = setup_.Tire == ETire::Snow ? 0.48f : setup_.Tire == ETire::Studded ? 1.3f : 1.f;
         float avgSlip = 0.0f;
@@ -781,10 +797,14 @@ namespace NextWandering
                 const auto& patch = telemetry_.wheelGround[i].Position;
                 rut = ruts_.Sample({patch.x, patch.z}, rate * std::clamp(dt, 0.f, 0.08f));
                 if (!soft) rut *= 0.40f;
-                const float churn = glm::smoothstep(0.f, 0.88f, rut);
+                // Locked axles can pull through a cut made before engaging L.
+                // Keep the physical rut for later passes, reduce only its traction cost.
+                const bool crawl = expedition_ && low && drivetrain_.Awd && surface == ESurfaceType::DeepSnow;
+                const float effectiveRut = rut * (crawl ? (drivetrain_.DiffLock ? 0.36f : 0.76f) : 1.f);
+                const float churn = glm::smoothstep(0.f, 0.88f, effectiveRut);
                 longScale *= 1.f - 0.965f * churn;
                 latScale *= 1.f - 0.62f * churn;
-                rutDrag += rut * rut;
+                rutDrag += effectiveRut * effectiveRut;
                 deepest = std::max(deepest, rut);
             }
             wheelRuts_[i] = rut;
@@ -865,6 +885,20 @@ namespace NextWandering
                         {
                             gearRelief = 1.25f;
                         }
+                    }
+                    // A full axle in a drift should reward low range before lock.
+                    if (low && drivetrain_.Awd && !drivetrain_.DiffLock && deepSnowWheelCount >= 2)
+                    {
+                        gearRelief = 0.69f;
+                    }
+                    // Ploughing loose drifts on N-017. Scale continuously with
+                    // buried wheels, taper near standstill and leave old tracks free.
+                    if (expedition_ && !setup_.Scout() && !effectiveReverse)
+                    {
+                        const float buried = float(surfaceCounts[static_cast<size_t>(ESurfaceType::DeepSnow)]) / setup_.Wheels();
+                        const float resistance = low ? (drivetrain_.DiffLock ? 0.5f : 1.18f) : 2.9f;
+                        totalDragForce += MassKg() * buried * resistance * glm::smoothstep(0.f, 1.2f, speed) /
+                                          std::max(0.25f, speed / 4.5f);
                     }
                     const float speedFactor = std::clamp(speed / 4.5f, 0.0f, 2.2f);
                     const float loadFactor = 1.0f + 0.3f * std::clamp(cargoLoad_, -0.10f, 1.0f);

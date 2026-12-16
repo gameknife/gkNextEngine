@@ -106,6 +106,7 @@ namespace NextWandering
         void Recover(NextPhysics* physics, const glm::vec3& groundPos, const glm::quat& rot);
         void Refuel(float liters);
         void SetFuel(float liters);
+        void SetExpedition(bool enabled) { expedition_ = enabled; }
         void SetDamage(float damage) { damage_ = damage; }
         // Bay occupancy 0..1: a loaded truck burns more fuel and ploughs deeper snow.
         void SetCargoLoad(float load, FPayload payload)
@@ -181,6 +182,7 @@ namespace NextWandering
         FPayload payload_;
         FLoadTransfer transfer_;
         FTruckSetup setup_;
+        bool expedition_ = false;
         float damage_ = 0.f;
         bool active_ = false;
         uint32_t poseRevision_ = 0;

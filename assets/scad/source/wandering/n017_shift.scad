@@ -300,3 +300,20 @@ module nw_case_straps(collision="none")
     }
 }
 translate([0,0,-930]) nw_case_straps();
+
+// Freight road markers stand outside the swept path of a loaded CN171.
+module nw_branch_post(ice=false, collision="none")
+{
+    c=ice ? [0.05,0.57,1] : [1,0.54,0.025];
+    gk_flatten()
+    {
+        we_m_steel() translate([0,0,0.88]) we_boxc([0.16,0.16,2.3]);
+        we_m_paint(c) translate([0,0,1.68]) we_boxc([0.37,0.37,0.9]);
+        for(z=[1.5,1.95]) we_m_emit(c,e=3) translate([0,0,z]) we_boxc([0.39,0.39,0.1]);
+    }
+}
+for(p=[[278,-274],[302,-276],[326,-276],[353,-274],[381,-268],[405,-258],[423,-243],
+       [429,-220],[427,-202],[419,-182],[-514,149],[-535,148],[-557,150],[-580,160]])
+    ter_place(TERR,p[0],p[1]) nw_branch_post();
+for(p=[[328,-252],[346,-241],[363,-226],[380,-210],[397,-192]])
+    ter_place(TERR,p[0],p[1]) nw_branch_post(ice=true);

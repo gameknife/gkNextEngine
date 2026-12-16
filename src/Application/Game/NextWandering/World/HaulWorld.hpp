@@ -172,6 +172,8 @@ namespace NextWandering
         int RequiredDone = 0;
         std::string RouteHint;
         std::vector<glm::vec3> Route;
+        std::array<std::vector<glm::vec3>, 2> Alternatives;
+        std::string Branch;
         std::string Landmark;
         glm::vec3 LandmarkPosition{0.0f};
         float LandmarkDistance = 0.0f;
@@ -294,6 +296,7 @@ namespace NextWandering
         // Place props and toggle structures. film = the long take is playing (every hopper full, props
         // on trucks hidden); groundVisible = the ground layer is shown; forceVisibility after anything
         // else (stage switches) touched node visibility.
+        void EndService();
         void BeginService(int truck, bool refit);
         void SetTruckAppearance(int truck, bool flat, bool saddle, FTruckSetup setup, bool groundVisible);
         void UpdateVisuals(Assets::Scene& scene, NextPhysics* physics, bool film, bool groundVisible,

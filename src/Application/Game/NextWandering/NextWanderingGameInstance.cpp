@@ -657,6 +657,12 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("relayDelivered", [this]() { return haul_.Book().IsDone("first_flint"); });
     reg.Add("contractsDone", [this]() { return static_cast<int64_t>(haul_.Book().DoneCount()); });
     reg.Add("requiredDone", [this]() { return static_cast<int64_t>(haul_.Book().RequiredDone()); });
+    reg.Add("routeBranch", [this]()
+    {
+        NextWandering::FHaulHud hud;
+        FillHaulHud(hud);
+        return hud.Branch;
+    });
     reg.Add("routeHint", [this]() -> std::string
             {
                 NextWandering::FHaulHud hud;
@@ -1459,6 +1465,7 @@ bool NextWanderingGameInstance::BoardTruck(int idx)
     if (idx != ActiveTruck())
     {
         // The truck left on foot stays where it stands.
+        haul_.EndService(); // Release the parked chassis before Enter changes its local origin.
         ParkActiveTruck();
         const NextWandering::FConvoyPose pose = convoy_.CurrentPose(idx);
         NextPhysics* physics = GetEngine().GetPhysicsEngine();

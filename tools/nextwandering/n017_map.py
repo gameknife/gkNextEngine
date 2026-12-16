@@ -1690,6 +1690,32 @@ def write_layout(path, h, roads, paints, sc, rs):
     print(f"layout -> {path.relative_to(ROOT)}  ({path.stat().st_size // 1024} KB)")
 
 
+# Grade local alternatives after scattering so a new turn doesn't reroll distant scenery.
+ICE_CROSSING = [(320, -270), (350, -249), (386, -216), (414, -185)]
+BYPASSES = [
+    dict(name="ice_cut", width=9.0, grade=0.075, pts=ICE_CROSSING),
+    dict(name="east_freight", width=8.6, grade=0.095,
+         pts=[(268, -266), (320, -270), (378, -262), (417, -240), (422, -210),
+              (414, -185), (398, -166)]),
+    dict(name="ridge_cut", width=9.2, grade=0.29,
+         pts=[(-500, 161), (-530, 155), (-564, 158), (-598, 184)]),
+]
+
+
+def bypasses(X, Y, h, roads, sc):
+    for spec in BYPASSES:
+        poly = catmull_rom(spec["pts"], 3.0)
+        prof, keep, ford = grade_road(h, poly, spec, {})
+        h = apply_road(h, X, Y, poly, prof, keep, spec["width"])
+        if spec["name"] != "ice_cut":  # painted bare ice, never classified as pavement
+            roads.append(dict(spec, poly=poly, prof=prof, keep=keep, ford=ford))
+        for key in ("forest", "brush", "crags", "boulders", "drifts"):
+            rows = sc[key]
+            dist, _ = poly_dist(rows[:, 0], rows[:, 1], poly)
+            sc[key] = rows[dist > (12.0 if key == "crags" else 9.0)]
+    return h
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--preview-only", action="store_true")
@@ -1698,12 +1724,14 @@ def main():
     outer = build_outer()
     X, Y, h, roads, feat = build(outer)
     h = stitch_border(h)
+    sc = scatter(X, Y, h, roads, feat)
+    h = bypasses(X, Y, h, roads, sc)
     road_report(roads, h)
     paints = surface_paints(feat)
+    paints.append(("dry_grass", band_polygon(catmull_rom(ICE_CROSSING, 3.0), 7.5, 5.0, 0.2, 81)))
     preview(h, roads, paints, OUT_PREVIEW, args.scale)
     if args.preview_only:
         return
-    sc = scatter(X, Y, h, roads, feat)
     rs = roadside(roads, h)
     write_hmap(OUT_HMAP, h, HALF, CELL, 0.01)
     og, far = build_ranges(outer, h)

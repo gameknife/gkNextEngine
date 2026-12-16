@@ -481,6 +481,21 @@ namespace NextWandering::Ui
                 ConsoleWorldLine(dl, vp, viewProj, corners[i], corners[(i + 1) % 4], 32, Alpha(Col::Nav, a * 0.66f), Px(1.8f));
             }
 
+            // Draw local alternatives below the active road so shared ends stay amber.
+            for (const auto& branch : haul.Alternatives)
+            {
+                for (size_t i = 1; i < branch.size(); ++i)
+                {
+                    ConsoleWorldLine(dl, vp, viewProj, branch[i-1], branch[i], 4, Alpha(Col::Plate, a), Px(5.f));
+                    ConsoleWorldLine(dl, vp, viewProj, branch[i-1], branch[i], 4, Alpha(Col::Text, a * 0.9f), Px(2.f));
+                }
+            }
+            if (!haul.Branch.empty())
+            {
+                const auto title = fmt::format("黄线  {}    /    白线  备选路", haul.Branch);
+                ConsoleLabel(dl, {vp->Pos.x + (vp->Size.x - Measure(EFont::Bold, title).x) * 0.5f,
+                                  vp->Pos.y + vp->Size.y - Px(108)}, EFont::Bold, Col::Amber, title, a);
+            }
             // Amber follows the road. The animated cyan chord is a bearing only.
             if (haul.Route.size() > 1)
             {

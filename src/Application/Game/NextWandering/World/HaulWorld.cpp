@@ -31,8 +31,23 @@ namespace NextWandering
             const char* Label = nullptr;
         };
 
+        // Prefer the tyre/load recommendation at shared endpoints. Once the driver
+        // commits to a branch, project onto that road, including after a warp or reload.
+        float LaneDistance(glm::vec2 pos, std::span<const FTurn> line)
+        {
+            float best = 1.e9f;
+            for (size_t i = 1; i < line.size(); ++i)
+            {
+                const glm::vec2 a(line[i-1].East, line[i-1].North);
+                const glm::vec2 edge = glm::vec2(line[i].East, line[i].North) - a;
+                const float t = glm::clamp(glm::dot(pos-a, edge) / glm::dot(edge, edge), 0.f, 1.f);
+                best = std::min(best, glm::length(pos - a - edge*t));
+            }
+            return best;
+        }
+
         void GuideRoad(FHaulHud& hud, const glm::vec3& ground, std::string_view contract,
-                        std::string_view stop, bool bridgeOpen)
+                        std::string_view stop, bool bridgeOpen, bool expedition, FTruckSetup setup, float kg)
         {
             const glm::vec2 pos(ground.x, -ground.z);
             hud.GullyWarning = !bridgeOpen && std::abs(pos.x + 301.0f) < 65.0f &&
@@ -159,6 +174,65 @@ namespace NextWandering
             if (road.empty())
             {
                 return;
+            }
+
+            std::vector<FTurn> selected;
+            const bool west = road.data() == ridge;
+            const bool reverse = contract == "recover_heavy" && stop != "stranded";
+            if (expedition && (west || road.data() == east || contract == "recover_heavy"))
+            {
+                static constexpr FTurn snow[] = {{268,-266},{296,-240},{312,-206,"深雪近路 · 提前切低挡"},
+                    {336,-182},{372,-178},{398,-166}};
+                static constexpr FTurn freight[] = {{268,-266},{320,-270,"黄桩主路 · 蓝桩冰面"},
+                    {378,-262},{417,-240,"工业路 · 弯前减速"},{422,-210},{414,-185},{398,-166}};
+                static constexpr FTurn ice[] = {{268,-266},{320,-270,"蓝桩冰面 · 提前减速"},
+                    {350,-249},{386,-216,"冰面出口 · 轻刹"},{414,-185},{398,-166}};
+                static constexpr FTurn climb[] = {{-500,161},{-530,155,"陡坡 · 低挡稳油"},
+                    {-564,158},{-598,184},{-598,196}};
+                using Lane = std::span<const FTurn>;
+                const Lane eastLanes[] = {snow, freight, ice};
+                const auto fork = std::find_if(std::begin(ridge), std::end(ridge), [](FTurn turn) { return turn.East == -500.f; });
+                const Lane westLanes[] = {Lane(fork, std::end(ridge)), climb};
+                const std::span<const Lane> lanes = west ? std::span<const Lane>(westLanes) : std::span<const Lane>(eastLanes);
+                const size_t preference = west ? size_t(setup.Heavy && kg < 3000.f) :
+                    setup.Tire == ETire::Snow ? 0 : setup.Tire == ETire::Studded ? 2 : 1;
+                size_t choice = preference;
+                float best = LaneDistance(pos, lanes[choice]) - 2.f;
+                for (size_t i = 0; i < lanes.size(); ++i)
+                {
+                    const float dist = LaneDistance(pos, lanes[i]);
+                    if (dist < 22.f && dist < best)
+                    {
+                        best = dist;
+                        choice = i;
+                    }
+                }
+                size_t alt = 0;
+                for (size_t i = 0; i < lanes.size(); ++i)
+                {
+                    if (i == choice) continue;
+                    for (auto turn : lanes[i]) hud.Alternatives[alt].emplace_back(turn.East, 0.f, -turn.North);
+                    ++alt;
+                }
+                hud.Branch = west ? (choice ? "西脊陡坡" : "盘山路") :
+                    choice == 0 ? "深雪近路" : choice == 1 ? "工业主路" : "冰面近路";
+                const auto first = std::find_if(road.begin(), road.end(), [=](FTurn v)
+                    { return v.East == (west ? -500.f : reverse ? 398.f : 268.f) && (!reverse || v.North == -166.f); });
+                const auto last = std::find_if(first, road.end(), [=](FTurn v)
+                    { return v.East == (west ? -598.f : reverse ? 268.f : 398.f) && (west || reverse || v.North == -166.f); });
+                if (last != road.end())
+                {
+                    selected.assign(road.begin(), first);
+                    const size_t start = selected.size();
+                    const Lane branch = lanes[choice];
+                    if (reverse) selected.insert(selected.end(), branch.rbegin(), branch.rend());
+                    else selected.insert(selected.end(), branch.begin(), branch.end());
+                    selected[start].Label = west ? (choice ? "直上陡坡 · 右转盘山" : "右转盘山 · 直行陡坡") :
+                        reverse ? "返程 · 南侧主路 / 西侧深雪" : "左走深雪 · 右走工业路";
+                    selected.back().Label = last->Label;
+                    selected.insert(selected.end(), last + 1, road.end());
+                    road = selected;
+                }
             }
 
             // Project onto the road afresh after a detour, rescue or truck change.
@@ -804,15 +878,21 @@ namespace NextWandering
         if (rig.Root) rig.Root->RecalcTransform(true);
     }
 
-    void FHaulWorld::BeginService(int truck, bool refit)
+    void FHaulWorld::EndService()
     {
-        if (truck < 0 || truck >= static_cast<int>(trucks_.size())) return;
-        if (!book_.Expedition()) return;
+        work_.ServiceTruck = -1;
         if (work_.Part)
         {
             work_.Part->SetTranslation(work_.Base);
             work_.Part->RecalcTransform(true);
+            work_.Part.reset();
         }
+    }
+
+    void FHaulWorld::BeginService(int truck, bool refit)
+    {
+        if (!book_.Expedition() || truck < 0 || truck >= static_cast<int>(trucks_.size())) return;
+        EndService();
         auto& rig = trucks_[truck];
         const auto setup = book_.Setup(truck);
         work_.Part = !refit ? rig.Chassis : setup.Service() ? rig.Modules[setup.Repair() ? 0 : 1] :
@@ -1226,6 +1306,8 @@ namespace NextWandering
 
         out.RouteHint.clear();
         out.Route.clear();
+        for (auto& alt : out.Alternatives) alt.clear();
+        out.Branch.clear();
         out.Landmark.clear();
         out.GullyWarning = false;
         if (out.RequiredCount > 0 && !book_.ShiftComplete() && book_.Tracked() >= 0)
@@ -1244,7 +1326,8 @@ namespace NextWandering
             {
                 const std::string& contract = book_.Contracts()[book_.Tracked()].Id;
                 if (!roads_.Empty()) GuideGraph(out, playerGround, contract, stop);
-                else GuideRoad(out, playerGround, contract, stop, book_.IsDone("west_bridge"));
+                else GuideRoad(out, playerGround, contract, stop, book_.IsDone("west_bridge"),
+                               book_.Expedition(), setup, book_.Towing(truck) ? 3000.f : book_.Payload(truck).Kg);
                 if (out.GullyWarning)
                 {
                     out.RouteHint = "西桥已断 · 沟深坡陡，建议绕行东谷";

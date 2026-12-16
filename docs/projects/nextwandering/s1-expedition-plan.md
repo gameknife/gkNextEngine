@@ -1,6 +1,6 @@
 # S-1 南极远征实施计划
 
-设计见 [S-1 南极远征](nextwandering-s1-expedition-design.md)。S2-1（生成器：地貌、路网、导航路网）、S2-2（边界、双车库与起点）、S2-3/S2-4（据点、障碍与四章任务线，两步合成一个提交：场景里的 `nw_state` 引用未知合同不会绑定，场景和合同书必须一起落地）已合入。一步一个提交，提交信息带编号（如
+设计见 [S-1 南极远征](nextwandering-s1-expedition-design.md)。S2-1（生成器：地貌、路网、导航路网）、S2-2（边界、双车库与起点）、S2-3/S2-4（据点、障碍与四章任务线，两步合成一个提交：场景里的 `nw_state` 引用未知合同不会绑定，场景和合同书必须一起落地）、S2-5（路网导航）已合入。一步一个提交，提交信息带编号（如
 `NextWandering: ... (S2-2)`）。每步合入前都要跑：
 
 - `.\gnb.bat build NextWandering`（改了 `World/` 或单测的步骤加 `gkNextUnitTests`，再跑
@@ -9,13 +9,6 @@
   （`shift-south` 第 105 步是既有失败）；动了共用代码再跑北区 `garage`、`rescue`、`fleet`、`haul`、`smoke`
 - 动了生成器或场景：`python tools/nextwandering/align.py --take antarctic --times 4,9,13,16,20,26,31,36`，
   长镜头不能变样
-
-## S2-5 路网导航
-
-- 新增 `World/RoadGraph.{hpp,cpp}`：读 `roads_antarctic.json`，端点与交叉成节点，Dijkstra 求路线；
-  `FHaulWorld` 在合同文件带 `roads` 时用它填 `hud.Route` 和 `hud.RouteHint`（下个路口与路名）。
-- 单测：建图、交叉点、断涧缺口在桥通前不连通、最短路。
-- 完成标准：南区每份新合同 HUD 都有路线，桥未通时路线走冰川。
 
 ## S2-6 远征回归脚本与班次
 

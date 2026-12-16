@@ -94,6 +94,9 @@ ON_ROAD_SITES = {
     "icefall":  ("glacier_road", (-1600, 2560), 0.0, 18.0, 0.0, (26.0, 26.0)),
 }
 LANDING_GRADE = 0.02
+# Road closures for route guidance: (on-road site, metres ahead of it along the road, radius, the
+# contract that clears it). The avalanche lies across the sky road above the slide site.
+CLOSURES = [("slide", 32.0, 14.0, "pass_clear")]
 
 # ---------------------------------------------------------------------------------------------
 # Road network, built in order (a later road meets the ground an earlier one left).
@@ -120,7 +123,7 @@ S1_ROADS = [
          bed="snow_bed",
          pts=[(-760, 620), (-430, 860), (-160, 730), (250, 700), (620, 760), (900, 700)]),
     dict(name="sky_road", label="天路", width=7.0, grade=0.125, attach="base_east",
-         gaps=[((2362, 1990), 24.0)],
+         gaps=[((2362, 1990), 24.0)], gap_opens=["gully_bridge"], gap_labels=["断涧桥"],
          pts=[(900, 700), (985, 790), (1030, 840),
               dict(u=(0.0, 1.0), v=(1.0, 0.0), a=900.0, b=1430.0, first="b", exit="b", R=22.0, grade=0.11),
               (2170, 1610), (2362, 1940), dict(straight=True), (2362, 2040),
@@ -839,18 +842,44 @@ def tile_features(cx, cy, tile, roads, sites, paints):
 # Road graph for the game's route guidance
 # ---------------------------------------------------------------------------------------------
 def road_graph(roads, sites, plateau_roads, plateau_sites, step=24.0):
-    """Polylines (SCAD x, y) with names, and the sites; the game snaps junctions itself."""
-    out = {"roads": [], "sites": []}
+    """The game's route guidance graph (SCAD x, y): road polylines with their half width and label
+    (a bridge gap splits a road; the bridge itself is a two-point road that opens with its contract),
+    the sites with their pad radius, and closures (a road stretch blocked until a contract is done).
+    The game snaps junctions itself. `plateau_roads` [(pts, half width, label)], `plateau_sites`
+    [(id, x, y, pad r)]."""
+    out = {"roads": [], "sites": [], "closures": []}
+
+    def pts_of(p):
+        return [[round(float(x), 1), round(float(y), 1)] for x, y in p]
+
     for name, rd in roads.items():
-        p = resample(rd["poly"], step)
-        out["roads"].append({"name": name, "label": rd.get("label", ""),
-                             "pts": [[round(float(x), 1), round(float(y), 1)] for x, y in p]})
-    for k, (pts, hw) in enumerate(plateau_roads):
-        p = resample(np.asarray(pts, float), step)
-        out["roads"].append({"name": f"plateau_{k}", "label": "",
-                             "pts": [[round(float(x), 1), round(float(y), 1)] for x, y in p]})
-    for s in list(sites) + list(plateau_sites):
-        out["sites"].append({"id": s[0], "x": s[1], "y": s[2]})
+        runs = _road_runs(rd)
+        hw = rd["width"] * 0.5
+        for k, run in enumerate(runs):
+            out["roads"].append({"name": name if len(runs) == 1 else f"{name}_{k}", "label": rd.get("label", ""),
+                                 "hw": hw, "pts": pts_of(resample(run, step))})
+            if k + 1 < len(runs):
+                opens = rd.get("gap_opens", [])
+                labels = rd.get("gap_labels", [])
+                bridge = {"name": f"{name}_bridge_{k}", "label": labels[k] if k < len(labels) else rd.get("label", ""),
+                          "hw": hw, "pts": pts_of([run[-1], runs[k + 1][0]])}
+                if k < len(opens):
+                    bridge["until"] = opens[k]
+                out["roads"].append(bridge)
+    for pts, hw, label in plateau_roads:
+        k = sum(1 for r in out["roads"] if r["name"].startswith("plateau_"))
+        out["roads"].append({"name": f"plateau_{k}", "label": label, "hw": hw,
+                             "pts": pts_of(resample(np.asarray(pts, float), step))})
+    for sid, x, y, z, ring, hd, pr in sites:
+        out["sites"].append({"id": sid, "x": x, "y": y, "r": pr})
+    for sid, x, y, pr in plateau_sites:
+        out["sites"].append({"id": sid, "x": x, "y": y, "r": pr})
+    at = {s[0]: s for s in sites}
+    for sid, ahead, r, until in CLOSURES:
+        _, x, y, _z, _ring, hd, _pr = at[sid]
+        a = math.radians(hd)
+        out["closures"].append({"x": round(x + ahead * math.cos(a), 1), "y": round(y + ahead * math.sin(a), 1),
+                                "r": r, "until": until})
     return out
 
 

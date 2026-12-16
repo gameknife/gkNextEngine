@@ -2,6 +2,7 @@
   "bayCapacity": 4,
   "garage": "base",
   "garages": ["base", "garage"],
+  "roads": "assets/configs/nextwandering/roads_antarctic.json",
   "shift": {"required": ["lining_ring", "rim_power", "muck_first", "lining_second"]},
   "beaconContracts": ["lining_ring", "lining_second"],
   "area": {

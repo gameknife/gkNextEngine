@@ -231,6 +231,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
   `bounds.floorY`（车或人掉到这个高度以下就吊回最近的车库；可选 `bounds.pit` 的 `center` / `radius` / `floorY` 只在井口半径内用更高的判定线）。合同文件的 `area` 给出地图名（`code` / `label` / `caption` / `title` /
   `systemsLabel` / `finale`），全图卡片和 HUD 都读它。
 - **车库**：合同文件的 `garage` 是主车库（车库车位、改装 `K`、默认停车站），可选 `garages` 列出全部救援车库；`B` 救援与坠落吊回送最近的那个，`O` 补给每个车库都能用。S-1 的主车库是南麓转运站 `base`，台地调度站 `garage` 是第二车库。
+- **路网导航**：合同文件可带 `roads`（生成器写的路网 JSON：路折线、站点、`closures`，桥是带 `until` 的两点路）。带了就由 `World/RoadGraph` 自己找路口、按已完成合同开闸、求最短路，HUD 给出路线、转弯提示和地标；不带的地图用 `HaulWorld.cpp` 里 `GuideRoad` 的手写转弯表。改了 S-1 路网重跑 `tools/nextwandering/antarctic_map.py`。
 - **加一份合同不用改代码**：在当前镜头的合同文件（第一段 `contracts.json`，第二段 `contracts_antarctic.json`）里加货物、站点和合同（`requires` 是前置合同，`fuelRequires` 让站点在某合同完成后才开放加油，`beaconContracts` 控制中继台信标加强），再在场景里放对应的 `nw_site` / `nw_cargo` / `nw_state`。
 - **配置与对位工具**：`assets/configs/nextwandering/gameplay.json`（`beatTimes` 10 个节拍、`fogRadiance`）、`tools/nextwandering/align.py`（按节拍或任意时间点抓图，与参考帧拼成"参考 | 实机 | 50% 叠图"对比图）。
 

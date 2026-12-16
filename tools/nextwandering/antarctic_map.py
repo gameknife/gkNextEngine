@@ -96,6 +96,9 @@ HAUL_ROADS = [
     ([(918.0, 3938.0), (1010.0, 4060.0), (1130.0, 4191.0)], 8.0),                           # loader -> substation
     ([(1130.0, 4191.0), (1310.0, 4345.0), (1499.0, 4501.0)], 7.0),                          # rim road -> survey post
 ]
+# Route guidance names of the plateau roads, in mine_roads() + HAUL_ROADS order.
+PLATEAU_ROAD_LABELS = ["井沿内环", "中环运输道", "外环运输道", "西翼联络道", "西翼支线", "中路支线", "东翼支线",
+                       "调度站坡道", "井沿路", "解冻站路", "排土场坡道", "装车站路", "测量站路"]
 # Deep wind-packed drifts (grass_dark = deep snow): centre, radii, rotation (deg).
 DRIFTS = [
     (1250.0, 3700.0, 120.0, 70.0, 20.0),   # the drift that swallowed the stranded CN171
@@ -681,8 +684,9 @@ def main():
     write_hmap(HMAP_DIR / "outer.hmap", outer, -OUT_SIZE / 2, -OUT_SIZE / 2, ocell)
     print(f"hmaps -> {HMAP_DIR.relative_to(ROOT)} ({len(tiles)} tiles + mid + outer)")
     write_layout(tiles, fine, (roads, sites, s1.paint_list(roads, sites)))
-    plateau = [(pts, hw) for pts, hw in mine_roads()] + list(HAUL_ROADS)
-    graph = s1.road_graph(roads, sites, plateau, [(sid, x, y) for sid, x, y, *_ in HAUL_SITES])
+    labels = PLATEAU_ROAD_LABELS
+    plateau = [(pts, hw, labels[k]) for k, (pts, hw) in enumerate(list(mine_roads()) + list(HAUL_ROADS))]
+    graph = s1.road_graph(roads, sites, plateau, [(sid, x, y, pr) for sid, x, y, pr, *_ in HAUL_SITES])
     s1.write_graph(OUT_ROADS, graph)
     print(f"road graph -> {OUT_ROADS.relative_to(ROOT)}")
 

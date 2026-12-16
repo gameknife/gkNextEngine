@@ -13,6 +13,7 @@
 #include "Application/Game/NextWandering/World/ConvoySystem.hpp"
 #include "Application/Game/NextWandering/World/GroundFinish.hpp"
 #include "Application/Game/NextWandering/World/HaulBook.hpp"
+#include "Application/Game/NextWandering/World/RoadGraph.hpp"
 #include "Application/Game/NextWandering/World/ShiftStore.hpp"
 #include "Application/Game/NextWandering/World/Soundscape.hpp"
 #include <fstream>
@@ -1009,6 +1010,122 @@ TEST_CASE("FHaulBook lists the main garage first and every rescue garage once", 
     CHECK(south.Garages() == std::vector<std::string>{"base", "garage"});
     CHECK(south.IsGarage("garage"));
     CHECK_FALSE(south.IsGarage("depot"));
+}
+
+TEST_CASE("FRoadGraph joins road ends, crossings and site pads, and keeps gates shut", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    // a --bridge-- c along y = 0, a detour round the north, a crossing road x at x = 50,
+    // a spur t whose end stops 6 m short of a, a closure on c. (x stops 67 m from "south": out of
+    // a hub's reach for road ends, 40 m past its pad.)
+    FRoadGraph graph;
+    std::string error;
+    REQUIRE(graph.Load(R"({
+        "roads": [
+            {"name": "a", "label": "西段", "hw": 4, "pts": [[0, 0], [40, 0], [100, 0]]},
+            {"name": "b", "label": "桥", "hw": 4, "pts": [[100, 0], [150, 0]], "until": "bridge"},
+            {"name": "c", "label": "东段", "hw": 4, "pts": [[150, 0], [200, 0], [250, 0]]},
+            {"name": "d", "label": "绕行", "hw": 4, "pts": [[0, 0], [0, 200], [250, 200], [250, 0]]},
+            {"name": "x", "label": "横路", "hw": 4, "pts": [[50, -30], [50, 50]]},
+            {"name": "t", "label": "支路", "hw": 4, "pts": [[80, -6], [80, -80]]}
+        ],
+        "sites": [
+            {"id": "east", "x": 250, "y": -10, "r": 15},
+            {"id": "north", "x": 50, "y": 60, "r": 5},
+            {"id": "south", "x": 80, "y": -90, "r": 5}
+        ],
+        "closures": [{"x": 200, "y": 0, "r": 5, "until": "clear"}]
+    })", &error));
+    CHECK(error.empty());
+    CHECK(graph.HasSite("east"));
+    CHECK_FALSE(graph.HasSite("nowhere"));
+
+    std::set<std::string> done;
+    const auto isDone = [&](std::string_view id) { return done.contains(std::string(id)); };
+    FRoadGraph::FRoute route;
+
+    // The crossing: east along a, left onto x, up to the hub.
+    REQUIRE(graph.Route({10, 2}, "north", isDone, route));
+    CHECK(route.StartOffset == Catch::Approx(2.0f));
+    CHECK(route.Length == Catch::Approx(40.0f + 50.0f + 10.0f).margin(1.0f));
+    const FRoadGraph::FTurn turn = FRoadGraph::NextTurn(route, graph);
+    REQUIRE(turn.Index > 0);
+    CHECK(graph.RoadLabel(turn.Road) == "横路");
+    CHECK(turn.Distance == Catch::Approx(40.0f).margin(1.0f));
+    CHECK(turn.AngleDeg == Catch::Approx(90.0f).margin(5.0f));
+
+    // The spur's end meets a 6 m away.
+    REQUIRE(graph.Route({10, 0}, "south", isDone, route));
+    CHECK(route.Length == Catch::Approx(70.0f + 6.0f + 74.0f + 10.0f).margin(1.0f));
+
+    // The bridge is shut: round the north.
+    REQUIRE(graph.Route({10, 0}, "east", isDone, route));
+    CHECK(route.Length > 600.0f);
+    // Built, but the closure still blocks c: still round the north.
+    done.insert("bridge");
+    REQUIRE(graph.Route({10, 0}, "east", isDone, route));
+    CHECK(route.Length > 600.0f);
+    // Both: straight across.
+    done.insert("clear");
+    REQUIRE(graph.Route({10, 0}, "east", isDone, route));
+    CHECK(route.Length == Catch::Approx(240.0f + 10.0f).margin(2.0f));
+
+    CHECK_FALSE(graph.Load(R"({"roads": []})", &error));
+    CHECK(graph.Empty());
+}
+
+TEST_CASE("S-1 road graph reaches every task's sites and goes round by the glacier until the gully bridge",
+          "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    Utilities::Package::FPackageFileSystem files(Utilities::Package::EPM_OsFile);
+    std::vector<uint8_t> bytes;
+    REQUIRE(files.LoadFile("assets/configs/nextwandering/contracts_antarctic.json", bytes));
+    FHaulBook book;
+    REQUIRE(book.LoadJson(std::string(bytes.begin(), bytes.end())));
+    REQUIRE(book.RoadsPath() == "assets/configs/nextwandering/roads_antarctic.json");
+    REQUIRE(files.LoadFile(book.RoadsPath(), bytes));
+    FRoadGraph graph;
+    std::string error;
+    REQUIRE(graph.Load(std::string(bytes.begin(), bytes.end()), &error));
+
+    const glm::vec2 base(40.0f, -440.0f);
+    const auto all = [](std::string_view) { return true; };
+    const auto none = [](std::string_view) { return false; };
+    FRoadGraph::FRoute route;
+    for (const FContractDef& c : book.Contracts())
+    {
+        for (const FTaskDef& task : c.Tasks)
+        {
+            for (const std::string& site : {task.From, task.To})
+            {
+                INFO(c.Id << " -> " << site);
+                CHECK(graph.Route(base, site, all, route));
+            }
+        }
+    }
+
+    // The gully bridge (sky road, about (2361, 1993)) carries the route only once it is built.
+    const glm::vec2 bridge(2361.0f, 1993.0f);
+    const auto crosses = [&](const FRoadGraph::FRoute& r)
+    {
+        for (size_t i = 1; i < r.Points.size(); ++i)
+        {
+            const glm::vec2 a = r.Points[i - 1];
+            const glm::vec2 d = r.Points[i] - a;
+            const float t = std::clamp(glm::dot(bridge - a, d) / std::max(glm::dot(d, d), 1e-4f), 0.0f, 1.0f);
+            if (glm::length(bridge - (a + t * d)) < 12.0f) return true;
+        }
+        return false;
+    };
+    REQUIRE(graph.Route(base, "pass_hut", all, route));
+    CHECK(crosses(route));
+    const float skyRoad = route.Length;
+    REQUIRE(graph.Route(base, "pass_hut", none, route));
+    CHECK_FALSE(crosses(route));
+    CHECK(route.Length > skyRoad);
+    // The avalanche lies above the slide site: the site itself is reachable from below.
+    CHECK(graph.Route(base, "slide", none, route));
 }
 
 TEST_CASE("South shift permits relay, reverse order and optional work", "[Unit][NextWandering]")

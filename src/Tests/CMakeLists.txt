@@ -130,6 +130,7 @@ set(unitTestSources
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/World/ConvoySystem.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/World/SurfaceQuery.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/World/HaulBook.cpp
+    ${GK_SOURCE_ROOT}/Application/Game/NextWandering/World/RoadGraph.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/World/ShiftStore.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/World/SceneMotion.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextWandering/World/Soundscape.cpp

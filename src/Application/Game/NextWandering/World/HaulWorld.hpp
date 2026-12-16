@@ -4,6 +4,7 @@
 #include "Engine/Runtime/Subsystems/NextPhysics.hpp"
 #include "Application/Game/NextWandering/Level/LevelIndex.hpp"
 #include "Application/Game/NextWandering/World/HaulBook.hpp"
+#include "Application/Game/NextWandering/World/RoadGraph.hpp"
 
 #include <memory>
 #include <string>
@@ -320,6 +321,8 @@ namespace NextWandering
 
         bool revealDirty_ = false;
         bool StateActive(const FStateBinding& binding) const;
+        // Route and hint along the map's road network (maps whose contracts name `roads`).
+        void GuideGraph(FHaulHud& hud, const glm::vec3& ground, std::string_view contract, std::string_view stop);
         bool FootSite(std::string_view id) const;
         void PlaceCargo(FCargoBinding& binding, bool film);
         void BuildMinimap();
@@ -337,6 +340,11 @@ namespace NextWandering
         float roadPhase_ = 0.f;
         FHaulBook book_;
         std::string contractsJson_;
+        FRoadGraph roads_;
+        FRoadGraph::FRoute route_;
+        bool routeOk_ = false;
+        std::string routeKey_;
+        glm::vec2 routeFrom_{1.0e9f};
         std::vector<FSiteMarker> sites_;
         std::vector<FCargoBinding> cargo_;
         std::vector<FStateBinding> states_;

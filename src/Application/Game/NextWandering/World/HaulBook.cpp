@@ -270,6 +270,7 @@ namespace NextWandering
         bedSwap_ = false;
         bayCapacity_ = std::max(1, root.value("bayCapacity", 4));
         garageSite_ = JsonString(root, "garage", "garage");
+        roadsPath_ = JsonString(root, "roads");
         garages_ = {garageSite_};
         for (auto& id : JsonStrings(root, "garages"))
             if (std::find(garages_.begin(), garages_.end(), id) == garages_.end()) garages_.push_back(std::move(id));

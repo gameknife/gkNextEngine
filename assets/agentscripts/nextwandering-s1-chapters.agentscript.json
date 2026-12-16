@@ -1,6 +1,6 @@
 {
  "name": "nextwandering-s1-chapters",
- "description": "S-1 南极远征：从南麓转运站开局，按章节完成南麓、天路、冰川的 9 份新合同（站点间用 debugWarp 跳转），检查装货、雪崩堆清除、断涧半跨与合龙、加油开放和冰川补给线。",
+ "description": "S-1 南极远征：从南麓转运站开局，按章节完成南麓、天路、冰川的 9 份新合同（站点间用 debugWarp 跳转），检查路网导航提示、装货、雪崩堆清除、断涧半跨与合龙、加油开放和冰川补给线。",
  "target": "NextWandering",
  "defaults": {
   "waitFrames": 2,
@@ -88,6 +88,17 @@
    "fatal": true
   },
   {
+   "type": "wait-frames",
+   "n": 8
+  },
+  {
+   "type": "assert",
+   "query": "game.routeHint",
+   "op": "contains",
+   "value": "东环路",
+   "fatal": true
+  },
+  {
    "type": "cvar",
    "name": "nw.debugWarp",
    "set": "base_depot"
@@ -125,6 +136,17 @@
    "query": "game.bayCargo",
    "op": "contains",
    "value": "relay_module",
+   "fatal": true
+  },
+  {
+   "type": "wait-frames",
+   "n": 8
+  },
+  {
+   "type": "assert",
+   "query": "game.routeHint",
+   "op": "contains",
+   "value": "全程",
    "fatal": true
   },
   {

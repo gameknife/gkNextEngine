@@ -297,9 +297,9 @@ namespace NextWandering
         makeMaterial(EBermLook::DeepSnow, {0.87f, 0.90f, 0.95f}, 0.89f, 1.31f);
         makeMaterial(EBermLook::Mud, {0.24f, 0.165f, 0.105f}, 0.42f, 1.45f);
         materials_[static_cast<size_t>(EBermLook::None)] = materials_[static_cast<size_t>(EBermLook::ShallowSnow)];
-        for (size_t i = 0; i < ridgePoolSize; ++i)
+        for (size_t i = 0; i < ridgePoolSize + 2 * history_.size(); ++i)
         {
-            const auto node = Assets::SceneBuilder::CreateRenderNode(fmt::format("nw_wheel_ridge_{}", i),
+            const auto node = Assets::SceneBuilder::CreateRenderNode(fmt::format("{}{}", i < ridgePoolSize ? "nw_wheel_ridge_" : "nw_tyre_snow_", i),
                 glm::vec3(0.0f), glm::vec3(1.0f), static_cast<uint32_t>(nodes.size()), models_[0],
                 materials_[static_cast<size_t>(EBermLook::ShallowSnow)], false, glm::quat(1.0f, 0.0f, 0.0f, 0.0f), false);
             node->GetComponent<Runtime::RenderComponent>()->SetReceiveGI(false);
@@ -316,6 +316,10 @@ namespace NextWandering
             if (node && node->GetName().starts_with("nw_wheel_ridge_"))
             {
                 instances_.push_back({node});
+            }
+            else if (node && node->GetName().starts_with("nw_tyre_snow_"))
+            {
+                snowNodes_.push_back(node);
             }
         }
         uint32_t layer = 0;
@@ -384,6 +388,10 @@ namespace NextWandering
         ridges_.clear();
         ridgeTiles_.clear();
         instances_.clear();
+        snowNodes_.clear();
+        carriedSnow_.clear();
+        snowLoad_ = 0.f;
+        recorded_ = false;
         nextRidge_ = 1;
         strokeCount_ = 0;
         reusedStrokeCount_ = 0;
@@ -566,7 +574,8 @@ namespace NextWandering
         }
         const glm::vec2 bodyPosition = TrackXZ(vehicle.BodyPosition());
         const float bodyTravel = glm::distance(bodyPosition, lastBodyPosition_);
-        if (vehicleId_ != vehicle.VehicleId() || poseRevision_ != vehicle.PoseRevision() || bodyTravel > 4.0f)
+        const bool discontinuity = vehicleId_ != vehicle.VehicleId() || poseRevision_ != vehicle.PoseRevision() || bodyTravel > 4.0f;
+        if (discontinuity)
         {
             history_.fill({});
             vehicleId_ = vehicle.VehicleId();
@@ -587,6 +596,55 @@ namespace NextWandering
         wheelWidth = wheelWidth > 0.1f ? std::min(wheelWidth, 1.40f) : 0.58f;
         wheelRadius = wheelRadius > 0.2f ? wheelRadius : 0.85f;
         const auto& telemetry = vehicle.Telemetry();
+        const int count = vehicle.Setup().Wheels();
+        float& carried = carriedSnow_[vehicle.TransporterIndex()];
+        const float travel = discontinuity ? 0.f : bodyTravel;
+        recorded_ = true;
+        for (size_t i = 0; i < snowNodes_.size(); ++i)
+        {
+            snowNodes_[i]->GetComponent<Runtime::RenderComponent>()->SetVisible(false);
+        }
+        for (int i = 0; i < count && static_cast<size_t>(i) < telemetry.wheelGround.size(); ++i)
+        {
+            const auto& contact = telemetry.wheelGround[i];
+            if (contact.Body.IsInvalid() || !vehicle.WheelContacts()[i])
+            {
+                continue;
+            }
+            const auto finish = FinishUnder(contact, vehicle.WheelSurfaces()[i]);
+            const bool deep = finish == EGroundFinish::DeepSnow;
+            const float rate = deep ? 0.034f : finish == EGroundFinish::ShallowSnow ? 0.006f : -0.0018f;
+            carried = std::clamp(carried + travel * rate / count, 0.f, 1.f);
+            if (2 * i + 1 >= static_cast<int>(snowNodes_.size()))
+            {
+                continue;
+            }
+            const glm::quat rotation = vehicle.RenderBodyRotation();
+            const glm::vec3 hub = glm::conjugate(vehicle.BodyRotation()) * (vehicle.WheelCenters()[i] - vehicle.BodyPosition());
+            const glm::vec3 center = vehicle.RenderBodyPosition() + rotation * hub;
+            const float side = hub.z < 0.f ? -1.f : 1.f;
+            if (carried > 0.04f)
+            {
+                // Crust on the outside shoulder, clear of the spinning hub.
+                auto& crust = snowNodes_[2 * i];
+                crust->SetTransform(center + rotation * glm::vec3(0.f, 0.39f * wheelRadius, side * wheelWidth * 0.48f),
+                    rotation, {wheelRadius * (0.4f + carried), 0.23f * carried, wheelWidth * 0.46f * carried});
+                crust->GetComponent<Runtime::RenderComponent>()->SetVisible(true);
+            }
+            if (deep)
+            {
+                const float direction = vehicle.ForwardSpeedMs() < 0.f ? -1.f : 1.f;
+                const float push = glm::smoothstep(0.02f, 0.65f, std::abs(vehicle.ForwardSpeedMs()));
+                if (push > 0.f)
+                {
+                    auto& wedge = snowNodes_[2 * i + 1];
+                    wedge->SetTransform(contact.Position + rotation * glm::vec3(direction * wheelRadius * 0.81f, -0.03f, 0.f),
+                        rotation, {wheelRadius, push * (0.24f + 0.15f * vehicle.WheelRuts()[i]), wheelWidth * 1.6f});
+                    wedge->GetComponent<Runtime::RenderComponent>()->SetVisible(true);
+                }
+            }
+        }
+        snowLoad_ = carried;
         for (size_t i = 0; i < history_.size(); ++i)
         {
             auto& history = history_[i];
@@ -628,7 +686,8 @@ namespace NextWandering
             const float slip = vehicle.WheelSlips()[i];
             const float slipStrength = std::clamp(slip, 0.0f, 1.0f);
             const float rut = vehicle.WheelRuts()[i];
-            const float strength = fx.MarkStrength + 0.07f * slipStrength + 0.15f * rut;
+            const float load = std::clamp(vehicle.PayloadKg() / 6500.f, 0.f, 1.f);
+            const float strength = fx.MarkStrength + 0.05f * load + 0.07f * slipStrength + 0.15f * rut;
             const float width = wheelWidth * (1.f + 0.30f * rut) * fx.MarkWidth;
             const float length = glm::distance(now, history.Anchor);
             if (length < ridgeSpacing)
@@ -1174,6 +1233,14 @@ namespace NextWandering
 
     void FWheelTracks::UpdateVisuals(glm::vec3 cameraPosition, bool showGeometry)
     {
+        if (!recorded_ || !showGeometry)
+        {
+            for (const auto& node : snowNodes_)
+            {
+                node->GetComponent<Runtime::RenderComponent>()->SetVisible(false);
+            }
+        }
+        recorded_ = false;
         // Every change to the berms goes through a stroke, a trail, a cut or a join.
         const uint64_t signature = ((ridges_.size() * 1000003ull + strokeCount_) * 1000003ull + reusedStrokeCount_) * 1000003ull +
             cutRidgeCount_ * 7919ull + linkedRidgeCount_ * 104729ull + trailCount_;

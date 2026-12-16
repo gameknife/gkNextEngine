@@ -28,6 +28,7 @@ namespace NextWandering
         // The finish of the topmost marked terrain at a world XZ point, else the fallback surface's.
         EGroundFinish FinishAtWorld(glm::vec2 position, ESurfaceType fallback) const;
 
+        float SnowLoad() const { return snowLoad_; }
         size_t TileCount() const { return atlas_ ? atlas_->TileCount() : 0; }
         size_t VisibleRidges() const { return visibleRidges_; }
         size_t StrokeCount() const { return strokeCount_; }
@@ -129,6 +130,11 @@ namespace NextWandering
         std::unordered_map<uint32_t, FReceiver> receivers_;
         std::vector<FReceiver> receiverList_;
         std::array<FWheelHistory, FTransporterVehicle::kWheelCount> history_{};
+        // One tyre shoulder and one leading snow wedge per wheel. The mesh is shared with berms.
+        std::vector<std::shared_ptr<Assets::Node>> snowNodes_;
+        std::unordered_map<int, float> carriedSnow_;
+        float snowLoad_ = 0.0f;
+        bool recorded_ = false;
         uint32_t poseRevision_ = 0;
         NextVehicleID vehicleId_ = invalidNextVehicleId;
         glm::vec2 lastBodyPosition_{0.0f};

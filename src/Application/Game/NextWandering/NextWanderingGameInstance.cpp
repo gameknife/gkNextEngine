@@ -457,6 +457,7 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("earthLayer", [this]() { return (lastStageMask_ & 4u) != 0u && lastStageMask_ != 0xFFFFFFFFu; });
     reg.Add("shotTime", [this]() { return static_cast<double>(shotClock_.ShotTime()); });
     reg.Add("snowIntensity", [this]() { return static_cast<double>(snowfall_.Strength); });
+    reg.Add("snowLoad", [this]() { return static_cast<double>(wheelTracks_.SnowLoad()); });
     reg.Add("wheelTrackTiles", [this]() { return static_cast<double>(wheelTracks_.TileCount()); });
     reg.Add("wheelTrackStrokes", [this]() { return static_cast<double>(wheelTracks_.StrokeCount()); });
     reg.Add("wheelTrackReusedStrokes", [this]() { return static_cast<double>(wheelTracks_.ReusedStrokeCount()); });
@@ -2310,7 +2311,15 @@ void NextWanderingGameInstance::UpdateSnowfall(float shotTime, float dt, bool re
         (1.0f - glm::smoothstep(16.0f, kIndustryHazeIn, shotTime));
     const float shotFade = 1.0f - glm::smoothstep(kIndustryHazeIn, kCloudWhiteoutIn, shotTime);
     const bool antarctic = IsAntarcticTake();
-    const float target = !inShot ? 0.78f
+    float localSnow = 0.78f;
+    if (!inShot && haul_.Book().Expedition())
+    {
+        const glm::vec2 position(eye.x, -eye.z);
+        const float valley = 1.f - glm::smoothstep(55.f, 115.f, glm::distance(position, glm::vec2(397.f, -168.f)));
+        const float shelter = 1.f - glm::smoothstep(24.f, 82.f, glm::distance(position, glm::vec2(-182.f, -334.f)));
+        localSnow += valley * (0.16f + 0.06f * std::sin(snowfall_.Time * 0.82f)) - shelter * 0.31f;
+    }
+    const float target = !inShot ? localSnow
         : antarctic ? NextWandering::Antarctic::SnowTarget(shotTime)
                     : (0.63f + 0.37f * std::max(opening, pit)) * shotFade;
     const float shotSnowEnd = antarctic ? 28.5f : kCloudWhiteoutIn;

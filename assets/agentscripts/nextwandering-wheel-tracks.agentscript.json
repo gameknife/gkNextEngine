@@ -18,6 +18,7 @@
     { "type": "key", "code": "w", "action": "down" },
     { "type": "wait-until", "query": "game.playerX", "op": "ge", "value": -548.0 },
     { "type": "key", "code": "w", "action": "up" },
+    { "type": "assert", "query": "game.snowLoad", "op": "eq", "value": 0 },
     { "type": "assert", "query": "game.wheelTrackStrokes", "op": "eq", "value": 0 },
 
     { "type": "cvar", "name": "nw.debugWarp", "set": "@222,-403,0" },
@@ -27,6 +28,7 @@
     { "type": "key", "code": "w", "action": "down" },
     { "type": "wait-until", "query": "game.playerX", "op": "ge", "value": 243.0, "timeoutMs": 40000 },
     { "type": "key", "code": "w", "action": "up" },
+    { "type": "assert", "query": "game.snowLoad", "op": "ge", "value": 0.2 },
     { "type": "assert", "query": "game.wheelTrackTiles", "op": "ge", "value": 3 },
     { "type": "assert", "query": "game.wheelTrackStrokes", "op": "ge", "value": 30 },
     { "type": "assert", "query": "game.wheelTrackReusedStrokes", "op": "ge", "value": 10 },

@@ -288,3 +288,15 @@ module nw_field_case(collision="none")
 translate([0,0,-900]) nw_lifting_block();
 translate([0,0,-920]) nw_field_case();
 for (i=[0:7]) translate([i,0,-940]) nw_falling_ore();
+
+module nw_case_straps(collision="none")
+{
+    gk_flatten()
+    {
+        for (y=[-0.52,0.52], x=[-0.43,0.43])
+            we_m_paint([0.98,0.56,0.05]) we_link([x,y,0.61],[0,0,1.75],0.034,8);
+        we_m_steel() we_link([0,0,1.75],[0,0,8],0.028,8);
+        we_m_hazard() translate([0,0,1.84]) we_boxc([0.24,0.23,0.24]);
+    }
+}
+translate([0,0,-930]) nw_case_straps();

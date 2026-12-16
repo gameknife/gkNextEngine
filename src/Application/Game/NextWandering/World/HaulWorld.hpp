@@ -346,7 +346,7 @@ namespace NextWandering
         };
         struct FWorkProps
         {
-            std::shared_ptr<Assets::Node> Sling, Case, Part;
+            std::shared_ptr<Assets::Node> Sling, Case, Straps, Part;
             glm::vec3 Base{0.f};
             std::vector<std::shared_ptr<Assets::Node>> Stones;
             int ServiceTruck = -1;

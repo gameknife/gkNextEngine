@@ -413,6 +413,7 @@ namespace NextWandering
         {
             if (!node) continue;
             if (node->GetName() == "nw_lifting_block") work_.Sling = node;
+            else if (node->GetName() == "nw_case_straps") work_.Straps = node;
             else if (node->GetName() == "nw_field_case") work_.Case = node;
             else if (node->GetName() == "nw_falling_ore") work_.Stones.push_back(node);
             else continue;
@@ -827,6 +828,7 @@ namespace NextWandering
         auto& w = work_;
         if (!book_.Expedition())
         {
+            if (w.Straps && w.Carrier >= 0) Assets::NodeUtils::SetVisibleRecursive(w.Straps, false);
             if (w.Case && w.Carrier >= 0) Assets::NodeUtils::SetVisibleRecursive(w.Case, false);
             if (w.Pouring)
                 for (const auto& stone : w.Stones) Assets::NodeUtils::SetVisibleRecursive(stone, false);
@@ -890,7 +892,9 @@ namespace NextWandering
         if (w.Case)
         {
             const bool show = visible && target >= 0 && trucks_[target].FlintCore;
+            const bool lifting = show && !repair && w.CaseLift > 0.f && w.Straps;
             Assets::NodeUtils::SetVisibleRecursive(w.Case, show);
+            if (w.Straps) Assets::NodeUtils::SetVisibleRecursive(w.Straps, lifting);
             if (show)
             {
                 const auto& hull = trucks_[target].FlintCore;
@@ -898,7 +902,9 @@ namespace NextWandering
                 const float lift = glm::smoothstep(0.f, 1.f, w.CaseLift);
                 const auto point = repair ? ScadOffset(2.4f, -2.7f, 0.08f + lift) :
                     ScadOffset(-2.f, 0.f, (book_.Setup(target).Scout() ? 1.98f : 3.8f) + 1.4f * lift);
-                SetWorldPose(w.Case, hull->WorldTranslation() + rot * point, rot);
+                const auto position = hull->WorldTranslation() + rot * point;
+                SetWorldPose(w.Case, position, rot);
+                if (lifting) SetWorldPose(w.Straps, position, rot);
             }
         }
     }

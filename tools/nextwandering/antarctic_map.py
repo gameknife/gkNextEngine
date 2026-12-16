@@ -45,12 +45,15 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from polar_terrain import alpine, fbm, ridged, sink_under, smax, smoothstep, stitch_ring  # noqa: E402
+import s1_network as s1  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 HMAP_DIR_ASSET = "assets/scad/source/wandering/antarctic"
 HMAP_DIR = ROOT / HMAP_DIR_ASSET
 OUT_SCAD = ROOT / "assets/scad/source/wandering/antarctic_layout.scad"
 OUT_PREVIEW = ROOT / "out/nextwandering/antarctic_preview.png"
+OUT_S1_PREVIEW = ROOT / "out/nextwandering/s1_preview.png"
+OUT_ROADS = ROOT / "assets/configs/nextwandering/roads_antarctic.json"
 
 # Landmarks (SCAD metres)
 SHAFT = (0.0, 6000.0)
@@ -149,7 +152,7 @@ def _apply_pads(X, Y, h):
         road, half_width = DUMP_ROAD
         xs, ys = zip(*road)
         lateral = np.abs(Y - np.interp(X, xs, ys))
-        bed = half_width + FCELL * SIDE_STRIDE
+        bed = half_width + FCELL
         blend = smoothstep(1000, 1060, X) * (1 - smoothstep(1570, 1631, X))
         blend *= 1 - smoothstep(bed, bed + 36, lateral)
         grade = np.interp(X, [1040, 1590], [targets["loader"], targets["dump"]])
@@ -163,15 +166,22 @@ def _apply_pads(X, Y, h):
     return h
 
 
-# Fine tiles: 3 x 5 = 15 tiles covering x -3..3 km, y -1..9 km
+# Fine tiles: 3 x 5 = 15 tiles covering x -3..3 km, y -1..9 km. The S-1 expedition map plays over
+# the three southern rows (y -1..5 km), so those are all at 7.8 m; north of it only the centre
+# column is (the long take's climb), the side tiles of the alpine ring use every second sample.
 TILE = 2000.0
 TILE_CELLS = 256
 SIDE_STRIDE = 2
+FULL_ROWS = 3
 FCELL = TILE / TILE_CELLS
 FX0, FX1 = -3000.0, 3000.0
 FY0, FY1 = -1000.0, 9000.0
 TILES_X = int(round((FX1 - FX0) / TILE))
 TILES_Y = int(round((FY1 - FY0) / TILE))
+
+
+def tile_stride(ti, tj):
+    return 1 if ti == TILES_X // 2 or tj < FULL_ROWS else SIDE_STRIDE
 
 # Mid and outer terrains centred near the shaft so the 52-57 s vertical climb looks straight down at rings
 CX, CY = 0.0, 5750.0
@@ -311,6 +321,9 @@ def base_height(X, Y, octaves=6):
     rim_blend = smoothstep(SHAFT_R + 180.0, SHAFT_R + 30.0, rs)
     h = h * (1.0 - rim_blend) + PLATEAU_Z * rim_blend
 
+    # The S-1 expedition map's valleys: the west glacier and the front ridge's col.
+    h = s1.carve_landforms(X, Y, h)
+
     # The shaft abyss is cut by height() after the work pads.
     return h
 
@@ -323,6 +336,21 @@ def grid(x0, y0, cell, cols, rows, octaves):
     ys = y0 + np.arange(rows) * cell
     X, Y = np.meshgrid(xs, ys)
     return X, Y, height(X, Y, octaves)
+
+
+def stitch_strides(fine):
+    """A tile sampled every second cell meets a full-resolution neighbour along straight segments
+    between its samples: put the neighbour's in-between vertices on them (no T-junction cracks)."""
+    T = TILE_CELLS
+    for tj in range(TILES_Y):
+        for ti in range(TILES_X):
+            if tile_stride(ti, tj) == 1:
+                continue
+            j0, i0 = tj * T, ti * T
+            for col in (i0, i0 + T):
+                fine[j0 + 1:j0 + T:2, col] = 0.5 * (fine[j0:j0 + T - 1:2, col] + fine[j0 + 2:j0 + T + 1:2, col])
+            for row in (j0, j0 + T):
+                fine[row, i0 + 1:i0 + T:2] = 0.5 * (fine[row, i0:i0 + T - 1:2] + fine[row, i0 + 2:i0 + T + 1:2])
 
 
 def write_hmap(path, grid_h, x0, y0, cell):
@@ -391,6 +419,24 @@ def _strip_poly(pts, half_w):
     return left + right
 
 
+def mine_roads():
+    """The plateau's haul arteries and connectors: (polyline, half width)."""
+    sx, sy = SHAFT
+    return [
+        (_arc_pts(sx, sy, 2175.0, -144.0, -36.0, 32), 24.0),  # Inner rim haul artery
+        (_arc_pts(sx, sy, 2340.0, -140.0, -40.0, 30), 26.0),  # Mid quarry haul artery
+        (_arc_pts(sx, sy, 2520.0, -132.0, -48.0, 26), 28.0),  # Outer quarry haul artery
+        ([(-560.0, 3280.0), (-450.0, 3365.0), (-340.0, 3440.0), (-220.0, 3500.0), (-90.0, 3510.0)], 20.0),
+        ([(-520.0, 3550.0), (-470.0, 3720.0), (-430.0, 3890.0)], 16.0),
+        ([(  40.0, 3480.0), (  45.0, 3660.0), (  50.0, 3830.0)], 18.0),
+        ([( 560.0, 3560.0), ( 515.0, 3730.0), ( 470.0, 3900.0)], 16.0),
+    ]
+
+
+def plateau_road_lines():
+    return [pts for pts, _ in mine_roads()] + [pts for pts, _ in HAUL_ROADS]
+
+
 def build_mine_features(cx, cy):
     """Build local-space gk_terrain paint features for the tile centred at (cx, cy).
 
@@ -430,16 +476,7 @@ def build_mine_features(cx, cy):
             feats.append(["paint", to_local(poly), "rock" if idx % 2 == 0 else "rock_high"])
 
     # 3. Four concentric wide multi-lane haul roads + SW entry road + radial connectors painted onto the terrain.
-    roads = [
-        (_arc_pts(sx, sy, 2175.0, -144.0, -36.0, 32), 24.0),  # Inner rim haul artery
-        (_arc_pts(sx, sy, 2340.0, -140.0, -40.0, 30), 26.0),  # Mid quarry haul artery
-        (_arc_pts(sx, sy, 2520.0, -132.0, -48.0, 26), 28.0),  # Outer quarry haul artery
-        ([(-560.0, 3280.0), (-450.0, 3365.0), (-340.0, 3440.0), (-220.0, 3500.0), (-90.0, 3510.0)], 20.0),
-        ([(-520.0, 3550.0), (-470.0, 3720.0), (-430.0, 3890.0)], 16.0),
-        ([(  40.0, 3480.0), (  45.0, 3660.0), (  50.0, 3830.0)], 18.0),
-        ([( 560.0, 3560.0), ( 515.0, 3730.0), ( 470.0, 3900.0)], 16.0),
-    ]
-    for pts, half_w in roads:
+    for pts, half_w in mine_roads():
         poly = _strip_poly(pts, half_w)
         if intersects_tile(poly):
             feats.append(["paint", to_local(poly), "road"])
@@ -493,7 +530,7 @@ def _scad_val(v):
     return "[" + ", ".join(_scad_val(x) for x in v) + "]"
 
 
-def write_layout(tiles, h):
+def write_layout(tiles, h, net):
     L = [
         "// Generated by tools/nextwandering/antarctic_map.py — do not edit by hand.",
         "// Terrain of the antarctic long take: fine 2 km tiles over the camera corridor, a 24 km mid ring",
@@ -522,12 +559,30 @@ def write_layout(tiles, h):
     for pts, hw in HAUL_ROADS:
         L.append(f"    [{_scad_val([list(p) for p in pts])}, {hw:g}],")
     L.append("];")
+    roads, sites, paints = net
+    L.append("// S-1 expedition sites outside the plateau: [id, x, y, ground z, ring r, heading deg ccw from east, pad r].")
+    L.append("WA_S1_SITES = [")
+    for sid, x, y, z, ring, hd, pr in sites:
+        L.append(f'    ["{sid}", {x:g}, {y:g}, {z:g}, {ring:g}, {hd:g}, {pr:g}],')
+    L.append("];")
+    L.append("function wa_s1_site(id) = [for (s = WA_S1_SITES) if (s[0] == id) s][0];")
+    L.append("// S-1 roads: [name, width, [[x, y, road z] every ~10 m]]; hairpin pads [x, y, z, r].")
+    L.append("WA_S1_ROADS = [")
+    for name, rd in roads.items():
+        pts = s1.resample(rd["poly"], 10.0)
+        z = np.interp(s1.arclen(pts), s1.arclen(rd["poly"]), rd["prof"])
+        rows = ", ".join(f"[{x:.1f}, {y:.1f}, {zz:.1f}]" for (x, y), zz in zip(pts, z))
+        L.append(f'    ["{name}", {rd["width"]:g}, [{rows}]],')
+    L.append("];")
+    L.append("function wa_s1_road(name) = [for (r = WA_S1_ROADS) if (r[0] == name) r][0];")
+    hp = [h for rd in roads.values() for h in rd["hairpins"]]
+    L.append("WA_S1_HAIRPINS = [" + ", ".join(f"[{x:.1f}, {y:.1f}, {z:.1f}, {r:g}]" for x, y, z, r in hp) + "];")
     L += [
         "// [centre x, centre y, hmap, cells, extra_features]",
         "WA_TILES = [",
     ]
     for cx, cy, asset, cells in tiles:
-        feats = build_mine_features(cx, cy)
+        feats = build_mine_features(cx, cy) + s1.tile_features(cx, cy, TILE, roads, sites, paints)
         L.append(f'    [{cx:g}, {cy:g}, "{asset}", {cells}, {_scad_val(feats)}],')
     L.append("];")
     L.append(f"WA_MID = [{CX:g}, {CY:g}, {MID_SIZE:g}, {MID_CELLS}, \"{HMAP_DIR_ASSET}/mid.hmap\"];")
@@ -571,14 +626,19 @@ def main():
     fcols = int(round((FX1 - FX0) / FCELL)) + 1
     frows = int(round((FY1 - FY0) / FCELL)) + 1
     _, _, fine = grid(FX0, FY0, FCELL, fcols, frows, 6)
+    pads = _pad_targets()
+    protect = [(x, y, pr, pads[sid], PAD_APRON) for sid, x, y, pr, _, _ in HAUL_SITES]
+    service = [r for r in HAUL_ROADS if r is not DUMP_ROAD]  # the dump climb is graded in _apply_pads
+    roads, sites = s1.build_network(fine, FX0, FY0, FCELL, protect, service)
     mcell = MID_SIZE / MID_CELLS
     sub_fm = int(round(mcell / FCELL))
     assert abs(sub_fm * FCELL - mcell) < 1e-6, f"mcell {mcell} not a multiple of FCELL {FCELL}"
     fine = stitch_ring(fine, sub_fm)
-    for edge in (TILES_X // 2 * TILE_CELLS, (TILES_X // 2 + 1) * TILE_CELLS):
-        fine[1:-1:SIDE_STRIDE, edge] = 0.5 * (fine[0:-2:SIDE_STRIDE, edge] + fine[2::SIDE_STRIDE, edge])
+    stitch_strides(fine)
     print(f"fine {fcols}x{frows} at {FCELL:g} m: {fine.min():.0f}..{fine.max():.0f} m")
     preview(fine, OUT_PREVIEW)
+    plateau_sites = [(sid, x, y, _pad_targets()[sid]) for sid, x, y, *_ in HAUL_SITES]
+    s1.preview_map(fine, FX0, FY0, FCELL, roads, sites, plateau_sites, OUT_S1_PREVIEW, plateau_road_lines())
     if args.preview_only:
         return
 
@@ -608,7 +668,7 @@ def main():
         for ti in range(TILES_X):
             j0, i0 = tj * TILE_CELLS, ti * TILE_CELLS
             sub = fine[j0:j0 + TILE_CELLS + 1, i0:i0 + TILE_CELLS + 1]
-            stride = 1 if ti == TILES_X // 2 else SIDE_STRIDE
+            stride = tile_stride(ti, tj)
             sub = sub[::stride, ::stride]
             name = f"tile_{ti}_{tj}.hmap"
             write_hmap(HMAP_DIR / name, sub, -TILE / 2, -TILE / 2, FCELL * stride)
@@ -617,7 +677,11 @@ def main():
     write_hmap(HMAP_DIR / "mid.hmap", mid, -MID_SIZE / 2, -MID_SIZE / 2, mcell)
     write_hmap(HMAP_DIR / "outer.hmap", outer, -OUT_SIZE / 2, -OUT_SIZE / 2, ocell)
     print(f"hmaps -> {HMAP_DIR.relative_to(ROOT)} ({len(tiles)} tiles + mid + outer)")
-    write_layout(tiles, fine)
+    write_layout(tiles, fine, (roads, sites, s1.paint_list(roads, sites)))
+    plateau = [(pts, hw) for pts, hw in mine_roads()] + list(HAUL_ROADS)
+    graph = s1.road_graph(roads, sites, plateau, [(sid, x, y) for sid, x, y, *_ in HAUL_SITES])
+    s1.write_graph(OUT_ROADS, graph)
+    print(f"road graph -> {OUT_ROADS.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

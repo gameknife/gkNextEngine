@@ -81,6 +81,8 @@ namespace NextWandering
         void InjectRigAssets(std::vector<Assets::Model>& models, std::vector<Assets::FMaterial>& materials);
         void OnSceneLoaded(Assets::Scene& scene);
         void OnSceneUnloaded();
+        void UpdateCrew(float dt, glm::vec3 eye);
+        size_t CrewCount() const { return crew_.size(); }
 
         void Spawn(NextPhysics* physics, const glm::vec3& worldFootPos, float yawRad);
         void Despawn();
@@ -139,6 +141,23 @@ namespace NextWandering
         std::array<uint32_t, 2> fabricMaterials_{}; // red, white
         bool hasFabric_ = false;
         int suitColor_ = 0;
+
+        // Share the player's meshes, clips and non-fabric materials. Each worker has
+        // independent timing, arm targets and equipment springs.
+        struct FWorker
+        {
+            Assets::Node* Anchor = nullptr;
+            Assets::Node* Body = nullptr;
+            NextGameplay::FRigLayeredAnimator Animator;
+            FSuitDynamics Dynamics;
+            std::vector<glm::mat4> Transforms;
+            std::string Action;
+            float Time = 0.f;
+        };
+        void BindCrew(Assets::Scene& scene);
+        void PoseWorker(FWorker& worker, float dt);
+        std::array<uint32_t, 4> crewFabric_{};
+        std::vector<FWorker> crew_;
 
         // Scene instance.
         Assets::Scene* scene_ = nullptr;

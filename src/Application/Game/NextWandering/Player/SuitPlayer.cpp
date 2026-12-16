@@ -13,6 +13,7 @@
 #include "Gameplay/Rig/RigInstance.h"
 #include "Gameplay/Rig/RigPoseOps.h"
 #include "Modules/ScadLoader/FScadRig.h"
+#include "Modules/ScadLoader/FScadShared.h"
 
 #include <algorithm>
 #include <cmath>
@@ -274,6 +275,15 @@ namespace NextWandering
                     fabricMaterials_[0] = Assets::SceneBuilder::AddRigSectionMaterial(materials, tinted, sec);
                     tinted.sectionColors[sec] = glm::vec4(kFabricWhite, 1.0f);
                     fabricMaterials_[1] = Assets::SceneBuilder::AddRigSectionMaterial(materials, tinted, sec);
+                    constexpr glm::vec3 colors[] = {
+                        {0.86f, 0.22f, 0.036f}, {0.94f, 0.58f, 0.05f},
+                        {0.12f, 0.38f, 0.65f}, {0.78f, 0.085f, 0.026f}
+                    };
+                    for (size_t i = 0; i < crewFabric_.size(); ++i)
+                    {
+                        tinted.sectionColors[sec] = glm::vec4(colors[i], 1.f);
+                        crewFabric_[i] = Assets::SceneBuilder::AddRigSectionMaterial(materials, tinted, sec);
+                    }
                     hasFabric_ = true;
                 }
                 mats[sec] = fabricMaterials_[static_cast<size_t>(suitColor_)];
@@ -284,6 +294,7 @@ namespace NextWandering
 
     void FSuitPlayer::OnSceneLoaded(Assets::Scene& scene)
     {
+        crew_.clear();
         scene_ = nullptr;
         worldNode_.reset();
         boneNodes_.clear();
@@ -349,12 +360,157 @@ namespace NextWandering
 
         animator_.SetLoopBlend(baseLayer_, {{locomotionClips_[0], 1.0f}}, "locomotion", 1.0f, 0.0f);
         animator_.Update(0.0f);
+        BindCrew(scene);
         scene.MarkDirty();
+    }
+
+    void FSuitPlayer::BindCrew(Assets::Scene& scene)
+    {
+        if (!locomotionClips_[0] || !hasFabric_) return;
+
+        // Instantiate appends to scene.Nodes(), so collect the authored anchors first.
+        std::vector<Assets::Node*> anchors;
+        for (const auto& node : scene.Nodes())
+        {
+            if (node && node->GetName() == "nw_worker") anchors.push_back(node.get());
+        }
+        crew_.reserve(anchors.size());
+        for (auto* anchor : anchors)
+        {
+            const auto meta = Assets::Scad::ParseScadMetadata(anchor->GetMetadata());
+            const auto role = static_cast<size_t>(std::clamp(Assets::Scad::MetadataNumber(meta, "role", 0.0), 0.0, 3.0));
+            NextGameplay::FRigInstanceDesc desc{};
+            desc.namePrefix = fmt::format("nw_crew_{}", crew_.size());
+            desc.partModelIds = partModelIds_;
+            desc.partMaterialIds = partMaterialIds_;
+            for (size_t i = 0; i < rigAsset_.parts.size(); ++i)
+            {
+                const auto& tint = rigAsset_.parts[i].sectionTintable;
+                auto& materials = desc.partMaterialIds[i];
+                for (size_t section = 0; section < tint.size() && section < materials.size(); ++section)
+                {
+                    if (tint[section]) materials[section] = crewFabric_[role];
+                }
+            }
+            std::vector<Assets::Node*> bones;
+            auto root = NextGameplay::FRigInstance::Instantiate(scene, rigAsset_, desc, bones);
+            if (!root) continue;
+            // Reparenting removes a child from the anchor. Iterate a snapshot.
+            const auto accessories = anchor->Children();
+            for (const auto& kit : accessories)
+            {
+                const auto& name = kit->GetName();
+                if (name != "nw_shoulder_mic" && name != "nw_wrist_display") continue;
+                const int socket = rigAsset_.FindBone(name == "nw_shoulder_mic" ? "bone_yoke" : "bone_forearm_l");
+                if (socket >= 0) kit->SetParent(bones[socket]->shared_from_this());
+            }
+            root->SetParent(anchor->shared_from_this());
+            Assets::NodeUtils::SetRayCastVisibleRecursive(root, false);
+            auto& worker = crew_.emplace_back();
+            worker.Anchor = anchor;
+            std::vector<Assets::Node*> parts(rigAsset_.parts.size());
+            CollectPartNodes(root.get(), parts);
+            if (!parts.empty()) worker.Body = parts.front();
+            worker.Action = Assets::Scad::MetadataString(meta, "action", "radio");
+            worker.Time = worker.Action == "wave" || worker.Action == "guide" ? 0.f :
+                static_cast<float>(crew_.size()) * 1.71f;
+            worker.Dynamics.Bind(rigAsset_);
+            worker.Animator.Bind(&rigAsset_, std::move(bones), anchor);
+            const auto layer = worker.Animator.CreateLayer("idle", NextGameplay::ERigLayerBlendMode::Override,
+                NextGameplay::FRigBoneMask::FullBody(rigAsset_));
+            worker.Animator.SetLoopBlend(layer, {{locomotionClips_[0], 1.f}}, "idle",
+                                         0.92f + 0.08f * std::sin(worker.Time), 0.f);
+            PoseWorker(worker, 0.f);
+        }
+    }
+
+    void FSuitPlayer::UpdateCrew(float dt, glm::vec3 eye)
+    {
+        for (auto& worker : crew_)
+        {
+            const auto* body = worker.Body ? worker.Body->GetComponent<Runtime::RenderComponent>() : nullptr;
+            if (body && !body->GetVisible()) continue;
+            worker.Time += dt;
+            const auto offset = worker.Anchor->WorldTranslation() - eye;
+            if (glm::dot(offset, offset) > 85.f * 85.f) continue;
+            PoseWorker(worker, dt);
+            scene_->MarkTransformDirty();
+        }
+    }
+
+    void FSuitPlayer::PoseWorker(FWorker& worker, float dt)
+    {
+        worker.Animator.Evaluate(dt);
+        auto& pose = worker.Animator.MutablePose();
+        auto& transforms = worker.Transforms;
+        NextGameplay::ComputeRigComponentTransforms(rigAsset_, pose, transforms);
+        const float t = worker.Time;
+        const float cycle = std::fmod(t, 7.6f);
+        const float task = glm::smoothstep(0.3f, 1.15f, cycle) * (1.f - glm::smoothstep(4.4f, 5.3f, cycle));
+        const bool panel = worker.Action == "panel";
+        const bool inspect = worker.Action == "inspect";
+        const bool cab = worker.Action == "cab";
+        const bool radio = worker.Action == "radio";
+        const float lean = (panel ? 0.15f : inspect ? 0.24f : 0.04f) * task;
+        NextGameplay::RotateRigBoneInComponentSpace(rigAsset_, pose, transforms, torsoBone_,
+            glm::angleAxis(lean, kAxisX), 1.f);
+        glm::vec3 look(0.55f * std::sin(t * 0.84f), 0.04f, 1.f);
+        if (panel || inspect || radio) look.y -= task * (radio ? 0.27f : 0.62f);
+        if (cab) look.x *= 1.8f;
+        worker.Dynamics.LookAt(rigAsset_, pose, transforms, dt, look, 1.f);
+        worker.Dynamics.Update(rigAsset_, pose, transforms, dt, 0.f, glm::vec3(0));
+
+        // Wrist targets in the same body frame as the player's carrying pose.
+        // The pole keeps each elbow outside the pack and clear of the respirator.
+        const auto reach = [&](int side, glm::vec3 target, float weight, float elbowHeight = -0.45f)
+        {
+            const auto& arm = arms_[side];
+            if (arm.upper < 0 || arm.lower < 0 || arm.hand < 0) return;
+            const auto shoulder = NextGameplay::RigBonePosition(transforms, arm.upper);
+            const glm::vec3 pole = shoulder + glm::vec3(side == 0 ? 0.45f : -0.45f, elbowHeight, -0.12f);
+            NextGameplay::SolveRigTwoBoneIK(rigAsset_, pose, transforms, arm.upper, arm.lower, arm.hand,
+                                           target, pole, weight);
+        };
+        if (panel)
+        {
+            // Brace at the display and press alternating keys with the other glove.
+            const float tap = glm::smoothstep(0.25f, 0.95f, std::cos(5.f * t));
+            reach(0, {0.24f, 1.35f, 0.45f}, 0.45f + 0.55f * task);
+            reach(1, {-0.12f + 0.06f * std::cos(2.5f * t), 1.23f, 0.34f + 0.11f * tap}, task);
+        }
+        else if (radio)
+        {
+            reach(1, {-0.226f, 1.39f, 0.255f}, task);
+        }
+        else if (inspect)
+        {
+            // Check the left wrist unit, then raise the head to survey the span.
+            reach(0, {0.09f, 1.21f, 0.37f}, task);
+            reach(1, {-0.07f, 1.27f + 0.035f * std::sin(6.f * t), 0.36f}, task);
+        }
+        else if (cab)
+        {
+            for (int side = 0; side < 2; ++side)
+                reach(side, {side == 0 ? 0.21f : -0.21f, 1.15f, 0.42f}, 1.f);
+        }
+        else if (worker.Action == "wave")
+        {
+            reach(0, {0.47f + 0.13f * std::sin(6.f * t), 1.83f, 0.17f}, task, 0.06f);
+        }
+        else if (worker.Action == "guide")
+        {
+            // One arm marks the lane edge, the other beckons the driver forward.
+            const float sweep = 0.5f + 0.5f * std::sin(t * 3.2f);
+            reach(0, {0.72f, 1.38f, 0.18f}, task);
+            reach(1, {-0.33f, 1.31f + 0.36f * sweep, 0.52f - 0.32f * sweep}, task);
+        }
+        worker.Animator.Apply();
     }
 
     void FSuitPlayer::OnSceneUnloaded()
     {
         // The rig asset and the injected model / material ids survive the reload; only scene handles go.
+        crew_.clear();
         Despawn();
         animator_ = NextGameplay::FRigLayeredAnimator{};
         baseLayer_ = NextGameplay::invalidRigLayerHandle;

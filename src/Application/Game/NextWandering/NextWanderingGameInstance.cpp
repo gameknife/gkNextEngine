@@ -575,6 +575,7 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     {
         reg.Add(phase, [this, phase]() { return static_cast<int64_t>(haul_.ActiveSceneGroups(phase)); });
     }
+    reg.Add("crewRigs", [this]() { return static_cast<int64_t>(suitPlayer_.CrewCount()); });
     reg.Add("motionParts", [this]() { return static_cast<int64_t>(motion_.PartCount()); });
     reg.Add("motionVehicles", [this]() { return static_cast<int64_t>(motion_.VehicleCount()); });
     reg.Add("vehicle0Travel", [this]() { return static_cast<double>(motion_.VehicleTravel(0)); });
@@ -2886,6 +2887,10 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     if (haul_.Book().Semi() >= 0)
         for (int i = 0; i < 2; ++i)
             Assets::NodeUtils::SetVisibleRecursive(levelIndex_.Legs[i], roaming && semis_[i].LegExtension > 0.f);
+    if ((lastStageMask_ & 1u) != 0u)
+    {
+        suitPlayer_.UpdateCrew(dt, activeCamera_.Position);
+    }
     const bool truckBraking = (mode_ == EMode::Drive) && (keyBack_ || keySpace_ || orbitalMap_.IsOpen());
     {
         SCOPED_CPU_TIMER("nw runtime lights");

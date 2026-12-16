@@ -113,80 +113,78 @@ ter_place(TERR,202,356)
         for (x=[-4:2:4]) translate([x,0,4.6]) we_beacon_lamp(r=0.2,c=[0.08,0.85,0.58],e=12);
 }
 
-// Insulated suits. +X faces forward. The glove swings about the elbow, visor about the collar.
-module nw_visor(c,anim_swing=16,anim_period=5,anim_axis="z",collision="none")
+// The player rig faces -Y. Keep role and action on the anchor, under the same
+// nw_state parent as the equipment so a dispatch hides the whole performer.
+// These children have bone-local transforms. BindCrew attaches them before the first pose.
+module nw_shoulder_mic(collision="none")
 {
     gk_flatten()
     {
-        we_m_paint(c) scale([0.195,0.186,0.205]) sphere(1,$fn=14);
-        we_m_rubber() translate([0.092,0,0]) scale([0.126,0.179,0.134]) sphere(1,$fn=14);
-        we_m_chrome([0.16,0.29,0.34]) translate([0.187,0,0.025]) gk_round_box([0.08,0.26,0.095],r=0.036,segs=2);
-        we_m_emit(we_LAMP_WARM(),e=3) translate([0.154,0,0.126]) we_boxc([0.055,0.12,0.04]);
+        we_m_rubber() gk_round_box([0.086,0.049,0.118],r=0.012,segs=2);
+        for (z=[-0.03:0.014:0.02]) we_m_steel() translate([0,-0.026,z]) we_boxc([0.058,0.006,0.006]);
+        we_m_emit([0.08,0.84,0.45],e=3) translate([0,-0.026,0.038]) we_boxc([0.026,0.006,0.009]);
+        we_m_paint() translate([-0.044,0,0]) we_boxc([0.012,0.024,0.051]);
     }
 }
-module nw_glove(c,anim_swing=24,anim_period=1.7,anim_axis="x",collision="none")
+module nw_wrist_display(collision="none")
 {
     gk_flatten()
     {
-        we_m_paint(c) cylinder(h=0.32,r=0.096,$fn=10);
-        we_m_paint([0.86,0.89,0.82]) translate([0,0,0.21]) cylinder(r=0.101,h=0.055,$fn=10);
-        we_m_rubber() translate([0,0,0.37]) scale([0.092,0.076,0.13]) sphere(1,$fn=10);
+        we_m_rubber() cylinder(h=0.11,r=0.091,center=true,$fn=14);
+        we_m_plate() translate([0,-0.089,0]) gk_round_box([0.117,0.038,0.104],r=0.009,segs=2);
+        we_m_emit([0.07,0.65,0.85],e=2) translate([0,-0.109,0]) we_boxc([0.089,0.006,0.066]);
+        for (z=[-0.013,0.013]) we_m_rubber() translate([0,-0.113,z]) we_boxc([0.062,0.003,0.006]);
     }
 }
-module nw_worker(c=[0.96,0.31,0.035],wave=false,helmet=[0.86,0.87,0.8],collision="none")
+module nw_worker(action="radio",role=0,collision="none")
 {
-    gk_flatten()
-    {
-        for (s=[-1,1]) translate([s*0.064,s*0.15,0])
-        {
-            we_m_rubber() translate([0.045,0,0.104]) gk_round_box([0.39,0.22,0.23],r=0.06,segs=2);
-            we_m_plate([0.095,0.13,0.16]) translate([0,0,0.52]) gk_round_box([0.27,0.24,0.84],r=0.09,segs=2);
-            we_m_paint(c) translate([0,0,0.35]) we_boxc([0.28,0.244,0.065]);
-        }
-        we_m_paint(c) translate([0,0,1.18]) gk_round_box([0.42,0.57,0.78],r=0.14,segs=3);
-        we_m_armor() translate([-0.25,0,1.22]) gk_round_box([0.21,0.4,0.54],r=0.05,segs=2);
-        for (z=[1.09,1.36]) we_m_paint([0.82,0.87,0.81]) translate([0,0,z]) gk_round_box([0.44,0.59,0.063],r=0.028,segs=2);
-        we_m_rubber() translate([0,0,1.52]) cylinder(r=0.23,h=0.095,$fn=12);
-        for (s=[-1,1])
-        {
-            tip=wave && s==1 ? [0.08,0.56,1.53] : [0.14,s*0.34,1.12];
-            we_m_paint(c) we_link([0,s*0.22,1.43],tip,0.124,10);
-            if (!wave || s==-1)
-            {
-                we_m_paint(c) we_link(tip,[0.34,s*0.21,1.08],0.095,10);
-                we_m_rubber() translate([0.36,s*0.2,1.08]) sphere(r=0.1,$fn=10);
-            }
-        }
-    }
-    translate([0,0,1.73]) nw_visor(c=helmet,anim_period=wave?3.6:6.2);
-    if (wave) translate([0.08,0.56,1.53]) nw_glove(c=c,anim_swing=26);
+    if (action=="radio") translate([-0.158,-0.156,0.036]) nw_shoulder_mic();
+    if (action=="inspect") translate([0,0,-0.21]) nw_wrist_display();
 }
 
-// Staff stay behind the line of the workshop equipment.
-ter_place(TERR,-193.7,-314) rotate([0,0,176]) nw_worker();
-ter_place(TERR,-165.35,-319) nw_worker(c=[0.86,0.56,0.05]);
-ter_place(TERR,-195,-311.4) rotate([0,0,-36]) nw_worker(c=[0.16,0.42,0.63],wave=true);
-
-// Side-window silhouette on the LT's opaque cab. The CN has a glazed interior.
-module nw_cab_people(collision="none") { children(); }
-ter_place(TERR,-45,-281) nw_state(contract="recover_light",when="occupied") nw_cab_people()
-    translate([4.43,-1.63,3.0]) rotate([0,0,-90]) scale([0.18,1,1])
+module nw_console(collision="none")
+{
+    gk_flatten()
     {
-        we_m_paint([0.85,0.15,0.035]) translate([0,0,-0.19]) we_boxc([0.36,0.54,0.25]);
-        translate([0,0,0.105]) nw_visor(c=[0.86,0.88,0.9],anim_swing=9);
+        we_m_rubber() translate([0,0,1.29]) we_boxc([0.58,0.12,0.43]);
+        we_m_emit([0.11,0.63,0.74],e=2) translate([0,0.064,1.38]) we_boxc([0.44,0.014,0.12]);
+        for (x=[-0.18,-0.06,0.06,0.18])
+            we_m_paint() translate([x,0.078,1.2]) we_boxc([0.072,0.04,0.062]);
+        we_m_steel() translate([0,0,0.74]) cylinder(h=1,r=0.056,center=true,$fn=8);
     }
+}
+module nw_operator(role=0,collision="none")
+{
+    translate([0,-0.63,0]) nw_console();
+    nw_worker(action="panel",role=role);
+}
+ter_place(TERR,-193.72,-314) rotate([0,0,-90]) nw_operator();
+ter_place(TERR,-165.28,-320) rotate([0,0,90]) nw_operator(role=1);
+ter_place(TERR,-195,-311.4) rotate([0,0,54]) nw_worker(action="radio",role=2);
+
+// LT-06 has painted glass. Use a shallow relief against it, below the window seal.
+module nw_cab_relief(collision="none")
+{
+    gk_flatten()
+    {
+        we_m_armor([0.35,0.078,0.032]) translate([0,0,-0.23]) scale([0.31,0.022,0.19]) sphere(r=1,$fn=16);
+        we_m_rubber() scale([0.18,0.032,0.202]) sphere(r=1,$fn=16);
+        we_m_plate([0.6,0.63,0.67]) translate([0,0,0.06]) scale([0.19,0.036,0.16]) sphere(r=1,$fn=16);
+        we_m_chrome([0.12,0.18,0.22]) translate([0.045,-0.024,0.012]) scale([0.16,0.023,0.103]) sphere(r=1,$fn=16);
+        we_m_emit(we_LAMP_WARM(),e=2) translate([0.05,-0.042,0.13]) we_boxc([0.079,0.02,0.027]);
+    }
+}
+ter_place(TERR,-45,-281) nw_state(contract="recover_light",when="occupied")
+    translate([4.43,-1.635,3.07]) nw_cab_relief();
 for (p=N017_PROPS) if (p[0]=="stranded")
-    translate([p[1],p[2],p[3]]) rotate([0,0,p[4]]) nw_state(contract="recover_heavy",when="occupied") nw_cab_people()
-        for (s=[-1,1]) translate([3.67,0.8*s,3.21])
-        {
-            we_m_paint([0.92,0.43,0.045]) translate([0,0,-0.39]) gk_round_box([0.42,0.52,0.5],r=0.1,segs=2);
-            nw_visor(c=s==1?[0.96,0.6,0.04]:[0.77,0.8,0.85],anim_period=5+s);
-        }
+    translate([p[1],p[2],p[3]]) rotate([0,0,p[4]]) nw_state(contract="recover_heavy",when="occupied")
+        for (s=[-1,1]) translate([3.67,0.8*s,1.62]) rotate([0,0,90])
+            nw_worker(action="cab",role=s==1?1:0);
 
 ter_place(TERR,-43,-276) nw_state(contract="recover_light",when="relieved")
-    rotate([0,0,-100]) nw_worker(c=[0.9,0.13,0.035],wave=true);
+    rotate([0,0,-10]) nw_worker(action="radio",role=3);
 ter_place(TERR,448,-151) nw_state(contract="recover_heavy",when="relieved")
-    rotate([0,0,163]) nw_worker(c=[0.94,0.66,0.055],wave=true,helmet=[0.94,0.61,0.06]);
+    rotate([0,0,253]) nw_worker(action="wave",role=1);
 
 // The pedestal belongs to the tower. Only the dish above its bearing slews after power-up.
 module nw_tracking_dish(anim_swing=0,anim_axis="z",anim_period=17,collision="none")
@@ -240,10 +238,10 @@ for (x=[-307,-294]) ter_place(TERR,x,56)
 ter_place(TERR,-311,59) nw_state(contract="west_bridge",when="crew")
 {
     rotate([0,0,-90]) nw_service_bench();
-    translate([1.1,0,0]) rotate([0,0,180]) nw_worker();
+    translate([1.28,1,0]) rotate([0,0,-90]) nw_operator();
 }
 ter_place(TERR,-294,59)
 {
-    nw_state(contract="west_bridge",when="half") rotate([0,0,-120]) nw_worker(c=[0.96,0.63,0.05]);
-    nw_state(contract="west_bridge",when="done") rotate([0,0,132]) nw_worker(wave=true);
+    nw_state(contract="west_bridge",when="half") rotate([0,0,-30]) nw_worker(action="inspect",role=1);
+    nw_state(contract="west_bridge",when="done") rotate([0,0,222]) nw_worker(action="guide",role=1);
 }

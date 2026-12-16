@@ -10,11 +10,18 @@
     "nextwandering"
   ],
   "steps": [
+    {"type": "assert", "query": "game.crewRigs", "op": "eq", "value": 10},
     {"type": "cvar", "name": "nw.snow", "set": false},
     {"type": "assert", "query": "game.wheelTrackTrails", "op": "ge", "value": 2},
     {"type": "cvar", "name": "nw.debugWarp", "set": "#-185,-307,3>-194,-314,1"},
     {"type": "wait-frames", "n": 30},
     {"type": "screenshot", "out": "screenshots/base"},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "#-191.7,-311.9,1.6>-194,-314,1.0"},
+    {"type": "wait-frames", "n": 42},
+    {"type": "screenshot", "out": "screenshots/operator"},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "#-192.9,-312.4,1.35>-195,-311.4,1.0"},
+    {"type": "wait-frames", "n": 38},
+    {"type": "screenshot", "out": "screenshots/dispatcher"},
     {"type": "cvar", "name": "nw.debugWarp", "set": "#-84,-294,5>-53,-281,0"},
     {"type": "wait-frames", "n": 30},
     {"type": "screenshot", "out": "screenshots/yard"},

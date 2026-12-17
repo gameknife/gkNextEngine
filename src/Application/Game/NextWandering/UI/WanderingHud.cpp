@@ -225,7 +225,7 @@ namespace NextWandering
 
     FMapSelectionResult FWanderingHud::DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed,
                                                         int resumeIndex, bool hasSave, bool& confirmNewGame,
-                                                        const std::string& label, bool settingsOpen)
+                                                        const std::string& label)
     {
         using namespace Ui;
         FMapSelectionResult result{};
@@ -258,14 +258,13 @@ namespace NextWandering
         };
         const int northIndex = find("surface"), southIndex = find("antarctic");
         const bool resume = resumeIndex >= 0 && resumeIndex < static_cast<int>(takes.size());
-        const bool enabled = !confirmNewGame && !settingsOpen;
+        const bool enabled = !confirmNewGame;
         const bool activate = std::exchange(activateMenu_, false);
         // The title fades in as the black lifts, then the options follow.
         menuAge_ += ImGui::GetIO().DeltaTime;
         const float titleIn = std::clamp(menuAge_ / 0.9f, 0.0f, 1.0f);
         const float listIn = std::clamp((menuAge_ - 0.35f) / 0.6f, 0.0f, 1.0f);
 
-        if (!settingsOpen)
         {
             GameTitle(draw, {left, top}, 70.0f * u, titleIn);
 
@@ -335,15 +334,6 @@ namespace NextWandering
                 }
             }
             if (list.Hovered >= 0) menuRow_ = list.Hovered;
-        }
-        else
-        {
-            const ImVec2 back(end.x - 265 * u, end.y - 110 * u);
-            ImGui::SetCursorScreenPos(back);
-            if (ImGui::InvisibleButton("##backToMenu", {220 * u, 70 * u})) result.Action = EMenuAction::Settings;
-            const bool hot = ImGui::IsItemHovered();
-            if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            KeyHint(draw, {back.x + 12 * u, back.y + 18 * u}, "Esc", "返回主菜单", 1, hot ? Col::Brand : Col::Text);
         }
         // The engine, quietly, in the corner.
         EngineLogo(draw, {left + 80.0f * u, end.y - 58.0f * u}, 160.0f * u, Col::Snow, 0.42f * titleIn);

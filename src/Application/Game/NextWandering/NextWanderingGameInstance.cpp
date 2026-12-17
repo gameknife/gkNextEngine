@@ -349,7 +349,7 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     // One path per pixel: Ray Reconstruction denoises it fully, and the path tracer is the whole
     // frame cost (r.samples 2 cost ~7 ms more on an RTX 4070 while driving). Pixels whose history
     // was just disoccluded still get twice that, not the engine's 4x (another ~5 ms while driving).
-    // The in-game graphics panel (F5) changes both; see NextWandering.md.
+    // The graphics settings menu changes both; see NextWandering.md.
     cvars.SetDefaultFromString("r.samples", "1", &error);
     cvars.SetDefaultFromString("r.lowHistorySampleScale", "2", &error);
 
@@ -960,6 +960,7 @@ void NextWanderingGameInstance::OnInit()
 
 void NextWanderingGameInstance::LoadMenuScene()
 {
+    qualityPanel_.SetOpen(GetEngine(), false);
     hud_.ResetMenu();
     menuPending_ = true;
     GetEngine().RequestLoadScene({.filename = "assets/scad/source/wandering/snowline_menu.scad"});
@@ -3239,11 +3240,15 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
     {
         UpdateRadioAudio(false);
         if (break_ == EBreak::Workshop) DrawGarage();
+        else if (break_ == EBreak::Graphics)
+        {
+            if (qualityPanel_.Draw(GetEngine(), "返回设置")) SetBreak(EBreak::Settings);
+        }
         else DrawBreak();
         return {Runtime::EUiDeveloperLayer::None};
     }
     if (sceneReady_ && !orbitalMap_.IsVisible() && !winchPicker_ && !northDispatch_ &&
-        !qualityPanel_.IsOpen() && !review_.Open() && !DevTools::FUiDevPanels::Get().IsConsoleOpen() &&
+        !review_.Open() && !DevTools::FUiDevPanels::Get().IsConsoleOpen() &&
         (mode_ == EMode::Drive || mode_ == EMode::Foot || prologue_.Active))
         ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     if (access_.truck >= 0) return {Runtime::EUiDeveloperLayer::None};
@@ -3262,15 +3267,18 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
         {
             bg->AddRectFilled(vp->Pos, {vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y}, IM_COL32(0, 6, 16, 175));
         }
+        else if (qualityPanel_.IsOpen())
+        {
+            if (qualityPanel_.Draw(GetEngine(), "返回主菜单")) qualityPanel_.SetOpen(GetEngine(), false);
+        }
         else
         {
             const bool hasSave = store_.Status != NextWandering::FShiftStore::EStatus::Empty;
             const int resumeIndex = !store_.Blocked() && store_.Find(store_.LastTake()) ? config_.FindTake(store_.LastTake()) : -1;
             const auto menu = hud_.DrawMapSelection(config_.Takes, !GetEngine().GetSceneLoadError().empty(),
-                resumeIndex, hasSave, menuConfirmNewGame_, SaveLabel(), qualityPanel_.IsOpen());
-            if (menu.Action == NextWandering::EMenuAction::Settings) qualityPanel_.Toggle(GetEngine());
+                resumeIndex, hasSave, menuConfirmNewGame_, SaveLabel());
+            if (menu.Action == NextWandering::EMenuAction::Settings) qualityPanel_.SetOpen(GetEngine(), true);
             if (menu.Action == NextWandering::EMenuAction::Quit) GetEngine().RequestExit(0);
-            qualityPanel_.Draw(GetEngine());
             if (menu.Action == NextWandering::EMenuAction::NewGame)
             {
                 StartNewGame();
@@ -3415,7 +3423,6 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
     const bool radioActive = !winchPicker_ && !northDispatch_ && !review_.Open() &&
                              (snap.Prologue || (!orbitalMap_.IsVisible() && showHud_));
     UpdateRadioAudio(radioActive);
-    qualityPanel_.Draw(GetEngine());
     return {NextWandering::northSample ? Runtime::EUiDeveloperLayer::None : Runtime::EUiDeveloperLayer::Console};
 }
 
@@ -3624,13 +3631,11 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
         }
         if (qualityPanel_.IsOpen())
         {
-            if (down && !repeat && (key == SDLK_ESCAPE || key == SDLK_F5))
-                qualityPanel_.SetOpen(GetEngine(), false);
-            return true;
-        }
-        if (!loadingTake_ && down && !repeat && key == SDLK_F5)
-        {
-            qualityPanel_.SetOpen(GetEngine(), true);
+            if (down && !repeat)
+            {
+                if (key == SDLK_ESCAPE || key == SDLK_BACKSPACE) qualityPanel_.SetOpen(GetEngine(), false);
+                else qualityPanel_.OnKey(key);
+            }
             return true;
         }
         if (!loadingTake_ && down && (key == SDLK_UP || key == SDLK_DOWN))
@@ -3688,11 +3693,6 @@ bool NextWanderingGameInstance::OnKey(SDL_Event& event)
             }
         }
         return false;
-    }
-    if (down && !repeat && key == SDLK_F5 && !review_.Open())
-    {
-        qualityPanel_.Toggle(GetEngine());
-        return true;
     }
     if (workLive_ && down && !repeat && key == SDLK_F6)
     {
@@ -4111,12 +4111,6 @@ bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
     if (!sceneReady_)
     {
         return false;
-    }
-    if (qualityPanel_.Hovered())
-    {
-        // The panel reads both buttons; neither may start a camera orbit or a map pan under it.
-        rmbDown_ = lmbDown_ = false;
-        return true;
     }
     if (mode_ == EMode::Shot)
     {

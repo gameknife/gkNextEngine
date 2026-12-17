@@ -66,6 +66,7 @@ void NextWanderingGameInstance::LoadTake(int index, const std::string& sceneOver
         return;
     }
     workLive_ = false;
+    qualityPanel_.SetOpen(GetEngine(), false);
     startShift_ = startShift;
     const bool switching = sceneReady_;
     sceneReady_ = false;

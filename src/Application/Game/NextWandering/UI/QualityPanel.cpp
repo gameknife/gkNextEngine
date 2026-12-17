@@ -17,18 +17,6 @@ namespace NextWandering
     {
         using Rendering::Upscaler::EUpscalerType;
 
-        // Reference pixels at 1080p. The panel takes the empty middle of the left edge, between the
-        // tracked contract (top left) and the vehicle panel (bottom left); the right edge is the
-        // notifications' and the winch panel's.
-        constexpr float kWidth = 440.0f;
-        constexpr float kMargin = 28.0f;
-        constexpr float kTopFraction = 0.255f;
-        constexpr float kRowsTop = 142.0f;
-        constexpr float kFooter = 36.0f;
-        constexpr float kRowHeight = 27.0f;
-        constexpr float kRowGap = 2.0f;
-        constexpr float kGroupGap = 10.0f;
-
         struct FOption
         {
             double Value;
@@ -100,11 +88,10 @@ namespace NextWandering
         }
 
         // A small filled chevron, pointing left or right, centred on `c`.
-        void Chevron(ImDrawList* dl, ImVec2 c, bool right, ImU32 colour)
+        void Chevron(ImDrawList* dl, ImVec2 c, float u, bool right, ImU32 colour)
         {
-            using Ui::Px;
-            const float s = Px(4.0f) * (right ? 1.0f : -1.0f);
-            dl->AddTriangleFilled(ImVec2(c.x - s, c.y - Px(5.0f)), ImVec2(c.x + s, c.y), ImVec2(c.x - s, c.y + Px(5.0f)),
+            const float s = 5.0f * u * (right ? 1.0f : -1.0f);
+            dl->AddTriangleFilled(ImVec2(c.x - s, c.y - 6.0f * u), ImVec2(c.x + s, c.y), ImVec2(c.x - s, c.y + 6.0f * u),
                                   colour);
         }
     }
@@ -113,13 +100,22 @@ namespace NextWandering
     {
         if (open_ == open) return;
         open_ = open;
-        hovered_ = false;
+        selectedRow_ = 0;
+        move_ = step_ = 0;
         if (!open && dirty_)
         {
             // A no-op under agent validation, which runs without user files.
             if (!engine.GetCVarSystem().SaveUserFiles()) SPDLOG_WARN("[NextWandering] could not save graphics settings");
             dirty_ = false;
         }
+    }
+
+    void FQualityPanel::OnKey(SDL_Keycode key)
+    {
+        if (key == SDLK_UP) move_ = -1;
+        if (key == SDLK_DOWN) move_ = 1;
+        if (key == SDLK_LEFT) step_ = -1;
+        if (key == SDLK_RIGHT || key == SDLK_RETURN || key == SDLK_KP_ENTER) step_ = 1;
     }
 
     void FQualityPanel::Sample(NextEngine& engine)
@@ -148,10 +144,9 @@ namespace NextWandering
         return true;
     }
 
-    void FQualityPanel::Draw(NextEngine& engine)
+    bool FQualityPanel::Draw(NextEngine& engine, const char* backLabel)
     {
-        hovered_ = false;
-        if (!open_) return;
+        if (!open_) return false;
         using namespace Ui;
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         BeginFrame(vp);
@@ -168,11 +163,19 @@ namespace NextWandering
         const auto onOff = std::vector<FOption>{{0.0, "关"}, {1.0, "开"}};
         {
             FRow row{"渲染器", "r.rendererType", {}, static_cast<double>(settings.RendererType)};
-            for (const auto type : {Vulkan::ERT_PathTracing, Vulkan::ERT_PathTracingLite})
+            constexpr std::pair<Vulkan::ERendererType, const char*> choices[] = {
+                {Vulkan::ERT_PathTracing, "路径追踪"},
+                {Vulkan::ERT_PathTracingLite, "轻量路径追踪"},
+                {Vulkan::ERT_SoftwareTracing, "软件追踪"},
+                {Vulkan::ERT_SoftwareModern, "SoftModern"},
+                {Vulkan::ERT_SoftwareModernNoAmbient, "光栅化"},
+            };
+            for (const auto& [type, name] : choices)
             {
                 if (Rendering::IsRendererChoiceAvailable(type, renderer.RendererChoiceCapabilities()))
-                    row.Options.push_back({static_cast<double>(type), type == Vulkan::ERT_PathTracing ? "路径追踪" : "轻量路径追踪"});
+                    row.Options.push_back({static_cast<double>(type), name});
             }
+            if (settings.RendererType == Vulkan::ERT_Compatibility) row.Unlisted = "兼容模式";
             rows.push_back(std::move(row));
         }
         {
@@ -191,8 +194,18 @@ namespace NextWandering
         rows.push_back({"渲染分辨率", "r.upscaler.qualityMode",
                         {{0, "画质"}, {1, "均衡"}, {2, "性能"}, {3, "超性能"}, {4, "原生"}},
                         static_cast<double>(settings.SuperResolution), upscaling, false, "自动"});
+        {
+            FRow row{"路径追踪预设", nullptr, {}, -1.0, pathTracing || lightTracing, true, "自定义"};
+            for (size_t i = 0; i < kPresets.size(); ++i)
+            {
+                const auto& preset = kPresets[i];
+                row.Options.push_back({static_cast<double>(i), preset.Label});
+                if (Matches(preset, settings)) row.Current = static_cast<double>(i);
+            }
+            rows.push_back(std::move(row));
+        }
         rows.push_back({"每像素采样", "r.samples", {{1, "1 spp"}, {2, "2 spp"}, {4, "4 spp"}},
-                        static_cast<double>(settings.NumberOfSamples), pathTracing || lightTracing, true});
+                        static_cast<double>(settings.NumberOfSamples), pathTracing || lightTracing});
         rows.push_back({"新区域补采", "r.lowHistorySampleScale", {{1, "关"}, {2, "2 倍"}, {4, "4 倍"}},
                         static_cast<double>(settings.LowHistorySampleScale), pathTracing || lightTracing});
         rows.push_back({"光线反弹", "r.bounces", {{4, "4"}, {6, "6"}, {8, "8"}},
@@ -207,108 +220,119 @@ namespace NextWandering
         rows.push_back({"运动模糊", "r.motionBlur", onOff, settings.MotionBlurEnable ? 1.0 : 0.0});
         rows.push_back({"泛光", "r.bloom", onOff, settings.BloomEnable ? 1.0 : 0.0});
 
-        // ---- Frame -------------------------------------------------------------------------
-        const float rowsHeight = static_cast<float>(rows.size()) * Px(kRowHeight + kRowGap) + 2.0f * Px(kGroupGap);
-        const float x0 = vp->Pos.x + Px(kMargin);
-        const float x1 = x0 + Px(kWidth);
-        const float top = vp->Pos.y + vp->Size.y * kTopFraction;
-        const float rowsTop = top + Px(kRowsTop);
-        const float bottom = rowsTop + rowsHeight + Px(kFooter);
-        const ImVec2 panelMin(x0, top), panelMax(x1, bottom);
-        hovered_ = ImGui::IsMouseHoveringRect(panelMin, panelMax, false);
-        Plate(dl, panelMin, panelMax, 1.0f, FPlateStyle{.AccentBar = Col::Amber});
-        const float left = x0 + Px(26.0f);
-        const float right = x1 - Px(22.0f);
+        // Keep the controls close to the left edge and expose the rest of the live scene.
+        const float u = std::min(vp->Size.x / 1920.0f, vp->Size.y / 1080.0f);
+        const float fontScale = u / Scale();
+        const float rowFontScale = 1.22f * fontScale;
+        const float left = vp->Pos.x + 48.0f * u;
+        const float right = left + 420.0f * u;
+        const float top = vp->Pos.y + 90.0f * u;
+        const float bottom = vp->Pos.y + vp->Size.y;
+        Scrim(dl, {vp->Pos.x - 200.0f * u, vp->Pos.y - 200.0f * u},
+              {right + 100.0f * u, bottom + 200.0f * u}, 90.0f * u, 0.88f);
 
-        // ---- Header: frame time, GPU time and the resolution actually traced ---------------
+        // Header, including the actual render extent and timing of the live preview.
         const float frameMs = frameMs_;
         const VkExtent2D extent = renderer.PrimaryView().RenderExtent();
-        Caption(dl, {left, top + Px(18.0f)}, Col::Amber, "GRAPHICS   /   F5", 1.0f);
-        Text(dl, EFont::Heading, {left, top + Px(36.0f)}, Col::Text, "画质", 1.0f);
+        Tracked(dl, EFont::Bold, {left, top}, Col::Snow, "画质设置", 1.0f, 0.08f, 46.0f * u / Size(EFont::Bold), true);
         const std::string fps = frameMs > 0.0f ? fmt::format("{:.0f} FPS", 1000.0f / frameMs) : std::string("-- FPS");
-        Text(dl, EFont::Heading, {right - Measure(EFont::Heading, fps).x, top + Px(36.0f)}, Col::Text, fps, 1.0f);
-        Caption(dl, {left, top + Px(74.0f)}, Col::Secondary,
-                fmt::format("{} x {}   /   {}", extent.width, extent.height,
-                            renderer.ActiveUpscalerType() == EUpscalerType::None ? "NATIVE" : UpscalerName(renderer.ActiveUpscalerType())),
-                1.0f);
-        const std::string timing = gpuMs_ > 0.0f ? fmt::format("FRAME {:.1f}   GPU {:.1f} MS", frameMs, gpuMs_)
-                                                 : fmt::format("FRAME {:.1f} MS", frameMs);
-        Caption(dl, {right - CaptionWidth(timing), top + Px(74.0f)}, Col::Secondary, timing, 1.0f);
-        dl->AddLine(ImVec2(left, top + Px(97.0f)), ImVec2(right, top + Px(97.0f)), Col::Hairline, Px(1.0f));
+        Text(dl, EFont::Heading, {right - Measure(EFont::Heading, fps, fontScale).x, top + 12.0f * u}, Col::Brand, fps, 1.0f, false, fontScale);
+        const std::string resolution = fmt::format("{} × {}   /   {}", extent.width, extent.height,
+            renderer.ActiveUpscalerType() == EUpscalerType::None ? "NATIVE" : UpscalerName(renderer.ActiveUpscalerType()));
+        Text(dl, EFont::Body, {left, top + 68.0f * u}, Col::Secondary, resolution, 1.0f, false, fontScale);
+        const std::string timing = gpuMs_ > 0.0f ? fmt::format("FRAME {:.1f}   GPU {:.1f} ms", frameMs, gpuMs_)
+                                                 : fmt::format("FRAME {:.1f} ms", frameMs);
+        Text(dl, EFont::Body, {right - Measure(EFont::Body, timing, fontScale).x, top + 68.0f * u}, Col::Secondary, timing, 1.0f, false, fontScale);
+        dl->AddLine({left, top + 100.0f * u}, {right, top + 100.0f * u}, Col::Hairline, u);
 
         const bool leftClick = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
         const bool rightClick = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
-
-        // ---- Presets -----------------------------------------------------------------------
-        const FPreset* chosenPreset = nullptr;
+        const bool mouseMoved = ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f;
+        const auto canAdjust = [](const FRow& row) { return row.Enabled && row.Options.size() > 1; };
+        const int rowCount = static_cast<int>(rows.size());
+        if (move_ != 0)
         {
-            const float gap = Px(6.0f);
-            const float count = static_cast<float>(kPresets.size());
-            const float segment = (right - left - gap * (count - 1.0f)) / count;
-            const float y = top + Px(105.0f);
-            for (size_t i = 0; i < kPresets.size(); ++i)
+            for (int i = 0; i < rowCount; ++i)
             {
-                const FPreset& preset = kPresets[i];
-                const ImVec2 a(left + static_cast<float>(i) * (segment + gap), y), b(a.x + segment, y + Px(30.0f));
-                const bool active = Matches(preset, settings);
-                const bool hover = ImGui::IsMouseHoveringRect(a, b, false);
-                if (hover && leftClick) chosenPreset = &preset;
-                dl->AddRectFilled(a, b, active ? Col::Amber : hover ? Col::PlateRaised : IM_COL32(120, 150, 180, 22), Px(3.0f));
-                const ImVec2 size = Measure(EFont::Bold, preset.Label);
-                Text(dl, EFont::Bold, {a.x + (segment - size.x) * 0.5f, a.y + (Px(30.0f) - size.y) * 0.5f},
-                     active ? Col::Ink : hover ? Col::Amber : Col::Text, preset.Label, 1.0f);
+                selectedRow_ = (selectedRow_ + move_ + rowCount) % rowCount;
+                if (canAdjust(rows[static_cast<size_t>(selectedRow_)])) break;
             }
+            move_ = 0;
         }
 
-        // ---- Rows --------------------------------------------------------------------------
-        int stepRow = -1;
-        int step = 0;
-        float y = rowsTop;
-        const float bodyHeight = Measure(EFont::Body, "国").y;
+        int step = std::exchange(step_, 0);
+        int stepRow = step != 0 && canAdjust(rows[static_cast<size_t>(selectedRow_)]) ? selectedRow_ : -1;
+        float y = top + 112.0f * u;
+        constexpr float rowHeight = 43.0f;
+        const float bodyHeight = Measure(EFont::Body, "国", rowFontScale).y;
         for (size_t i = 0; i < rows.size(); ++i)
         {
             const FRow& row = rows[i];
-            if (row.GroupStart) y += Px(kGroupGap);
-            const ImVec2 a(left - Px(8.0f), y), b(right + Px(6.0f), y + Px(kRowHeight));
-            const bool hover = row.Enabled && row.Options.size() > 1 && ImGui::IsMouseHoveringRect(a, b, false);
+            if (row.GroupStart) y += 12.0f * u;
+            const ImVec2 a(left - 16.0f * u, y), b(right + 8.0f * u, y + rowHeight * u);
+            const bool hover = canAdjust(row) && ImGui::IsMouseHoveringRect(a, b, false);
+            const float previousX = right - 202.0f * u;
+            if (hover && (mouseMoved || leftClick || rightClick)) selectedRow_ = static_cast<int>(i);
             if (hover && (leftClick || rightClick))
             {
                 stepRow = static_cast<int>(i);
-                step = leftClick ? 1 : -1;
+                const bool previous = std::abs(ImGui::GetMousePos().x - previousX) < 22.0f * u;
+                step = rightClick || previous ? -1 : 1;
             }
-            dl->AddRectFilled(a, b, hover ? Col::PlateRaised : IM_COL32(120, 150, 180, 12), Px(3.0f));
-            const float textY = y + (Px(kRowHeight) - bodyHeight) * 0.5f;
-            const float alpha = row.Enabled ? 1.0f : 0.45f;
-            Text(dl, EFont::Body, {left + Px(4.0f), textY}, row.Enabled ? Col::Secondary : Col::TextDim, row.Label, alpha);
+            const bool active = canAdjust(row) && selectedRow_ == static_cast<int>(i);
+            if (active)
+            {
+                dl->AddRectFilled(a, b, IM_COL32(120, 150, 180, 36));
+                dl->AddRectFilled(a, {a.x + 3.0f * u, b.y}, Col::Brand);
+            }
+            dl->AddLine({left, b.y}, {right, b.y}, Col::Hairline, u);
+            const float textY = y + (rowHeight * u - bodyHeight) * 0.5f;
+            const float alpha = row.Enabled ? 1.0f : 0.65f;
+            Text(dl, EFont::Body, {left, textY}, row.Enabled ? Col::Text : Col::TextDim, row.Label, alpha, false, rowFontScale);
 
             const int index = IndexOf(row);
             const char* value = index >= 0 ? row.Options[static_cast<size_t>(index)].Label : row.Unlisted;
-            const float valueWidth = Measure(EFont::Body, value).x;
-            const float valueRight = right - Px(16.0f);
-            Text(dl, EFont::Body, {valueRight - valueWidth, textY}, hover ? Col::Amber : Col::Text, value, alpha);
-            const ImU32 chevron = Alpha(hover ? Col::Amber : Col::TextDim, alpha);
-            const float midY = y + Px(kRowHeight) * 0.5f;
-            Chevron(dl, {valueRight - valueWidth - Px(14.0f), midY}, false, chevron);
-            Chevron(dl, {valueRight + Px(10.0f), midY}, true, chevron);
-            y += Px(kRowHeight + kRowGap);
+            const float valueWidth = Measure(EFont::Body, value, rowFontScale).x;
+            const float nextX = right - 10.0f * u;
+            Text(dl, EFont::Body, {(previousX + nextX - valueWidth) * 0.5f, textY}, active ? Col::Brand : Col::Text, value, alpha, false, rowFontScale);
+            if (canAdjust(row))
+            {
+                const ImU32 chevron = active ? Col::Brand : Col::Secondary;
+                const float midY = y + rowHeight * u * 0.5f;
+                Chevron(dl, {previousX, midY}, u, false, chevron);
+                Chevron(dl, {nextX, midY}, u, true, chevron);
+            }
+            if (hover) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            y += (rowHeight + 2.0f) * u;
         }
-        Text(dl, EFont::Body, {left, bottom - Px(30.0f)}, Col::TextDim, "左键下一档   右键上一档   F5 收起", 1.0f);
-
-        // ---- Apply (after drawing, so the frame shows one consistent state) ----------------
-        if (chosenPreset)
+        Text(dl, EFont::Body, {left, y + 16.0f * u}, Col::Secondary, "方向键调整 · 左键下一档 · 右键上一档", 1.0f, false, fontScale);
+        const ImVec2 back(left, y + 58.0f * u);
+        const bool backHover = ImGui::IsMouseHoveringRect({back.x - 16.0f * u, back.y}, {right, back.y + 52.0f * u}, false);
+        MenuRow(dl, back, u, backLabel, backHover, 1.0f, {}, Col::Secondary, 26.0f);
+        KeyHint(dl, {right - KeyHintWidth("Esc", "返回"), back.y + 10.0f * u}, "Esc", "返回", 1.0f, Col::Secondary);
+        if (backHover)
         {
-            Set(engine, "r.samples", 1);
-            Set(engine, "r.lowHistorySampleScale", chosenPreset->LowHistoryScale);
-            Set(engine, "r.bounces", chosenPreset->Bounces);
-            Set(engine, "r.sharc.updateSampleRatio", chosenPreset->SharcUpdateRatio);
-            Set(engine, "r.upscaler.qualityMode", chosenPreset->UpscaleMode);
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if (leftClick) return true;
         }
-        if (stepRow < 0) return;
+
+        // Apply after drawing, so the next frame uses the new setting throughout.
+        if (stepRow < 0) return false;
         const FRow& row = rows[static_cast<size_t>(stepRow)];
         const int count = static_cast<int>(row.Options.size());
         const int index = IndexOf(row);
         const int next = index < 0 ? (step > 0 ? 0 : count - 1) : (index + step + count) % count;
         const double value = row.Options[static_cast<size_t>(next)].Value;
+        if (!row.CVar)
+        {
+            const auto& preset = kPresets[static_cast<size_t>(value)];
+            Set(engine, "r.samples", 1);
+            Set(engine, "r.lowHistorySampleScale", preset.LowHistoryScale);
+            Set(engine, "r.bounces", preset.Bounces);
+            Set(engine, "r.sharc.updateSampleRatio", preset.SharcUpdateRatio);
+            Set(engine, "r.upscaler.qualityMode", preset.UpscaleMode);
+            return false;
+        }
         const std::string_view cvar = row.CVar;
         if (cvar == "r.rendererType")
         {
@@ -328,9 +352,10 @@ namespace NextWandering
                 Set(engine, "r.upscaler.type", rayReconstruction);
             }
             if (Same(value, Vulkan::ERT_PathTracing)) rayReconstructionDisplaced_ = false;
-            return;
+            return false;
         }
         if (cvar == "r.upscaler.type") rayReconstructionDisplaced_ = false;
         Set(engine, row.CVar, value);
+        return false;
     }
 }

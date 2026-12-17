@@ -161,7 +161,7 @@ namespace NextWandering
         static bool SplashFinished();
 
         FMapSelectionResult DrawMapSelection(const std::vector<FTakeConfig>& takes, bool loadFailed, int resumeIndex,
-                                             bool hasSave, bool& confirmNewGame, const std::string& label, bool settingsOpen);
+                                             bool hasSave, bool& confirmNewGame, const std::string& label);
         void ResetMenu()
         {
             menuRow_ = 0;

@@ -20,6 +20,8 @@ void NextWanderingGameInstance::SetBreak(EBreak page)
 {
     if (break_ == page) return;
     if (break_ == EBreak::Workshop) CloseGarage();
+    if (break_ == EBreak::Graphics) qualityPanel_.SetOpen(GetEngine(), false);
+    if (page == EBreak::Graphics) qualityPanel_.SetOpen(GetEngine(), true);
     breakRow_ = -1;
     breakRows_.clear();
     rescueSemi_ = -1;
@@ -60,6 +62,12 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
     if (break_ == Page::Workshop)
     {
         GarageKey(key);
+        return;
+    }
+    if (break_ == Page::Graphics)
+    {
+        if (key == SDLK_ESCAPE || key == SDLK_BACKSPACE) SetBreak(Page::Settings);
+        else qualityPanel_.OnKey(key);
         return;
     }
     if (break_ == Page::LoadError)
@@ -119,12 +127,7 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
         if (key == SDLK_3) showHud_ = !showHud_;
         if (key == SDLK_5) musicEnabled_ = !musicEnabled_;
         if (key == SDLK_6) ambienceEnabled_ = !ambienceEnabled_;
-        if (key == SDLK_4)
-        {
-            // Back to the game with the graphics panel up: changes are judged on the moving scene.
-            SetBreak(Page::None);
-            qualityPanel_.SetOpen(GetEngine(), true);
-        }
+        if (key == SDLK_4) SetBreak(Page::Graphics);
         break;
     case Page::Areas:
         if (key == SDLK_1 || key == SDLK_2)
@@ -293,7 +296,7 @@ void NextWanderingGameInstance::DrawBreak()
         row(SDLK_6, onOff("环境音效", ambienceEnabled_));
         row(SDLK_2, onOff("飘雪效果", snowEnabled_));
         row(SDLK_3, onOff("驾驶界面", showHud_));
-        row(SDLK_4, "画质", "边玩边调 · F5");
+        row(SDLK_4, "画质", "实时预览");
         footnote = "声音与界面开关本次运行生效，画质改动会保存。";
         break;
     case Page::Areas:

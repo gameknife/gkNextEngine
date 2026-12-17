@@ -81,7 +81,7 @@ private:
     // Playable truck (not a film-only one): boardable, on the fleet page and the HUD.
     bool IsFleetTruck(int index) const;
     bool CinemaUiVisible() const;
-    enum class EBreak { None, Menu, Workshop, Controls, Settings, Areas, Rescue, Quit, SaveError, Discard, LoadError };
+    enum class EBreak { None, Menu, Workshop, Controls, Settings, Graphics, Areas, Rescue, Quit, SaveError, Discard, LoadError };
     void SetBreak(EBreak page);
     void BreakKey(SDL_Keycode key);
     void DrawBreak();
@@ -391,7 +391,7 @@ private:
     NextWandering::FRuntimeLights runtimeLights_;
     NextWandering::FSceneMotion motion_;
     NextWandering::FWanderingHud hud_;
-    NextWandering::FQualityPanel qualityPanel_; // F5, or Settings in the pause menu
+    NextWandering::FQualityPanel qualityPanel_;
     NextWandering::FShiftReview review_;
     NextWandering::FCameraSample reviewReturnCamera_;
     bool resumePhysics_ = false;

@@ -44,6 +44,24 @@ namespace Assets
         Material ScadMaterialFromColor(const glm::vec4& color, const Scad::ScadMaterialProperties& properties)
         {
             const glm::vec3 rgb(color.r, color.g, color.b);
+            if (properties.biomeBlend > 0.f)
+            {
+                // Negative fractional profiles, between mountain snow (-1) and sheen (>=0).
+                // Opaque terrain uses its unused transmission IOR for the blend width.
+                auto material = Material::Mixture(rgb, properties.roughness);
+                material.Reserved3 = properties.mountainSnow ? -0.75f : -0.5f;
+                material.RefractionIndex2 = properties.biomeBlend;
+                if (properties.style.ior > 0.f) material.RefractionIndex = properties.style.ior;
+                if (properties.texture)
+                {
+                    const auto maps = ProceduralTexture::AcquireMaps(*properties.texture);
+                    material.DiffuseTextureId = maps.albedo;
+                    material.NormalTextureId = maps.normal;
+                    material.MRATextureId = maps.mra;
+                    material.NormalTextureScale = properties.texture->scale;
+                }
+                return material;
+            }
             if (properties.mountainSnow)
             {
                 return Material::MountainSnow(rgb);
@@ -70,7 +88,7 @@ namespace Assets
             {
                 Material paint = Material::Mixture(rgb, roughness, maps.albedo);
                 // Ordinary decal repeats are clamped to 1..256. Match SceneSampling.slang.
-                paint.Reserved3 = -1.0f - properties.decalRepeat - (properties.snowShoulder ? 512.0f : 0.0f);
+                paint.Reserved3 = -1.0f - properties.decalRepeat - (properties.blendRoad ? 1024.f : properties.roadSnow ? 512.f : 0.f);
                 paint.MRATextureId = maps.mra;
                 paint.NormalTextureId = maps.normal;
                 return paint;
@@ -291,6 +309,84 @@ namespace Assets
             }
         }
 
+        // The two UV lanes carry secondary node slots and interpolated weights.
+        // Leave a guard band at both ends so fp16 packing cannot change the slot.
+        void EncodeBiomeWeights(std::vector<Vertex>& vertices, const std::array<int, 16>& layers)
+        {
+            using Counts = std::array<uint16_t, 16>;
+            struct PositionHash
+            {
+                size_t operator()(const glm::vec3& p) const
+                {
+                    return std::hash<float>{}(p.x) ^ (std::hash<float>{}(p.y) << 1) ^ (std::hash<float>{}(p.z) << 2);
+                }
+            };
+            std::unordered_map<glm::vec3, Counts, PositionHash> votes;
+            for (const Vertex& vertex : vertices)
+            {
+                const int layer = layers[vertex.MaterialIndex];
+                if (layer >= 0) ++votes[vertex.Position][layer];
+            }
+            for (size_t i = 0; i < vertices.size(); i += 3)
+            {
+                const int primary = layers[vertices[i].MaterialIndex];
+                if (primary < 0) continue;
+                Counts total{};
+                const Counts* corners[3];
+                for (int j = 0; j < 3; ++j)
+                {
+                    corners[j] = &votes.at(vertices[i + j].Position);
+                    for (int k = 0; k < 16; ++k) total[k] += (*corners[j])[k];
+                }
+                total[primary] = 0;
+                const auto strongest = [&]()
+                {
+                    const auto it = std::max_element(total.begin(), total.end());
+                    const int slot = *it ? static_cast<int>(it - total.begin()) : primary;
+                    *it = 0;
+                    return slot;
+                };
+                const int a = strongest();
+                const int b = strongest();
+                for (int j = 0; j < 3; ++j)
+                {
+                    const auto& vote = *corners[j];
+                    const float wa = a == primary ? 0.f : vote[a];
+                    const float wb = b == primary ? 0.f : vote[b];
+                    const float scale = 0.75f / (vote[primary] + wa + wb);
+                    vertices[i + j].MaterialIndex = primary;
+                    vertices[i + j].TexCoord = glm::vec2(a, b) + 0.125f + glm::vec2(wa, wb) * scale;
+                }
+            }
+        }
+
+        // Each clipped road triangle lies on exactly one terrain facet. Reuse
+        // its packed material slots and interpolate the same votes at the road
+        // corners. The draped node remains separate and never gains collision.
+        struct FRoadBed
+        {
+            std::vector<const Vertex*> Faces;
+            std::array<uint32_t, 16> Materials{};
+            size_t Slots = 0;
+        };
+
+        void ProjectRoadBed(const Vertex* face, uint32_t offset, float cap, Vertex& vertex)
+        {
+            const glm::vec3 a = face[1].Position - face[0].Position;
+            const glm::vec3 b = face[2].Position - face[0].Position;
+            const glm::vec3 p = vertex.Position - face[0].Position;
+            const glm::vec3 n = glm::cross(a, b);
+            const float area = std::max(1.e-20f, glm::dot(n, n));
+            const float u = glm::dot(glm::cross(p, b), n) / area;
+            const float v = glm::dot(glm::cross(a, p), n) / area;
+            const auto uv = face[0].TexCoord * (1.f - u - v) + face[1].TexCoord * u + face[2].TexCoord * v;
+            vertex.Normal = glm::normalize(face[0].Normal * (1.f - u - v) + face[1].Normal * u + face[2].Normal * v);
+            // Local tangent is available because the road samples its relief
+            // in world space. Keep the original metric UV for lane markings.
+            vertex.Tangent = glm::vec4(offset + face[0].MaterialIndex + 0.125f + cap * 0.75f,
+                                       uv.x + offset, uv.y + offset, vertex.Tangent.w);
+        }
+
         bool AttachSceneMeshesToNode(
             const std::string& baseName,
             const std::vector<Scad::SceneMeshBucket>& meshBuckets,
@@ -302,7 +398,8 @@ namespace Assets
             std::shared_ptr<Node> node,
             std::vector<Model>& models,
             std::vector<FMaterial>& materials,
-            ScadBuildCache& cache)
+            ScadBuildCache& cache,
+            const FRoadBed* bed = nullptr)
         {
             const size_t endBucket = std::min(meshBuckets.size(), startBucket + maxBucketCount);
             if (startBucket >= endBucket)
@@ -313,6 +410,12 @@ namespace Assets
             std::vector<Vertex> vertices;
             std::vector<uint32_t> indices;
             std::array<uint32_t, 16> nodeMaterials = {0};
+            const auto bedOffset = static_cast<uint32_t>(endBucket - startBucket);
+            const bool hasBed = bed && !bed->Faces.empty() && bedOffset + bed->Slots <= nodeMaterials.size();
+            if (hasBed) std::copy_n(bed->Materials.begin(), bed->Slots, nodeMaterials.begin() + bedOffset);
+            std::array<int, 16> layers;
+            layers.fill(-1);
+            int snowSlot = -1;
             uint32_t sectionIndex = 0;
 
             for (size_t bucketIndex = startBucket; bucketIndex < endBucket; ++bucketIndex)
@@ -338,7 +441,13 @@ namespace Assets
                 // the print keeps its size and stays on the object as it moves.
                 std::vector<glm::vec2> uvs(localPos.size(), glm::vec2(0.0f));
                 std::vector<glm::vec4> tangents(localPos.size(), glm::vec4(1, 0, 0, 1));
-                if (bucket.material.texture)
+                const bool blendLand = bucket.material.biomeBlend > 0.f;
+                if (blendLand)
+                {
+                    if (bucket.material.mountainSnow && snowSlot < 0) snowSlot = static_cast<int>(sectionIndex);
+                    layers[sectionIndex] = bucket.material.mountainSnow ? snowSlot : static_cast<int>(sectionIndex);
+                }
+                else if (bucket.material.texture)
                 {
                     if (bucket.faceted && (bucket.materialName == "terrain_snow_crust" ||
                                            bucket.materialName == "terrain_moraine" || !bucket.roadUvs.empty()))
@@ -355,7 +464,7 @@ namespace Assets
                 // Terrain keeps its flat facets and overlays stay untouched.
                 const bool bakeOcclusion = !bucket.faceted && !bucket.terrainDecal && !bucket.terrainWater;
                 const bool macroVariation = bucket.material.texture != nullptr && !bucket.terrainWater;
-                if (bakeOcclusion || macroVariation)
+                if (!blendLand && (bakeOcclusion || macroVariation))
                 {
                     const std::vector<float> occlusion =
                         bakeOcclusion ? Scad::ScadComputeVertexOcclusion(localPos, normals, bucket.normalSpans,
@@ -364,7 +473,7 @@ namespace Assets
                     for (size_t i = 0; i < tangents.size(); ++i)
                     {
                         float shade = occlusion[i];
-                        if (bucket.material.snowShoulder)
+                        if (hasBed && bucket.material.roadSnow)
                         {
                             // Draped ribbons have no baked AO. Reuse its five interpolated bits
                             // for signed lateral position, leaving the metric paint UV intact.
@@ -392,8 +501,18 @@ namespace Assets
                     indices.push_back(vertexOffset + i);
                 }
 
+                auto material = bucket.material;
+                if (hasBed && material.roadSnow && bucket.terrainFaces.size() == triCount &&
+                    std::all_of(bucket.terrainFaces.begin(), bucket.terrainFaces.end(),
+                        [&](uint32_t id) { return id < bed->Faces.size() && bed->Faces[id]; }))
+                {
+                    material.blendRoad = true;
+                    for (size_t i = 0; i < localPos.size(); ++i)
+                        ProjectRoadBed(bed->Faces[bucket.terrainFaces[i / 3]], bedOffset, bucket.roadUvs[i].w,
+                                       vertices[vertexOffset + i]);
+                }
                 nodeMaterials[sectionIndex] = GetOrCreateScadMaterial(
-                    bucket.color, bucket.material, bucket.materialName, materials, cache);
+                    bucket.color, material, bucket.materialName, materials, cache);
                 ++sectionIndex;
             }
 
@@ -402,6 +521,8 @@ namespace Assets
                 return false;
             }
 
+            const bool blendTerrain = std::any_of(layers.begin(), layers.end(), [](int slot) { return slot >= 0; });
+            if (blendTerrain) EncodeBiomeWeights(vertices, layers);
             const ScadMeshFingerprint fingerprint = FingerprintScadMesh(vertices, indices, sectionIndex);
             uint32_t modelIdx = 0;
             bool foundCachedModel = false;
@@ -427,6 +548,9 @@ namespace Assets
                     std::move(indices),
                     false);
                 model.SetSectionCount(sectionIndex);
+                // Position-only LOD welding would interpolate unrelated slot IDs
+                // across new triangles. Keep the authored heightfield topology.
+                if (blendTerrain || hasBed) model.SetGenerateLods(false);
 
                 modelIdx = static_cast<uint32_t>(models.size());
                 models.push_back(std::move(model));
@@ -558,6 +682,30 @@ namespace Assets
 
                 if (!decalBuckets.empty())
                 {
+                    FRoadBed bed;
+                    if (solidBuckets.size() + decalBuckets.size() <= kMaxMaterialsPerNode &&
+                        std::any_of(decalBuckets.begin(), decalBuckets.end(),
+                            [](const auto& bucket) { return !bucket.terrainFaces.empty(); }))
+                    {
+                        const auto* render = node->GetComponent<Runtime::RenderComponent>();
+                        if (render)
+                        {
+                            const auto& land = models.at(render->GetModelId()).CPUVertices();
+                            bed.Materials = render->GetMaterials();
+                            bed.Slots = solidBuckets.size();
+                            size_t first = 0;
+                            for (const auto& bucket : solidBuckets)
+                            {
+                                for (size_t i = 0; i < bucket.terrainFaces.size(); ++i)
+                                {
+                                    const size_t id = bucket.terrainFaces[i];
+                                    if (id >= bed.Faces.size()) bed.Faces.resize(id + 1);
+                                    bed.Faces[id] = &land.at(first + i * 3);
+                                }
+                                first += bucket.tris.size();
+                            }
+                        }
+                    }
                     auto decalNode = Node::CreateNode(
                         fmt::format("{}__decals", sceneNode.name),
                         glm::vec3(0.0f),
@@ -577,7 +725,8 @@ namespace Assets
                         decalNode,
                         models,
                         materials,
-                        cache);
+                        cache,
+                        &bed);
                 }
 
                 for (size_t start = 0; start < glassBuckets.size(); start += kMaxMaterialsPerNode)

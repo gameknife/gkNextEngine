@@ -494,9 +494,22 @@ namespace Assets::Scad::EvalDetail
 
         // Use the same slope at shared vertices, including those on a biome boundary.
         // Position, collision and gameplay biomes still come from the original mesh.
+        const bool blend = Arg(inst, "biome_blend", -1).IsTruthy();
+        const bool blendRoad = blend && detail && paintRoad && snowCover;
+        uint32_t faceBase = 0;
+        if (blendRoad && sceneResult_ && suppressSceneNodes_ == 0)
+        {
+            if (auto* owner = CurrentSceneOwner())
+            {
+                faceBase = owner->terrainFaceCount;
+                owner->terrainFaceCount += static_cast<uint32_t>(data->cellFlags.size() * 2);
+            }
+        }
+        const double cell = glm::length(data->spec.size / glm::dvec2(data->spec.cells)) / std::sqrt(2.0);
+        const float width = static_cast<float>(std::clamp(Arg(inst, "blend_width", -1).AsNumber(2.5) / cell, 0.05, 2.0));
         TriSoup terrainNormals;
         const auto gridIndex = [&](int x, int y) { return static_cast<size_t>(y) * data->vertsX + x; };
-        if (snowCover)
+        if (snowCover || blend)
         {
             terrainNormals.resize(data->verts.size());
             for (int y = 0; y < data->vertsY; ++y)
@@ -516,7 +529,7 @@ namespace Assets::Scad::EvalDetail
         auto emit = [&](const FTerrainData::ColoredTris& src, bool water, bool decal, const glm::vec4* colorOverride,
                         const char* nameOverride)
         {
-            if (src.tris.empty())
+            if (src.tris.empty() || (blendRoad && src.materialName == "terrain_road_verge"))
                 return;
             TriSoup soup = src.tris; // MakeGeom consumes; cached data stays intact
             const glm::dvec4 surfaceColor = water && hasWaterColor ? waterColor
@@ -526,7 +539,8 @@ namespace Assets::Scad::EvalDetail
                 (materialName == "terrain_snow_crust" || materialName == "terrain_snow_deep" ||
                  materialName == "terrain_snow" || materialName == "terrain_rock" || materialName == "terrain_rock_high");
             TriSoup normals;
-            if (mountainSnow)
+            const bool blendLand = blend && !water && !decal && materialName != "terrain_skirt";
+            if (mountainSnow || blendLand)
             {
                 const glm::dvec2 toGrid = glm::dvec2(data->spec.cells) / data->spec.size;
                 normals.reserve(soup.size());
@@ -537,14 +551,20 @@ namespace Assets::Scad::EvalDetail
                     const glm::ivec2 clamped = glm::clamp(grid, glm::ivec2(0), data->spec.cells);
                     normals.push_back(terrainNormals[gridIndex(clamped.x, clamped.y)]);
                 }
-                materialName = "terrain_mountain_snow";
+                if (mountainSnow) materialName = "terrain_mountain_snow";
             }
-            GeomList part = MakeGeom(std::move(soup), xform, surfaceColor, true, mountainSnow ? &normals : nullptr);
+            GeomList part = MakeGeom(std::move(soup), xform, surfaceColor, true, (mountainSnow || blendLand) ? &normals : nullptr);
             for (ColoredSoup& cs : part)
             {
                 cs.faceted = true;
+                if (blendLand) cs.material.biomeBlend = width;
                 cs.terrainWater = water;
                 cs.terrainDecal = decal;
+                if (blendRoad && !src.terrainFaces.empty())
+                {
+                    cs.terrainFaces = src.terrainFaces;
+                    for (auto& face : cs.terrainFaces) face += faceBase;
+                }
                 if (!src.roadUvs.empty())
                 {
                     cs.roadUvs = src.roadUvs;
@@ -571,7 +591,7 @@ namespace Assets::Scad::EvalDetail
                         {
                             texture->scale = 12.0f;
                             cs.material.decalRepeat = texture->scale;
-                            cs.material.snowShoulder = snowCover;
+                            cs.material.roadSnow = snowCover;
                             cs.material.texture = std::move(texture);
                             cs.material.roughness = 0.88f;
                             cs.color = roadPaint;

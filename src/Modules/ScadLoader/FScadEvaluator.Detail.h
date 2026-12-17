@@ -51,7 +51,8 @@ namespace Assets::Scad
             // Authored per-corner normals parallel to soup (empty = computed by
             // the loader). Only sculpt primitives author them; CSG results drop them.
             TriSoup normals;
-            std::vector<glm::vec3> roadUvs;
+            std::vector<uint32_t> terrainFaces; // Source heightfield facet per triangle.
+            std::vector<glm::vec4> roadUvs;
         };
         using GeomList = std::vector<ColoredSoup>;
 
@@ -411,6 +412,7 @@ namespace Assets::Scad
 
             struct SceneNodeBuild
             {
+                uint32_t terrainFaceCount = 0;
                 std::string name;
                 uint64_t instanceId = 0;
                 glm::dmat4 localTransform = glm::dmat4(1.0);
@@ -605,6 +607,7 @@ namespace Assets::Scad
                     bucket.faceted = bucket.faceted || cs.faceted;
                     bucket.terrainWater = bucket.terrainWater || cs.terrainWater;
                     bucket.terrainDecal = bucket.terrainDecal || cs.terrainDecal;
+                    bucket.terrainFaces.insert(bucket.terrainFaces.end(), cs.terrainFaces.begin(), cs.terrainFaces.end());
                     bucket.roadUvs.insert(bucket.roadUvs.end(), cs.roadUvs.begin(), cs.roadUvs.end());
                     AppendNormalSpan(bucket.normalSpans, bucket.tris.size() / 3, cs.soup.size() / 3, cs.shading);
                     AppendAuthoredNormals(bucket.normals, bucket.tris.size(), cs.soup.size(), cs.normals);

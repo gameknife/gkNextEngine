@@ -1,0 +1,61 @@
+{
+  "name": "nextwandering-washouts",
+  "description": "Check wheel contact in six N-017 washouts and cross the west cut in low range with 4150 kg.",
+  "target": "NextWandering",
+  "tags": [
+    "nextwandering"
+  ],
+  "defaults": {
+    "waitFrames": 2,
+    "stepTimeoutMs": 20000
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "steps": [
+    {"type":"cvar","name":"nw.classicFleet","set":true},
+    {"type":"wait-frames","n":18,"readyQuery":"scene.ready"},
+    {"type":"assert","query":"game.mode","op":"eq","value":"menu"},
+    {"type":"screenshot","out":"screenshots/nw_shift_menu","ui":true},
+    {"type":"key","code":"RETURN"},
+    {"type":"wait-until","query":"game.mode","op":"eq","value":"drive","timeoutMs":120000,"fatal":true},
+    {"type":"wait-frames","n":65,"readyQuery":"scene.ready"},
+    {"type":"assert","query":"game.tracked","op":"eq","value":"first_flint"},
+    {"type":"assert","query":"game.bayUsed","op":"eq","value":2,"fatal":true},
+    {"type":"assert","query":"game.bayCapacity","op":"eq","value":2,"fatal":true},
+    {"type":"assert","query":"game.frameVisible","op":"eq","value":true,"fatal":true},
+    {"type":"wait-until","query":"game.payloadKg","op":"eq","value":4150,"timeoutMs":6000,"fatal":true},
+    {"type":"cvar","name":"nw.debugWarp","set":"@-275,-216,110"},
+    {"type":"wait-frames","n":85},
+    {"type":"assert","query":"game.surface","op":"eq","value":"mud"},
+    {"type":"screenshot","out":"screenshots/washout0","ui":true},
+    {"type":"cvar","name":"nw.debugWarp","set":"@-181,-496,-60"},
+    {"type":"wait-frames","n":85},
+    {"type":"assert","query":"game.surface","op":"eq","value":"mud"},
+    {"type":"screenshot","out":"screenshots/washout1","ui":true},
+    {"type":"cvar","name":"nw.debugWarp","set":"@395,-45,72"},
+    {"type":"wait-frames","n":85},
+    {"type":"assert","query":"game.surface","op":"eq","value":"mud"},
+    {"type":"screenshot","out":"screenshots/washout2","ui":true},
+    {"type":"cvar","name":"nw.debugWarp","set":"@353,-382,-20"},
+    {"type":"wait-frames","n":85},
+    {"type":"assert","query":"game.surface","op":"eq","value":"mud"},
+    {"type":"screenshot","out":"screenshots/washout3","ui":true},
+    {"type":"cvar","name":"nw.debugWarp","set":"@-383,139,165"},
+    {"type":"wait-frames","n":85},
+    {"type":"assert","query":"game.surface","op":"eq","value":"mud"},
+    {"type":"screenshot","out":"screenshots/washout4","ui":true},
+    {"type":"cvar","name":"nw.debugWarp","set":"@543,310,0"},
+    {"type":"wait-frames","n":85},
+    {"type":"assert","query":"game.surface","op":"eq","value":"mud"},
+    {"type":"screenshot","out":"screenshots/washout5","ui":true},
+    {"type":"cvar","name":"nw.debugWarp","set":"@-267,-238,110"},
+    {"type":"wait-frames","n":80},
+    {"type":"key","code":"1"},
+    {"type":"key","code":"x"},
+    {"type":"key","code":"w","action":"down"},
+    {"type":"wait-until","query":"game.playerZ","op":"lt","value":195,"timeoutMs":30000},
+    {"type":"key","code":"w","action":"up"}
+  ]
+}

@@ -584,6 +584,23 @@ TEST_CASE("FDrivetrainState enforces SnowRunner DiffLock gear interlock (Low/Rev
     CHECK(neutralOut.throttle == Catch::Approx(0.0f));
 }
 
+TEST_CASE("Haul response keeps counting mass beyond one beam and preserves low range pull", "[Unit][NextWandering]")
+{
+    using namespace NextWandering;
+    const auto empty = FHaulResponse::FromMass(16500.f, 0.f, 0.f);
+    const auto beam = FHaulResponse::FromMass(16500.f, 3250.f, 0.f);
+    const auto flint = FHaulResponse::FromMass(16500.f, 4150.f, 0.f);
+    const auto semi = FHaulResponse::FromMass(16500.f, 0.f, FHaulBook::TrailerTare(1) + 6500.f);
+    CHECK(FHaulResponse::FromMass(10800.f, 0.f, 0.f).CruiseMs > empty.CruiseMs);
+    CHECK(empty.CruiseMs > beam.CruiseMs);
+    CHECK(beam.CruiseMs > flint.CruiseMs);
+    CHECK(flint.CruiseMs > semi.CruiseMs);
+    CHECK(empty.Pull(0.f, false) > flint.Pull(0.f, false));
+    CHECK(flint.Pull(0.f, false) > flint.Pull(0.28f, false));
+    CHECK(flint.Pull(0.28f, false) > semi.Pull(0.28f, false));
+    CHECK(0.78f * semi.Pull(0.28f, true) > semi.Pull(0.28f, false));
+}
+
 TEST_CASE("FDrivetrainState holds service brake to a stop in Auto before allowing reverse", "[Unit][NextWandering]")
 {
     using namespace NextWandering;

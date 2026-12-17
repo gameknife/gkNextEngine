@@ -230,16 +230,21 @@ namespace Common
         return m.MaterialModel == MaterialMixture && m.Reserved3 < -1.0f;
     }
 
-    // ScadLoader reserves a second range for polar roads with signed shoulder data.
+    // Polar paint profiles reserve one range for snowfall and one for draped ground blending.
     static const float snowRoadOffset = 512.0f;
-    bool HasSnowShoulder(Material m)
+    bool HasRoadSnow(Material m)
     {
         return HasPaintDecal(m) && m.Reserved3 < -snowRoadOffset;
     }
 
+    public bool HasRoadBed(Material m)
+    {
+        return HasPaintDecal(m) && m.Reserved3 < -2.0f * snowRoadOffset;
+    }
+
     float2 DetailUV(Material m, float2 uv)
     {
-        const float repeat = -1.0f - m.Reserved3 - (HasSnowShoulder(m) ? snowRoadOffset : 0.0f);
+        const float repeat = -1.0f - m.Reserved3 - (HasRoadBed(m) ? 2.0f * snowRoadOffset : HasRoadSnow(m) ? snowRoadOffset : 0.0f);
         return HasPaintDecal(m) ? uv * repeat : uv;
     }
 
@@ -251,10 +256,22 @@ namespace Common
         public float PaintCoverage;
     };
 
+    public bool HasBiomeBlend(Material m)
+    {
+        return m.MaterialModel == MaterialMixture && m.Reserved3 > -1.0f && m.Reserved3 < 0.0f;
+    }
+
+    // The UV lanes of blended land carry slots + weights. Project every layer
+    // in the same frame, including when a secondary ray samples just the base.
+    float2 BiomeUV(Material m, Vertex v)
+    {
+        return v.Position.xz / max(m.NormalTextureScale, 0.01f);
+    }
+
     // Keep color, roughness and relief on the same chipped contour.
     public FSurfaceSample SampleSurfaceMaterial(Material m, Vertex vertex)
     {
-        const float2 uv = vertex.TexCoord;
+        const float2 uv = HasBiomeBlend(m) ? BiomeUV(m, vertex) : vertex.TexCoord;
         float4 base = float4(1.0f);
         if (m.DiffuseTextureId >= 0)
             base = Bindless.GetSampleTexture(m.DiffuseTextureId).SampleLevel(uv, 0);
@@ -290,44 +307,148 @@ namespace Common
         // The binder fills pores. Wear gradually breaks up its specular highlight.
         result.PaintCoverage = paint;
         result.Roughness = lerp(m.Fuzziness, mra.g, paint);
-        if (HasSnowShoulder(m))
+        if (HasRoadSnow(m))
         {
-            const float across = abs(2.0f * vertex.Occlusion / VERTEX_MAX_OCCLUSION - 1.0f);
-            if (across > 0.43f)
-            {
-                // World-space drifts cross print seams and junction warning bars.
-                const float2 p = vertex.Position.xz;
-                const float drift = MacroNoise(p / 5.7f) * 0.19f + MacroNoise(p / 1.3f) * 0.12f;
-                const float flecks = MacroNoise(p / 0.32f) * 0.065f + contrast * (0.10f + 0.22f * fine);
-                const float edgeSnow = smoothstep(0.43f, 0.95f, across);
-                const float snow = smoothstep(0.12f, 0.94f, edgeSnow + (drift + flecks) * 4.0f * edgeSnow * (1.0f - edgeSnow));
-                const float3 powder = float3(0.59f, 0.64f, 0.69f) * (1.0f + 0.21f * drift + 0.26f * flecks);
-                result.Albedo.rgb = lerp(result.Albedo.rgb, powder, snow);
-                result.Roughness = lerp(result.Roughness, 0.79f, snow);
-                result.PaintCoverage *= 1.0f - snow;
-            }
+            // Wind deposits snow across the pavement, independent of road width,
+            // ribbon boundaries and the phase of the repeating paint texture.
+            const float2 p = vertex.Position.xz;
+            const float2 wind = float2(dot(p, float2(0.96f, 0.28f)), dot(p, float2(-0.28f, 0.96f)));
+            const float warp = MountainSnowNoise(p / 2.4f).x;
+            const float broad = MountainSnowNoise(wind / float2(9.0f, 4.6f)).x;
+            const float streak = MountainSnowNoise(wind / float2(3.7f, 0.93f) + warp * 0.68f).x;
+            const float flecks = MountainSnowNoise(p / 0.37f).x * (1.0f - smoothstep(0.08f, 0.32f, footprint));
+            const float drift = 0.44f * broad + 0.36f * streak + 0.20f * flecks + contrast * fine * 0.25f;
+            const float snow = smoothstep(0.09f, 0.48f, drift) * 0.86f;
+            const float3 powder = float3(0.59f, 0.64f, 0.69f) * (1.0f + 0.13f * streak + 0.09f * flecks);
+            result.Albedo.rgb = lerp(result.Albedo.rgb, powder, snow);
+            result.Roughness = lerp(result.Roughness, 0.79f, snow);
+            result.PaintCoverage *= 1.0f - snow;
         }
         result.Metalness = 0.0f;
         return result;
     }
 
+    FMountainSnowSample SampleBiomeLayer(Material m, Vertex v, float3 rayDir)
+    {
+        if (HasMountainSnow(m)) return SampleMountainSnow(v, rayDir);
+        const FSurfaceSample sample = SampleSurfaceMaterial(m, v);
+        FMountainSnowSample layer;
+        layer.Albedo = sample.Albedo.rgb;
+        layer.Roughness = sample.Roughness;
+        layer.Normal = v.Normal;
+        if (m.NormalTextureId >= 0)
+        {
+            const float2 xy = Bindless.GetSampleTexture(m.NormalTextureId).SampleLevel(BiomeUV(m, v), 0).xy * 2.0f - 1.0f;
+            const float detail = saturate(abs(dot(v.Normal, rayDir)) * 5.0f);
+            const float3 perturb = float3(xy.x, 0, xy.y);
+            layer.Normal = normalize(v.Normal + (perturb - v.Normal * dot(perturb, v.Normal)) * detail);
+        }
+        return layer;
+    }
+
+    FMountainSnowSample SampleBiomes(Material primary, Vertex v, NodeProxy node, float3 rayDir)
+    {
+        const float2 extra = saturate((frac(v.TexCoord) - 0.125f) / 0.75f);
+        if (extra.x + extra.y < 0.001f) return SampleBiomeLayer(primary, v, rayDir);
+
+        // Sharpen the interpolated votes into a band. Perturb each layer by
+        // its own world-space field so exchanging primary and neighbour gives
+        // the same contour on both sides of a shared edge.
+        float3 weight = float3(saturate(1.0f - extra.x - extra.y), extra);
+        const int3 slots = int3(v.MaterialIndex, FetchMaterialId(node, uint(v.TexCoord.x)),
+                                FetchMaterialId(node, uint(v.TexCoord.y)));
+        const float2 p = v.Position.xz;
+        const float width = primary.RefractionIndex2;
+        const float3 eye = mul(Bindless.GetGpuscene().Camera[0].ModelViewInverse, float4(0, 0, 0, 1)).xyz;
+        const float fine = saturate(abs(dot(v.Normal, rayDir)) * 4.0f) *
+                           (1.0f - smoothstep(35.0f, 120.0f, length(v.Position - eye)));
+        [unroll] for (int i = 0; i < 3; ++i)
+        {
+            if (weight[i] > 0.0f)
+            {
+                // Material indices are scene-local and can change after a reload.
+                Material layer = primary;
+                if (i != 0) layer = Bindless.GetGpuscene().GetMaterial(slots[i]);
+                const float seed = HasMountainSnow(layer) ? 1.0f : dot(layer.Diffuse.rgb, float3(7, 13, 23));
+                const float2 q = p + float2(17.1f, 31.7f) * seed;
+                const float drift = 0.19f * MacroNoise(q / 3.5f) + 0.13f * MacroNoise(q / 0.83f)
+                                  + fine * 0.08f * MacroNoise(q / 0.19f);
+                weight[i] *= max(0.05f, 1.0f + drift * min(1.0f, width * 2.5f));
+            }
+        }
+        const float peak = max(weight.x, max(weight.y, weight.z));
+        weight *= smoothstep(peak - width * 0.65f, peak, weight);
+        weight /= max(0.0001f, weight.x + weight.y + weight.z);
+        FMountainSnowSample result = FMountainSnowSample();
+        [loop] for (int j = 0; j < 3; ++j)
+        {
+            if (weight[j] > 0.0001f)
+            {
+                Material m = primary;
+                if (j != 0) m = Bindless.GetGpuscene().GetMaterial(slots[j]);
+                const FMountainSnowSample layer = SampleBiomeLayer(m, v, rayDir);
+                result.Albedo += layer.Albedo * weight[j];
+                result.Normal += layer.Normal * weight[j];
+                result.Roughness += layer.Roughness * weight[j];
+            }
+        }
+        result.Normal = normalize(result.Normal);
+        return result;
+    }
+
     public bool FetchGBuffer(inout Vertex inVertex, in Material inMaterial, in NodeProxy proxy, float3 rayDir, out float4 outAlbedo, out float4 outNormal)
     {
-        const FSurfaceSample sampled = SampleSurfaceMaterial(inMaterial, inVertex);
-        outAlbedo = sampled.Albedo;
-        if (inMaterial.MaterialModel != MaterialDiffuseLight)
+        FSurfaceSample sampled = FSurfaceSample();
+        float roughness;
+        const bool blendLand = HasBiomeBlend(inMaterial);
+        if (blendLand)
         {
-            Vertex shadingVertex = inVertex;
-            if (HasSnowShoulder(inMaterial)) shadingVertex.Occlusion = 0.0f;
-            outAlbedo.rgb = ApplyVertexShading(shadingVertex, outAlbedo.rgb);
-        }
-        float roughness = sampled.Roughness;
-        if (HasMountainSnow(inMaterial))
-        {
-            const FMountainSnowSample surface = SampleMountainSnow(inVertex, rayDir);
-            outAlbedo.rgb = surface.Albedo;
+            const FMountainSnowSample surface = SampleBiomes(inMaterial, inVertex, proxy, rayDir);
+            outAlbedo = float4(surface.Albedo, 1.0f);
             roughness = surface.Roughness;
             inVertex.Normal = surface.Normal;
+        }
+        else
+        {
+            sampled = SampleSurfaceMaterial(inMaterial, inVertex);
+            outAlbedo = sampled.Albedo;
+            if (inMaterial.MaterialModel != MaterialDiffuseLight)
+            {
+                Vertex shadingVertex = inVertex;
+                if (HasRoadBed(inMaterial)) shadingVertex.Occlusion = 0.0f;
+                outAlbedo.rgb = ApplyVertexShading(shadingVertex, outAlbedo.rgb);
+            }
+            roughness = sampled.Roughness;
+            if (HasMountainSnow(inMaterial))
+            {
+                const FMountainSnowSample surface = SampleMountainSnow(inVertex, rayDir);
+                outAlbedo.rgb = surface.Albedo;
+                roughness = surface.Roughness;
+                inVertex.Normal = surface.Normal;
+            }
+        }
+        if (HasRoadBed(inMaterial))
+        {
+            const float3 bed = inVertex.LocalTangent.xyz;
+            const float cap = saturate((frac(bed.x) - 0.125f) / 0.75f);
+            const float across = abs(2.0f * inVertex.Occlusion / VERTEX_MAX_OCCLUSION - 1.0f);
+            const float radius = length(float2(across * sqrt(saturate(1.0f - cap * cap)), cap));
+            if (radius > 0.57f)
+            {
+                Vertex ground = inVertex;
+                ground.MaterialIndex = FetchMaterialId(proxy, uint(bed.x));
+                ground.TexCoord = bed.yz;
+                const Material base = Bindless.GetGpuscene().GetMaterial(ground.MaterialIndex);
+                const FMountainSnowSample land = SampleBiomes(base, ground, proxy, rayDir);
+                const float2 p = ground.Position.xz;
+                const float edge = smoothstep(0.57f, 0.95f, radius);
+                const float drift = 0.23f * MountainSnowNoise(p / 1.85f).x + 0.14f * MountainSnowNoise(p / 0.42f).x;
+                const float t = smoothstep(0.04f, 0.96f, edge + drift * 4.0f * edge * (1.0f - edge));
+                outAlbedo.rgb = lerp(outAlbedo.rgb, land.Albedo, t);
+                roughness = lerp(roughness, land.Roughness, t);
+                inVertex.Normal = normalize(lerp(inVertex.Normal, land.Normal, t));
+                sampled.PaintCoverage = lerp(sampled.PaintCoverage, 1.0f, t);
+            }
         }
         const uint groundLayer = (proxy.reserved2 >> NODE_PROXY_GROUND_MARK_LAYER_SHIFT) & NODE_PROXY_GROUND_MARK_LAYER_MASK;
         const uint64_t markAtlas = Bindless.GetGpuscene().Camera[0].GroundMarkAtlas;
@@ -368,7 +489,7 @@ namespace Common
         }
 
         // Normal map handling
-        if (inMaterial.NormalTextureId >= 0)
+        if (!blendLand && inMaterial.NormalTextureId >= 0)
         {
             // normal mapping use interpolated normal
             float3 vNt = Bindless.GetSampleTexture(inMaterial.NormalTextureId).SampleLevel(DetailUV(inMaterial, inVertex.TexCoord), 0).rgb;
@@ -382,8 +503,17 @@ namespace Common
                                * lerp(1.0f, 0.35f, sampled.PaintCoverage);
             vNt.xy = (vNt.xy * 2.0f - 1.0f) * detail * 0.5f + 0.5f;
             // here we need local space normal and tangent
-            float3 mapped = normalize(TransformAffineNormal(
-                proxy.worldTS, mikkTSpace(vNt, inVertex.LocalNormal, inVertex.LocalTangent)));
+            float3 mapped;
+            if (HasRoadBed(inMaterial))
+            {
+                const float2 xy = (vNt.xy * 2.0f - 1.0f) * (1.0f - sampled.PaintCoverage);
+                mapped = normalize(inVertex.Normal + float3(xy.x, 0, xy.y));
+            }
+            else
+            {
+                mapped = normalize(TransformAffineNormal(
+                    proxy.worldTS, mikkTSpace(vNt, inVertex.LocalNormal, inVertex.LocalTangent)));
+            }
             // A relief normal must still face the eye, or the sample shades black.
             const float side = dot(inVertex.Normal.rgb, toEye) >= 0.0f ? 1.0f : -1.0f;
             const float lean = dot(mapped, toEye) * side;

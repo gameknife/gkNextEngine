@@ -5,6 +5,14 @@
 //   gk_terrain_height(TERR, x, y) → 地表高度(与渲染网格逐三角形一致)
 //   gk_terrain_info(TERR, x, y)   → [height, slopeDeg, water(0/1), biomeId]
 //
+// gk_terrain(TERR, detail=true, biome_blend=true, blend_width=2.5)
+// 可选地表过渡。blend_width 是近似宽度（SCAD 单位），受网格间距限制。
+// 每面最多混合三种陆地材质。共享顶点权重与世界空间噪声只改变外观，
+// 不改变高度、地表查询、碰撞和水面。默认关闭。
+// polar 的 snow_cover + road_paint 让路面出现风积雪斑。再开启 biome_blend
+// 后，标线路缘和圆形路端直接混合下方地表，取代固定颜色的路肩贴层。
+// 开启后地表使用世界 XZ 投影，并保留原网格，避免简化时跨材质焊接。
+//
 // biomeId:0 grass / 1 grass_dark / 2 dry_grass / 3 sand / 4 rock / 5 rock_high
 //         6 snow / 7 bed(水下) / 8 road / 9 pad
 //

@@ -1763,12 +1763,13 @@ namespace Assets::Scad
             auto q = [](float v) { return static_cast<uint32_t>(Clamp01(v) * 255.0f + 0.5f); };
             return (q(c.r) << 24) | (q(c.g) << 16) | (q(c.b) << 8) | q(c.a);
         };
-        auto emitLand = [&](ETerrainBiome biome, const glm::dvec3& a, const glm::dvec3& b, const glm::dvec3& c)
+        auto emitLand = [&](uint32_t index, ETerrainBiome biome, const glm::dvec3& a, const glm::dvec3& b, const glm::dvec3& c)
         {
             const glm::vec4 color = pal.biomeColors[static_cast<size_t>(biome)];
             FTerrainData::ColoredTris& bucket = landByColor[colorKeyOf(color)];
             bucket.color = color;
             if (bucket.materialName.empty()) bucket.materialName = PaletteMaterialName(pal, biome);
+            bucket.terrainFaces.push_back(index);
             bucket.tris.push_back(a);
             bucket.tris.push_back(b);
             bucket.tris.push_back(c);
@@ -1983,12 +1984,13 @@ namespace Assets::Scad
                 FTerrainData::ColoredTris& bed = roadBedByColor[colorKeyOf(color)];
                 bed.color = color;
                 if (bed.materialName.empty()) bed.materialName = PaletteMaterialName(pal, face.natural);
+                bed.terrainFaces.push_back(static_cast<uint32_t>(faceIndex));
                 bed.tris.push_back(a);
                 bed.tris.push_back(b);
                 bed.tris.push_back(c);
                 continue;
             }
-            emitLand(face.biome, a, b, c);
+            emitLand(static_cast<uint32_t>(faceIndex), face.biome, a, b, c);
         }
         for (auto& entry : roadBedByColor)
         {
@@ -2033,7 +2035,7 @@ namespace Assets::Scad
             // per-corner lift interpolated across it.
             const auto drape = [&](FTerrainData::ColoredTris& out, const glm::dvec2& p0, const glm::dvec2& p1,
                                    const glm::dvec2& p2, double l0, double l1, double l2,
-                                   const glm::dvec3& uv0, const glm::dvec3& uv1, const glm::dvec3& uv2)
+                                   const glm::dvec4& uv0, const glm::dvec4& uv1, const glm::dvec4& uv2)
             {
                 const double minX = std::min({p0.x, p1.x, p2.x});
                 const double maxX = std::max({p0.x, p1.x, p2.x});
@@ -2124,6 +2126,8 @@ namespace Assets::Scad
                             for (size_t k = 1; k + 1 < poly.size(); ++k)
                             {
                                 if (std::abs(cross2(poly[k] - poly[0], poly[k + 1] - poly[0])) < 1e-6) continue;
+                                if (out.materialName == "terrain_road_snow" || out.materialName == "terrain_road_approach")
+                                    out.terrainFaces.push_back(static_cast<uint32_t>(2 * cell + (&facet - facets)));
                                 append(root);
                                 append(lifted(poly[k]));
                                 append(lifted(poly[k + 1]));
@@ -2230,7 +2234,7 @@ namespace Assets::Scad
                     const double lifts[4] = {bury, layer.lift, layer.lift, bury};
                     bool havePrevious = false;
                     glm::dvec2 previous[4];
-                    glm::dvec3 previousUv[4];
+                    glm::dvec4 previousUv[4];
                     for (const FSample& sample : samples)
                     {
                         const glm::dvec2 n(-sample.t.y, sample.t.x); // left
@@ -2252,10 +2256,11 @@ namespace Assets::Scad
                         const glm::dvec2 current[4] = {right, right + n * inset, left - n * inset, left};
                         const double along = sample.s + sample.cap * radius;
                         // Interpolate a signed cross-section coordinate through the clipping.
-                        // Unlike the metric print, the snow must reach both irregular edges.
+                        // The lateral and cap coordinates follow the actual irregular edges.
                         const double inner = 1.0 - 2.0 * inset / (hl + hr);
-                        const glm::dvec3 uv[4] = {{-hr, along, -1}, {inset - hr, along, -inner},
-                                                 {hl - inset, along, inner}, {hl, along, 1}};
+                        const double cap = std::abs(sample.cap);
+                        const glm::dvec4 uv[4] = {{-hr, along, -1, cap}, {inset - hr, along, -inner, cap},
+                                                 {hl - inset, along, inner, cap}, {hl, along, 1, cap}};
                         if (havePrevious)
                         {
                             const double at = (previousUv[0].y + along) * 0.5;

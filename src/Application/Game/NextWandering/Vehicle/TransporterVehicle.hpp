@@ -109,9 +109,10 @@ namespace NextWandering
         void SetExpedition(bool enabled) { expedition_ = enabled; }
         void SetDamage(float damage) { damage_ = damage; }
         // Bay occupancy 0..1: a loaded truck burns more fuel and ploughs deeper snow.
-        void SetCargoLoad(float load, FPayload payload)
+        void SetCargoLoad(float load, FPayload payload, float towedKg)
         {
             cargoLoad_ = load;
+            towedKg_ = towedKg;
             payload_ = payload;
         }
         float PayloadKg() const { return payload_.Kg; }
@@ -198,6 +199,7 @@ namespace NextWandering
         std::unordered_set<uint32_t> iceBridgeBodies_;
         std::unordered_set<uint32_t> deckBodies_;
         float cargoLoad_ = 0.0f;
+        float towedKg_ = 0.f;
         FVehicleConfig config_{};
 
         FDrivetrainState drivetrain_{};

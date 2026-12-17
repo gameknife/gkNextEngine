@@ -61,7 +61,7 @@ TERR = [
     concat([["hmap", N017_HMAP, "set", 1, 0]], N017_ROAD_FEATURES, N017_PAD_FEATURES, [["pad", [-182,-334], [92,76], 0, 10, "pad"]], N017_PAINT_FEATURES, NW_FORD_BANKS)
 ];
 
-gk_terrain(TERR, detail = true, snow_cover = true, road_paint = [0.96,0.61,0.14]);
+gk_terrain(TERR, detail = true, snow_cover = true, biome_blend = true, blend_width = 2.5, road_paint = [0.96,0.61,0.14]);
 
 // 中景支脊和远景雪峰共用南极竖井的坡面积雪。两圈在 ±2.4 km 处对齐，内侧下沉。
 module nw_range(size, cells, path, seed)
@@ -472,21 +472,30 @@ module nw_base_tower(h = 300, w = 30, seed = 1)
 
 we_far_ice_horizon();
 
-// 碎石场：一片低模棱角碎矿块（约 40% 顶上压一层积雪），pts = [[x, y, z, 尺寸, seed], ...]。参考片里堆场与
-// 坑底满地黑白相间的碎石，是镜头倒飞拉高时"脚下飞速后退"的速度感来源。纯装饰、不生成碰撞体；
-// 每次调用一个 Model，调用方把点表切成每段 ≤ 2400 块（≈ 45k 三角）
+// 预计算两组岩石轮廓，避免逐块求解各层顶点。雪帽与岩石使用同一局部坐标系。
+NW_CHIPS = [for (i = [0 : 11]) we_rock_points(i * 53, 6)];
+NW_CHIP_FACES = we_rock_faces(6);
+NW_CRAGS = [for (i = [0 : 15]) we_rock_points(i * 79, 12)];
+NW_CRAG_FACES = we_rock_faces(12);
+module nw_rock_pose(p)
+{
+    s = p[3];
+    seed = p[4];
+    translate([p[0], p[1], p[2] + s * 0.1])
+        rotate([we_rndr(seed, -20, 20), we_rndr(seed + 1, -20, 20), we_rnd(seed + 2, 360)])
+            scale([s, s * we_rndr(seed + 3, 0.55, 0.95), s * we_rndr(seed + 4, 0.4, 0.8)])
+                children();
+}
 module nw_rubble_field(pts, cap = 0.55, collision = "none")
 {
     gk_flatten()
     {
         we_m_frost([0.13, 0.14, 0.16], s = 2.0)
-            gk_box_batch([for (p = pts) let (s = p[3], seed = p[4])
-                [[p[0], p[1], p[2] + s * 0.1],
-                 [we_rndr(seed, -25, 25), we_rndr(seed + 1, -25, 25), we_rnd(seed + 2, 360)],
-                 [s, s * we_rndr(seed + 3, 0.55, 0.95), s * we_rndr(seed + 4, 0.35, 0.7)]]]);
+            for (p = pts) nw_rock_pose(p) polyhedron(NW_CHIPS[p[4] % 12], NW_CHIP_FACES);
         we_m_snow(we_SNOW(), s = 3.0)
-            gk_box_batch([for (p = pts) let (s = p[3], seed = p[4]) if (we_rndf(seed + 5) < cap)
-                [[p[0], p[1], p[2] + s * 0.3], [0, 0, we_rnd(seed + 2, 360) + 20], [s * 0.7, s * 0.5, s * 0.2]]]);
+            for (p = pts) if (we_rndf(p[4] + 5) < cap)
+                nw_rock_pose(p) translate([0.04, 0, 0.39]) scale([0.75, 0.8, 0.36])
+                    polyhedron(NW_CHIPS[p[4] % 12], NW_CHIP_FACES);
     }
 }
 
@@ -576,8 +585,7 @@ YARD_BED = [for (k = [0 : 3599])
          y = -262 + 26 * u * e * sin(a) + we_rndr(k * 3 + 2, -1.5, 1.5))
     if (nw_yard_clear(x, y))
         [x, y, gk_terrain_height(TERR, x, y), 0.3 + 1.1 * pow(we_rndf(k * 5 + 7), 2), k * 11 + 3]];
-nw_rubble_field(nw_slice(YARD_BED, 0, 1600));
-nw_rubble_field(nw_slice(YARD_BED, 1600, 3600));
+for (i = [0 : 1000 : len(YARD_BED) - 1]) nw_rubble_field(nw_slice(YARD_BED, i, i + 1000));
 YARD_GRAVEL = [for (k = [0 : 899])
     let (x = we_rndr(k * 7 + 1, -175, 175), y = we_rndr(k * 7 + 2, -430, -205))
     if (nw_yard_clear(x, y))
@@ -642,15 +650,14 @@ PIT_FLOOR_ROCKS = [for (k = [0 : 3399])
         && abs(norm([(x - 48) / 15, (y + 40) / 11]) - 1) > 0.32 && nw_sb_clear(x, y)
         && !(y > 42 && (abs(x + 6) < 4.5 || abs(x - 32) < 4.5 || abs(x - 58) < 4.5)))
         [x, y, PIT_FLOOR, 0.35 + 1.4 * pow(we_rndf(k * 5 + 3), 2), k * 13 + 7]];
-nw_rubble_field(nw_slice(PIT_FLOOR_ROCKS, 0, 1700));
-nw_rubble_field(nw_slice(PIT_FLOOR_ROCKS, 1700, 3400));
+for (i = [0 : 1000 : len(PIT_FLOOR_ROCKS) - 1]) nw_rubble_field(nw_slice(PIT_FLOOR_ROCKS, i, i + 1000));
 PIT_BENCH_ROCKS = [for (k = [0 : 2299])
     let (b = 1 + k % PIT_N, w = (PIT_R1 - PIT_R0) / PIT_N,
          a = we_rndf(k * 7 + 1) < 0.68 ? we_rndr(k * 7 + 2, 200, 340) : we_rndr(k * 7 + 2, 50, 130),
          r = PIT_R0 + (b - 1) * w + 5.2 + we_rndf(k * 7 + 3) * (w - 5.6), x = r * cos(a), y = r * sin(a))
     if (!(y > 40 && (abs(x + 6) < 5 || abs(x - 32) < 5 || abs(x - 58) < 5)) && nw_sb_clear(x, y))
         [x, y, pit_top(r) + 0.35, 0.4 + 1.6 * pow(we_rndf(k * 7 + 4), 2), k * 19 + 11]];
-nw_rubble_field(PIT_BENCH_ROCKS);
+for (i = [0 : 1000 : len(PIT_BENCH_ROCKS) - 1]) nw_rubble_field(nw_slice(PIT_BENCH_ROCKS, i, i + 1000));
 
 // 斗轮机 A：坑底主机，履带拱门沿 +Y（镜头 t≈14-16 s 贴地倒退穿过），长臂高扬朝西
 translate([22, 8, PIT_FLOOR]) rotate([0, 0, 90])
@@ -1600,65 +1607,84 @@ module nw_ne_dish_down()
 }
 
 // ---- 自然散布（地点之间的荒野）：枯死的云杉林、柳丛、冻岩、湖面压力脊、冰塔 ----
-// 枯死云杉：variant 0 高大挂雪 / 1 中等 / 2 枯桩 / 3 幼树 / 4 拦腰折断；每棵约 100-160 三角
+// 云杉：高树 / 中树 / 枯干 / 幼树 / 折断。枝叶和积雪共用同一组枝轴。
 function nw_tree_k(t) = 0.82 + 0.36 * ((t[3] * 7.31) % 1);
 function nw_tree_h(t) = [13.5, 10.5, 8.5, 6.0, 5.0][t[4]] * nw_tree_k(t);
-module nw_spruce_tiers(t)
+
+// 一根下垂的侧枝，左右小枝长短错开，脊线向梢部逐渐变薄。
+module nw_bough()
 {
-    v = t[4];
-    hh = nw_tree_h(t);
-    n = v == 0 ? 4 : v == 3 ? 3 : 3;
-    if (v != 2 && v != 4)
-        for (i = [0 : n - 1])
-        {
-            z = hh * (0.22 + 0.2 * i);
-            rr = hh * (0.24 - 0.045 * i) * (v == 3 ? 1.3 : 1.0);
-            translate([0, 0, z]) rotate([0, 0, i * 37]) cylinder(r1 = rr, r2 = rr * 0.1, h = hh * 0.34, $fn = 6);
-        }
+    polyhedron(points = [[0,0,0], [0.43,-0.36,-0.21], [0.37,-0.12,-0.09],
+                         [0.81,-0.29,-0.36], [0.62,-0.07,-0.19], [1,0,-0.32],
+                         [0.58,0.08,-0.16], [0.83,0.28,-0.35], [0.39,0.12,-0.1],
+                         [0.54,0.37,-0.27], [0.34,0,0.14], [0.69,0,-0.06], [0.38,0,-0.24]],
+               faces = [[10,1,0], [10,2,1], [10,3,2], [10,11,3], [11,4,3], [11,5,4],
+                        [11,6,5], [11,7,6], [10,7,11], [10,8,7], [10,9,8], [10,0,9],
+                        [12,0,1], [12,1,2], [12,2,3], [12,3,4], [12,4,5],
+                        [12,5,6], [12,6,7], [12,7,8], [12,8,9], [12,9,0]]);
 }
-module nw_spruce_snow(t)
+// 路边近景额外伸出两排交错的细枝。局部坐标只计算一次，每枝复用。
+NW_SPRAY_POINTS = [for (k = [0 : 63])
+    let (i = floor(k / 4), j = k % 4, side = i % 2 == 0 ? 1 : -1,
+         x = 0.08 + 0.048 * i, z = -0.32 * x * x, span = (1 - x * 0.68) * we_rndr(i + 51, 0.34, 0.53))
+    [[x, 0, z], [x + 0.14, side * 0.04, z - 0.07],
+     [x + 0.22, side * span, z - we_rndr(i + 31, 0.19, 0.39)], [x + 0.12, side * 0.08, z + 0.07]][j]];
+NW_SPRAY_FACES = [for (k = [0 : 63])
+    let (i = floor(k / 4), a = 4 * i, b = a + 1, c = a + 2, d = a + 3,
+         f = [[a,b,c], [a,d,b], [a,c,d], [b,d,c]][k % 4])
+    i % 2 == 0 ? f : [f[2], f[1], f[0]]];
+module nw_spruce_tiers(t, snow = false, roadside = false)
 {
     v = t[4];
     hh = nw_tree_h(t);
-    n = v == 0 ? 4 : 3;
+    n = v == 0 ? 37 : v == 1 ? 31 : 24;
     if (v != 2 && v != 4)
         for (i = [0 : n - 1])
         {
-            z = hh * (0.22 + 0.2 * i) + hh * 0.05;
-            rr = hh * (0.24 - 0.045 * i) * (v == 3 ? 1.3 : 1.0) * 0.86;
-            translate([0, 0, z]) rotate([0, 0, i * 37 + 30]) cylinder(r1 = rr, r2 = rr * 0.12, h = hh * 0.22, $fn = 5);
+            u = i / (n - 1);
+            seed = t[3] + i * 17;
+            rr = hh * (v == 3 ? 0.31 : 0.235) * (1 - 0.82 * u) * we_rndr(seed, 0.78, 1.12);
+            if (!snow || we_rndf(seed + 2) < 0.72)
+                translate([0, 0, hh * (0.29 + 0.72 * u)])
+                    rotate([0, -32 * u * u, i * 137.508 + we_rndr(seed + 1, -12, 12)])
+                        scale([rr, rr * 1.08, rr * 0.85])
+                            if (snow)
+                                translate([0.015, 0, 0.057]) scale([0.86, 0.74, 0.91]) nw_bough();
+                            else
+                            {
+                                nw_bough();
+                                if (roadside) polyhedron(NW_SPRAY_POINTS, NW_SPRAY_FACES);
+                            }
         }
-    // 树脚的雪窝
-    translate([0, 0, 0.25]) scale([hh * 0.16, hh * 0.16, 0.45]) sphere(r = 1.0, $fn = 6);
+    if (snow)
+        translate([0, 0, 0.25]) scale([hh * 0.16, hh * 0.13, 0.48]) sphere(r = 1, $fn = 12);
 }
 module nw_spruce_trunk(t)
 {
     v = t[4];
     hh = nw_tree_h(t);
+    cylinder(r1 = v == 3 ? 0.12 : 0.24, r2 = v == 4 ? 0.16 : 0.03, h = hh * 1.02, $fn = 10);
     if (v == 4)
-    {
-        // 断口以下的残桩 + 倒在旁边的树冠
-        cylinder(r1 = 0.24, r2 = 0.16, h = hh, $fn = 5);
-        translate([0.6, 0, 0.5]) rotate([0, 84, 0]) cylinder(r1 = 0.16, r2 = 0.03, h = 8.0, $fn = 4);
-    }
-    else
-    {
-        cylinder(r1 = v == 3 ? 0.12 : 0.22, r2 = 0.03, h = hh * (v == 2 ? 0.9 : 1.02), $fn = 5);
-        if (v == 2)
-            for (i = [0 : 5])
-                translate([0, 0, hh * (0.3 + 0.1 * i)]) rotate([0, 100 + i * 4, i * 67]) cylinder(r = 0.04, h = hh * (0.22 - 0.025 * i), $fn = 3);
-    }
+        translate([0.6, 0, 0.5]) rotate([0, 84, 0]) cylinder(r1 = 0.16, r2 = 0.03, h = 8, $fn = 9);
+    for (i = [0 : v == 2 ? 12 : 3])
+        translate([0, 0, hh * (0.18 + 0.062 * i)])
+            rotate([0, we_rndr(t[3] + i, 68, 115), i * 137.5])
+                scale([1, 1, hh * (v == 2 ? 0.24 - 0.013 * i : 0.085)])
+                {
+                    cylinder(r1 = 0.065, r2 = 0.012, h = 1, $fn = 5);
+                    translate([0, 0, 0.54]) rotate([0, -68, 0]) cylinder(r1 = 0.037, r2 = 0.006, h = 0.4, $fn = 4);
+                }
 }
-module nw_forest(pts, collision = "none")
+module nw_forest(pts, roadside = false, collision = "none")
 {
     gk_flatten()
     {
         gk_material([0.20, 0.17, 0.15], roughness = 0.9)
             for (t = pts) translate([t[0], t[1], t[2]]) rotate([t[5], t[6], t[3]]) nw_spruce_trunk(t);
         gk_material([0.14, 0.17, 0.16], roughness = 0.95)
-            for (t = pts) translate([t[0], t[1], t[2]]) rotate([t[5], t[6], t[3]]) nw_spruce_tiers(t);
+            for (t = pts) translate([t[0], t[1], t[2]]) rotate([t[5], t[6], t[3]]) nw_spruce_tiers(t, roadside = roadside);
         we_m_snow(we_SNOW(), s = 2.0)
-            for (t = pts) translate([t[0], t[1], t[2]]) rotate([t[5], t[6], t[3]]) nw_spruce_snow(t);
+            for (t = pts) translate([t[0], t[1], t[2]]) rotate([t[5], t[6], t[3]]) nw_spruce_tiers(t, true);
     }
 }
 // 树干碰撞体（树冠不挡车，树干挡）：开车撞进林子会停在树干上
@@ -1666,7 +1692,7 @@ module nw_forest_trunks(pts)
 {
     gk_flatten()
         gk_material([0.20, 0.17, 0.15], roughness = 0.9)
-            for (t = pts) translate([t[0], t[1], t[2]]) rotate([t[5], t[6], t[3]]) cylinder(r = 0.3, h = 3.2, $fn = 4);
+            for (t = pts) translate([t[0], t[1], t[2]]) rotate([t[5], t[6], t[3]]) cylinder(r1 = 0.3, r2 = t[4] == 3 ? 0.06 : 0.15, h = 3.2, $fn = 12);
 }
 
 // 枯柳丛：一簇细枝 + 小雪包
@@ -1677,9 +1703,16 @@ module nw_brush(pts, collision = "none")
         gk_material([0.26, 0.18, 0.14], roughness = 0.9)
             for (p = pts) translate([p[0], p[1], p[2]])
                 for (k = [0 : 4 + we_rnd(p[4], 4)])
-                    rotate([we_rndr(p[4] + k, 8, 34), 0, p[3] + k * 71]) cylinder(r1 = 0.05, r2 = 0.015, h = we_rndr(p[4] * 3 + k, 1.0, 2.6), $fn = 3);
+                    rotate([we_rndr(p[4] + k, 8, 34), 0, p[3] + k * 71])
+                    {
+                        h = we_rndr(p[4] * 3 + k, 1.0, 2.6);
+                        cylinder(r1 = 0.05, r2 = 0.009, h = h, $fn = 6);
+                        for (j = [0 : 2])
+                            translate([0, 0, h * (0.32 + 0.19 * j)]) rotate([25, 0, j * 141])
+                                cylinder(r1 = 0.022, r2 = 0.004, h = h * (0.42 - 0.08 * j), $fn = 5);
+                    }
         we_m_snow(we_SNOW(), s = 2.0)
-            for (p = pts) translate([p[0], p[1], p[2] + 0.1]) rotate([0, 0, p[3]]) scale([1.6, 1.1, 0.5]) sphere(r = 1.0, $fn = 6);
+            for (p = pts) translate([p[0], p[1], p[2] + 0.1]) rotate([0, 0, p[3]]) scale([1.6, 1.1, 0.5]) sphere(r = 1.0, $fn = 12);
     }
 }
 
@@ -1689,20 +1722,17 @@ module nw_crags(pts)
     gk_flatten()
     {
         we_m_frost(we_ROCK(), s = 3.0)
-            for (p = pts)
-                translate([p[0], p[1], p[2] + p[3] * 0.12])
-                {
-                    rotate([we_rndr(p[4], -20, 20), we_rndr(p[4] + 1, -20, 20), we_rnd(p[4] + 2, 360)])
-                        scale([p[3], p[3] * we_rndr(p[4] + 3, 0.5, 0.9), p[3] * we_rndr(p[4] + 4, 0.4, 0.8)]) cube(center = true);
-                    if (p[3] > 3)
-                        translate([p[3] * 0.4, p[3] * 0.2, -p[3] * 0.1]) rotate([we_rndr(p[4] + 5, -30, 30), 12, we_rnd(p[4] + 6, 360)])
-                            scale([p[3] * 0.6, p[3] * 0.45, p[3] * 0.5]) cube(center = true);
-                }
+            for (p = pts) nw_rock_pose(p)
+            {
+                polyhedron(NW_CRAGS[p[4] % 16], NW_CRAG_FACES);
+                if (p[3] > 3)
+                    translate([0.4, 0.2, -0.1]) rotate([0, 12, 43]) scale([0.6, 0.65, 0.74])
+                        polyhedron(NW_CRAGS[(p[4] + 5) % 16], NW_CRAG_FACES);
+            }
         we_m_snow(we_SNOW(), s = 3.0)
-            for (p = pts)
-                if (we_rndf(p[4] + 7) < 0.5)
-                    translate([p[0], p[1], p[2] + p[3] * 0.42]) rotate([0, 0, we_rnd(p[4] + 2, 360) + 20])
-                        scale([p[3] * 0.7, p[3] * 0.5, p[3] * 0.18]) cube(center = true);
+            for (p = pts) if (we_rndf(p[4] + 7) < 0.5)
+                nw_rock_pose(p) translate([0.06, 0, 0.39]) scale([0.82, 0.76, 0.37])
+                    polyhedron(NW_CRAGS[p[4] % 16], NW_CRAG_FACES);
     }
 }
 
@@ -1916,9 +1946,12 @@ for (q = N017_LIGHTS) if (!nw_yard_reserved(q[0],q[1],2))
     translate(q) we_prop_light_mast();
 
 // 荒野：枯死的云杉林（河阶地、湖岸、山脚成片）、柳丛、陡坡冻岩、漂砾（绞盘锚点）、雪垄、湖面压力脊、冰塔
-for (c = N017_FOREST)
+for (roadside = [false, true])
+for (c = roadside ? N017_GROVES : N017_FOREST)
 {
-    nw_forest(c);
+    batch = roadside ? 12 : 30;
+    // 分批控制单个网格在 65535 三角以内，树干碰撞仍按原空间块合并。
+    for (i = [0 : batch : len(c) - 1]) nw_forest(nw_slice(c, i, i + batch), roadside = roadside);
     nw_forest_trunks(c);
 }
 for (c = N017_BRUSH)

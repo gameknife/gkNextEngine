@@ -238,6 +238,7 @@ namespace NextWandering
             if (truck < 0) return -1;
             return truck == tow_[0] ? 0 : truck == tow_[1] ? 1 : -1;
         }
+        static constexpr float TrailerTare(int index) { return 5200.f + 900.f * index; }
         bool Towing(int truck) const { return TrailerOf(truck) >= 0; }
         int Carrier(int truck) const { return Towing(truck) ? Semi(TrailerOf(truck)) : truck; }
         bool Saddle(int truck) const;

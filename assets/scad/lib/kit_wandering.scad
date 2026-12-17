@@ -2829,6 +2829,20 @@ module we_prop_light_mast(winch = true)
     }
 }
 
+// 冻裂面沿三道错位的岩层收拢。相同角度的顶点共用径向扰动，保留贯穿岩层的棱线。
+function we_rock_points(seed, n) = concat(
+    [for (k = [0 : 3 * n - 1])
+        let (j = floor(k / n), i = k % n, a = (i + j * 0.09) * 360 / n,
+             r = [0.43, 0.54, 0.39][j] * we_rndr(seed + i * 13, 0.8, 1.09),
+             z = [-0.44, 0.03, 0.36][j] + we_rndr(seed + k * 31, -0.09, 0.09))
+        [r * cos(a) + z * 0.15, r * sin(a), z]],
+    [[-0.06, 0, -0.53], [0.09, -0.06, 0.52]]);
+function we_rock_faces(n) = concat(
+    [for (k = [0 : 2 * n - 1]) let (b = (k + 1) % n == 0 ? k + 1 - n : k + 1)
+        [k, k + n, b + n, b]],
+    [for (i = [0 : n - 1]) [3 * n, i, (i + 1) % n]],
+    [for (i = [0 : n - 1]) [3 * n + 1, 2 * n + (i + 1) % n, 2 * n + i]]);
+
 module we_prop_boulder(seed = 1, winch = true)
 {
     // 粗犷覆雪冻岩（多块错落叠加，可做天然绞盘锚点）
@@ -2840,13 +2854,17 @@ module we_prop_boulder(seed = 1, winch = true)
         we_m_frost(we_ROCK(), s = 2.4)
         {
             translate([0, 0, sz * 0.42]) rotate([8, -11, we_rnd(seed + 4, 180)])
-                scale([sx, sy, sz]) sphere(r = 0.55, $fn = 8);
+                scale([sx, sy, sz]) polyhedron(we_rock_points(seed, 15), we_rock_faces(15));
             translate([sx * 0.32, -sy * 0.22, sz * 0.28]) rotate([-12, 16, 45])
-                scale([sx * 0.65, sy * 0.65, sz * 0.65]) sphere(r = 0.50, $fn = 8);
+                scale([sx * 0.65, sy * 0.65, sz * 0.65]) polyhedron(we_rock_points(seed + 67, 11), we_rock_faces(11));
+            for (i = [0 : 3])
+                rotate([0, 0, i * 91 + seed]) translate([sx * 0.46, 0, 0.12])
+                    scale([0.86, 0.62, we_rndr(seed + i, 0.48, 1.15)])
+                        polyhedron(we_rock_points(seed + i, 7), we_rock_faces(7));
         }
         // 岩顶风积雪帽
         we_m_snow(we_SNOW(), s = 2.0)
-            translate([0, 0, sz * 0.78]) scale([sx * 0.72, sy * 0.68, sz * 0.26]) sphere(r = 0.52, $fn = 8);
+            translate([0, 0, sz * 0.81]) scale([sx * 0.72, sy * 0.68, sz * 0.33]) sphere(r = 0.52, $fn = 16);
     }
 }
 

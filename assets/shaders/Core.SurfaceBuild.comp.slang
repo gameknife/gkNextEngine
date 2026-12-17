@@ -89,7 +89,7 @@ void main(uint3 DTid : SV_DispatchThreadID)
     // material-model override. Storing the effective value is what lets a consumer shade without
     // the primary TexCoord.
     float metalness = saturate(material.Metalness);
-    if (material.MRATextureId >= 0)
+    if (material.MRATextureId >= 0 && !Common.HasBiomeBlend(material))
     {
         const float4 mra =
             Bindless.GetSampleTexture(material.MRATextureId).SampleLevel(hitVertex.TexCoord, 0);

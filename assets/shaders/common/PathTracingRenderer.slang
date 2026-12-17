@@ -603,7 +603,7 @@ public struct FPathTracingRenderer{
                 FBounceResult bounce = ScatterAndTrace(tracer, vertexStart, direction, RayColor,
                                                        RandomSeed_, suppressDiffuseEmitter,
                                                        suppressSpecularEmitter,
-                                                       (hasPrimarySurface_ || hasPrimaryGroundMark_) && b == 0);
+                                                       (hasPrimarySurface_ || hasPrimaryGroundMark_ || Common.HasBiomeBlend(mat) || Common.HasRoadBed(mat)) && b == 0);
 
                 if (b == 0)
                 {
@@ -731,7 +731,7 @@ public struct FPathTracingRenderer{
         FinalSpecularHitDist /= float(sample);
 
         Material primaryMaterial = Bindless.GetGpuscene().GetMaterial(hitPrimaryVertex_.MaterialIndex);
-        FBSDFContext primaryContext = (hasPrimarySurface_ || hasPrimaryGroundMark_)
+        FBSDFContext primaryContext = (hasPrimarySurface_ || hasPrimaryGroundMark_ || Common.HasBiomeBlend(primaryMaterial) || Common.HasRoadBed(primaryMaterial))
             ? BuildBSDFContextFromSurface(hitPrimaryVertex_.Position, hitPrimaryVertex_.Normal,
                                           primaryRayDir_, primaryMaterial, primaryAlbedo_.rgb,
                                           primaryRoughness_, primaryMetalness_)
@@ -839,7 +839,7 @@ public struct FPathTracingRenderer{
             primaryMotionPixels_ = motion * size_;
             float4 gbuffer = float4(0, 0, 0, 0);
             hasPrimaryGroundMark_ = Common.FetchGBuffer(hitPrimaryVertex_, material, hitPrimaryNode_, primaryRayDir_, primaryAlbedo_, gbuffer);
-            if (HasMountainSnow(material))
+            if (HasMountainSnow(material) || Common.HasBiomeBlend(material) || Common.HasRoadBed(material))
             {
                 outputContext = BuildBSDFContextFromSurface(hitPrimaryVertex_.Position, gbuffer.rgb, primaryRayDir_,
                     material, primaryAlbedo_.rgb, gbuffer.a, material.Metalness);

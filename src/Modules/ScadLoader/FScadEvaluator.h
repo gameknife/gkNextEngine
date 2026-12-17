@@ -61,8 +61,10 @@ namespace Assets::Scad
         // the GI bake, so sun and sky reach the room behind it.
         bool castShadows = true;
         std::shared_ptr<const FCylindricalTextureProjection> cylindricalProjection;
+        float biomeBlend = 0.f; // Transition width in cells. Zero keeps the original material and UVs.
         bool mountainSnow = false;
-        bool snowShoulder = false;
+        bool roadSnow = false;
+        bool blendRoad = false;
         float decalRepeat = 0.0f; // Detail UV multiplier. Zero keeps ordinary print sampling.
     };
 
@@ -82,7 +84,9 @@ namespace Assets::Scad
         {
             mix(material.texture->Hash() ^ (static_cast<uint64_t>(material.texture->scale * 4096.0f) << 1u));
         }
-        if (material.snowShoulder) mix(0x534E4F57524F4144ULL);
+        if (material.biomeBlend > 0.f) mix(0x42494F4D00000000ULL | std::bit_cast<uint32_t>(material.biomeBlend));
+        if (material.blendRoad) mix(0x524F414442454431ULL);
+        if (material.roadSnow) mix(0x534E4F57524F4144ULL);
         if (material.decalRepeat > 0.0f)
         {
             mix(0xDECAB10000000000ULL | std::bit_cast<uint32_t>(material.decalRepeat));
@@ -168,7 +172,8 @@ namespace Assets::Scad
         // know their exact surface). Empty when nothing in the bucket authored
         // any; a zero entry means "compute this corner".
         std::vector<glm::dvec3> normals;
-        std::vector<glm::vec3> roadUvs;
+        std::vector<uint32_t> terrainFaces; // Source heightfield facet per triangle.
+        std::vector<glm::vec4> roadUvs;
         bool terrainDecal = false; // draped overlay (road ribbons): own node, no collision / raycast
         bool terrainWater = false; // translucent terrain water surface (split to a
                                    // dedicated node, no raycast visibility)

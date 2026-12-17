@@ -928,7 +928,7 @@ def build(outer, verbose=True):
         if rd["name"] == "east_line":
             (x, y), rx, _, _ = EAST_DRIFTS[0]
             paved &= np.hypot(poly[:, 0] - x, poly[:, 1] - y) > rx
-        rd.update(poly=poly, prof=prof, keep=paved, ford=ford)
+        rd.update(poly=poly, prof=prof, keep=paved, bridge_gap=~keep_r, ford=ford)
         roads_out[rd["name"]] = rd
 
     pad_levels = {}
@@ -1655,7 +1655,7 @@ def write_layout(path, h, roads, paints, sc, rs):
     w("")
     # the broken bridge: the west line's gap
     wl = next(r for r in roads if r["name"] == "west_line")
-    idx = np.nonzero(~wl["keep"])[0]
+    idx = np.nonzero(wl["bridge_gap"])[0]
     a, b = wl["poly"][idx[0] - 1], wl["poly"][idx[-1] + 1]
     za, zb = bilinear(h, a[0], a[1]), bilinear(h, b[0], b[1])
     w("// Broken bridge over the ravine: south and north ends of the west line's gap, [x, y, road z]")
@@ -1675,6 +1675,7 @@ def write_layout(path, h, roads, paints, sc, rs):
     w("// Scatter, ground heights baked in. Chunked: one Model per chunk.")
     w("// forest: [x, y, z, yaw, variant, lean x, lean y]")
     w("N017_FOREST = [\n" + ",\n".join(_rows(c, (1, 1, 2, 0, 0, 0, 0)) for c in _chunks(sc["forest"], 7)) + "\n];")
+    w("N017_GROVES = [\n" + ",\n".join(_rows(c, (1, 1, 2, 0, 0, 0, 0)) for c in _chunks(sc["groves"], 7)) + "\n];")
     w("// brush: [x, y, z, yaw, seed]")
     w("N017_BRUSH = [\n" + ",\n".join(_rows(c, (1, 1, 2, 0, 0)) for c in _chunks(sc["brush"], 5, 400.0)) + "\n];")
     w("// crags: [x, y, z, size, seed]")
@@ -1716,6 +1717,98 @@ def bypasses(X, Y, h, roads, sc):
     return h
 
 
+def roadside_groves(h, roads, feat, sc):
+    """Stagger small spruce stands along both verges, keeping gaps between stands."""
+    sc["groves"] = np.empty((0, 7))
+    r = _rng(137)
+    groups = []
+    for rd in roads:
+        path = resample(rd["poly"], 65.0)
+        for side in (-1, 1):
+            edges = offset_poly(path, side * rd["width"] * 0.5)
+            for i in range(1, len(path) - 1):
+                if r.random() < 0.38:
+                    continue
+                normal = (edges[i] - path[i]) / (rd["width"] * 0.5)
+                tangent = np.array([-normal[1], normal[0]])
+                along = r.uniform(-20, 20) + r.normal(0, 10, (20, 1))
+                depth = r.uniform(13, 23) + r.normal(0, 5, (20, 1))
+                groups.append(edges[i] + along * tangent + depth * normal)
+    if not groups:
+        return
+    x, y = np.vstack(groups).T
+    clearance = road_distance(x, y, roads)
+    ice, _ = poly_dist(x, y, catmull_rom(ICE_CROSSING, 3.0))
+    ok = ((clearance > 8) & (clearance < 32) & (ice > 14) & (pad_distance(x, y) > 14)
+          & (np.maximum(abs(x), abs(y)) < 790) & (city_dist(x, y) > CITY_KEEP_R + 30)
+          & (bilinear(feat["core"], x, y) < 0.02) & (bilinear(feat["lake_q"], x, y) > 1.06)
+          & (bilinear(feat["glacier_u"], x, y) > 1.25) & (bilinear(_slope_deg(h), x, y) < 20)
+          & (bilinear(h, x, y) < 75))
+    for name, (_, bank, _, _, _) in RIVERS.items():
+        dist, _ = poly_dist(x, y, feat[name])
+        ok &= dist > bank + 4
+
+    occupied = np.vstack([sc[k][:, :2] for k in ("forest", "boulders", "crags")])
+    stands = []
+    for group, valid in zip(groups, ok.reshape(-1, 20)):
+        trees = []
+        for point in group[valid]:
+            if np.min(np.sum((occupied - point) ** 2, axis=1)) < 5 ** 2:
+                continue
+            if any(np.linalg.norm(point - other) < 5 for other in trees):
+                continue
+            trees.append(point)
+            if len(trees) == 8:
+                break
+        if len(trees) >= 4:
+            occupied = np.vstack((occupied, trees))
+            stands.extend(trees)
+    if stands:
+        x, y = np.array(stands).T
+        n = len(x)
+        rows = np.c_[x, y, bilinear(h, x, y) - 0.4, r.uniform(0, 360, n),
+                     r.choice([0, 0, 1, 1, 2, 3], n), r.uniform(-4, 4, (n, 2))]
+        sc["groves"] = rows
+        print(f"  roadside groves: {n} trees")
+
+
+def washouts(X, Y, h, roads, sc, paints):
+    # Centre, half length, scour depth. Keep one shoulder shallower for loaded rigs.
+    sections = [
+        ("west_line", (-275, -216), 16, 0.65),
+        ("south_road", (-181, -496), 19, 1.05),
+        ("east_line", (395, -45), 17, 0.85),
+        ("glacier_track", (353, -382), 18, 0.95),
+        ("ridge_trail", (-383, 139), 17, 0.90),
+        ("ne_climb", (543, 310), 16, 1.15),
+    ]
+    by_name = {rd["name"]: rd for rd in roads}
+    for i, (name, near, length, depth) in enumerate(sections):
+        rd = by_name[name]
+        path = rd["poly"]
+        k = np.argmin(np.linalg.norm(path - near, axis=1))
+        c = path[k]
+        t = path[k + 2] - path[k - 2]
+        t /= np.linalg.norm(t)
+        n = np.array([-t[1], t[0]]) * (-1 if i % 2 else 1)
+        rd["keep"] &= np.linalg.norm(path - c, axis=1) > length
+        angle = math.degrees(math.atan2(t[1], t[0]))
+        paints.append(("grass_dark", blob_polygon(c, length + 6, 16, angle, 20, 0.09, 70 + i)))
+        # Sand within 12 m of deep snow is classified as mud by SampleTerrain.
+        paints.append(("sand", blob_polygon(c - t * 4, length * 0.57, 6, angle, 16, 0.10, 80 + i)))
+        mask = (abs(X - c[0]) < 24) & (abs(Y - c[1]) < 24)
+        delta = np.c_[X[mask] - c[0], Y[mask] - c[1]]
+        u, v = delta @ t, delta @ n
+        h[mask] -= depth * (1 - smoothstep(2, length - 2, abs(u))) * (
+            1 - smoothstep(3, 9, abs(v))) * (0.55 + 0.45 * smoothstep(-3, 3, v))
+        for j, (along, side) in enumerate([(-10, 11), (8, -12), (-6, 10), (5, -10), (10, 11), (1, 12)]):
+            p = c + along * t + side * n
+            if road_distance(*p[:, None], roads)[0] < 5 or pad_distance(*p[:, None])[0] < 4:
+                continue
+            key = "boulders" if j < 2 else "brush"
+            sc[key] = np.vstack((sc[key], [*p, bilinear(h, *p) - 0.2, 53 * j, 10 + 6 * i + j]))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--preview-only", action="store_true")
@@ -1726,8 +1819,10 @@ def main():
     h = stitch_border(h)
     sc = scatter(X, Y, h, roads, feat)
     h = bypasses(X, Y, h, roads, sc)
-    road_report(roads, h)
+    roadside_groves(h, roads, feat, sc)
     paints = surface_paints(feat)
+    washouts(X, Y, h, roads, sc, paints)
+    road_report(roads, h)
     paints.append(("dry_grass", band_polygon(catmull_rom(ICE_CROSSING, 3.0), 7.5, 5.0, 0.2, 81)))
     preview(h, roads, paints, OUT_PREVIEW, args.scale)
     if args.preview_only:

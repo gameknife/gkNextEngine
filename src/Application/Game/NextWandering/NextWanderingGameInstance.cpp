@@ -185,7 +185,7 @@ namespace
             if (m.MaterialModel == Assets::Material::Enum::DiffuseLight ||
                 m.MaterialModel == Assets::Material::Enum::Dielectric ||
                 m.MaterialModel == Assets::Material::Enum::Metallic ||
-                m.HasMountainSnow() || m.HasPaintDecal())
+                m.HasMountainSnow() || m.HasBiomeBlend() || m.HasPaintDecal())
             {
                 continue;
             }
@@ -1457,7 +1457,8 @@ void NextWanderingGameInstance::SyncCargoLoad(NextWandering::FTransporterVehicle
         const float reference = book.Setup(idx).Scout() ? 1500.f : 4150.f;
         const float factor = std::min(1.f, hauled / reference) - (book.Flatbed(idx) ? 0.10f : 0.f);
         rig.SetExpedition(book.Expedition());
-        rig.SetCargoLoad(factor, payload);
+        const int trailer = book.TrailerOf(idx);
+        rig.SetCargoLoad(factor, payload, trailer >= 0 ? book.TrailerTare(trailer) + hauled : 0.f);
     }
 }
 

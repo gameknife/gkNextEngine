@@ -3,7 +3,7 @@ implementing PathTracing;
 bool HasMountainSnow(Material material)
 {
     // Matches Assets::Material::mountainSnowProfile, outside the [0, 1] sheen range.
-    return material.MaterialModel == MaterialMixture && material.Reserved3 == -1.0f;
+    return material.MaterialModel == MaterialMixture && (material.Reserved3 == -1.0f || material.Reserved3 == -0.75f);
 }
 
 struct FMountainSnowSample

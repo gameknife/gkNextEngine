@@ -10,6 +10,29 @@ namespace NextWandering
     enum class EChassis { Heavy, Light, Scout };
     enum class EModule { None, Repair, Tank };
 
+    // Jolt handles inertia and gravity on each body separately. Use combined weight
+    // only for the power available at the wheels and tyre load sensitivity.
+    struct FHaulResponse
+    {
+        float Burden;
+        float CruiseMs;
+
+        static FHaulResponse FromMass(float tare, float payload, float towed)
+        {
+            const float extra = payload + towed;
+            const float burden = extra / (0.30f * tare + extra);
+            const float emptyKmh = glm::clamp(62.f - tare / 1800.f, 49.f, 60.f);
+            return {burden, emptyKmh * (1.f - 0.53f * burden) / 3.6f};
+        }
+
+        float Pull(float uphill, bool low) const
+        {
+            // Low range trades speed for torque. Auto loses its reserve on steep climbs.
+            const float climb = glm::smoothstep(0.06f, 0.28f, uphill);
+            return low ? 1.f + 0.24f * Burden : 1.f - Burden * (0.31f + 0.55f * climb);
+        }
+    };
+
     // Position relative to the physics body origin, +X towards the cab, +Y up.
     struct FPayload
     {

@@ -674,9 +674,13 @@ namespace NextWandering
             physInput.throttle = 0.f;
             physInput.brake = std::max(physInput.brake, input.ServiceBrake);
         }
-        if (!setup_.Scout() && physInput.throttle > 0.f)
+        const bool low = drivetrain_.Gear == EGearMode::Low;
+        const auto response = FHaulResponse::FromMass(setup_.Tare(config_.MassKg), payload_.Kg, towedKg_);
+        if (physInput.throttle > 0.f)
         {
-            const float cruise = (55.f - (setup_.Light() ? 5.f : 10.f) * load) / 3.6f;
+            const float uphill = (bodyRot_ * glm::vec3(1, 0, 0)).y;
+            physInput.throttle *= response.Pull(uphill, low);
+            const float cruise = response.CruiseMs;
             physInput.throttle *= 1.f - glm::smoothstep(cruise - 1.25f, cruise, forwardSpeed_);
         }
         physInput.steer = currentSteer_;
@@ -692,7 +696,7 @@ namespace NextWandering
             {
                 currentThrottle_ = 0.0f;
             }
-            currentThrottle_ = MoveTowards(currentThrottle_, physInput.throttle, (setup_.Scout() ? 3.5f : setup_.Light() ? 2.6f : 1.9f) * dt);
+            currentThrottle_ = MoveTowards(currentThrottle_, physInput.throttle, (setup_.Scout() ? 3.5f : setup_.Light() ? 2.6f : 1.9f) * (1.f - 0.52f * response.Burden) * dt);
         }
         physInput.throttle = currentThrottle_ * (1.f - damage_ * 0.0065f);
 
@@ -711,7 +715,6 @@ namespace NextWandering
         float totalDragForce = 0.0f;
         float rutDrag = 0.f;
         float deepest = 0.f;
-        const bool low = drivetrain_.Gear == EGearMode::Low;
         const float range = low ? (drivetrain_.DiffLock ? 0.09f : expedition_ ? 0.16f : 0.28f) :
             effectiveReverse ? 0.35f : drivetrain_.Gear == EGearMode::High ? 3.8f : 0.40f;
         const float tyre = setup_.Tire == ETire::Snow ? 0.48f : setup_.Tire == ETire::Studded ? 1.3f : 1.f;
@@ -780,7 +783,8 @@ namespace NextWandering
             const bool soft = surface == ESurfaceType::DeepSnow || surface == ESurfaceType::Mud;
             const float loose = soft ? 1.f : surface == ESurfaceType::Gravel ? 0.54f : 0.f;
             // Tyre load sensitivity also limits braking on firm surfaces.
-            longScale *= 1.f - pressure * (0.07f + loose * 0.09f);
+            const float braking = physInput.brake * glm::smoothstep(0.5f, 2.f, std::abs(forwardSpeed_));
+            longScale *= 1.f - pressure * (0.07f + loose * 0.09f) - 0.17f * response.Burden * braking;
             latScale *= 1.f - pressure * (0.05f + loose * 0.11f);
             if (soft)
             {

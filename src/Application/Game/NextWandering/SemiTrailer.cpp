@@ -142,7 +142,7 @@ bool NextWanderingGameInstance::StartSemi()
     cfg.initialPosition = vehicle_.BodyPosition() + vehicle_.BodyRotation() * hitch - semis_[focus_].Rot * anchor;
     cfg.initialRotation = semis_[focus_].Rot;
     cfg.maxPitchRollDegrees = 180.f;
-    cfg.mass = 5200.0f + 900.0f * focus_;
+    cfg.mass = NextWandering::FHaulBook::TrailerTare(focus_);
     cfg.chassisHalfExtent = HalfSize(focus_);
     cfg.centerOfMassOffset = {0.8f, -0.2f, 0};
     cfg.frontAntiRollStiffness = cfg.rearAntiRollStiffness = 17000;
@@ -309,7 +309,7 @@ void NextWanderingGameInstance::TickSemi(int index, float dt)
         physics->SetVehicleInput(semis_[index].Body, in);
         physics->GetVehicleBodyTransform(semis_[index].Body, semis_[index].Pos, semis_[index].Rot);
         physics->GetVehicleInterpolatedBodyTransform(semis_[index].Body, pos, rot);
-        semis_[index].Load.Tick(*physics, semis_[index].Body, dt, 5200.f + 900.f * index, {0.8f, -0.2f, 0},
+        semis_[index].Load.Tick(*physics, semis_[index].Body, dt, NextWandering::FHaulBook::TrailerTare(index), {0.8f, -0.2f, 0},
                                  book.Payload(book.Semi(index)), semis_[index].Pos, semis_[index].Rot);
         semis_[index].Pos -= semis_[index].Rot * BodyOffset(index);
         pos -= rot * BodyOffset(index);

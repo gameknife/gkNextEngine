@@ -1243,7 +1243,7 @@ TEST_CASE("ScadTerrain: painted road overlay leaves the field unchanged", "[Unit
             if (mesh.materialName != "terrain_road_snow" && mesh.materialName != "terrain_road_approach") continue;
             REQUIRE(mesh.material.texture);
             CHECK(mesh.material.decalRepeat == 12.0f);
-            CHECK(mesh.material.snowShoulder);
+            CHECK(mesh.material.roadSnow);
             float left = -1.0f, right = 1.0f;
             for (const auto uv : mesh.roadUvs)
             {
@@ -1414,6 +1414,105 @@ TEST_CASE("ScadTerrain loader: water splits to a raycast-invisible node", "[Unit
             sawWaterMaterial = true;
     }
     CHECK(sawWaterMaterial);
+}
+
+TEST_CASE("ScadTerrain biome blend shares corner votes without changing the driving surface", "[Unit][Scad][ScadTerrain]")
+{
+    const std::string spec = R"(
+        T = ["gkterr1",[64,64],[16,16],42,[0,0,0,50],undef,"temperate",[
+            ["paint",[[-40,-40],[0,-40],[0,40],[-40,40]],"sand"],
+            ["paint",[[0,-40],[40,-40],[40,40],[0,40]],"grass"]]];
+    )";
+    const std::string blend = "gk_terrain(T,biome_blend=true,blend_width=2);";
+    const auto result = EvalTerrainSceneProgram(spec + "gk_terrain(T);" + blend);
+    REQUIRE(result.terrains.size() == 2);
+    CHECK(result.terrains[0].data->cellBiome == result.terrains[1].data->cellBiome);
+    CHECK(result.terrains[0].data->verts == result.terrains[1].data->verts);
+
+    ScopedTerrainDir dir;
+    const auto path = dir.Write("blend.scad", spec + blend);
+    Assets::EnvironmentSetting environment;
+    std::vector<std::shared_ptr<Assets::Node>> nodes;
+    std::vector<Assets::Model> models;
+    std::vector<Assets::FMaterial> materials;
+    std::vector<Assets::LightObject> lights;
+    std::vector<Assets::AnimationTrack> tracks;
+    std::vector<Assets::Skeleton> skeletons;
+    REQUIRE(Assets::FScadLoader::LoadScadScene(path.string(), environment, nodes, models, materials, lights, tracks,
+                                               skeletons));
+    REQUIRE(models.size() == 1);
+    const auto render = nodes.front()->GetComponent<Runtime::RenderComponent>();
+    REQUIRE(render != nullptr);
+    const auto& slots = render->GetMaterials();
+    int corners = 0;
+    std::map<std::pair<float, float>, float> weights;
+    bool mixed = false;
+    for (const auto& vertex : models.front().CPUVertices())
+    {
+        const auto& layer = materials.at(slots.at(vertex.MaterialIndex));
+        if (layer.name_ == "terrain_skirt")
+        {
+            CHECK_FALSE(layer.gpuMaterial_.HasBiomeBlend());
+            continue;
+        }
+        ++corners;
+        REQUIRE(layer.gpuMaterial_.HasBiomeBlend());
+        const float other = (glm::fract(vertex.TexCoord.x) - 0.125f) / 0.75f;
+        const float weight = layer.name_ == "terrain_sand" ? 1.f - other : other;
+        mixed |= weight > 0.f && weight < 1.f;
+        const auto [it, fresh] = weights.emplace(std::pair(vertex.Position.x, vertex.Position.z), weight);
+        if (!fresh) CHECK(it->second == Catch::Approx(weight).margin(0.00001));
+    }
+    CHECK(corners == 16 * 16 * 6);
+    CHECK(mixed);
+}
+
+TEST_CASE("ScadTerrain blended road samples the land under its shoulders and caps", "[Unit][Scad][ScadTerrain]")
+{
+    ScopedTerrainDir dir;
+    const auto path = dir.Write("road.scad", R"(
+        T = ["gkterr1",[80,80],[32,32],42,[0,0,0,50],undef,"polar",[
+            ["paint",[[0,-40],[40,-40],[40,40],[0,40]],"sand"],
+            ["road",[[-30,0],[30,0]],7,[12]]]];
+        gk_terrain(T,detail=true,snow_cover=true,biome_blend=true,road_paint=[0.9,0.6,0.1]);
+    )");
+    Assets::EnvironmentSetting environment;
+    std::vector<std::shared_ptr<Assets::Node>> nodes;
+    std::vector<Assets::Model> models;
+    std::vector<Assets::FMaterial> materials;
+    std::vector<Assets::LightObject> lights;
+    std::vector<Assets::AnimationTrack> tracks;
+    std::vector<Assets::Skeleton> skeletons;
+    REQUIRE(Assets::FScadLoader::LoadScadScene(path.string(), environment, nodes, models, materials, lights, tracks,
+                                               skeletons));
+    bool snow = false, gravel = false, cap = false, mixed = false;
+    for (const auto& node : nodes)
+    {
+        if (node->GetName().find("__decals") == std::string::npos) continue;
+        const auto* render = node->GetComponent<Runtime::RenderComponent>();
+        REQUIRE(render != nullptr);
+        CHECK_FALSE(render->GetRayCastVisible());
+        const auto& slots = render->GetMaterials();
+        for (const auto& vertex : models.at(render->GetModelId()).CPUVertices())
+        {
+            const auto& paint = materials.at(slots.at(vertex.MaterialIndex)).gpuMaterial_;
+            // Headless loader tests have no global texture pool, so the
+            // paint profile is only installed when both maps are resident.
+            if (paint.DiffuseTextureId >= 0 && paint.MRATextureId >= 0)
+                REQUIRE(paint.Reserved3 < -1024.f);
+            REQUIRE(vertex.Tangent.x > 1.f);
+            const auto& ground = materials.at(slots.at(static_cast<size_t>(vertex.Tangent.x)));
+            REQUIRE(ground.gpuMaterial_.HasBiomeBlend());
+            snow |= ground.name_ == "terrain_mountain_snow";
+            gravel |= ground.name_ == "terrain_moraine";
+            cap |= glm::fract(vertex.Tangent.x) > 0.8f;
+            mixed |= glm::fract(vertex.Tangent.y) > 0.25f;
+        }
+    }
+    CHECK(snow);
+    CHECK(gravel);
+    CHECK(cap);
+    CHECK(mixed);
 }
 
 TEST_CASE("ScadTerrain loader: road ribbons split to a raycast-invisible node", "[Unit][Scad][ScadTerrain]")

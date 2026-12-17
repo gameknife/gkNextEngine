@@ -71,6 +71,9 @@ namespace Assets
         // Nonmetal Mixture with an SDF decal in MRA.b. Reserved3 = -1 - detail UV repeats.
         bool HasPaintDecal() const { return MaterialModel == Enum::Mixture && Reserved3 < -1.0f; }
 
+        // SCAD terrain profiles use the gap between the snow and sheen ranges.
+        bool HasBiomeBlend() const { return MaterialModel == Enum::Mixture && Reserved3 > -1.f && Reserved3 < 0.f; }
+
         bool HasMountainSnow() const { return MaterialModel == Enum::Mixture && Reserved3 == mountainSnowProfile; }
 
         // The opaque surface every SCAD-authored colour becomes. Without a style it is the

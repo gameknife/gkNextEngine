@@ -30,6 +30,22 @@ float AmbientCubeSkyVisibilityThreshold(float3 rayOrigin, float3 rayDirection)
                 kAmbientCubeSkyVisibilityThresholdMax, jitter);
 }
 
+// Called by the voxel walk at every empty cell it passes, with the distance travelled from the ray
+// origin and that cell's clearance (the L-infinity distance field, in cells; at least 1). Returning
+// true ends the walk as if the ray had hit something.
+public interface IVoxelWalkVisitor
+{
+    [mutating] bool VisitEmptyCell(float travelDistance, float clearanceVoxels, float cubeUnit);
+}
+
+public struct FNoVoxelWalkVisitor : IVoxelWalkVisitor
+{
+    [mutating] public bool VisitEmptyCell(float travelDistance, float clearanceVoxels, float cubeUnit)
+    {
+        return false;
+    }
+}
+
 public struct FHiVoxelDDARayTracer : IRayTracer
 {
     // Reseeds the DDA at `travelDistance` along the ray and returns the distance the rebuilt
@@ -223,8 +239,9 @@ public struct FHiVoxelDDARayTracer : IRayTracer
     // Walks one cascade's voxel grid over the ray span [tMin, tMax], measured from `rayOrigin`.
     // The span is further clipped to the cascade volume, so the caller can hand over whatever part
     // of the ray it wants this cascade to cover.
-    bool TraceRayDDAInCascade(uint cascadeIndex, float3 rayOrigin, float3 rayDir, float tMin, float tMax,
-                              inout Vertex outVertex)
+    bool TraceRayDDAInCascade<TVisitor : IVoxelWalkVisitor>(uint cascadeIndex, float3 rayOrigin, float3 rayDir,
+                                                          float tMin, float tMax, inout Vertex outVertex,
+                                                          inout TVisitor visitor)
     {
         VoxelData* Voxels = Bindless.GetGpuscene().Voxels;
         float cubeUnit = GetAmbientCubeUnitAtCascade(cascadeIndex);
@@ -281,6 +298,14 @@ public struct FHiVoxelDDARayTracer : IRayTracer
                 outVertex.TexCoord = float2(0.5, 0.5);
                 return true;
             }
+            if (visitor.VisitEmptyCell(travelDistance, clearanceVoxels, cubeUnit))
+            {
+                outVertex.Normal = normalize(-rayDir);
+                outVertex.Position = rayOrigin + rayDir * travelDistance;
+                outVertex.MaterialIndex = 0;
+                outVertex.TexCoord = float2(0.5, 0.5);
+                return true;
+            }
 
             // clearanceVoxels is an L-infinity distance in cells (see RebuildDistanceField in
             // ProbeBaker.cpp), so every cell whose index differs from this one by less than that
@@ -311,6 +336,15 @@ public struct FHiVoxelDDARayTracer : IRayTracer
     // Outside every cascade the walk jumps to the next cascade the ray enters, if any.
     public bool TraceRayDDA(float3 rayOrigin, float3 rayDir, float maxDistance,
                             inout Vertex outVertex, inout NodeProxy outNode)
+    {
+        FNoVoxelWalkVisitor visitor;
+        return TraceRayDDA(rayOrigin, rayDir, maxDistance, outVertex, outNode, visitor);
+    }
+
+    // The same walk, showing `visitor` every empty cell it passes.
+    public bool TraceRayDDA<TVisitor : IVoxelWalkVisitor>(float3 rayOrigin, float3 rayDir, float maxDistance,
+                                                       inout Vertex outVertex, inout NodeProxy outNode,
+                                                       inout TVisitor visitor)
     {
         uint cascadeCount = GetAmbientCubeCascadeCount();
         // Every transition either leaves a cascade or enters a finer one, so a ray can make at most
@@ -363,7 +397,7 @@ public struct FHiVoxelDDARayTracer : IRayTracer
             }
 
             segmentEnd = min(segmentEnd, nextEntry);
-            if (TraceRayDDAInCascade(walkCascade, rayOrigin, rayDir, t, segmentEnd, outVertex))
+            if (TraceRayDDAInCascade(walkCascade, rayOrigin, rayDir, t, segmentEnd, outVertex, visitor))
             {
                 return true;
             }

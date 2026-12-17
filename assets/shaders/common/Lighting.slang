@@ -296,6 +296,19 @@ namespace Common
         return false;
     }
 
+    // Radius of the disc a light sample stands for, seen as a soft shadow's source: `areaFraction`
+    // of an area light's rectangle (a quarter while four quadrature points rotate over it), or a
+    // point light's proxy sphere.
+    public float GetLightSampleRadius(uint lightIndex, float areaFraction)
+    {
+        LightObject light = Bindless.GetGpuscene().Lights[lightIndex];
+        if (light.lightType != LightTypeArea)
+        {
+            return max(light.p0.w, 0.0f);
+        }
+        return sqrt(max(light.normal_area.w, 0.0f) * areaFraction * M_1_PI);
+    }
+
     public bool GetAreaLightNormal(uint lightIndex, out float3 normal)
     {
         LightObject light = Bindless.GetGpuscene().Lights[lightIndex];

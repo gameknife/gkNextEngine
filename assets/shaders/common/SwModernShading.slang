@@ -128,7 +128,10 @@ float2 AreaLightShadowUV(uint2 pixel, uint frame, bool temporalDither)
     }
     const float seed = dot(float2(pixel), float2(0.06711056f, 0.00583715f));
     const uint spatialOffset = uint(frac(52.9829189f * frac(seed)) * 4.0f);
-    return AreaLightQuadratureUV((spatialOffset + frame) & 3u);
+    // frame + frame / 2 rather than frame: the checkerboard rate shades a pixel on every other
+    // frame only, and stepping by two would leave each pixel two of the four points, a static
+    // diagonal hatching across every penumbra. This visits all four in any 8 frames at either rate.
+    return AreaLightQuadratureUV((spatialOffset + frame + (frame >> 1u)) & 3u);
 }
 
 float4 VisibleBackground(float3 direction)
@@ -204,7 +207,7 @@ interface ISwModernIndirect
     // that scene: geometry off screen or behind other surfaces still blocks it. 1 without one.
     // `untestedNear` is how far from the surface the trace left untested, for the caller to cover.
     float LightVisibility(float3 position, float3 normal, float3 lightPosition, uint lightIndex,
-                          out float untestedNear);
+                          float sourceRadius, out float untestedNear);
 }
 
 // SoftwareModernNoAmbient: the sky IBL, occluded only by the GTAO the caller applies to diffuse.
@@ -240,7 +243,7 @@ struct FSkyIndirect : ISwModernIndirect
     }
 
     float LightVisibility(float3 position, float3 normal, float3 lightPosition, uint lightIndex,
-                          out float untestedNear)
+                          float sourceRadius, out float untestedNear)
     {
         untestedNear = 0.0f;
         return 1.0f;
@@ -252,6 +255,55 @@ struct FSkyIndirect : ISwModernIndirect
 // (ProbeBaker.cpp), and the walk treats a marked corner's whole cell as solid, so a surface reads as
 // solid up to two cells off it on the positive side of each axis.
 static const float kSwModernVoxelShadowLayerCells = 2.5f;
+
+// Soft visibility of a disc-shaped light sample through the voxels, by cone tracing the distance
+// field (as UE's distance field shadows do): the least, along the walk, of each empty cell's
+// clearance over the radius the cone from the receiver to the light has reached there. A binary
+// walk drew a voxel staircase into every penumbra, and under a 3 m panel gave each small object the
+// hard shadow of a quarter of it, where the path tracer's continuous light shows a faint, wide one.
+// The penumbra is one-sided: wherever the cone's axis enters a solid cell the sample is occluded.
+// The clearance counts whole cells, so a cone only a cell or two wide would draw the field's
+// contours into the penumbra; the soft term fades in as the cone widens from one cell to three, and
+// below that the walk is the binary one it was. Two solids are not occluders: the receiver's own
+// surface, the nearest solid to every cell at the start of the walk, and an area light's mounting
+// surface at its end. A cell whose clearance reaches the plane of either is passed over, the plane's
+// distance taken in the field's L-infinity metric (its Euclidean distance over the normal's L1 norm),
+// or a tilted receiver would find itself nearer than its own plane and shade itself.
+struct FSwModernVoxelCone : IVoxelWalkVisitor
+{
+    float3 Origin;          // where the walk starts
+    float3 Direction;
+    float StartDistance;    // from the receiver to Origin
+    float TanHalfAngle;     // the sample's radius over its distance
+    float3 ReceiverPosition;
+    float3 ReceiverNormal;
+    float3 LightPosition;
+    float3 LightNormal;
+    bool HasLightPlane;
+    float Visibility;
+
+    [mutating] bool VisitEmptyCell(float travelDistance, float clearanceVoxels, float cubeUnit)
+    {
+        const float3 position = Origin + Direction * travelDistance;
+        // Every cell nearer than clearanceVoxels (L-infinity) is empty; the point lies somewhere in
+        // its own cell, so the nearest solid is about half a cell less than that away.
+        const float clearance = (clearanceVoxels - 0.5f) * cubeUnit;
+        const float receiverPlane = dot(position - ReceiverPosition, ReceiverNormal) /
+                                    dot(abs(ReceiverNormal), float3(1.0f));
+        const float lightPlane = HasLightPlane
+            ? abs(dot(position - LightPosition, LightNormal)) / dot(abs(LightNormal), float3(1.0f))
+            : 1e30f;
+        if (clearance >= min(receiverPlane, lightPlane) - cubeUnit)
+        {
+            return false;
+        }
+        const float radius = (StartDistance + travelDistance) * TanHalfAngle;
+        const float softness = saturate((radius / cubeUnit - 1.0f) * 0.5f);
+        Visibility = min(Visibility, lerp(1.0f, clearance / max(radius, 1e-4f), softness));
+        return Visibility < 0.02f;
+    }
+}
+
 
 // SoftwareModern: the ambient-cube probes supply the bounce and how much of the sky is visible, the
 // sky IBL supplies what the visible sky looks like (the probes keep only an isotropic average of
@@ -319,7 +371,7 @@ struct FAmbientCubeIndirect : ISwModernIndirect
     }
 
     float LightVisibility(float3 position, float3 normal, float3 lightPosition, uint lightIndex,
-                          out float untestedNear)
+                          float sourceRadius, out float untestedNear)
     {
         const float3 target = Common.GetLightVisibilityTarget(lightIndex, position, lightPosition);
         const float3 segment = target - position;
@@ -337,7 +389,8 @@ struct FAmbientCubeIndirect : ISwModernIndirect
         untestedNear = start;
         float end = distance;
         float3 lightNormal;
-        if (Common.GetAreaLightNormal(lightIndex, lightNormal))
+        const bool areaLight = Common.GetAreaLightNormal(lightIndex, lightNormal);
+        if (areaLight)
         {
             const float facing = abs(dot(direction, lightNormal));
             const float lightLayer = kSwModernVoxelShadowLayerCells * GetAmbientCubeUnitAtPosition(target);
@@ -348,11 +401,26 @@ struct FAmbientCubeIndirect : ISwModernIndirect
             return 1.0f;
         }
 
+        FSwModernVoxelCone cone;
+        cone.Origin = position + direction * start;
+        cone.Direction = direction;
+        cone.StartDistance = start;
+        cone.TanHalfAngle = sourceRadius / distance;
+        cone.ReceiverPosition = position;
+        cone.ReceiverNormal = normal;
+        cone.LightPosition = target;
+        cone.LightNormal = lightNormal;
+        cone.HasLightPlane = areaLight;
+        cone.Visibility = 1.0f;
+
         FHiVoxelDDARayTracer tracer;
         Vertex hitVertex;
         NodeProxy hitNode;
-        return tracer.TraceRayDDA(position + direction * start, direction, end - start,
-                                  hitVertex, hitNode) ? 0.0f : 1.0f;
+        if (tracer.TraceRayDDA(cone.Origin, direction, end - start, hitVertex, hitNode, cone))
+        {
+            return 0.0f;
+        }
+        return smoothstep(0.0f, 1.0f, cone.Visibility);
     }
 }
 
@@ -498,9 +566,11 @@ float3 ShadowSwModernLight<TIndirect : ISwModernIndirect>(
     let Camera = Bindless.GetGpuscene().Camera[0];
     const float3 position = bsdf.Position;
     const float3 N = bsdf.Normal;
-    const float2 shadowUV = Common.GetLightQuadratureSampleCount(lightIndex) == 1u
-        ? float2(0.5f)
-        : AreaLightShadowUV(uint2(pixel), Camera.TotalFrames, Camera.PrimaryRayJitter);
+    const bool quadrature = Common.GetLightQuadratureSampleCount(lightIndex) != 1u && Camera.PrimaryRayJitter;
+    const float2 shadowUV = quadrature
+        ? AreaLightShadowUV(uint2(pixel), Camera.TotalFrames, true)
+        : float2(0.5f);
+    const float sourceRadius = Common.GetLightSampleRadius(lightIndex, quadrature ? 0.25f : 1.0f);
     float3 L;
     float3 incident;
     float3 lightPosition;
@@ -513,7 +583,8 @@ float3 ShadowSwModernLight<TIndirect : ISwModernIndirect>(
     float contact = 0.0f;
     if (voxelShadow)
     {
-        reflected = indirect.LightVisibility(BSDFShadowOrigin(bsdf), N, lightPosition, lightIndex, contact);
+        reflected = indirect.LightVisibility(BSDFShadowOrigin(bsdf), N, lightPosition, lightIndex,
+                                             sourceRadius, contact);
     }
     // The contact layer is short: the shortest march (4 steps) resolves it, and it is the larger
     // part of this shadow's cost.
@@ -532,7 +603,8 @@ float3 ShadowSwModernLight<TIndirect : ISwModernIndirect>(
         contact = 0.0f;
         if (voxelShadow)
         {
-            transmitted = indirect.LightVisibility(origin, -N, lightPosition, lightIndex, contact);
+            transmitted = indirect.LightVisibility(origin, -N, lightPosition, lightIndex, sourceRadius,
+                                                   contact);
         }
         screenDistance = screenShadow ? shadowDistance : min(contact, shadowDistance);
         if (screenDistance > 0.0f && transmitted > 0.0f)

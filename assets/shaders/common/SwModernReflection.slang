@@ -103,7 +103,8 @@ int2 LitPixel(int2 pixel, uint2 size, bool sparse, uint totalFrames)
 //   nothing at or below that plane is reachable. This is exact, and it is what keeps a surface from
 //   reflecting itself: a ray just above a receding plane is behind the depth the plane has at the
 //   pixel centre, by more than its height above the plane, for many pixels after it leaves.
-// - the ray is within `thickness` of it, or the ray passed behind a foreground object instead;
+// - the ray is within `thickness` of it on both sides of the crossing: behind it after, in front
+//   of the surface there before. Otherwise it passed behind a foreground object instead;
 // - it faces the ray, or the ray went in through the back of what the camera sees there.
 float MarchReflection(UniformBufferObject Camera, uint viewBase, uint2 size, float3 position,
                       float3 normal, float planeBias, float3 direction, float jitter,
@@ -208,9 +209,22 @@ float MarchReflection(UniformBufferObject Camera, uint viewBase, uint2 size, flo
         {
             continue;
         }
+        // A crossing is a crossing on both sides: just before it the ray was in front of a surface
+        // within the same thickness it may be behind one after. A ray that slips behind a nearer
+        // object's silhouette - under a flag, past a chair back - was in front of whatever lies far
+        // behind that object, and only the thickness on the near side made it a hit.
         const float surfaceDistance = ViewDistance(Camera, hitScreen, size, hit.Depth);
         const float rayDistance = ViewDistance(Camera, hitScreen, size, lerp(ndcStart.z, ndcEnd.z, high));
-        if (rayDistance - surfaceDistance >= max(0.1f, 0.02f * surfaceDistance))
+        const float thickness = max(0.05f, 0.02f * surfaceDistance);
+        if (rayDistance - surfaceDistance >= thickness)
+        {
+            continue;
+        }
+        const float2 frontScreen = screenStart + screenDelta * low;
+        const float frontDepth = Surface.LoadDepth(viewBase, int2(frontScreen));
+        if (Surface.IsValid(frontDepth) &&
+            ViewDistance(Camera, frontScreen, size, frontDepth) -
+                    ViewDistance(Camera, frontScreen, size, lerp(ndcStart.z, ndcEnd.z, low)) >= thickness)
         {
             continue;
         }

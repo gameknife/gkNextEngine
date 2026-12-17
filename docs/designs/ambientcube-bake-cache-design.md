@@ -50,13 +50,13 @@ FCPUAccelerationStructure::Tick(...)             // Scene 每帧调用
 
 `ComputeAmbientBakeKey` 用 XXH64 流式 hash 下列内容（顺序固定，实现见 AmbientBakeCache.cpp）：
 
-1. `kCacheVersion`（当前 3）+ `sizeof(VoxelData/AmbientCube)` + `CUBE_SIZE_XY/Z` +
+1. `kCacheVersion`（当前 5）+ `sizeof(VoxelData/AmbientCube)` + `CUBE_SIZE_XY/Z` +
    `GPU_SCENE_AMBIENT_BRICK_EDGE` + `BRICKS_PER_CASCADE`
    —— 结构体或网格常量一改，全部缓存自动失效，不需要有人记得改版本号；
 2. 网格与后端：`baseUnit`、`offsetBias`、`cascadeCount`、`cascadeRatio`、每级的体素尺寸与窗口原点
    （`sys.ambientCubeFollow=1` 时它们由场景包围盒决定，而不是比例设置）、`poolBricksPerCascade`、
    `hardwareBake`（HW/SW bake 结果不同，必须分开）；
-3. 参与 GI 的实例：`modelId` + 世界矩阵 + `matIdxs`；
+3. 只计入带有 `RenderParticipation::giBake` 的可见实例。仅供碰撞或实时光追使用的节点不参与体素化、脏区比较和硬件烘焙。每个参与实例记录 `modelId` + 世界矩阵 + `matIdxs`；
 4. 每个 `Model` 的顶点位置与索引数组；
 5. 每个材质的 `gpuMaterial_` 原始字节；
 6. `scene.Lights()` 原始字节；

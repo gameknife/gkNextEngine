@@ -55,6 +55,7 @@ struct FCPUTLASInstanceInfo
     glm::vec3 worldBoundsMin{0.0f};
     glm::vec3 worldBoundsMax{0.0f};
     bool navRelevant = false;
+    bool giBake = true;
     bool rayCastVisible = true;
 };
 
@@ -105,6 +106,9 @@ struct FCPUTLASSnapshot
     std::vector<tinybvh::BLASInstance> instances;
     std::vector<FCPUTLASInstanceInfo> contexts;
     tinybvh::BVH tlas;
+    // Only needed when a gameplay ray target opts out of voxelization.
+    std::shared_ptr<const FCPUTLASSnapshot> bakeOnly;
+    void BuildTlas();
 };
 
 struct FCPUTLASBuildInput
@@ -209,6 +213,8 @@ struct FCPUBrickTable
     std::vector<uint32_t> overflowBricksPerCascade;
     std::vector<uint32_t> slotsToClear;
     uint32_t activeBricksLastBuild = 0;
+    // Cleared by queue mutations, set on convergence or a fully restored window.
+    bool bakeIdle = false;
 
     // focus: world position whose nearby bricks get first claim on free slots when the pool is short.
     // enteredBricks (per cascade, storage bricks): bricks that now hold a different part of the
@@ -291,6 +297,7 @@ public:
     void PollBVHBuild();
 
     SnapshotPtr AcquireSnapshot() const;
+    SnapshotPtr AcquireBakeSnapshot() const;
     FCPUTLASBuildStats GetBuildStats() const;
 
     
@@ -316,6 +323,7 @@ public:
     // brick list; Complete records the pass once the dispatch has been recorded.
     bool AcquireAmbientBakeBatch(Assets::Scene& scene, uint32_t maxBricks, FAmbientBakeBatch& outBatch);
     void CompleteAmbientBakeBatch(const FAmbientBakeBatch& batch);
+    bool IsAmbientBakeIdle() const { return cpuBrickTable.bakeIdle; }
     bool IsAmbientBakeBatchCurrent(const FAmbientBakeBatch& batch) const { return batch.generation == brickTableGeneration_; }
     void ResetAmbientBakePasses();
     FAmbientBakeQueueStats GetAmbientBakeQueueStats() const;
@@ -408,7 +416,6 @@ private:
     double lastBuildToPublishMilliseconds_ = 0.0;
     std::vector<double> buildToPublishSamples_;
     bool fullProbeBakePending_ = true;
-    bool ambientBakeIdle_ = false;
     uint64_t ambientCacheKey_ = 0;
     // Earliest frame the save may run: the converging frame's dispatches must have retired first,
     // which is what lets the whole readback happen on a worker with no device wait.

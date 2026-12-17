@@ -5,7 +5,7 @@ import Shader.PathTracing;
 [numthreads(64, 1, 1)]
 void main(uint3 DTid : SV_DispatchThreadID)
 {
-    FHardwareRayTracer tracer;
+    FHardwareBakeRayTracer tracer;
     FGpuProbeGenerator probeGen;
 
     uint cascadeIndex = Bindless.GetGpuscene().CustomData1;

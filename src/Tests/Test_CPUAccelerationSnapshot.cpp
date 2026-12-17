@@ -80,6 +80,31 @@ namespace
     }
 }
 
+TEST_CASE("Moving ray targets stay out of static GI", "[Unit][CPUAccelerationSnapshot][AmbientBake]")
+{
+    auto input = MakeBuildInput(MakeSnapshot(11, 3), 12, 11, 3);
+    input->contexts[0].giBake = false;
+    input->contexts[0].navRelevant = true;
+    auto removed = FCPUAccelerationStructureTestAccess::Build(*input);
+    REQUIRE(removed->ambientDirtyBounds.size() == 1);
+    auto move = MakeBuildInput(removed->snapshot, 13, 11, 3);
+    move->contexts[0].worldBoundsMax.x += 2.0f;
+    auto moved = FCPUAccelerationStructureTestAccess::Build(*move);
+    CHECK(moved->hasNavDirtyBounds);
+    CHECK(moved->ambientDirtyBounds.empty());
+
+    FCPUAccelerationStructure scene;
+    FCPUAccelerationStructureTestAccess::Publish(scene, moved->snapshot);
+    CHECK(scene.RayCastInCPU({0, 0, 1}, {0, 0, -1}).Hit);
+    CHECK(scene.AcquireBakeSnapshot()->instances.empty());
+
+    auto restore = MakeBuildInput(moved->snapshot, 14, 11, 3);
+    restore->contexts[0].giBake = true;
+    auto restored = FCPUAccelerationStructureTestAccess::Build(*restore);
+    CHECK(restored->ambientDirtyBounds.size() == 1);
+    CHECK_FALSE(restored->snapshot->bakeOnly);
+}
+
 TEST_CASE("CPU acceleration snapshots isolate owners", "[Unit][CPUAccelerationSnapshot]")
 {
     FCPUAccelerationStructure first;

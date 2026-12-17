@@ -485,7 +485,7 @@ public bool IsPointOnAreaLight(float3 position, LightObject light, float planeTo
            planeDistance <= planeTolerance;
 }
 
-public struct FHardwareRayTracer : IRayTracer
+public struct FMaskedHardwareRayTracer<let visibilityMask : uint, let sunMask : uint> : IRayTracer
 {
     public bool TraceOcclusion(float3 rayOrigin, float3 rayDir)
     {
@@ -502,9 +502,7 @@ public struct FHardwareRayTracer : IRayTracer
         q.TraceRayInline(
             Bindless.GetGpuscene().GetTLAS(),
             rayFlags,
-            // Mask 0x01 contains only geometry that participates in sun shadows. The
-            // ordinary 0xff mask remains used by primary and area-light visibility rays.
-            0x01,
+            sunMask,
             ray);
 
         q.Proceed();
@@ -529,7 +527,7 @@ public struct FHardwareRayTracer : IRayTracer
         q.TraceRayInline(
             Bindless.GetGpuscene().GetTLAS(),
             rayFlags,
-            0xff,
+            visibilityMask,
             ray);
 
         q.Proceed();
@@ -569,7 +567,7 @@ public struct FHardwareRayTracer : IRayTracer
         let rayFlags = RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES |
                        RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH;
 
-        q.TraceRayInline(Bindless.GetGpuscene().GetTLAS(), rayFlags, 0xff, ray);
+        q.TraceRayInline(Bindless.GetGpuscene().GetTLAS(), rayFlags, visibilityMask, ray);
         q.Proceed();
         return q.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
     }
@@ -620,7 +618,7 @@ public struct FHardwareRayTracer : IRayTracer
 
         RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_FORCE_NON_OPAQUE> q;
         let rayFlags = RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_FORCE_NON_OPAQUE;
-        q.TraceRayInline(scene.GetTLAS(), rayFlags, 0xff, ray);
+        q.TraceRayInline(scene.GetTLAS(), rayFlags, visibilityMask, ray);
         while (q.Proceed())
         {
             // Instance i is NodeProxy i; any other instance in the window is a different object.
@@ -650,7 +648,7 @@ public struct FHardwareRayTracer : IRayTracer
         q.TraceRayInline(
             Bindless.GetGpuscene().GetTLAS(),
             rayFlags,
-            0xff,
+            visibilityMask,
             ray);
 
         q.Proceed();
@@ -686,6 +684,10 @@ public struct FHardwareRayTracer : IRayTracer
         return false;
     }
 }
+
+// Paired with the instance masks in VulkanBaseRenderer.
+public typealias FHardwareRayTracer = FMaskedHardwareRayTracer<0xff, 0x01>;
+public typealias FHardwareBakeRayTracer = FMaskedHardwareRayTracer<0x08, 0x04>;
 public struct FSoftwareRayTracer : IRayTracer
 {
     public bool TraceOcclusion(float3 rayOrigin, float3 rayDir)

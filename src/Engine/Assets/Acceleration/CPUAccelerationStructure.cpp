@@ -99,7 +99,7 @@ FAmbientGridConfig FCPUAccelerationStructure::ResolveAmbientGridConfig(
     // Box and focus come from the CPU snapshot rather than Scene's render AABB: it holds exactly the
     // geometry the voxelizer will see, and it is already current when the bakers are initialized
     // (the render AABB is computed later in the same rebuild).
-    const SnapshotPtr snapshot = inputs.followScene ? AcquireSnapshot() : nullptr;
+    const SnapshotPtr snapshot = inputs.followScene ? AcquireBakeSnapshot() : nullptr;
     if (snapshot)
     {
         for (const FCPUTLASInstanceInfo& info : snapshot->contexts)
@@ -326,6 +326,7 @@ std::shared_ptr<FCPUTLASBuildInput> FCPUAccelerationStructure::CaptureBuildInput
         info.worldBoundsMin = worldBounds.min;
         info.worldBoundsMax = worldBounds.max;
         info.navRelevant = true;
+        info.giBake = (participation & Runtime::RenderParticipation::giBake) != 0u;
 
         const auto& mats = render->GetMaterials();
         for (int i = 0; i < mats.size() && i < static_cast<int>(info.matIdxs.size()); ++i)
@@ -339,6 +340,24 @@ std::shared_ptr<FCPUTLASBuildInput> FCPUAccelerationStructure::CaptureBuildInput
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - captureStartTime).count();
     latestRequestedRevision_.store(input->sceneRevision, std::memory_order_release);
     return input;
+}
+
+void FCPUTLASSnapshot::BuildTlas()
+{
+    if (!instances.empty() && blasSet && !blasSet->list.empty())
+    {
+        // tinybvh 1.3.8 does not const-qualify this non-owning BLAS pointer array,
+        // although TLAS Build only reads the array and the BLAS objects.
+        tlas.Build(instances.data(), static_cast<uint32_t>(instances.size()),
+                   const_cast<tinybvh::BVHBase**>(blasSet->list.data()),
+                   static_cast<uint32_t>(blasSet->list.size()));
+    }
+}
+
+FCPUAccelerationStructure::SnapshotPtr FCPUAccelerationStructure::AcquireBakeSnapshot() const
+{
+    auto snapshot = AcquireSnapshot();
+    return snapshot && snapshot->bakeOnly ? snapshot->bakeOnly : snapshot;
 }
 
 std::shared_ptr<FCPUTLASBuildResult> FCPUAccelerationStructure::BuildSnapshot(FCPUTLASBuildInput& input)
@@ -355,64 +374,58 @@ std::shared_ptr<FCPUTLASBuildResult> FCPUAccelerationStructure::BuildSnapshot(FC
     snapshot->instances = std::move(input.instances);
     snapshot->contexts = std::move(input.contexts);
 
-    std::unordered_map<uint32_t, FWorldBounds> previousNavBounds;
-    std::unordered_map<uint32_t, FWorldBounds> currentNavBounds;
-    if (input.previousSnapshot)
+    snapshot->BuildTlas();
+    if (std::any_of(snapshot->contexts.begin(), snapshot->contexts.end(),
+                    [](const auto& info) { return !info.giBake; }))
     {
-        previousNavBounds.reserve(input.previousSnapshot->contexts.size());
-        for (const FCPUTLASInstanceInfo& previousInfo : input.previousSnapshot->contexts)
+        auto bake = std::make_shared<FCPUTLASSnapshot>();
+        bake->sceneRevision = snapshot->sceneRevision;
+        bake->blasSet = snapshot->blasSet;
+        bake->materialTable = snapshot->materialTable;
+        for (size_t i = 0; i < snapshot->contexts.size(); ++i)
         {
-            if (previousInfo.navRelevant)
+            if (!snapshot->contexts[i].giBake) continue;
+            bake->instances.push_back(snapshot->instances[i]);
+            bake->contexts.push_back(snapshot->contexts[i]);
+        }
+        bake->BuildTlas();
+        snapshot->bakeOnly = std::move(bake);
+    }
+
+    // Compare memberships independently, including transitions into or out of the bake.
+    const auto collectChanges = [&](auto participates, auto dirty)
+    {
+        std::unordered_map<uint32_t, FWorldBounds> previous;
+        if (input.previousSnapshot)
+        {
+            previous.reserve(input.previousSnapshot->contexts.size());
+            for (const auto& info : input.previousSnapshot->contexts)
             {
-                previousNavBounds[previousInfo.nodeId] = {previousInfo.worldBoundsMin, previousInfo.worldBoundsMax};
+                if (info.*participates) previous[info.nodeId] = {info.worldBoundsMin, info.worldBoundsMax};
             }
         }
-    }
-    currentNavBounds.reserve(snapshot->contexts.size());
-    for (const FCPUTLASInstanceInfo& info : snapshot->contexts)
-    {
-        if (info.navRelevant)
+        for (const auto& info : snapshot->contexts)
         {
-            currentNavBounds[info.nodeId] = {info.worldBoundsMin, info.worldBoundsMax};
+            if (!(info.*participates)) continue;
+            const FWorldBounds bounds{info.worldBoundsMin, info.worldBoundsMax};
+            const auto it = previous.find(info.nodeId);
+            if (it == previous.end() || !BoundsNearlyEqual(bounds, it->second))
+            {
+                dirty(bounds);
+                if (it != previous.end()) dirty(it->second);
+            }
+            if (it != previous.end()) previous.erase(it);
         }
-    }
-
-    for (const auto& [nodeId, currentBounds] : currentNavBounds)
+        for (const auto& entry : previous) dirty(entry.second);
+    };
+    collectChanges(&FCPUTLASInstanceInfo::navRelevant, [&](const FWorldBounds& bounds)
     {
-        const auto previousIt = previousNavBounds.find(nodeId);
-        if (previousIt == previousNavBounds.end())
-        {
-            AccumulateBounds(result->hasNavDirtyBounds, result->navDirtyWorldMin, result->navDirtyWorldMax, currentBounds);
-            result->ambientDirtyBounds.emplace_back(currentBounds.min, currentBounds.max);
-            continue;
-        }
-
-        if (!BoundsNearlyEqual(currentBounds, previousIt->second))
-        {
-            AccumulateBounds(result->hasNavDirtyBounds, result->navDirtyWorldMin, result->navDirtyWorldMax, currentBounds);
-            AccumulateBounds(result->hasNavDirtyBounds, result->navDirtyWorldMin, result->navDirtyWorldMax, previousIt->second);
-            result->ambientDirtyBounds.emplace_back(currentBounds.min, currentBounds.max);
-            result->ambientDirtyBounds.emplace_back(previousIt->second.min, previousIt->second.max);
-        }
-    }
-
-    for (const auto& [nodeId, previousBounds] : previousNavBounds)
+        AccumulateBounds(result->hasNavDirtyBounds, result->navDirtyWorldMin, result->navDirtyWorldMax, bounds);
+    });
+    collectChanges(&FCPUTLASInstanceInfo::giBake, [&](const FWorldBounds& bounds)
     {
-        if (currentNavBounds.find(nodeId) == currentNavBounds.end())
-        {
-            AccumulateBounds(result->hasNavDirtyBounds, result->navDirtyWorldMin, result->navDirtyWorldMax, previousBounds);
-            result->ambientDirtyBounds.emplace_back(previousBounds.min, previousBounds.max);
-        }
-    }
-
-    if (!snapshot->instances.empty() && snapshot->blasSet && !snapshot->blasSet->list.empty())
-    {
-        // tinybvh 1.3.8 does not const-qualify this non-owning BLAS pointer array,
-        // although TLAS Build only reads the array and the BLAS objects.
-        snapshot->tlas.Build(snapshot->instances.data(), static_cast<uint32_t>(snapshot->instances.size()),
-                             const_cast<tinybvh::BVHBase**>(snapshot->blasSet->list.data()),
-                             static_cast<uint32_t>(snapshot->blasSet->list.size()));
-    }
+        result->ambientDirtyBounds.emplace_back(bounds.min, bounds.max);
+    });
 
     result->snapshot = std::move(snapshot);
     result->buildEndTime = std::chrono::steady_clock::now();
@@ -748,7 +761,7 @@ bool FCPUAccelerationStructure::AsyncProcessFull(Assets::Scene& scene, Vulkan::D
     totalVoxelTasks_ = 0;
     completedVoxelTasks_.store(0, std::memory_order_release);
     fullProbeBakePending_ = true;
-    ambientBakeIdle_ = false;
+    cpuBrickTable.bakeIdle = false;
     ambientBakeActiveLogged_ = false;
 
     return true;
@@ -836,7 +849,6 @@ bool FCPUAccelerationStructure::TryRestoreAmbientBakeCache(Scene& scene, Vulkan:
 
     // Land in exactly the state a cold bake ends in once it converges.
     fullProbeBakePending_ = false;
-    ambientBakeIdle_ = true;
     voxelJobStage_ = EVoxelJobStage::Idle;
     voxelJob_.clear();
     voxelJobTasks_.clear();
@@ -886,7 +898,7 @@ void FCPUAccelerationStructure::FlushPendingAmbientBakeCacheSave(Scene& scene, V
     // game thread for a whole second right after the bake finished.
     //
     // Reading the bake state off-thread is safe because the ambient pipeline is idle: convergence
-    // set ambientBakeIdle_, the voxel job is empty and the bake queue has nothing left, so neither
+    // set cpuBrickTable.bakeIdle, the voxel job is empty and the bake queue has nothing left, so neither
     // cascadeBakers nor cpuBrickTable is written again. The only writer that could return is a new
     // full bake, and both paths into one (Scene::CleanUp and ~Scene) call ClearAllTasks(), which
     // waits for this task before any of that state -- or the arena itself -- goes away.
@@ -949,7 +961,7 @@ void FCPUAccelerationStructure::StartVoxelJob(Scene& scene, Vulkan::DeviceMemory
 {
     // Voxelization reads the CPU snapshot; without one there is no geometry, and the job still runs
     // to the end so the cleared voxels get their distance field and the table is rebuilt.
-    const SnapshotPtr snapshot = AcquireSnapshot();
+    const SnapshotPtr snapshot = AcquireBakeSnapshot();
     const bool hasGeometry = snapshot && !snapshot->instances.empty();
 
     // A handful of bricks per task: each is 512 cells of six short rays, small enough to spread a
@@ -1095,6 +1107,8 @@ void FCPUAccelerationStructure::FinishVoxelJob(Scene& scene, Vulkan::DeviceMemor
                                         scene.AmbientPoolBricksPerCascade(), publishPasses);
         }
     }
+    // Refresh once per voxel commit, including scrolls restored entirely from cached bricks.
+    cpuBrickTable.bakeIdle = cpuBrickTable.QueueStats(0u).pendingBricks == 0u;
     cpuBrickTable.UploadGPU(arenaMemory, scene.AmbientBrickTableByteOffset());
     scene.SetAmbientActiveBrickCounts(cpuBrickTable.activeBricksPerCascade);
     ++brickTableGeneration_;
@@ -1124,7 +1138,6 @@ void FCPUAccelerationStructure::ClearAllTasks()
     completedVoxelTasks_.store(0, std::memory_order_release);
 
     fullProbeBakePending_ = true;
-    ambientBakeIdle_ = false;
     ambientBakeActiveLogged_ = false;
     ambientCacheKey_ = 0;
     ambientCacheWriteArmed_ = false;
@@ -1152,7 +1165,7 @@ glm::vec3 FCPUAccelerationStructure::ResolveAmbientFocus(const Scene& scene) con
 
     // Anchor to the same geometry that voxelization sees. Render-only floors can receive GI even
     // when gameplay ray casts ignore them. Limit the drop to the coarsest window's height.
-    const SnapshotPtr snapshot = AcquireSnapshot();
+    const SnapshotPtr snapshot = AcquireBakeSnapshot();
     if (committedAmbientGrid_.layout.followScene && snapshot && !snapshot->instances.empty())
     {
         const auto& layout = committedAmbientGrid_.layout;
@@ -1301,7 +1314,7 @@ bool FCPUAccelerationStructure::AcquireAmbientBakeBatch(Scene& scene, uint32_t m
         SPDLOG_INFO("Ambient bake started: {} bricks queued, {} unpublished", stats.pendingBricks,
                     stats.unpublishedBricks);
         ambientBakeActiveLogged_ = true;
-        ambientBakeIdle_ = false;
+        cpuBrickTable.bakeIdle = false;
     }
 
     // The cascade's active-list region is this frame's scratch list: the bake shader reads
@@ -1325,9 +1338,9 @@ void FCPUAccelerationStructure::CompleteAmbientBakeBatch(const FAmbientBakeBatch
     }
     SPDLOG_INFO("Ambient bake converged after {} passes; queue empty", kAmbientBakeConvergencePasses);
     ambientBakeActiveLogged_ = false;
-    if (!ambientBakeIdle_)
+    if (!cpuBrickTable.bakeIdle)
     {
-        ambientBakeIdle_ = true;
+        cpuBrickTable.bakeIdle = true;
         // Converged. The GPU may still have the last dispatches in flight, so the readback waits a
         // few frames rather than happening here on the render path. Every frame waits on the
         // previous submit's fence before recording, so two frames on, this frame's bake dispatches

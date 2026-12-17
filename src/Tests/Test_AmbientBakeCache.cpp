@@ -325,7 +325,9 @@ TEST_CASE_METHOD(EngineTestFixture, "Ambient bake key tracks the scene's initial
         decoration->AddComponent(render);
         scene.AddNode(decoration);
         CHECK(ComputeAmbientBakeKey(scene, inputs) == baseline);
+        render->SetRayCastVisible(true);
         decoration->SetTranslation(glm::vec3(3, 4, 5));
+        decoration->RecalcTransform(true);
         CHECK(ComputeAmbientBakeKey(scene, inputs) == baseline);
         render->SetVisible(false);
         CHECK(ComputeAmbientBakeKey(scene, inputs) == baseline);

@@ -13,7 +13,7 @@ last_updated: 2026-11-16
 
 ## 为什么使用 storage buffer + 稀疏 brick
 
-AmbientCube 是运行时持续分帧写入的缓存。BC6H/ASTC 等硬件块压缩格式不能作为普通 compute 随机写目标；采用它们需要额外的未压缩中间层和实时编码 pass，既没有消除写入工作集，也会拖慢 bake，且 BC 在移动端并非通用方案。因此当前方向是保留 BDA/storage-buffer 路径，通过 right-size cascade、稀疏 cube brick 和 active-list 同时减少常驻容量与无效 dispatch。
+AmbientCube 在运行时按需分帧写入。BC6H/ASTC 等硬件块压缩格式不能作为普通 compute 随机写目标；采用它们需要额外的未压缩中间层和实时编码 pass，既没有消除写入工作集，也会拖慢 bake，且 BC 在移动端并非通用方案。因此当前方向是保留 BDA/storage-buffer 路径，通过 right-size cascade、稀疏 cube brick 和 active-list 同时减少常驻容量与无效 dispatch。
 
 RGB9E5 是单个 32-bit radiance 值的编码选择，不是块压缩。它保持 shader 可直接写，并改善相对 HDR 范围；不要把“已使用 RGB9E5”误解成 arena 已可采样 BC/ASTC texture。
 
@@ -136,6 +136,10 @@ k 格的**空**体素即激活，k = `clamp(ceil(2 m / unit), 2, 8)`（`ResolveA
 VoxelData 一起稀疏化。
 
 ## Bake 与消费
+
+队列收敛或从磁盘完整恢复后，跳过烘焙调度、GPU 计时和仅供烘焙的 TLAS 更新。静态几何变化、窗口滚动引入未收敛的砖块或清空缓存会重新启动烘焙。
+
+NextWandering 在首次构建场景前对车组和带 `anim_` 元数据的运动部件递归调用 `SetReceiveGI(false)`。这个开关控制烘焙贡献，物体仍可采样静态探针。SoftwareModern 用当帧深度和法线计算 GTAO，给间接漫反射补充遮蔽。验证脚本为 `nextwandering-static-gi.agentscript.json`。
 
 camera-independent scene prepare 每帧只运行一次。AmbientCube bake 每帧从队列取一级的一批 brick，只 dispatch 这些 brick 的 probes；hardware/soft bake 共用 active-list 解码。bake 射线长度随级别缩放为 `clamp(80 × unit, 20 m, 200 m)`，各级单条射线跨过的格数相当。消费 shader 先由 cascade/逻辑 probe 找 `BrickTable`，缺页时使用明确 fallback，不能直接把逻辑 voxel index 当 pool index。
 

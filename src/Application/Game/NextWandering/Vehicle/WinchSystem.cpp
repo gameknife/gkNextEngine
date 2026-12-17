@@ -4,6 +4,7 @@
 #include "Engine/Assets/Core/Model.hpp"
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
+#include "Engine/Runtime/Components/RenderComponent.hpp"
 #include "Engine/Runtime/Scene/NodeUtils.hpp"
 #include "Engine/Runtime/Scene/SceneBuilder.hpp"
 #include "Engine/Runtime/Subsystems/NextPhysics.hpp"
@@ -139,6 +140,7 @@ namespace NextWandering
             "we_winch_cable", glm::vec3(0.0f, -50.0f, 0.0f), glm::vec3(1.0f),
             static_cast<uint32_t>(scene.Nodes().size()), cableModelId_, cableMaterialId_,
             false, glm::quat(1.0f, 0.0f, 0.0f, 0.0f), false);
+        cableNode_->GetComponent<Runtime::RenderComponent>()->SetReceiveGI(false);
         scene.AddNode(cableNode_);
         scene.MarkDirty();
     }

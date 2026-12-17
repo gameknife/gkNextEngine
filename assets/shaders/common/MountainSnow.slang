@@ -196,7 +196,7 @@ FMountainSnowSample SampleMountainSnow(Vertex vertex, float3 rayDirection)
                         (1.0f - 0.43f * fractures.x);
 
     // Broad drifts and subdued wind ripples in the snow crust.
-    const float3 rippleU = wind / 2.7f;
+    const float3 rippleU = wind / 1.5f;
     const float3 rippleV = float3(-wind.z, 0.18f, wind.x) / 0.74f;
     const float rippleSpan = MountainSnowPixelSpan(rippleU, rippleV, rayDirection, planeShear, pixelWidth);
     const float4 ripples = MountainSnowFractal(p, rippleU, rippleV, warp, rippleSpan);
@@ -206,7 +206,7 @@ FMountainSnowSample SampleMountainSnow(Vertex vertex, float3 rayDirection)
                           (1.0f - 0.15f * transition * fractures.x);
 
     const float3 rockGradient = 0.19f * bed.yzw + 0.24f * breaks.yzw + 0.092f * grain.yzw - 0.082f * fractures.yzw;
-    const float3 snowGradient = 0.048f * ripples.yzw + 0.021f * grain.yzw - 0.027f * transition * fractures.yzw;
+    const float3 snowGradient = 0.008f * ripples.yzw + 0.021f * grain.yzw - 0.027f * transition * fractures.yzw;
     const float3 gradient = lerp(rockGradient, snowGradient, snow);
     FMountainSnowSample surface;
     surface.Albedo = lerp(rock, powder, snow);

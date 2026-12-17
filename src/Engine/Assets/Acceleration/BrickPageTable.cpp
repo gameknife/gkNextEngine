@@ -169,6 +169,7 @@ bool FCPUBrickTable::UpdateData(const std::vector<FCPUProbeBaker>& bakers, uint3
     }
 
     activeBricksLastBuild = totalActive;
+    bakeIdle = false;
     return oldBrickTable != brickTable;
 }
 
@@ -282,6 +283,7 @@ void FCPUBrickTable::CompleteBakeBatch(const FAmbientBakeBatch& batch)
 
 void FCPUBrickTable::ResetBakePasses()
 {
+    bakeIdle = activeBricksLastBuild == 0u;
     std::fill(bakePasses.begin(), bakePasses.end(), uint8_t(0));
 }
 
@@ -299,6 +301,7 @@ std::vector<uint32_t> FCPUBrickTable::RequeueBricks(uint32_t cascade, const std:
             continue;
         }
         bakePasses[entry] = std::min(bakePasses[entry], keptPasses);
+        if (bakePasses[entry] < kAmbientBakeConvergencePasses) bakeIdle = false;
         slots.push_back(cascade * poolBricksPerCascade + brickTable[entry]);
     }
     return slots;
@@ -306,6 +309,7 @@ std::vector<uint32_t> FCPUBrickTable::RequeueBricks(uint32_t cascade, const std:
 
 void FCPUBrickTable::MarkConverged()
 {
+    bakeIdle = true;
     bakePasses.assign(brickTable.size(), static_cast<uint8_t>(kAmbientBakeConvergencePasses));
 }
 

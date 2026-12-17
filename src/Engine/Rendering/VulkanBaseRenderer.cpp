@@ -4178,15 +4178,12 @@ namespace Vulkan
                 continue;
             }
             const bool includeInGpuAs = (node.visible & Runtime::RenderParticipation::gpuAs) != 0u;
-            // Keep non-shadowing geometry available to primary and area-light rays, but keep it
-            // out of the dedicated sun-occlusion mask used by the hardware path tracer.
-            constexpr uint8_t rayMaskAll = 0xFF;
-            constexpr uint8_t rayMaskNonShadowCaster = 0x02;
-            const uint8_t rayMask = includeInGpuAs
-                ? ((node.visible & Runtime::RenderParticipation::shadowCaster) != 0u
-                       ? rayMaskAll
-                       : rayMaskNonShadowCaster)
-                : 0u;
+            // Low bits serve live rays, high pair serves the static ambient bake.
+            // Each pair has a sun-shadow bit and a general visibility bit (RayTracers.slang).
+            const bool castsShadow = (node.visible & Runtime::RenderParticipation::shadowCaster) != 0u;
+            const bool giBake = (node.visible & Runtime::RenderParticipation::giBake) != 0u;
+            const uint8_t liveMask = castsShadow ? 0x03 : 0x02;
+            const uint8_t rayMask = includeInGpuAs ? (liveMask | (giBake ? liveMask << 2 : 0)) : 0;
             // LOD0 here; Task.RayTracingLodSelect repoints the instance at this frame's level.
             instances.push_back(RayTracing::TopLevelAccelerationStructure::CreateInstance(
                 rt_->blas[rt_->blasLodBase[sectionId]], glm::transpose(node.worldTS), node.instanceId, rayMask));

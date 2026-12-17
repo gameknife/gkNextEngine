@@ -18,6 +18,11 @@ namespace Assets::CPU
             accelerationStructure.PublishSnapshot(std::move(snapshot));
         }
 
+        static auto Build(FCPUTLASBuildInput& input)
+        {
+            return FCPUAccelerationStructure::BuildSnapshot(input);
+        }
+
         static uint64_t Queue(FCPUAccelerationStructure& accelerationStructure,
                               std::shared_ptr<FCPUTLASBuildInput> input)
         {

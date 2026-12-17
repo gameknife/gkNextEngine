@@ -223,6 +223,30 @@ namespace
         }
     }
 
+    bool IsDynamicBakeRoot(const Assets::Node& node)
+    {
+        const auto& name = node.GetName();
+        return node.GetMetadata().find("anim_") != std::string::npos ||
+               name == "we_veh_transport" || name == "fr_carrier" || name == "nw_semi" ||
+               name == "we_part_portal_gate" || name == "we_part_plume" || name == "nw_cargo" ||
+               name == "nw_lifting_block" || name == "nw_case_straps" || name == "nw_field_case" ||
+               name == "nw_falling_ore" || name.starts_with("we_weather_");
+    }
+
+    // Exclude the whole assembly before the initial voxel snapshot and disk cache lookup.
+    // Raster shading still samples the static probes and GTAO at the current pose.
+    void ExcludeFromBake(Assets::Node& node)
+    {
+        if (auto* render = node.GetComponent<Runtime::RenderComponent>())
+        {
+            render->SetReceiveGI(false);
+        }
+        for (const auto& child : node.Children())
+        {
+            if (child) ExcludeFromBake(*child);
+        }
+    }
+
     bool IsNoCollisionModule(const std::string& name)
     {
         return name.starts_with("we_weather_") || name == "we_rescue_marker" || name.starts_with("we_scout_") || name == "we_light_body" || name.starts_with("we_service_") ||
@@ -1033,6 +1057,10 @@ void NextWanderingGameInstance::BeforeSceneRebuild(std::vector<std::shared_ptr<A
                 // shot's side lighting.
                 ConfigureEarthSurface(*node, models, materials, 31.0f, -66.0f, glm::vec3(2.55f, 2.65f, 3.4f));
             }
+        }
+        if (node && IsDynamicBakeRoot(*node))
+        {
+            ExcludeFromBake(*node);
         }
         if (node && IsNoCollisionModule(node->GetName()))
         {

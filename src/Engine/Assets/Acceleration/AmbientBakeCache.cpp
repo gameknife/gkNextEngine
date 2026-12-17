@@ -26,7 +26,7 @@ namespace
     // Bump when the bake itself changes meaning: bake shaders, the distance-field transform, the
     // convergence pass count, or the brick classification. Struct sizes and grid constants are
     // hashed directly below and need no bump.
-    constexpr uint32_t kCacheVersion = 4u; // 4: unbiased sky-visibility accumulation
+    constexpr uint32_t kCacheVersion = 5u; // 5: hardware rays respect GI bake participation
 
     // Streaming XXH64 so a multi-million-vertex scene never needs a staging byte buffer.
     class FHashStream
@@ -233,11 +233,10 @@ uint64_t ComputeAmbientBakeKey(const Assets::Scene& scene, const FAmbientBakeKey
             continue;
         }
         const uint32_t participation = render->GetRenderParticipationMask();
-        if ((participation & (Runtime::RenderParticipation::giBake | Runtime::RenderParticipation::gpuAs)) == 0u)
+        if ((participation & Runtime::RenderParticipation::giBake) == 0u)
         {
             continue;
         }
-        if (!render->GetRayCastVisible() && !render->GetReceiveGI()) continue;
 
         ++instanceCount;
         stream.Add(modelId);

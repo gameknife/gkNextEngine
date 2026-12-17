@@ -5,6 +5,7 @@
 
 // Hardware acceleration-structure lifecycle owned by gkNextEngine.
 #include "Engine/Common/CoreMinimal.hpp"
+#include "Engine/Assets/Acceleration/CPUAccelerationStructure.hpp"
 #include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Assets/Core/Scene.hpp"
 #include "Engine/Assets/GPU/Texture.hpp"
@@ -55,7 +56,8 @@ namespace Vulkan
             return;
         }
         if (!(GOption->ReferenceMode || CurrentRendererRequirements().requestRayTracing ||
-              (CurrentRendererRequirements().requestAmbientCube && !GOption->ForceSoftGen)) ||
+              (CurrentRendererRequirements().requestAmbientCube && !GOption->ForceSoftGen &&
+               (ambient_.requestClearCache || !GetScene().GetCPUAccelerationStructure().IsAmbientBakeIdle()))) ||
             !rt_->lodSelectPipeline)
         {
             return;

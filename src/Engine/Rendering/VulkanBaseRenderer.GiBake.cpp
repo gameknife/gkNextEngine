@@ -267,6 +267,10 @@ namespace Vulkan
             }
         }
 
+        if (!ambient_.requestClearCache && GetScene().GetCPUAccelerationStructure().IsAmbientBakeIdle())
+        {
+            return;
+        }
         vkCmdResetQueryPool(commandBuffer, ambient_.timingQueryPool, 0u, kAmbientBakeTimestampQueryCount);
         vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, ambient_.timingQueryPool,
                             kAmbientBakeFrameStartQuery);
@@ -367,6 +371,11 @@ namespace Vulkan
 
     void VulkanBaseRenderer::BakeAmbientCubeCascade(VkCommandBuffer commandBuffer, uint32_t imageIndex, bool useHardware)
     {
+        if (GetScene().GetCPUAccelerationStructure().IsAmbientBakeIdle())
+        {
+            ambient_.batchActive = false;
+            return;
+        }
         Vulkan::PipelineBase* pipeline = useHardware ? static_cast<Vulkan::PipelineBase*>(rt_->directLightGenPipeline.get())
                                                      : static_cast<Vulkan::PipelineBase*>(ambient_.softBake.get());
         if (!pipeline)

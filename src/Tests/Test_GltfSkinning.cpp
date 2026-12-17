@@ -106,7 +106,10 @@ TEST_CASE("glTF area light stays bound to its node transform", "[Assets][glTF][A
     CHECK(worldLight.normal_area.x == Catch::Approx(0.0f).margin(1.0e-6f));
     CHECK(worldLight.normal_area.y == Catch::Approx(-1.0f).margin(1.0e-6f));
     CHECK(worldLight.normal_area.z == Catch::Approx(0.0f).margin(1.0e-6f));
-    CHECK(worldLight.normal_area.w == Catch::Approx(0.4116f).margin(1.0e-5f));
+    // The record sits on its half-precision emitter mesh, so its area is the rounded quad's: 0.42 x 0.98
+    // becomes 0.4199 x 0.9800.
+    const glm::vec3 meshCorner = Assets::GPUVertexPosition(glm::vec3(0.21f, 0.0f, 0.49f));
+    CHECK(worldLight.normal_area.w == Catch::Approx(4.0f * meshCorner.x * meshCorner.z).margin(1.0e-6f));
 }
 
 TEST_CASE("Load glTF Skinning Data", "[Assets][glTF]")

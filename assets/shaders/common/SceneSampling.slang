@@ -346,6 +346,34 @@ namespace Common
         return layer;
     }
 
+    // Compute shaders and ray hits have no screen derivatives. Estimate the
+    // longest footprint on the surface so fine islands disappear before aliasing.
+    float EdgeFootprint(Vertex v, float3 rayDir)
+    {
+        let camera = Bindless.GetGpuscene().Camera[0];
+        const float3 eye = mul(camera.ModelViewInverse, float4(0, 0, 0, 1)).xyz;
+        const float pixels = 0.5f * camera.ViewportRect.w * abs(camera.ProjectionUnJit[1][1]);
+        return length(v.Position - eye) / max(1.0f, pixels * max(0.12f, abs(dot(v.Normal, rayDir))));
+    }
+
+    // Rotate successive octaves to break up the lattice. Keep more energy in
+    // the fine scales than the broad mountain noise so chips detach from the rim.
+    float EdgeFragments(float2 p, float footprint)
+    {
+        float2 uv = p / 0.32f;
+        float span = footprint / 0.32f;
+        float sum = 0.0f;
+        float amplitude = 0.52f;
+        for (int i = 0; i < 4 && span < 0.6f; ++i)
+        {
+            sum += amplitude * (1.0f - smoothstep(0.16f, 0.6f, span)) * MountainSnowNoise(uv).x;
+            uv = mul(float2x2(1.72f, -1.29f, 1.29f, 1.72f), uv) + float2(9.3f, 15.7f);
+            span *= 2.15f;
+            amplitude *= 0.74f;
+        }
+        return sum;
+    }
+
     FMountainSnowSample SampleBiomes(Material primary, Vertex v, NodeProxy node, float3 rayDir)
     {
         const float2 extra = saturate((frac(v.TexCoord) - 0.125f) / 0.75f);
@@ -359,9 +387,9 @@ namespace Common
                                 FetchMaterialId(node, uint(v.TexCoord.y)));
         const float2 p = v.Position.xz;
         const float width = primary.RefractionIndex2;
-        const float3 eye = mul(Bindless.GetGpuscene().Camera[0].ModelViewInverse, float4(0, 0, 0, 1)).xyz;
-        const float fine = saturate(abs(dot(v.Normal, rayDir)) * 4.0f) *
-                           (1.0f - smoothstep(35.0f, 120.0f, length(v.Position - eye)));
+        const float footprint = EdgeFootprint(v, rayDir);
+        const float detail = 1.0f - smoothstep(0.015f, 0.17f, footprint);
+        const float rim = 1.0f - smoothstep(0.61f, 0.83f, max(weight.x, max(weight.y, weight.z)));
         [unroll] for (int i = 0; i < 3; ++i)
         {
             if (weight[i] > 0.0f)
@@ -371,13 +399,14 @@ namespace Common
                 if (i != 0) layer = Bindless.GetGpuscene().GetMaterial(slots[i]);
                 const float seed = HasMountainSnow(layer) ? 1.0f : dot(layer.Diffuse.rgb, float3(7, 13, 23));
                 const float2 q = p + float2(17.1f, 31.7f) * seed;
-                const float drift = 0.19f * MacroNoise(q / 3.5f) + 0.13f * MacroNoise(q / 0.83f)
-                                  + fine * 0.08f * MacroNoise(q / 0.19f);
+                float drift = 0.19f * MacroNoise(q / 3.5f) + 0.13f * MacroNoise(q / 0.83f);
+                if (rim > 0.0f && detail > 0.0f)
+                    drift += 0.61f * rim * EdgeFragments(q, footprint);
                 weight[i] *= max(0.05f, 1.0f + drift * min(1.0f, width * 2.5f));
             }
         }
         const float peak = max(weight.x, max(weight.y, weight.z));
-        weight *= smoothstep(peak - width * 0.65f, peak, weight);
+        weight *= smoothstep(peak - width * lerp(0.65f, 0.19f, detail), peak, weight);
         weight /= max(0.0001f, weight.x + weight.y + weight.z);
         FMountainSnowSample result = FMountainSnowSample();
         [loop] for (int j = 0; j < 3; ++j)
@@ -442,8 +471,11 @@ namespace Common
                 const FMountainSnowSample land = SampleBiomes(base, ground, proxy, rayDir);
                 const float2 p = ground.Position.xz;
                 const float edge = smoothstep(0.57f, 0.95f, radius);
-                const float drift = 0.23f * MountainSnowNoise(p / 1.85f).x + 0.14f * MountainSnowNoise(p / 0.42f).x;
-                const float t = smoothstep(0.04f, 0.96f, edge + drift * 4.0f * edge * (1.0f - edge));
+                const float footprint = EdgeFootprint(ground, rayDir);
+                const float spread = lerp(0.095f, 0.46f, smoothstep(0.015f, 0.17f, footprint));
+                float drift = 0.23f * MountainSnowNoise(p / 1.85f).x + 0.14f * MountainSnowNoise(p / 0.42f).x;
+                if (edge < 1.0f) drift += 0.56f * EdgeFragments(p, footprint);
+                const float t = smoothstep(0.5f - spread, 0.5f + spread, edge + drift * 4.0f * edge * (1.0f - edge));
                 outAlbedo.rgb = lerp(outAlbedo.rgb, land.Albedo, t);
                 roughness = lerp(roughness, land.Roughness, t);
                 inVertex.Normal = normalize(lerp(inVertex.Normal, land.Normal, t));

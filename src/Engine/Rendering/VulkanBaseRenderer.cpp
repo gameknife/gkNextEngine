@@ -1517,10 +1517,11 @@ namespace Vulkan
             return;
         }
 
-        const VkFormat progressiveHistoryFormat = GOption->HighPrecisionProgressiveHistory
-            ? VK_FORMAT_R32G32B32A32_SFLOAT
-            : VK_FORMAT_R16G16B16A16_SFLOAT;
-        CreateStorageImage(bindlessIdx, ActiveViewRenderExtent(), progressiveHistoryFormat,
+        // The running average adds 1/N of each sample's difference from the mean. In half precision
+        // that step falls below the rounding of the mean within a few hundred samples, so only the
+        // samples far from it still move it, and an asymmetric spread of samples drags the mean
+        // their way: a Cornell box's direct light lost 19% between 60 and 1500 samples.
+        CreateStorageImage(bindlessIdx, ActiveViewRenderExtent(), VK_FORMAT_R32G32B32A32_SFLOAT,
                            VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_STORAGE_BIT,
                            "RT_PROGRESSIVE_SCENE_COLOR");
     }

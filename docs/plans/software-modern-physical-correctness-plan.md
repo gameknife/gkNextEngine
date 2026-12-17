@@ -1,7 +1,7 @@
 ---
 title: "SoftwareModern 物理正确性与效率改进计划"
 category: plan
-status: 实施中（SM-1～SM-5、SM-8 已完成）
+status: 实施中（SM-1～SM-5、SM-8 已完成，SM-14 部分完成）
 owner: engine/rendering
 created: 2026-12-17
 last_updated: 2026-12-17
@@ -16,23 +16,22 @@ SoftwareTracing 终止项）在可见性、探针 GI 辐射度量、BRDF 与环�
 
 ## 1. 基线（2026-12-17，RTX 4070）
 
-同一进程内 PT（渐进累积 1200 帧）与 SoftwareModern 截图，按区域取线性亮度。CornellBox.proc：
+PathTracing 参考曾有两处偏暗，SM-14 已修：面光源记录与 half 精度的发光网格不重合，掠射方向的阴影射线
+打中光源自己（Cornell 后墙上沿整条没有直接光）；渐进累积的历史是 fp16，1500 帧后 Cornell 后墙暗了 19%。
+**此前记录的所有 PT 对比数值都偏暗**，下表是修正后重测的。对比间接光用 `r.sharc.queryMinBounce 99`、
+`r.bounces 16` 的 PT（默认从第一次弹射起查询 SHARC，低估多次弹射）；`r.bounces 0` 是主表面直接光。
+CornellBox.proc，1500 帧，按区域取线性亮度：
 
-| 区域 | PT | PT 仅直接光 | SoftwareModern | NoAmbient |
-|---|---|---|---|---|
-| 天花板（只有间接光） | 0.142 | 0.001 | 0.065 | 0.000 |
-| 后墙上沿（灯嵌在天花板里） | 0.048 | 0.002 | 0.218 | 0.151 |
-| 球下阴影 | 0.009 | — | 0.400 | 0.370 |
+| 区域 | PT | PT 仅直接光 | SoftwareModern |
+|---|---|---|---|
+| 天花板（只有间接光） | 0.228 | 0.001 | 0.223 |
+| 后墙上沿（与灯几乎同高） | 0.293 | 0.165 | 0.274 |
+| 后墙 | 0.487 | 0.347 | 0.488 |
+| 地板 | 0.486 | 0.382 | 0.462 |
+| 球下阴影 | 0.013 | 0.001 | 0.005 |
 
-conf_room 1080p 整帧：PT 27.6 ms，SoftwareModern 5.45 ms，NoAmbient 4.41 ms，GTAO ≈0.6 ms，
-打开 `r.lightObject.screenSpaceShadow` 再加 ≈3.0 ms。
-
-注意 PathTracing 也不是严格真值：默认从第一次弹射起查询 SHARC，低估多次弹射。对比间接光时用
-`r.sharc.queryMinBounce 99`、`r.bounces 16` 的 PT：Cornell 天花板 0.185（默认 PT 0.142）。PathTracingLite
-的天花板只有 0.077，它的探针终止路径另有偏暗，留给 SM-14。主表面直接光可信（`r.bounces 0`）。
-
-SoftwareModern 与 PT 直接光的差距主要在局部光阴影（Cornell 球下 0.379 vs 0.001）与后墙上沿（0.154 vs 0.002），
-分别归 SM-5、SM-6。
+conf_room 1080p 整帧：PT 27.6 ms，SoftwareModern 6.34 ms（SM-5 起含体素局部光阴影），NoAmbient 4.41 ms，
+GTAO ≈0.6 ms。PathTracingLite 的探针终止路径另有偏暗，留给 SM-14。
 
 ## 2. 任务
 
@@ -78,5 +77,7 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
 - **SM-12 高光抗锯齿**：按法线的屏幕空间变化加宽粗糙度（Tokuyoshi–Kaplanyan）。
 - **SM-13 探针漏光与可见度**：gather 沿法线与视线方向偏移查询点，并按 clearance 收紧角点权重，减轻薄墙与墙角
   漏光；同时修正抬高查询点造成的天空可见度偏高（物体脚下），之后把 `r.gtao.strength` 默认值改回 1。
-- **SM-14 PT 参考模式**：`r.pt.reference` 关闭探针终止与提前退出，改为带补偿的俄罗斯轮盘赌，次级弹射对所有
-  光源做 NEE，作为对比用的无偏参考。
+- **SM-14 PT 参考模式**：已修两处让参考偏暗的缺陷：`LightObjects::Transform` 把面光源角点按 GPUVertex 的
+  half 精度取整，使记录落在发光网格上；渐进累积历史固定为 RGBA32F。剩余：`r.pt.reference` 关闭探针终止与
+  提前退出，改为带补偿的俄罗斯轮盘赌，次级弹射对所有光源做 NEE，作为对比用的无偏参考；查明 PathTracingLite
+  偏暗。

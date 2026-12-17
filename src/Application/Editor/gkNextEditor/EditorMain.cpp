@@ -85,7 +85,6 @@ EditorGameInstance::EditorGameInstance(Vulkan::WindowConfig& config, Runtime::Co
     options.Height = config.Height;
     config.HideTitleBar = true;
     options.KeepCPUMeshData = true; // 编辑器模式保留CPU网格数据用于场景保存
-    options.HighPrecisionProgressiveHistory = true;
 }
 
 bool EditorGameInstance::EnableMultiViewportUi() const

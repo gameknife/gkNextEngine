@@ -19,7 +19,6 @@ BenchmarkGameInstance::BenchmarkGameInstance(Vulkan::WindowConfig& config, Runti
     options.PresentMode = 0;
     options.Width = 1280;
     options.Height = 720;
-    options.HighPrecisionProgressiveHistory = true;
 }
 
 void BenchmarkGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)

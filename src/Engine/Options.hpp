@@ -86,7 +86,6 @@ public:
     uint32_t RemoteMaxClients{2};
     std::string RemoteEncoder{"auto"};
     bool KeepCPUMeshData{};  // Retain CPU mesh data for editor workflows.
-    bool HighPrecisionProgressiveHistory{}; // Use high-precision buffers for progressive accumulation/history.
     bool UpdateVisualTestBaseline{};
     bool FlappyReplay{};
     bool CppLiveCoding{true};

@@ -400,6 +400,22 @@ namespace
                 // Ambient GI pipeline state, for scripts that drive the camera and assert the bake
                 // keeps up (see docs/plans/ambientcube-clipmap-plan.md, phase 3).
                 const auto& acceleration = scene.GetCPUAccelerationStructure();
+                if (query == "ambient.cameraCovered")
+                {
+                    Assets::CPU::FAmbientGridConfig grid;
+                    if (!acceleration.TryGetAmbientGridConfig(grid)) return false;
+
+                    const glm::vec3 eye = glm::vec3(glm::inverse(engine_.GetActiveRenderCamera().ModelView)[3]);
+                    // The trilinear gather needs one more cell on the upper edge.
+                    const glm::vec3 lastProbe(Assets::CUBE_SIZE_XY - 2, Assets::CUBE_SIZE_Z - 2, Assets::CUBE_SIZE_XY - 2);
+                    for (uint32_t cascade = 0; cascade < grid.layout.cascadeCount; ++cascade)
+                    {
+                        const glm::vec3 cell = (eye - grid.layout.origins[cascade]) / grid.layout.units[cascade];
+                        if (glm::all(glm::greaterThanEqual(cell, glm::vec3(0.0f))) &&
+                            glm::all(glm::lessThanEqual(cell, lastProbe))) return true;
+                    }
+                    return false;
+                }
                 const Assets::CPU::FAmbientBakeQueueStats bake = acceleration.GetAmbientBakeQueueStats();
                 const Assets::CPU::FAmbientScrollStats scroll = acceleration.GetAmbientScrollStats();
                 if (query == "ambient.allocatedBricks") return static_cast<int64_t>(bake.allocatedBricks);

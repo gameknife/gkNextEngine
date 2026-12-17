@@ -180,7 +180,8 @@ Windows 上显示缩放不是 100% 时两者不同（125% 下 1280×720 的窗�
   `scene.drawnTrianglesPerProxy`
 - **AmbientCube GI 管线**：`ambient.allocatedBricks`、`ambient.pendingBricks`、`ambient.unpublishedBricks`、
   `ambient.scrollCount`、`ambient.lastScrollMs`、`ambient.voxelJobActive`、`ambient.dirtyRevoxelCount`、
-  `ambient.brickCacheEntries`、`ambient.brickCacheHits`、`ambient.lastScrollRestoredBricks`
+  `ambient.brickCacheEntries`、`ambient.brickCacheHits`、`ambient.lastScrollRestoredBricks`。
+  `ambient.cameraCovered` 表示实际渲染相机是否落在已提交探针网格的采样范围内。
 - **CVar**：`cvar.<名字>`，例如 `cvar.r.rendererType`。**返回字符串**，见上面的比较说明
 - **游戏**：`game.<名字>`，由 `GameInstance::RegisterAgentQueries` 注册，注册时不带 `game.` 前缀
 

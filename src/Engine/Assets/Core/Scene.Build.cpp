@@ -780,18 +780,7 @@ namespace Assets
         
         MarkDirty();
 
-        if (levelVoxelBakePending_)
-        {
-            // Consume the transition here even when the active renderer does not need ambient
-            // data. A later Append()/GPU refresh must never turn that old transition into a bake.
-            levelVoxelBakePending_ = false;
-            if (enableCpuAcceleration_ && ambientArenaBufferMemory_ &&
-                (!NextEngine::GetInstance() ||
-                 NextEngine::GetInstance()->GetRenderer().ActiveRendererRequirements().requestAmbientCube))
-            {
-                cpuAccelerationStructure_->AsyncProcessFull(*this, ambientArenaBufferMemory_.get());
-            }
-        }
+        TryStartLevelVoxelBake();
 
         const auto rebuildEnd = Clock::now();
         lastRebuildProfile_.gpuResourceBuildMs =
@@ -803,6 +792,20 @@ namespace Assets
                                lastRebuildProfile_.physicsShapeCookingMs -
                                lastRebuildProfile_.physicsBodyCreationMs -
                                lastRebuildProfile_.gpuResourceBuildMs);
+    }
+
+    void Scene::TryStartLevelVoxelBake()
+    {
+        if (!levelVoxelBakePending_ || !enableCpuAcceleration_ || !ambientArenaBufferMemory_)
+        {
+            return;
+        }
+
+        const auto& renderer = NextEngine::GetInstance()->GetRenderer();
+        if (renderer.ActiveRendererRequirements().NeedsVoxelGeometry())
+        {
+            levelVoxelBakePending_ = !cpuAccelerationStructure_->AsyncProcessFull(*this, ambientArenaBufferMemory_.get());
+        }
     }
 
 }

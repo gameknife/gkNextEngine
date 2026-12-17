@@ -299,6 +299,9 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
     SHARC 更新比例和超分档位，都保持 1 spp。"高" 就是默认值，行驶时"流畅"约 12.6 ms。其余各行直接对应 cvar：
     渲染器（路径追踪 / 轻量路径追踪 / 软件追踪 / SoftModern / 光栅化，根据设备能力提供；离开完整路径追踪时 DLSS-RR 自动换为兼容超分，切回来再恢复）、
     超分类型与档位、spp、补采、反弹、SHARC 更新比例、ReSTIR、体积光阴影、景深、运动模糊、泛光。
+  - macOS 等设备的软件渲染预设同时调整几何细节、体积光阴影和超分档位。太阳阴影距离、间接光更新目标或环境遮蔽质量也可独立调整。
+    软件追踪与 SoftModern 使用随相机移动的体素与 Ambient Cube 网格，首次从光栅化切入时按需构建，覆盖地面车库和独立检修库。
+    使用 [软件画质脚本](../../assets/agentscripts/nextwandering-graphics-software.agentscript.json) 和 [车库间接光脚本](../../assets/agentscripts/nextwandering-garage-gi.agentscript.json) 验证。
   - ReSTIR 关掉能省约 6 ms，但近处局部光（车灯的地面光晕）会整个消失，不只是变噪，所以预设不动它。
   - 改动走 cvar 系统，返回上一级菜单时写入用户 cvar 文件（`%APPDATA%/gkNext/NextWandering/assets/configs/cvar_user.json`），退出时引擎也会再存一次；
     `gnb validate` 不读写这个文件。

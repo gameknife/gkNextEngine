@@ -2538,6 +2538,12 @@ namespace Vulkan
         frame_.queuedSignalSemaphores.clear();
         frame_.queuedSignalValues.clear();
 
+        // Let a renderer switch start the level's first voxel bake after the GPU fence.
+        if (!loading)
+        {
+            GetScene().TryStartLevelVoxelBake();
+        }
+
         // CPU-side node sync must run after the previous frame's GPU work has
         // completed so the stats readback reflects finished primitives. Runtime
         // node creation can grow the expanded primitive count, so capacity is

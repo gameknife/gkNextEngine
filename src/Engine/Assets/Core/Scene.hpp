@@ -196,6 +196,7 @@ namespace Assets
         void StartUpdateNodes();
         bool EndUpdateNodes();
         bool GPUUpdateNodes();
+        void TryStartLevelVoxelBake();
         FGroundMarkAtlas& EditGroundMarks();
         uint64_t GroundMarkAddress() const;
         void UploadGroundMarks(const Vulkan::Device& device);
@@ -436,8 +437,7 @@ namespace Assets
         // Scene edits still rebuild the CPU tinybvh, but they no longer restart the
         // voxel / distance-field / ambient-cube bake pipeline.
         bool cpuBvhDirty_ = false;
-        // Set only by Reload(), i.e. a full level transition. Appending content or
-        // ordinary scene edits must not schedule another full probe bake.
+        // Set by Reload(). The first renderer that needs voxels starts the full bake.
         bool levelVoxelBakePending_ = false;
         bool ambientCacheRestored_ = false;
         bool sceneDirty_ = true;

@@ -308,6 +308,11 @@ namespace Vulkan
             return;
         }
 
+        // A deferred bake can restore its cache after SetScene has requested a clear.
+        if (GetScene().ConsumeAmbientCacheRestored())
+        {
+            ambient_.requestClearCache = false;
+        }
         if (ambient_.requestClearCache)
         {
             ClearAmbientCubeCache(commandBuffer, imageIndex);

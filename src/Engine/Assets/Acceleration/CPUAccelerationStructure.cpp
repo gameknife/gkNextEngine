@@ -1150,18 +1150,19 @@ glm::vec3 FCPUAccelerationStructure::ResolveAmbientFocus(const Scene& scene) con
     const Assets::Camera camera = engine != nullptr ? engine->GetActiveRenderCamera() : scene.GetRenderCamera();
     glm::vec3 focus = glm::vec3(glm::inverse(camera.ModelView)[3]);
 
-    // In Y the windows hold the ground under the camera rather than the camera itself: a camera a
-    // few tens of metres up looks at the ground, and a finest cascade centred on it would sit in the
-    // air. Indoors the ray stops at the floor below, which is what the player stands on.
+    // Anchor to the same geometry that voxelization sees. Render-only floors can receive GI even
+    // when gameplay ray casts ignore them. Limit the drop to the coarsest window's height.
     const SnapshotPtr snapshot = AcquireSnapshot();
     if (committedAmbientGrid_.layout.followScene && snapshot && !snapshot->instances.empty())
     {
-        const float drop = std::max(focus.y - committedAmbientGrid_.sceneMin.y, 0.0f) + 1.0f;
-        const RayCastResult ground =
-            RayCastInSnapshot(*snapshot, focus, glm::vec3(0.0f, -1.0f, 0.0f), true, drop);
-        if (ground.Hit)
+        const auto& layout = committedAmbientGrid_.layout;
+        const float drop = static_cast<float>(CUBE_SIZE_Z) * layout.units[layout.cascadeCount - 1u];
+        tinybvh::Ray ray(tinybvh::bvhvec3(focus.x, focus.y, focus.z),
+                         tinybvh::bvhvec3(0.0f, -1.0f, 0.0f), drop);
+        snapshot->tlas.Intersect(ray);
+        if (ray.hit.t < drop)
         {
-            focus.y = ground.HitPoint.y;
+            focus.y -= ray.hit.t;
         }
     }
     return focus;

@@ -9,6 +9,7 @@
 #include "Engine/Runtime/Engine.hpp"
 
 #include <array>
+#include <algorithm>
 #include <vector>
 
 namespace NextWandering
@@ -36,8 +37,8 @@ namespace NextWandering
             const char* Unlisted = "其他";
         };
 
-        // A preset moves the path tracer's cost knobs together. All of them trace one path per
-        // pixel: Ray Reconstruction denoises it. "高" is the game's default (ConfigureCVars).
+        // A preset tunes the costs of the active renderer. Hardware path tracers keep one path
+        // per pixel, while software renderers tune geometry LOD and volumetric shadows.
         struct FPreset
         {
             const char* Label;
@@ -45,12 +46,14 @@ namespace NextWandering
             uint32_t Bounces;
             float SharcUpdateRatio;
             uint32_t UpscaleMode;
+            float LodThreshold;
+            bool VolumetricShadow;
         };
         constexpr std::array<FPreset, 4> kPresets{{
-            {"流畅", 1, 4, 0.10f, 2},
-            {"均衡", 2, 6, 0.15f, 2},
-            {"高", 2, 8, 0.25f, 1},
-            {"极致", 4, 8, 0.25f, 0},
+            {"流畅", 1, 4, 0.10f, 2, 128.0f, false},
+            {"均衡", 2, 6, 0.15f, 2, 96.0f, true},
+            {"高", 2, 8, 0.25f, 1, 64.0f, true},
+            {"极致", 4, 8, 0.25f, 0, 32.0f, true},
         }};
 
         bool Same(double a, double b)
@@ -67,11 +70,14 @@ namespace NextWandering
             return -1;
         }
 
-        bool Matches(const FPreset& p, const Runtime::Config::UserSettings& s)
+        bool Matches(const FPreset& p, const Runtime::Config::UserSettings& s, bool pathTracing,
+                     bool lightTracing, bool upscaling)
         {
-            return s.NumberOfSamples == 1 && s.LowHistorySampleScale == p.LowHistoryScale &&
-                   s.NumberOfBounces == p.Bounces && Same(s.SharcUpdateSampleRatio, p.SharcUpdateRatio) &&
-                   s.SuperResolution == p.UpscaleMode;
+            const bool matchingQuality = pathTracing || lightTracing
+                ? s.NumberOfSamples == 1 && s.LowHistorySampleScale == p.LowHistoryScale &&
+                  s.NumberOfBounces == p.Bounces && (!pathTracing || Same(s.SharcUpdateSampleRatio, p.SharcUpdateRatio))
+                : Same(s.LodBaseThreshold, p.LodThreshold) && s.AtmosphereVolumetricShadow == p.VolumetricShadow;
+            return matchingQuality && (!upscaling || s.SuperResolution == p.UpscaleMode);
         }
 
         const char* UpscalerName(EUpscalerType type)
@@ -154,15 +160,19 @@ namespace NextWandering
         auto& settings = engine.GetUserSettings();
         auto& renderer = engine.GetRenderer();
 
-        const bool pathTracing = settings.RendererType == Vulkan::ERT_PathTracing;
-        const bool lightTracing = settings.RendererType == Vulkan::ERT_PathTracingLite;
-        const bool upscaling = settings.UpscalerType != static_cast<int32_t>(EUpscalerType::None);
+        const auto rendererType = renderer.CurrentLogicRendererType();
+        const bool pathTracing = rendererType == Vulkan::ERT_PathTracing;
+        const bool lightTracing = rendererType == Vulkan::ERT_PathTracingLite;
+        const bool hardwareTracing = pathTracing || lightTracing;
+        const auto& contract = Vulkan::GetRendererContract(rendererType);
+        const bool softwareGeometry = !hardwareTracing && Vulkan::HasAny(contract.prepasses, Vulkan::EViewPrepass::Visibility);
+        const bool upscaling = renderer.ActiveUpscalerType() != EUpscalerType::None;
 
         // ---- Rows, read from the live settings every frame --------------------------------
         std::vector<FRow> rows;
         const auto onOff = std::vector<FOption>{{0.0, "关"}, {1.0, "开"}};
         {
-            FRow row{"渲染器", "r.rendererType", {}, static_cast<double>(settings.RendererType)};
+            FRow row{"渲染器", "r.rendererType", {}, static_cast<double>(rendererType)};
             constexpr std::pair<Vulkan::ERendererType, const char*> choices[] = {
                 {Vulkan::ERT_PathTracing, "路径追踪"},
                 {Vulkan::ERT_PathTracingLite, "轻量路径追踪"},
@@ -175,7 +185,7 @@ namespace NextWandering
                 if (Rendering::IsRendererChoiceAvailable(type, renderer.RendererChoiceCapabilities()))
                     row.Options.push_back({static_cast<double>(type), name});
             }
-            if (settings.RendererType == Vulkan::ERT_Compatibility) row.Unlisted = "兼容模式";
+            if (rendererType == Vulkan::ERT_Compatibility) row.Unlisted = "兼容模式";
             rows.push_back(std::move(row));
         }
         {
@@ -192,32 +202,55 @@ namespace NextWandering
             rows.push_back(std::move(row));
         }
         rows.push_back({"渲染分辨率", "r.upscaler.qualityMode",
-                        {{0, "画质"}, {1, "均衡"}, {2, "性能"}, {3, "超性能"}, {4, "原生"}},
+                        {{0, "画质"}, {1, "均衡"}, {2, "性能"}, {3, "超性能"}, {4, "原生"}, {5, "自动"}},
                         static_cast<double>(settings.SuperResolution), upscaling, false, "自动"});
         {
-            FRow row{"路径追踪预设", nullptr, {}, -1.0, pathTracing || lightTracing, true, "自定义"};
+            FRow row{hardwareTracing ? "路径追踪预设" : "画质预设", nullptr, {}, -1.0,
+                     hardwareTracing || softwareGeometry, true, "自定义"};
             for (size_t i = 0; i < kPresets.size(); ++i)
             {
                 const auto& preset = kPresets[i];
                 row.Options.push_back({static_cast<double>(i), preset.Label});
-                if (Matches(preset, settings)) row.Current = static_cast<double>(i);
+                if (Matches(preset, settings, pathTracing, lightTracing, upscaling)) row.Current = static_cast<double>(i);
             }
             rows.push_back(std::move(row));
         }
-        rows.push_back({"每像素采样", "r.samples", {{1, "1 spp"}, {2, "2 spp"}, {4, "4 spp"}},
-                        static_cast<double>(settings.NumberOfSamples), pathTracing || lightTracing});
-        rows.push_back({"新区域补采", "r.lowHistorySampleScale", {{1, "关"}, {2, "2 倍"}, {4, "4 倍"}},
-                        static_cast<double>(settings.LowHistorySampleScale), pathTracing || lightTracing});
-        rows.push_back({"光线反弹", "r.bounces", {{4, "4"}, {6, "6"}, {8, "8"}},
-                        static_cast<double>(settings.NumberOfBounces), pathTracing || lightTracing});
-        rows.push_back({"辐射缓存更新", "r.sharc.updateSampleRatio",
-                        {{0.10, "10%"}, {0.15, "15%"}, {0.25, "25%"}, {0.50, "50%"}},
-                        static_cast<double>(settings.SharcUpdateSampleRatio), pathTracing});
-        rows.push_back({"局部光重采样", "r.restir.enable", onOff, settings.RestirEnable ? 1.0 : 0.0, pathTracing});
+        if (hardwareTracing)
+        {
+            rows.push_back({"每像素采样", "r.samples", {{1, "1 spp"}, {2, "2 spp"}, {4, "4 spp"}},
+                            static_cast<double>(settings.NumberOfSamples)});
+            rows.push_back({"新区域补采", "r.lowHistorySampleScale", {{1, "关"}, {2, "2 倍"}, {4, "4 倍"}},
+                            static_cast<double>(settings.LowHistorySampleScale)});
+            rows.push_back({"光线反弹", "r.bounces", {{4, "4"}, {6, "6"}, {8, "8"}},
+                            static_cast<double>(settings.NumberOfBounces)});
+            rows.push_back({"辐射缓存更新", "r.sharc.updateSampleRatio",
+                            {{0.10, "10%"}, {0.15, "15%"}, {0.25, "25%"}, {0.50, "50%"}},
+                            static_cast<double>(settings.SharcUpdateSampleRatio), pathTracing});
+            rows.push_back({"局部光重采样", "r.restir.enable", onOff, settings.RestirEnable ? 1.0 : 0.0, pathTracing});
+        }
+        else if (softwareGeometry)
+        {
+            rows.push_back({"几何细节", "r.lod.baseThreshold", {{128, "低"}, {96, "中"}, {64, "高"}, {32, "极致"}},
+                            settings.LodBaseThreshold});
+            rows.push_back({"太阳阴影距离", "r.shadow.distance", {{200, "200 米"}, {400, "400 米"}, {800, "800 米"}},
+                            settings.SunShadowDistance});
+            if (Vulkan::HasAny(contract.sceneResources, Vulkan::ESceneResource::Ambient))
+            {
+                rows.push_back({"间接光更新目标", "r.ambientCube.bakeTargetFps",
+                                {{30, "30 FPS"}, {60, "60 FPS"}, {120, "120 FPS"}},
+                                static_cast<double>(settings.AmbientCubeBakeTargetFps)});
+            }
+            else if (settings.GTAOEnable)
+            {
+                rows.push_back({"环境遮蔽质量", "r.gtao.quality", {{0, "低"}, {1, "中"}, {2, "高"}, {3, "极致"}},
+                                static_cast<double>(settings.GTAOQuality)});
+            }
+        }
         rows.push_back({"体积光阴影", "r.atmosphere.volumetricShadow", onOff,
                         settings.AtmosphereVolumetricShadow ? 1.0 : 0.0, true, true});
         rows.push_back({"景深", "r.dof.enable", onOff, settings.DepthOfFieldEnable ? 1.0 : 0.0});
-        rows.push_back({"运动模糊", "r.motionBlur", onOff, settings.MotionBlurEnable ? 1.0 : 0.0});
+        if (hardwareTracing)
+            rows.push_back({"运动模糊", "r.motionBlur", onOff, settings.MotionBlurEnable ? 1.0 : 0.0, pathTracing});
         rows.push_back({"泛光", "r.bloom", onOff, settings.BloomEnable ? 1.0 : 0.0});
 
         // Keep the controls close to the left edge and expose the rest of the live scene.
@@ -248,8 +281,11 @@ namespace NextWandering
         const bool leftClick = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
         const bool rightClick = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
         const bool mouseMoved = ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f;
-        const auto canAdjust = [](const FRow& row) { return row.Enabled && row.Options.size() > 1; };
+        const auto canAdjust = [](const FRow& row) {
+            return row.Enabled && !row.Options.empty() && (row.Options.size() > 1 || IndexOf(row) < 0);
+        };
         const int rowCount = static_cast<int>(rows.size());
+        selectedRow_ = std::clamp(selectedRow_, 0, rowCount - 1);
         if (move_ != 0)
         {
             for (int i = 0; i < rowCount; ++i)
@@ -326,11 +362,20 @@ namespace NextWandering
         if (!row.CVar)
         {
             const auto& preset = kPresets[static_cast<size_t>(value)];
-            Set(engine, "r.samples", 1);
-            Set(engine, "r.lowHistorySampleScale", preset.LowHistoryScale);
-            Set(engine, "r.bounces", preset.Bounces);
-            Set(engine, "r.sharc.updateSampleRatio", preset.SharcUpdateRatio);
-            Set(engine, "r.upscaler.qualityMode", preset.UpscaleMode);
+            if (hardwareTracing)
+            {
+                Set(engine, "r.samples", 1);
+                Set(engine, "r.lowHistorySampleScale", preset.LowHistoryScale);
+                Set(engine, "r.bounces", preset.Bounces);
+                if (pathTracing) Set(engine, "r.sharc.updateSampleRatio", preset.SharcUpdateRatio);
+            }
+            else
+            {
+                Set(engine, "r.lod.baseThreshold", preset.LodThreshold);
+                Set(engine, "r.atmosphere.volumetricShadow", preset.VolumetricShadow);
+            }
+            if (upscaling && settings.SuperResolution != preset.UpscaleMode)
+                Set(engine, "r.upscaler.qualityMode", preset.UpscaleMode);
             return false;
         }
         const std::string_view cvar = row.CVar;

@@ -352,6 +352,8 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     // The graphics settings menu changes both; see NextWandering.md.
     cvars.SetDefaultFromString("r.samples", "1", &error);
     cvars.SetDefaultFromString("r.lowHistorySampleScale", "2", &error);
+    // The haul maps and isolated workshop sit outside the fixed grids around world origin.
+    cvars.SetDefaultFromString("sys.ambientCubeFollow", "true", &error);
 
     // The pull-out ends ~165 km from the Earth with the sun and star shell up to ~880 km away;
     // reverse-Z float depth keeps that range precise.

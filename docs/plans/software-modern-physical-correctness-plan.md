@@ -1,7 +1,7 @@
 ---
 title: "SoftwareModern 物理正确性与效率改进计划"
 category: plan
-status: 实施中（SM-1～SM-5、SM-8 已完成，SM-14 部分完成）
+status: 实施中（SM-1～SM-6、SM-8 已完成，SM-14 部分完成）
 owner: engine/rendering
 created: 2026-12-17
 last_updated: 2026-12-17
@@ -59,11 +59,15 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
 ### P1
 
 - ~~SM-5 局部光阴影~~ 已完成：体素 DDA 测远场（`r.lightObject.voxelShadow`），两端各留 2.5 格，接收面一端由
-  4 步屏幕空间接触阴影补；排名与光照合并为一次遍历。后墙上沿没有变暗：那是面积光近场的问题，转入 SM-6
-  （无 SHARC 的 PT backwall_hi 0.072，SoftwareModern 0.27）。
-- **SM-6 面积光解析积分**：矩形光漫反射用裁剪到地平线以上的多边形精确积分（Lambert 边积分），
-  高光用代表点 + 能量归一化；去掉 2×2 积分点。完成标准：conf_room 墙顶无亮斑，Cornell 后墙上沿接近 PT，
-  每盏灯评估次数从 5 降到 2。
+  4 步屏幕空间接触阴影补；排名与光照合并为一次遍历。
+- ~~SM-6 面积光解析积分~~ 已完成：漫反射按裁剪到地平线以上的多边形做 Lambert 边积分，高光用代表点乘
+  Karis 归一化、以镜面方向反照率为上限；每盏灯求 BSDF 从 5 次降到 2 次，conf_room 快 0.25 ms。Cornell 后墙
+  上沿 0.291（PT 0.293）。立项时"后墙上沿偏亮"的判断来自有偏的 PT 参考（SM-14）；conf_room 墙上的硬边亮斑
+  是代表点高光乘了整块灯板，已随归一化消失。conf_room 剩余的偏亮是灯具外壳遮挡，转入 SM-15。
+- **SM-15 灯具外壳遮挡**：嵌入式灯具的外壳挡住掠射方向的光，但它在体素阴影跳过的光源层之内，0.25 m 体素也
+  分辨不出。思路：建场景时为每盏面积光估计开口（外壳深度与开口矩形），着色时用接收点看到的开口投影裁剪
+  灯面多边形，积分与代表点都只用裁剪后的部分。完成标准：conf_room 左墙直接光与 PT 相差 15% 以内
+  （现 0.33 vs 0.21），Cornell 不变。
 - **SM-7 间接高光**：着色输出间接高光到独立通道；compose 对低粗糙度像素做屏幕空间反射，失败回退到探针；
   加高光遮蔽（GTAO + 探针天空可见度）。
 - ~~SM-8 自发光网格~~ 随 SM-3 完成：未注册发光体的辐亮度作为方向性 radiance 进入探针六面，
@@ -77,6 +81,8 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
 - **SM-12 高光抗锯齿**：按法线的屏幕空间变化加宽粗糙度（Tokuyoshi–Kaplanyan）。
 - **SM-13 探针漏光与可见度**：gather 沿法线与视线方向偏移查询点，并按 clearance 收紧角点权重，减轻薄墙与墙角
   漏光；同时修正抬高查询点造成的天空可见度偏高（物体脚下），之后把 `r.gtao.strength` 默认值改回 1。
+  SM-4 里 GTAO 强度的结论和 MaterialShowcase 的对比都是用有偏的 PT 量的，先用修正后的参考重测。
+  Cornell 天花板（只有间接光）现在 0.268，PT 0.228。
 - **SM-14 PT 参考模式**：已修两处让参考偏暗的缺陷：`LightObjects::Transform` 把面光源角点按 GPUVertex 的
   half 精度取整，使记录落在发光网格上；渐进累积历史固定为 RGBA32F。剩余：`r.pt.reference` 关闭探针终止与
   提前退出，改为带补偿的俄罗斯轮盘赌，次级弹射对所有光源做 NEE，作为对比用的无偏参考；查明 PathTracingLite

@@ -33,9 +33,9 @@ namespace Common
                              uv.y * (light.p3.xyz - light.p0.xyz);
     }
 
-    // Forward renderers use one delta sample for point records and rectangular quadrature for
-    // area records. Keep the type inspection in this module because LightObject's raw layout is
-    // intentionally not exposed to shader entry points.
+    // Forward renderers test a point record's shadow towards its one position and an area record's
+    // towards one of four points rotated over frames. Keep the type inspection in this module
+    // because LightObject's raw layout is intentionally not exposed to shader entry points.
     public uint GetLightQuadratureSampleCount(uint lightIndex)
     {
         LightObject light = Bindless.GetGpuscene().Lights[lightIndex];
@@ -163,6 +163,100 @@ namespace Common
             return lightPosition;
         }
         return lightPosition - segment * (min(light.p0.w, distance * 0.5f) / distance);
+    }
+
+    // The rectangle of area light `lightIndex` as seen from `position`, clipped to the hemisphere
+    // above `normal`: the radiance it emits, the solid angle it covers there, and its vector
+    // irradiance - the integral of the incident direction over it, from Lambert's edge formula.
+    // dot(vectorIrradiance, normal) is the exact projected solid angle (an unshadowed Lambertian
+    // receiver gets radiance times that, over pi), and the vector points along the cosine-weighted
+    // mean incident direction. False for a point light, a non-emissive record, or a receiver that
+    // sees only the back of the emitter or none of it above its horizon.
+    public bool IntegrateAreaLight(uint lightIndex, float3 position, float3 normal,
+                                   out float3 radiance, out float solidAngle,
+                                   out float3 vectorIrradiance)
+    {
+        radiance = float3(0.0f);
+        solidAngle = 0.0f;
+        vectorIrradiance = float3(0.0f);
+
+        GPUScene gpuScene = Bindless.GetGpuscene();
+        LightObject light = gpuScene.Lights[lightIndex];
+        if (light.lightType != LightTypeArea)
+        {
+            return false;
+        }
+        Material lightMaterial = gpuScene.GetMaterial(light.lightMatIdx);
+        if (lightMaterial.MaterialModel != MaterialDiffuseLight)
+        {
+            return false;
+        }
+        // Emitters are one-sided.
+        if (dot(position - light.p0.xyz, light.normal_area.xyz) <= 0.0f)
+        {
+            return false;
+        }
+
+        float3 corners[4];
+        corners[0] = light.p0.xyz - position;
+        corners[1] = light.p1.xyz - position;
+        corners[2] = light.p1.xyz + light.p3.xyz - light.p0.xyz - position;
+        corners[3] = light.p3.xyz - position;
+
+        // Sutherland-Hodgman against the receiver's tangent plane: a quad loses at most one corner
+        // and gains two, so the clipped polygon has at most five, and it stays convex.
+        float3 polygon[5];
+        uint count = 0u;
+        for (uint i = 0u; i < 4u; ++i)
+        {
+            const float3 a = corners[i];
+            const float3 b = corners[(i + 1u) & 3u];
+            const float heightA = dot(a, normal);
+            const float heightB = dot(b, normal);
+            if (heightA >= 0.0f && count < 5u)
+            {
+                polygon[count++] = a;
+            }
+            if ((heightA >= 0.0f) != (heightB >= 0.0f) && count < 5u)
+            {
+                polygon[count++] = lerp(a, b, heightA / (heightA - heightB));
+            }
+        }
+        if (count < 3u)
+        {
+            return false;
+        }
+
+        float3 edgeSum = float3(0.0f);
+        const float3 first = normalize(polygon[0]);
+        float3 previous = first;
+        for (uint i = 1u; i <= count; ++i)
+        {
+            const float3 current = i < count ? normalize(polygon[i]) : first;
+            const float3 normalTimesSine = cross(previous, current);
+            const float sine = length(normalTimesSine);
+            const float angle = atan2(sine, dot(previous, current));
+            edgeSum += normalTimesSine * (sine > 1e-7f ? angle / sine : 1.0f);
+            // Solid angle as a fan of spherical triangles (Van Oosterom and Strackee).
+            if (i >= 2u && i < count)
+            {
+                const float3 middle = normalize(polygon[i - 1u]);
+                const float triple = abs(dot(first, cross(middle, current)));
+                const float denominator =
+                    1.0f + dot(first, middle) + dot(first, current) + dot(middle, current);
+                solidAngle += 2.0f * atan2(triple, denominator);
+            }
+            previous = current;
+        }
+
+        // The winding decides the sign; the vector irradiance points towards the emitter.
+        vectorIrradiance = 0.5f * edgeSum;
+        if (dot(vectorIrradiance, polygon[0] + polygon[1] + polygon[2]) < 0.0f)
+        {
+            vectorIrradiance = -vectorIrradiance;
+        }
+        radiance = lightMaterial.Diffuse.rgb;
+        return solidAngle > 1e-7f && any(radiance > float3(0.0f));
     }
 
     // Unit normal of an area light's emitting face, the plane it is mounted in. False for a point

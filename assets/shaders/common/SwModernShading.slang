@@ -106,9 +106,7 @@ float LightContribution(float3 incidentWeight, float NoL)
     return dot(incidentWeight * NoL, float3(0.2126f, 0.7152f, 0.0722f));
 }
 
-// A 2x2 Gauss-Legendre rule integrates a rectangular emitter over its actual p0/p1/p3
-// footprint. Unlike a centre sample, these four directions produce near-field diffuse falloff and
-// a spatial penumbra while remaining deterministic for the temporal pass.
+// The 2x2 Gauss-Legendre points of a rectangular emitter, the points its shadow is tested towards.
 float2 AreaLightQuadratureUV(uint sampleIndex)
 {
     const float low = 0.2113248654f;
@@ -370,70 +368,93 @@ FSwModernLightTerms NoSwModernLightTerms()
     return terms;
 }
 
-// Point lights retain a single delta sample. Quad lights use deterministic 2x2 Gaussian quadrature
-// across p0/p1/p3, so their declared extent and orientation affect diffuse, GGX highlights and
-// falloff.
+// Diffuse, sheen and foliage terms of `incident` (radiance times solid angle) arriving around the
+// mean direction L with mean cosine cosL.
+void AddSwModernLightDiffuse(inout FSwModernLightTerms terms, FBSDFContext bsdf, Material material,
+                             float3 albedo, float NoV, float3 L, float cosL, float3 incident)
+{
+    const float3 wrapped = BSDFWrappedDiffuseCosine(cosL, bsdf.Subsurface);
+    const FBSDFEval eval = EvaluateSurfaceBSDF(bsdf, L);
+    terms.Reflected += (albedo * DiffuseLobeWeight(bsdf, eval, cosL) * wrapped +
+                        BSDFSheen(cosL, NoV, bsdf.Sheen, albedo)) * incident;
+    terms.Weight += LightContribution(incident, max(max(cosL, 0.0f), wrapped.x));
+}
+
+// A point light is one delta direction. A rectangle is integrated exactly for the diffuse lobe:
+// clipped to the receiver's horizon and summed over its edges (Common.IntegrateAreaLight), so a
+// receiver right next to a large panel gets the panel's true irradiance rather than four point
+// samples' 1/d^2. The BSDF is evaluated once, along the cosine-weighted mean direction. Specular
+// reads the GGX lobe at the rectangle's most representative point, the point nearest the mirror
+// direction, as if the whole clipped solid angle arrived from there, scaled by Karis's
+// normalization (alpha / alpha')^2 with alpha' widened by the light's angular radius: without it a
+// smooth surface takes the lobe's peak times the whole panel. The lobe itself keeps its own
+// roughness; evaluating it at alpha' instead spread a bright halo a panel's width around every
+// highlight. Bounded by what the lobe can reflect of a source that covers it (its directional
+// albedo). Against a 256-point integral of the same GGX over conf_room's panels this lands within
+// 10% (table 0.295 vs 0.266, frame 0.152 vs 0.142); the widened lobe read 0.388 on the table.
 FSwModernLightTerms EvaluateSwModernLight(FBSDFContext bsdf, Material material, uint lightIndex,
                                           float3 albedo, float3 R, float NoV)
 {
     const float3 position = bsdf.Position;
     const float3 N = bsdf.Normal;
     FSwModernLightTerms terms = NoSwModernLightTerms();
-    const uint lightSampleCount = Common.GetLightQuadratureSampleCount(lightIndex);
-    const float sampleWeight = 1.0f / float(lightSampleCount);
-    for (uint lightSample = 0u; lightSample < lightSampleCount; ++lightSample)
+
+    if (Common.GetLightQuadratureSampleCount(lightIndex) == 1u)
     {
-        const float2 lightUV = lightSampleCount == 1u
-            ? float2(0.5f)
-            : AreaLightQuadratureUV(lightSample);
         float3 L;
         float3 incident;
         float3 lightPosition;
-        if (!Common.EvaluateLightIncident(lightIndex, lightUV, position, L, incident, lightPosition))
+        if (!Common.EvaluateLightIncident(lightIndex, float2(0.5f), position, L, incident, lightPosition))
         {
-            continue;
+            return terms;
         }
-
         const float cosL = dot(N, L);
-        const float NoL = max(cosL, 0.0f);
-        const float3 wrapped = BSDFWrappedDiffuseCosine(cosL, bsdf.Subsurface);
-        const float transmission = Common.FoliageDirectWeight(material, N, L);
-        const float contribution = LightContribution(incident, max(NoL, wrapped.x) + transmission);
-        if (contribution < 1e-4f)
+        if (cosL > BSDFWrapLimit(bsdf.Subsurface))
         {
-            continue;
+            AddSwModernLightDiffuse(terms, bsdf, material, albedo, NoV, L, cosL, incident);
+            terms.Reflected += incident * EvaluateSurfaceBSDF(bsdf, L).Specular * max(cosL, 0.0f);
         }
+        const float transmission = Common.FoliageDirectWeight(material, N, L);
+        terms.Transmitted = albedo * incident * (transmission * M_1_PI);
+        terms.Weight += LightContribution(incident, transmission);
+        return terms;
+    }
 
-        const FBSDFEval eval = EvaluateSurfaceBSDF(bsdf, L);
-        terms.Weight += contribution * sampleWeight;
-        terms.Reflected += (albedo * DiffuseLobeWeight(bsdf, eval, cosL) * wrapped +
-                            BSDFSheen(cosL, NoV, bsdf.Sheen, albedo)) * incident * sampleWeight;
-        terms.Transmitted += albedo * incident * (transmission * M_1_PI * sampleWeight);
-        if (lightSampleCount == 1u)
+    float3 radiance;
+    float solidAngle;
+    float3 vectorIrradiance;
+    if (Common.IntegrateAreaLight(lightIndex, position, N, radiance, solidAngle, vectorIrradiance))
+    {
+        const float projected = max(dot(vectorIrradiance, N), 0.0f);
+        const float3 L = vectorIrradiance * rsqrt(max(dot(vectorIrradiance, vectorIrradiance), 1e-20f));
+        const float3 incident = radiance * solidAngle;
+        AddSwModernLightDiffuse(terms, bsdf, material, albedo, NoV, L, projected / solidAngle, incident);
+
+        const float2 specularUV = Common.GetAreaLightSpecularUV(lightIndex, position, R);
+        float3 specularL;
+        float3 unused;
+        float3 specularPosition;
+        if (Common.EvaluateLightIncident(lightIndex, specularUV, position, specularL, unused,
+                                         specularPosition))
         {
-            terms.Reflected += incident * eval.Specular * NoL;
+            const float specularNoL = max(dot(N, specularL), 0.0f);
+            const float alpha = max(bsdf.PerceptualRoughness * bsdf.PerceptualRoughness, 1e-3f);
+            const float widenedAlpha = saturate(alpha + 0.5f * sqrt(solidAngle * M_1_PI));
+            const float normalization = (alpha / widenedAlpha) * (alpha / widenedAlpha);
+            const float3 lobe = EvaluateSurfaceBSDF(bsdf, specularL).Specular *
+                                (specularNoL * solidAngle * normalization);
+            terms.Reflected += radiance * min(lobe, SpecularDirectionalAlbedo(bsdf, NoV));
         }
     }
 
-    if (lightSampleCount > 1u && terms.Weight > 0.0f)
+    // Foliage transmission is lit from behind: the same integral over the back hemisphere.
+    const float foliage = Common.FoliageDirectWeight(material, N, -N);
+    if (foliage > 0.0f &&
+        Common.IntegrateAreaLight(lightIndex, position, -N, radiance, solidAngle, vectorIrradiance))
     {
-        // Glossy area-light response uses a continuous representative point on the declared
-        // rectangle. Diffuse above remains integrated over its area; separating the two prevents
-        // four discrete GGX highlights.
-        const float2 specularUV = Common.GetAreaLightSpecularUV(lightIndex, position, R);
-        float3 specularL;
-        float3 specularIncident;
-        float3 specularPosition;
-        if (Common.EvaluateLightIncident(lightIndex, specularUV, position, specularL,
-                                         specularIncident, specularPosition))
-        {
-            const float specularNoL = max(dot(N, specularL), 0.0f);
-            if (LightContribution(specularIncident, specularNoL) >= 1e-4f)
-            {
-                terms.Reflected += specularIncident * EvaluateSurfaceBSDF(bsdf, specularL).Specular *
-                                   specularNoL;
-            }
-        }
+        const float3 transmitted = radiance * (max(dot(vectorIrradiance, -N), 0.0f) * foliage);
+        terms.Transmitted = albedo * transmitted * M_1_PI;
+        terms.Weight += LightContribution(transmitted, 1.0f);
     }
     return terms;
 }

@@ -1,7 +1,7 @@
 ---
 title: "SoftwareModern 物理正确性与效率改进计划"
 category: plan
-status: 实施中（SM-1～SM-3、SM-8 已完成）
+status: 实施中（SM-1～SM-4、SM-8 已完成）
 owner: engine/rendering
 created: 2026-12-17
 last_updated: 2026-12-17
@@ -51,10 +51,11 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
   `SkyEmissiveDirect`，天空只经可见度给出；背面命中算黑（不再把墙外的阳光带进室内）；反弹面用线性加权的
   滑动平均，压掉"早期邻居未收敛"留下的斑块，32 轮即与 128 轮一样平滑。Cornell 天花板 0.075 → 0.213
   （无 SHARC 的 PT 0.185），PathTracingLite / SoftwareTracing 同向靠拢。
-- **SM-4 GTAO 与级联过渡**：`r.gtao.strength` 默认 1；SoftwareModern 的探针 gather 在级联过渡带内做两次
-  gather 确定性混合（不再按帧随机）；漫反射与高光两次 gather 合并为一次。SM-3 之后发光体近旁两级探针差别
-  变大，MaterialShowcase 发光球下的过渡带逐像素随机选级成了明显的椒盐噪点（`r.ambientCube.blendCells 0`
-  即消失），完成标准包括这里干净。
+- ~~SM-4 级联过渡与 gather 合并~~ 已完成：SoftwareModern 在过渡带内确定性混合两级；固定锚点不再在 −Y 面
+  留过渡带（地面曾有四分之三取自粗一级，MaterialShowcase 发光球下的椒盐噪点即由此而来）；漫反射与高光共用
+  一次 gather。`r.gtao.strength` 保持 5：与无 SHARC 的 PT 对比，1 让 playground 整帧亮 20%，偏差集中在物体脚下，
+  是探针可见度偏高，转入 SM-13。MaterialShowcase 未注册发光球的近场光偏亮且呈探针格子形状，1/d² 的近场是
+  0.25 m 探针插值的固有误差，留待 SM-13 一并评估。
 
 ### P1
 
@@ -73,6 +74,7 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
 - **SM-10 PCSS**：太阳阴影按 0.25° 日盘与遮挡距离估算半影宽度。
 - **SM-11 多次散射能量补偿**：SoftwareModern 直接与间接高光，以及 PT 的 GGX 评估，按 Fdez-Agüera / Turquin 补偿。
 - **SM-12 高光抗锯齿**：按法线的屏幕空间变化加宽粗糙度（Tokuyoshi–Kaplanyan）。
-- **SM-13 探针漏光**：gather 沿法线与视线方向偏移查询点，并按 clearance 收紧角点权重，减轻薄墙与墙角漏光。
+- **SM-13 探针漏光与可见度**：gather 沿法线与视线方向偏移查询点，并按 clearance 收紧角点权重，减轻薄墙与墙角
+  漏光；同时修正抬高查询点造成的天空可见度偏高（物体脚下），之后把 `r.gtao.strength` 默认值改回 1。
 - **SM-14 PT 参考模式**：`r.pt.reference` 关闭探针终止与提前退出，改为带补偿的俄罗斯轮盘赌，次级弹射对所有
   光源做 NEE，作为对比用的无偏参考。

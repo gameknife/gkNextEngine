@@ -171,11 +171,17 @@ camera-independent scene prepare 每帧只运行一次。AmbientCube bake 每帧
 窗口内，红=无 cube brick，黄=未发布，蓝=已发布）。
 
 级间过渡：每级窗口在"背后还有更粗一级"的面（`AmbientCascadeOpenFaces`：面在场景包围盒内一个 brick 以上，且不是
-最粗一级）前留 `r.ambientCube.blendCells`（默认 8 格，Y 取一半）的过渡带。带内的权重从 1 平滑降到 0，gather
-以 1 − 权重的概率把这次采样交给下一粗级（随机数取样本位置与帧号的 hash），由时域累积（bake 里是滑动平均）
-变成渐变。开放面与带宽打包在 UBO 的 `AmbientCubeCascadeWrap[i].w`。逐像素同时取两级再 lerp 的做法在本机
-每帧多 1.0–1.5 ms，现在是 0.4–0.6 ms（同一 warp 内选不同级的分歧）。8 角 gather 在 `gatherAmbientCubes`
+最粗一级）前留 `r.ambientCube.blendCells`（默认 8 格，Y 取一半）的过渡带。带内的权重从 1 平滑降到 0。没有场景
+包围盒（固定锚点）时除了 −Y 都算开放面：锚点把窗口底面放在 y = 0 下 1.375 格，那里是地面，在那里留带会把
+地面本身四分之三交给粗一级。开放面与带宽打包在 UBO 的 `AmbientCubeCascadeWrap[i].w`。
+
+带内怎么取两级由消费方决定。bake 与 tracing 渲染器以 1 − 权重的概率把这次采样交给下一粗级（随机数取样本
+位置与帧号的 hash），由滑动平均或时域累积变成渐变。SoftwareModern 只看一帧，`interpolateAmbientCubes` 在带内
+取两级再按权重混合：随机选级在发光体近旁两级相差很大时就是椒盐噪点。它的漫反射与高光读同一批角点
+（`interpolateAmbientCubes2`），所以带内多出的那次 gather 被合并省下的抵掉：training_ground（follow，5 级，
+1080p）camp / east 视点前后都是 3.6 / 3.5 ms，conf_room 净省 0.27 ms。8 角 gather 在 `gatherAmbientCubes`
 里只能写一份：bake 的每次反弹命中都调用它，抽成带 out 参数的辅助函数或内联两份都让 bake kernel 慢了约 85%。
+第二方向由调用方传常量开关，bake 传 false，KilometerWorld 冷收敛前后都是 2.37 s。
 池溢出（远角 brick 拿不到 slot）造成的边界不在过渡带里，仍是硬边。
 
 AmbientCube 同时服务间接光、sky visibility、Splat 的可选场景光照以及 software tracing。修改 packed layout、brick edge 或 cascade 参数时必须同步 CPU static_assert、arena sizing、shader 寻址、readback 和 Splat consumer。

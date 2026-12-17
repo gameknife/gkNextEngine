@@ -64,6 +64,7 @@ last_updated: 2026-12-17
 ISwModernIndirect
   Diffuse(position, normal)                          → 漫反射 irradiance
   Specular(position, normal, direction, roughness)   → 沿反射方向的环境 radiance
+  DiffuseAndSpecular(...)                            → 两者一起，供能共享工作的来源
   Transmission(position, direction, roughness)       → 玻璃沿折射方向的 radiance
 ```
 
@@ -77,7 +78,9 @@ ISwModernIndirect
   - 天空项由天空乘六面插值的天空可见度，所以室内不会被整片天空照亮；
   - **不读取** `SkyEmissiveDirect`：它只含注册发光体的各向同性平均，注册光源已经作为直接光计入；
   - Diffuse / Specular 把查询点沿法线抬高一个当前 cascade 的 cell（`SurfaceOffsetCells=1`），避免
-    贴地 probe 的自遮挡；Transmission 在原位置查询。
+    贴地 probe 的自遮挡；Transmission 在原位置查询。两者都要时走 `DiffuseAndSpecular`，一次 gather 读两个
+    方向（`interpolateAmbientCubes2`），1080p 省约 0.3 ms；
+  - 级联过渡带内混合两级而不是随机选一级，见 [GI 缓存与体素资源](gi-cache-architecture.md)。
 
 新增间接光来源（例如半分辨率 GI、屏幕空间反射）应实现这个接口，不要在着色函数里加分支。
 
@@ -120,8 +123,11 @@ shader 和着色/compose 重复加权。
 ## CVar 与调试
 
 Engine 注册默认值是：`r.gtao.enable=true`、`quality=1`、`radius=1.0`、`strength=5.0`、
-`thickness=0.5`、`debugMode=0`。用户配置和 application override 可以改变实际值，因此排障时应读取
-当前 CVar，不要只看 `UserSettings` 成员初始化器。
+`thickness=0.5`、`debugMode=0`。strength 是 visibility 的指数，物理上应是 1；默认 5 在补偿探针的
+天空可见度偏高：gather 点抬高一格后看到的天空比表面本身多，物体脚下尤其明显。playground 与无 SHARC 的 PT
+对比（整帧 PT 0.215），strength 1 时 0.258，灌木、树附近亮 25–33%；5 时 0.235；开阔地面两者都与 PT 一致。修正探针可见度之前
+不要把默认值改回 1。用户配置和 application override 可以改变实际值，因此排障时应读取当前 CVar，不要只看
+`UserSettings` 成员初始化器。
 
 `r.gtao.debugMode=1` 显示原始 AO visibility，`debugMode=2` 显示 `RT_AMBIENT`（已乘 AO 的间接
 diffuse）。前者用于查采样/上采样，后者用于查光照拆分；二者都不是最终 tonemapped 画质基准。

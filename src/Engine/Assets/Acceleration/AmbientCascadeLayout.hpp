@@ -196,7 +196,10 @@ namespace Assets
 
     // Window faces of a cascade that lie inside the scene, as bits (-x, +x, -y, +y, -z, +z). A face at
     // or past the scene box has nothing behind it, so fading there would only lose detail. The
-    // coarsest cascade has no coarser one to fade into. Without a scene box every face counts.
+    // coarsest cascade has no coarser one to fade into. Without a scene box every face counts but
+    // the floor: the fixed anchor (CalculateAmbientCubeOffset) puts it 1.375 cells under y = 0, where
+    // the ground of such a map lies, and a band there handed the ground itself -- the surface most
+    // of the frame looks at -- three quarters to the next coarser cascade.
     inline uint32_t AmbientCascadeOpenFaces(const FAmbientCascadeLayout& layout, uint32_t cascade, bool hasSceneBox,
                                             const glm::vec3& sceneMin, const glm::vec3& sceneMax)
     {
@@ -206,7 +209,7 @@ namespace Assets
         }
         if (!hasSceneBox)
         {
-            return 0x3Fu;
+            return 0x3Fu & ~(1u << 2);
         }
         // A window clamped to the scene box still lands up to half a brick inside it after snapping,
         // so a face counts as open only when it is more than a brick in.

@@ -170,8 +170,9 @@ TEST_CASE("Ambient cascade transition bands open only on faces inside the scene"
     CHECK((edge & 0x01u) == 0u);
     CHECK((edge & 0x02u) != 0u);
 
-    // Without a scene box (fixed anchor) every face of a non-coarsest cascade fades.
-    CHECK(Assets::AmbientCascadeOpenFaces(layout, 1, false, inputs.sceneMin, inputs.sceneMax) == 0x3Fu);
+    // Without a scene box (fixed anchor) every face of a non-coarsest cascade fades but the floor,
+    // which the anchor puts just under the ground.
+    CHECK(Assets::AmbientCascadeOpenFaces(layout, 1, false, inputs.sceneMin, inputs.sceneMax) == 0x3Bu);
 
     // Packing: faces in the low bits, the band above, and nothing when no face is open.
     CHECK(Assets::PackAmbientCascadeBlend(0x3Fu, 8u) == static_cast<float>(0x3Fu | (8u << 6u)));

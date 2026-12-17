@@ -166,6 +166,9 @@ interface ISwModernIndirect
     float3 Diffuse(float3 position, float3 normal);
     // Radiance arriving along `direction`, prefiltered to `roughness`. `normal` is the surface's.
     float3 Specular(float3 position, float3 normal, float3 direction, float roughness);
+    // Diffuse and Specular together, for a source that can share work between them.
+    void DiffuseAndSpecular(float3 position, float3 normal, float3 direction, float roughness,
+                            out float3 diffuse, out float3 specular);
     // Radiance arriving through a transmissive surface along `direction`; zero when the source has
     // no notion of what lies behind the surface.
     float3 Transmission(float3 position, float3 direction, float roughness);
@@ -179,11 +182,18 @@ struct FSkyIndirect : ISwModernIndirect
         return Common.SampleSkyDiffuse(normal);
     }
 
+    // SampleSkyRadiance is zero without an HDR sky or an atmosphere; HasSky alone says nothing
+    // about the atmosphere.
     float3 Specular(float3 position, float3 normal, float3 direction, float roughness)
     {
-        return Bindless.GetGpuscene().Camera[0].HasSky
-            ? Common.SampleSkyRadiance(direction, roughness).rgb
-            : float3(0.0f);
+        return Common.SampleSkyRadiance(direction, roughness).rgb;
+    }
+
+    void DiffuseAndSpecular(float3 position, float3 normal, float3 direction, float roughness,
+                            out float3 diffuse, out float3 specular)
+    {
+        diffuse = Diffuse(position, normal);
+        specular = Specular(position, normal, direction, roughness);
     }
 
     float3 Transmission(float3 position, float3 direction, float roughness)
@@ -213,10 +223,7 @@ struct FAmbientCubeIndirect : ISwModernIndirect
     {
         const float4 probe =
             interpolateAmbientCubes<IndirectSkyVisibilityAmbientCubeSampler>(position, direction);
-        const float3 sky = Bindless.GetGpuscene().Camera[0].HasSky
-            ? Common.SampleSkyRadiance(direction, roughness).rgb
-            : float3(0.0f);
-        return probe.rgb + sky * probe.a;
+        return probe.rgb + Common.SampleSkyRadiance(direction, roughness).rgb * probe.a;
     }
 
     // The probe faces already hold cosine-weighted bounce light; the sky they let through is
@@ -231,6 +238,17 @@ struct FAmbientCubeIndirect : ISwModernIndirect
     float3 Specular(float3 position, float3 normal, float3 direction, float roughness)
     {
         return Gather(Lift(position, normal), direction, roughness);
+    }
+
+    // One gather for both: the two reads differ only in direction, so they share the corner fetches.
+    void DiffuseAndSpecular(float3 position, float3 normal, float3 direction, float roughness,
+                            out float3 diffuse, out float3 specular)
+    {
+        float4 specularProbe;
+        const float4 diffuseProbe = interpolateAmbientCubes2<IndirectSkyVisibilityAmbientCubeSampler>(
+            Lift(position, normal), normal, direction, specularProbe);
+        diffuse = diffuseProbe.rgb + Common.SampleSkyDiffuse(normal) * diffuseProbe.a;
+        specular = specularProbe.rgb + Common.SampleSkyRadiance(direction, roughness).rgb * specularProbe.a;
     }
 
     float3 Transmission(float3 position, float3 direction, float roughness)
@@ -299,16 +317,27 @@ FSwModernShadingOutput ShadeSwModernStandard<TIndirect : ISwModernIndirect>(
     // rather than to the composed total keeps CSM sun light, specular and emissive out of its reach.
     const float3 specularAlbedo = SpecularDirectionalAlbedo(bsdf, NoV);
     const float3 transmittedWeight = 1.0f - specularAlbedo;
+    const bool hasIndirectSpecular = any(specularAlbedo > float3(0.0f));
+    float3 indirectDiffuse = float3(0.0f);
+    float3 indirectSpecular = float3(0.0f);
+    if (hasDiffuseLobe && hasIndirectSpecular)
+    {
+        indirect.DiffuseAndSpecular(surface.Position, N, R, roughness, indirectDiffuse, indirectSpecular);
+    }
+    else if (hasDiffuseLobe)
+    {
+        indirectDiffuse = indirect.Diffuse(surface.Position, N);
+    }
+    else if (hasIndirectSpecular)
+    {
+        indirectSpecular = indirect.Specular(surface.Position, N, R, roughness);
+    }
     if (hasDiffuseLobe)
     {
-        const float3 ambient = transmittedWeight * (1.0f - bsdf.Metalness) * albedo *
-                               indirect.Diffuse(surface.Position, N);
+        const float3 ambient = transmittedWeight * (1.0f - bsdf.Metalness) * albedo * indirectDiffuse;
         result.Ambient = float4(ambient * surface.AmbientOcclusion, 1.0f);
     }
-    if (any(specularAlbedo > float3(0.0f)))
-    {
-        specular += indirect.Specular(surface.Position, N, R, roughness) * specularAlbedo;
-    }
+    specular += indirectSpecular * specularAlbedo;
     if (material.MaterialModel == MaterialDielectric)
     {
         // Thin-surface approximation: one refraction into the transmitted medium, no exit interface.

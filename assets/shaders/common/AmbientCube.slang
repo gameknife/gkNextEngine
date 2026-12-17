@@ -569,14 +569,27 @@ float AmbientCascadeTransitionRandom(float3 inPos)
 // scrolled into the outer edge of a window also only takes over gradually. Only one cascade is ever
 // passed over, and one extra iteration gathers it after all if no coarser cascade contributes.
 //
+// That random choice is for consumers that average it away (the bake's running mean, the tracing
+// renderers' accumulation). With `blendCascades` the band instead gathers both cascades and mixes
+// them by the weight: twice the work inside the band, but the same answer every frame, which is what
+// a renderer that shows one frame as it is needs. Next to a bright emitter two cascades can disagree
+// by a lot, and the random pick there was salt-and-pepper noise.
+//
+// `hasSecond` also reads the probes toward `secondDirection` from the same corners into `second`:
+// SoftwareModern needs the diffuse and the specular read at one point, and the corner fetches are
+// the cost of a gather (a second full gather was 0.3 ms of a 5.6 ms 1080p frame). Every other
+// caller passes a constant false, and the extra reads compile away.
+//
 // The corner gather is written out once, inside the loop. The bake calls this for every bounce hit,
 // and a second inlined copy (or a helper with an out parameter) measurably slowed the bake kernel.
 // The corner loop is ordered cheapest-first: the trilinear weight needs no memory at all, the
 // 8-byte VoxelData decides visibility, and only a corner that survives both pays for the 40-byte
 // AmbientCube fetch behind the sparse brick indirection.
 float4 gatherAmbientCubes<T : IAmbientCubeSampler>(float3 inPos, float3 normal, bool useStablePool,
-                                                   uint stableCascadeIndex)
+                                                   uint stableCascadeIndex, bool blendCascades,
+                                                   bool hasSecond, float3 secondDirection, out float4 second)
 {
+    second = float4(0.0f, 0.0f, 0.0f, 1.0f);
     VoxelData* Voxels = Bindless.GetGpuscene().Voxels;
     uint cascadeCount = GetAmbientCubeCascadeCount();
     uint publishPasses = GetAmbientCubePublishPasses();
@@ -584,6 +597,10 @@ float4 gatherAmbientCubes<T : IAmbientCubeSampler>(float3 inPos, float3 normal, 
     bool passedOver = false;
     uint passedCascade = 0u;
     float transitionRandom = -1.0f;
+    // blendCascades: the finer cascade's result and its share, held while the coarser one gathers.
+    float4 finer = float4(0.0f, 0.0f, 0.0f, 1.0f);
+    float4 finerSecond = float4(0.0f, 0.0f, 0.0f, 1.0f);
+    float finerShare = 0.0f;
     for (uint iteration = 0; iteration <= cascadeCount; ++iteration)
     {
         // The extra last iteration revisits the cascade that was passed over, if any.
@@ -602,10 +619,11 @@ float4 gatherAmbientCubes<T : IAmbientCubeSampler>(float3 inPos, float3 normal, 
             continue;
         }
 
-        if (!passedOver && iteration < cascadeCount)
+        float blendWeight = 1.0f;
+        if (!passedOver && iteration < cascadeCount && finerShare <= 0.0f)
         {
-            float blendWeight = AmbientCascadeBlendWeight(cascadeIndex, nearpos);
-            if (blendWeight < 1.0f)
+            blendWeight = AmbientCascadeBlendWeight(cascadeIndex, nearpos);
+            if (blendWeight < 1.0f && !blendCascades)
             {
                 if (transitionRandom < 0.0f)
                 {
@@ -626,6 +644,7 @@ float4 gatherAmbientCubes<T : IAmbientCubeSampler>(float3 inPos, float3 normal, 
 
         float totalWeight = 0.0;
         float4 result = float4(0.0, 0.0, 0.0, 0.0);
+        float4 resultSecond = float4(0.0, 0.0, 0.0, 0.0);
 
         for (int i = 0; i < 8; i++)
         {
@@ -679,15 +698,41 @@ float4 gatherAmbientCubes<T : IAmbientCubeSampler>(float3 inPos, float3 normal, 
             }
 
             result += T.Sample(cube, normal) * weight;
+            if (hasSecond)
+            {
+                resultSecond += T.Sample(cube, secondDirection) * weight;
+            }
             totalWeight += weight;
         }
 
         if (totalWeight > 0.0)
         {
-            return result / totalWeight;
+            const float invWeight = 1.0f / totalWeight;
+            const float4 value = result * invWeight;
+            const float4 valueSecond = resultSecond * invWeight;
+            if (finerShare > 0.0f)
+            {
+                second = lerp(valueSecond, finerSecond, finerShare);
+                return lerp(value, finer, finerShare);
+            }
+            if (blendCascades && blendWeight < 1.0f && iteration + 1u < cascadeCount)
+            {
+                finer = value;
+                finerSecond = valueSecond;
+                finerShare = blendWeight;
+                continue;
+            }
+            second = valueSecond;
+            return value;
         }
     }
 
+    // A transition band with no coarser probe behind it keeps the finer cascade whole.
+    if (finerShare > 0.0f)
+    {
+        second = finerSecond;
+        return finer;
+    }
     return float4(0.0, 0.0, 0.0, 1.0);
 }
 
@@ -698,12 +743,28 @@ public float4 interpolateAmbientCubes<T : IAmbientCubeSampler>(float3 inPos, flo
     {
         return debugColor;
     }
-    return gatherAmbientCubes<T>(inPos, normal, false, 0u);
+    float4 unused;
+    return gatherAmbientCubes<T>(inPos, normal, false, 0u, true, false, normal, unused);
+}
+
+// interpolateAmbientCubes toward two directions from one set of probe fetches; `second` is the
+// read toward `secondDirection`.
+public float4 interpolateAmbientCubes2<T : IAmbientCubeSampler>(float3 inPos, float3 normal,
+                                                               float3 secondDirection, out float4 second)
+{
+    float4 debugColor;
+    if (TryAmbientCubeDebugView(inPos, debugColor))
+    {
+        second = debugColor;
+        return debugColor;
+    }
+    return gatherAmbientCubes<T>(inPos, normal, false, 0u, true, true, secondDirection, second);
 }
 
 public float4 interpolateAmbientCubesStable<T : IAmbientCubeSampler>(float3 inPos, float3 normal, uint stableCascadeIndex)
 {
-    return gatherAmbientCubes<T>(inPos, normal, true, stableCascadeIndex);
+    float4 unused;
+    return gatherAmbientCubes<T>(inPos, normal, true, stableCascadeIndex, false, false, normal, unused);
 }
 
 // Everything the probes know about the light arriving around `normal`, cosine-convolved
@@ -718,7 +779,8 @@ public float4 interpolateAmbientCubesRadiance(float3 inPos, float3 normal)
     {
         return debugColor;
     }
-    float4 probe = gatherAmbientCubes<FullAmbientCubeSampler>(inPos, normal, false, 0u);
+    float4 unused;
+    float4 probe = gatherAmbientCubes<FullAmbientCubeSampler>(inPos, normal, false, 0u, false, false, normal, unused);
     probe.rgb += Common.SampleSkyDiffuse(normal) * probe.a;
     return probe;
 }

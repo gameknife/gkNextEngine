@@ -469,6 +469,7 @@ namespace ScadLibrary
                            << FormatNumber(feature.depth);
                     break;
                 case EType::Road:
+                case EType::RoadOverlay:
                     source << FormatPoints(feature.pts) << ", " << FormatNumber(feature.width);
                     break;
                 case EType::Pad:
@@ -1024,6 +1025,8 @@ namespace ScadLibrary
             return "river";
         case EType::Road:
             return "road";
+        case EType::RoadOverlay:
+            return "road_overlay";
         case EType::Pad:
             return "pad";
         case EType::Hmap:

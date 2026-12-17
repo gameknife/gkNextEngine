@@ -91,7 +91,15 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
   1 + f0 (1/E − 1)（Turquin）。MaterialShowcase 最粗的金属球 PT 0.470 → 0.585、SoftwareModern 0.313 → 0.457，
   其余材质不变；conf_room SoftwareModern 均值 0.256 → 0.260。剩下的差距在间接：粗于 `r.ssr.maxRoughness`
   的高光只有六面探针。
-- **SM-12 高光抗锯齿**：按法线的屏幕空间变化加宽粗糙度（Tokuyoshi–Kaplanyan）。
+- ~~SM-12 高光抗锯齿~~ 已完成：按相邻像素法线的差加宽 α²（Tokuyoshi–Kaplanyan，单侧较小差值，至多 0.18）。
+  MaterialShowcase 最光滑的金属球 0.305 → 0.420（PT 0.458，镜面球上 SSR 漏掉的暗斑变小），其余材质不变；
+  conf_room 4.31 → 4.37 ms。
+- **SM-18 主表面纹理不取 mip**：SurfaceBuild 经 `FetchGBuffer` / `SampleSurfaceMaterial` 对 albedo、法线、
+  MRA 一律 `SampleLevel(uv, 0)`。PT 的主射线带抖动，多帧平均掉了缩小纹理的混叠；SoftwareModern 每像素一个
+  样本，conf_room 桌面的颗粒闪烁（PT 平滑）就是它，缩小的纹理读 mip 0 还白白耗带宽。思路：可见性缓冲解码时
+  用相邻像素射线与同一三角形的交点求重心坐标导数，得到 UV 导数后 `SampleGrad`（或 ray cone 求 LOD），法线
+  贴图按 mip 过滤后的长度把方差交给 SM-12 的加宽（Toksvig）。完成标准：conf_room 桌面颗粒与 PT 一致，
+  SurfaceBuild 不变慢。
 - **SM-13 探针漏光与可见度**：gather 沿法线与视线方向偏移查询点，并按 clearance 收紧角点权重，减轻薄墙与墙角
   漏光；同时修正抬高查询点造成的天空可见度偏高（物体脚下），之后把 `r.gtao.strength` 默认值改回 1。
   SM-4 里 GTAO 强度的结论和 MaterialShowcase 的对比都是用有偏的 PT 量的，先用修正后的参考重测。

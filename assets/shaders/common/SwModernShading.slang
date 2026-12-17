@@ -862,8 +862,42 @@ FSwModernShadingOutput ShadeSwModernStandard<TIndirect : ISwModernIndirect>(
     return result;
 }
 
+// The shading normal of a neighbouring pixel, or `normal` itself where there is none.
+float3 SwModernNeighbourNormal(uint viewBase, int2 pixel, uint2 size, float3 normal)
+{
+    if (any(pixel < int2(0)) || any(pixel >= int2(size)))
+    {
+        return normal;
+    }
+    const float3 neighbour = Surface.LoadGeometry(viewBase, pixel).Normal;
+    const float lengthSquared = dot(neighbour, neighbour);
+    return lengthSquared > 1e-8f ? neighbour * rsqrt(lengthSquared) : normal;
+}
+
+// Geometric specular antialiasing (Tokuyoshi & Kaplanyan 2019). The pixel's footprint covers a
+// spread of shading normals - a normal map's sub-pixel bumps, a small sphere's curvature - that a
+// single sample at its centre cannot see; the path tracer averages them over its samples, a raster
+// pass aliases them into single-pixel highlights that crawl under the temporal upscaler. Their
+// variance, read from the change of the normal across the pixel, widens alpha^2 (by at most 0.18,
+// their kappa). Each axis uses the smaller one-sided difference, so a silhouette, where one
+// neighbour belongs to another surface, does not widen the lobe.
+float SwModernFilteredRoughness(uint viewBase, int2 pixel, uint2 size, float3 normal, float roughness)
+{
+    const float3 N = normalize(normal);
+    const float3 left = N - SwModernNeighbourNormal(viewBase, pixel - int2(1, 0), size, N);
+    const float3 right = SwModernNeighbourNormal(viewBase, pixel + int2(1, 0), size, N) - N;
+    const float3 up = N - SwModernNeighbourNormal(viewBase, pixel - int2(0, 1), size, N);
+    const float3 down = SwModernNeighbourNormal(viewBase, pixel + int2(0, 1), size, N) - N;
+    const float dx = min(dot(left, left), dot(right, right));
+    const float dy = min(dot(up, up), dot(down, down));
+    const float kernel = min((dx + dy) * M_1_PI, 0.18f);
+    const float alpha = roughness * roughness;
+    return sqrt(sqrt(saturate(alpha * alpha + kernel)));
+}
+
 // Standard-bucket entry shared by both renderers: loads the surface Core.SurfaceBuild resolved,
-// upsamples GTAO, shades with `indirect` and stores the lighting channels.
+// filters its roughness against specular aliasing, upsamples GTAO, shades with `indirect` and
+// stores the lighting channels.
 void ShadeSwModernStandardPixel<TIndirect : ISwModernIndirect>(int2 pixel, TIndirect indirect)
 {
     let Camera = Bindless.GetGpuscene().Camera[0];
@@ -876,7 +910,7 @@ void ShadeSwModernStandardPixel<TIndirect : ISwModernIndirect>(int2 pixel, TIndi
     shadingInput.Position = Surface.ReconstructPosition(
         Camera.ProjectionInverse, Camera.ModelViewInverse, pixel, size, s.Depth);
     shadingInput.Normal = s.Normal;
-    shadingInput.Roughness = s.Roughness;
+    shadingInput.Roughness = SwModernFilteredRoughness(viewBase, pixel, size, s.Normal, s.Roughness);
     shadingInput.Metalness = s.Metalness;
     shadingInput.Albedo = s.Albedo;
     shadingInput.MaterialId = s.MaterialId;

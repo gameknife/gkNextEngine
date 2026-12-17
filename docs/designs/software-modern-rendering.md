@@ -104,6 +104,12 @@ LightObject（点光与矩形面积光）在一次遍历里求值：光照网格
 白金属因此不满足白炉测试；PT 的间接高光反弹只按 Fresnel 颜色加权，从来没丢这部分，补偿让它的 NEE 与间接
 一致。`SpecularDirectionalAlbedo`（间接高光的权重，也是下层漫反射与透射被扣掉的份额）含同一项。
 
+着色用的粗糙度先做几何高光抗锯齿（Tokuyoshi & Kaplanyan 2019，`SwModernFilteredRoughness`）：一个像素
+覆盖的法线分布（法线贴图的亚像素起伏、小球的曲率）中心一个样本看不到，PT 靠多个样本平均掉，光栅化则把它们
+混叠成单像素高光，在 temporal upscaler 下闪。按法线跨像素的变化估计方差，把 α² 加宽 (dx + dy)/π，至多
+0.18；每个轴取两侧差值中较小的一个，轮廓处另一侧属于别的表面时不加宽。加宽后的粗糙度也进
+`ReflectionWeight`，SSR 按它采样。四次相邻法线读取，conf_room 1080p 约 0.05 ms。
+
 面积光每盏只求两次 BSDF（以前 2×2 积分点加代表点共五次）：
 
 - **漫反射**精确积分：`Common.IntegrateAreaLight` 把矩形裁剪到接收面地平线以上（最多 5 个顶点），按 Lambert

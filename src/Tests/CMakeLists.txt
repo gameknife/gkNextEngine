@@ -173,6 +173,7 @@ set(unitTestSources
     ${GK_SOURCE_ROOT}/Application/Game/NextDayz/Debugger/DebugEventLog.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextDayz/UI/Localization.cpp
     ${GK_SOURCE_ROOT}/Application/Game/NextDayz/Net/ServerDirectory.cpp
+    Test_DeviceMemoryMap.cpp
 )
 
 if("NextNet" IN_LIST GK_MODULE_NAMES)

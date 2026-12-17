@@ -188,12 +188,18 @@ namespace Vulkan
     void* MemoryAllocator::Map(VmaAllocationHandle allocation) const
     {
         void* data = nullptr;
-        Check(vmaMapMemory(allocator_, allocation, &data), "map VMA memory");
+        VkResult result = VK_SUCCESS;
+        {
+            std::lock_guard lock(mapMutex_);
+            result = vmaMapMemory(allocator_, allocation, &data);
+        }
+        Check(result, "map VMA memory");
         return data;
     }
 
     void MemoryAllocator::Unmap(VmaAllocationHandle allocation) const
     {
+        std::lock_guard lock(mapMutex_);
         vmaUnmapMemory(allocator_, allocation);
     }
 

@@ -3,6 +3,7 @@
 #include "Engine/Vulkan/DebugUtilities.hpp"
 #include "Engine/Vulkan/VulkanFwd.hpp"
 
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -110,5 +111,10 @@ namespace Vulkan
 
         const Device& device_;
         VmaAllocatorHandle allocator_{};
+        // VMA leaves access to one VmaAllocation unsynchronized: its map count is a plain integer,
+        // so two threads mapping a dedicated allocation at once can both see it unmapped and call
+        // vkMapMemory twice (VK_ERROR_MEMORY_MAP_FAILED), or one can unmap it under the other.
+        // Background tasks map the same allocation as the game thread, so map/unmap go through here.
+        mutable std::mutex mapMutex_;
     };
 }

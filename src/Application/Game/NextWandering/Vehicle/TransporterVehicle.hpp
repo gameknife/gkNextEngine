@@ -47,6 +47,7 @@ namespace NextWandering
         EGearMode Gear = EGearMode::Auto;
         bool Awd = false;
         bool DiffLock = false;
+        bool Parked = false;
 
         void SetGear(EGearMode next);
         void ToggleAwd();
@@ -124,6 +125,7 @@ namespace NextWandering
         float CargoLoad() const { return cargoLoad_; }
 
         void SetGear(EGearMode gear);
+        void TogglePark() { drivetrain_.Parked = !drivetrain_.Parked; }
         void ShiftUp();
         void ShiftDown();
         void ToggleAwd();

@@ -212,7 +212,7 @@ void NextWanderingGameInstance::RecoverUpright()
         for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
         {
             if (i == ActiveTruck() || !IsFleetTruck(i) || NeedsSupport(i)) continue;
-            PushToast("重度受困 · M 换车靠近后按 P 救援，或 B 回库");
+            PushToast("重度受困 · M 换车靠近后按 Z 救援，或 B 回库");
             return;
         }
     }

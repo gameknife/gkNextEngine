@@ -9,6 +9,7 @@
 #include "Application/Game/NextWandering/World/Atmosphere.hpp"
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 #include "Application/Game/NextWandering/UI/Kit/UiTheme.hpp"
+#include "Application/Game/NextWandering/UI/Kit/UiDraw.hpp"
 #include "Modules/NextUI/NextUIModule.hpp"
 #include "Modules/NextUI/UiSystem.hpp"
 #include "Engine/Assets/Core/Node.hpp"
@@ -456,6 +457,7 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                          });
     if (GetEngine().GetOptions().AgentValidation)
     {
+        cvars.RegisterString("nw.testPad", "", &testPad_, NextCVar::ECVarFlags::None, "SDL button name, rt, lt or idle for controller validation");
         cvars.RegisterBool("nw.testFocusLost", false, &testFocusLost_, NextCVar::ECVarFlags::None, "Simulate loss of focus");
         cvars.RegisterBool("nw.testSaveError", false, &testSaveError_, NextCVar::ECVarFlags::None, "Simulate a failed checkpoint");
         cvars.RegisterBool("nw.seedReadTest", false, &seedReadTest_, NextCVar::ECVarFlags::None,
@@ -871,6 +873,9 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
                 }
                 return ids;
             });
+    reg.Add("rumbleLow", [this]() { return static_cast<double>(rumble_.x); });
+    reg.Add("rumbleHigh", [this]() { return static_cast<double>(rumble_.y); });
+    reg.Add("padHints", [this]() { return padHints_; });
     reg.Add("mapOpen", [this]() { return orbitalMap_.IsOpen(); });
     // 0 = ground camera, 1 = the camera has arrived over the map.
     reg.Add("mapProgress", [this]() { return static_cast<double>(orbitalMap_.Progress()); });
@@ -1256,6 +1261,7 @@ void NextWanderingGameInstance::OnSceneLoaded()
 
 void NextWanderingGameInstance::OnSceneUnloaded()
 {
+    StopRumble();
     SetBreak(EBreak::None);
     if (workLive_)
     {
@@ -1304,11 +1310,17 @@ void NextWanderingGameInstance::OnSceneUnloaded()
 void NextWanderingGameInstance::OnDestroy()
 {
     OnSceneUnloaded();
+    dualSense_.Disconnect();
+    controller_.reset();
 }
 
 void NextWanderingGameInstance::ClearInputState()
 {
+    StopRumble();
     winchPicker_ = false;
+    stick_ = {};
+    throttle_ = brake_ = 0.f;
+    sprint_ = walk_ = reel_ = false;
     keyForward_ = false;
     keyBack_ = false;
     keyLeft_ = false;
@@ -2082,7 +2094,7 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
         if (winch_.HasSupport()) out.RouteHint = "车队救援 · 按住 F 绞收 · G 脱钩";
         else if (NeedsSupport(active))
             out.RouteHint = fmt::format("{} · {} · B 回库", vehicle_.Overturned() ? "翻覆" : "深陷",
-                supportAvailable ? "M 换车靠近后按 P 支援" : "F 绞收或 R 就近扶正");
+                supportAvailable ? "M 换车靠近后按 Z 支援" : "F 绞收或 R 就近扶正");
         else if (std::abs((vehicle_.BodyRotation() * glm::vec3(0,0,1)).y) > 0.52f)
             out.RouteHint = "侧倾过大 · 缓收油门，避免急转";
         else if (haul_.Book().Expedition() && !vehicle_.Setup().Scout() &&
@@ -2112,7 +2124,7 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
                 if (i == active || !IsFleetTruck(i) || !NeedsSupport(i)) continue;
                 const float distance = glm::distance(vehicle_.GroundPosition(), convoy_.CurrentPose(i).Position);
                 if (distance < 40.f)
-                    out.RouteHint = fmt::format("{} 待救援 · {:.0f} m · 相距 10–26 m 停稳按 P", TruckCode(i), distance);
+                    out.RouteHint = fmt::format("{} 待救援 · {:.0f} m · 相距 10–26 m 停稳按 Z", TruckCode(i), distance);
             }
         }
     }
@@ -2550,7 +2562,7 @@ void NextWanderingGameInstance::UpdateSnowfall(float shotTime, float dt, bool re
         const float speed = vehicle_.ForwardSpeedMs();
         snowfall_.TruckSpeedMs = speed;
         snowfall_.WheelSlip = avgSlip;
-        snowfall_.BrakeLight = (keyBack_ || vehicle_.HandbrakeActive()) ? 1.0f : 0.35f;
+        snowfall_.BrakeLight = (keyBack_ || brake_ > 0.f || vehicle_.HandbrakeActive()) ? 1.0f : 0.35f;
 
         // Each wheel throws what it rolls on: powder, deep-snow clods, mud, gravel dust, road mist.
         const glm::quat toTruck = glm::conjugate(snowfall_.TruckRotation);
@@ -2683,6 +2695,7 @@ void NextWanderingGameInstance::UpdateMenuScene(float dt)
 }
 void NextWanderingGameInstance::OnTick(double deltaSeconds)
 {
+    PollController(static_cast<float>(std::min(deltaSeconds, 0.1)));
     UpdateDriveMouseMode();
     UpdateSoundscape(static_cast<float>(deltaSeconds));
     const bool menuFailed = menuPending_ && !GetEngine().GetSceneLoadError().empty();
@@ -2835,10 +2848,10 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         NextWandering::FFootInput footIn{};
         if (!orbitalMap_.IsOpen())
         {
-            footIn.Forward = (keyForward_ ? 1.0f : 0.0f) - (keyBack_ ? 1.0f : 0.0f);
-            footIn.Right = (keyRight_ ? 1.0f : 0.0f) - (keyLeft_ ? 1.0f : 0.0f);
-            footIn.Sprint = keyFast_;
-            footIn.Walk = keyWalk_;
+            footIn.Forward = keyForward_ ? 1.f : keyBack_ ? -1.f : -stick_.y;
+            footIn.Right = keyRight_ ? 1.f : keyLeft_ ? -1.f : stick_.x;
+            footIn.Sprint = keyFast_ || sprint_;
+            footIn.Walk = keyWalk_ || walk_;
             footIn.Jump = jumpQueued_;
         }
         jumpQueued_ = false;
@@ -2884,19 +2897,19 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         }
         else
         {
-            driveIn.Throttle = keyForward_ ? 1.0f : 0.0f;
-            driveIn.Brake = keyBack_ ? 1.0f : 0.0f;
-            driveIn.Steer = (keyRight_ ? 1.0f : 0.0f) - (keyLeft_ ? 1.0f : 0.0f);
+            driveIn.Throttle = keyForward_ ? 1.f : throttle_;
+            driveIn.Brake = keyBack_ ? 1.f : brake_;
+            driveIn.Steer = keyRight_ ? 1.f : keyLeft_ ? -1.f : stick_.x;
             driveIn.Handbrake = keySpace_;
             if constexpr (NextWandering::northSample)
             {
                 // Limit accumulated wheel drift on the straight departure. Steering takes over permanently.
                 const glm::vec3 forward = vehicle_.BodyRotation() * glm::vec3(1, 0, 0);
-                if (keyLeft_ || keyRight_ || forward.x < 0.98f || vehicle_.ForwardSpeedMs() < -0.5f)
+                if (driveIn.Steer != 0.f || forward.x < 0.98f || vehicle_.ForwardSpeedMs() < -0.5f)
                 {
                     northLaunchAssist_ = false;
                 }
-                if (northLaunchAssist_ && keyForward_ && !keySpace_)
+                if (northLaunchAssist_ && driveIn.Throttle > 0.f && !keySpace_)
                 {
                     driveIn.Steer = std::clamp(-1.4f * forward.z, -0.06f, 0.06f);
                 }
@@ -2904,7 +2917,12 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         }
 
         NextPhysics* physics = GetEngine().GetPhysicsEngine();
-        const bool winchReel = keyWinchReel_ && !mapOpen;
+        if (vehicle_.Drivetrain().Parked)
+        {
+            driveIn = {};
+            driveIn.Handbrake = true;
+        }
+        const bool winchReel = (keyWinchReel_ || reel_) && !mapOpen;
         vehicle_.SetDamage(haul_.Book().Damage(ActiveTruck()));
         if (semis_[focus_].Body) driveIn.HitchAngle = PinAngle();
         NextWandering::FDriveInput towIn{};
@@ -3038,8 +3056,8 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         NextWandering::FOrbitalMapInput mapIn{};
         if (orbitalMap_.IsOpen())
         {
-            mapIn.Forward = (keyForward_ ? 1.0f : 0.0f) - (keyBack_ ? 1.0f : 0.0f);
-            mapIn.Right = (keyRight_ ? 1.0f : 0.0f) - (keyLeft_ ? 1.0f : 0.0f);
+            mapIn.Forward = keyForward_ ? 1.f : keyBack_ ? -1.f : -stick_.y;
+            mapIn.Right = keyRight_ ? 1.f : keyLeft_ ? -1.f : stick_.x;
             mapIn.Rotate = (keyUp_ ? 1.0f : 0.0f) - (keyDown_ ? 1.0f : 0.0f);
             mapIn.Fast = keyFast_;
         }
@@ -3067,6 +3085,11 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         SaveWork(false);
     }
     {
+        if (mode_ == EMode::Drive && !northDispatch_ && !orbitalMap_.IsOpen() && !prologue_.Active &&
+            !winchPicker_ && haul_.Reveal == EReveal::None)
+            UpdateRumble(dt);
+        else
+            StopRumble();
         SCOPED_CPU_TIMER("nw drive audio");
         UpdateDriveAudio(dt, mode_ == EMode::Drive && !northDispatch_ && !orbitalMap_.IsOpen() && !prologue_.Active);
     }
@@ -3142,7 +3165,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     {
         suitPlayer_.UpdateCrew(dt, activeCamera_.Position);
     }
-    const bool truckBraking = (mode_ == EMode::Drive) && (keyBack_ || keySpace_ || orbitalMap_.IsOpen());
+    const bool truckBraking = (mode_ == EMode::Drive) && (keyBack_ || brake_ > 0.f || keySpace_ || vehicle_.Drivetrain().Parked || orbitalMap_.IsOpen());
     {
         SCOPED_CPU_TIMER("nw runtime lights");
         runtimeLights_.Update(GetEngine().GetScene(), levelIndex_, activeCamera_.Position,
@@ -3297,6 +3320,11 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
 Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::FUiFrameContext&)
 {
     UpdateDriveMouseMode();
+    // ImGui can consume mouse events before they reach the game, especially in menus.
+    const auto& mouse = ImGui::GetIO();
+    if ((!driveMouseLook_ && (mouse.MouseDelta.x || mouse.MouseDelta.y)) || mouse.MouseWheel ||
+        ImGui::IsMouseClicked(0) || ImGui::IsMouseClicked(1)) padHints_ = false;
+    NextWandering::Ui::GamepadHints = padHints_;
     if (startupSplash_ && !NextWandering::FWanderingHud::SplashShowsMenu()) return {Runtime::EUiDeveloperLayer::None};
     qualityPanel_.Sample(GetEngine());
     if (break_ != EBreak::None)
@@ -3428,7 +3456,7 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
         snap.GearCode = vehicle_.Drivetrain().GearShortName();
         snap.Awd = vehicle_.Drivetrain().Awd;
         snap.DiffLock = vehicle_.Drivetrain().DiffLock;
-        snap.Handbrake = vehicle_.HandbrakeActive();
+        snap.Handbrake = keySpace_;
         snap.FuelLiters = vehicle_.FuelLiters();
         snap.FuelCapacity = vehicle_.FuelCapacity();
         snap.FuelBurnLPerMin = vehicle_.FuelBurnLPerMin();
@@ -3460,6 +3488,13 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
     {
         SCOPED_CPU_TIMER("nw fill haul hud");
         FillHaulHud(snap.Haul);
+        if (padHints_)
+        {
+            NextWandering::Ui::AdaptGameplayHints(snap.Haul.RouteHint);
+            NextWandering::Ui::AdaptGameplayHints(snap.Haul.HitchHint);
+            NextWandering::Ui::AdaptGameplayHints(snap.Haul.Prompt);
+            for (auto& truck : snap.Haul.Trucks) NextWandering::Ui::AdaptGameplayHints(truck.Equipment);
+        }
         snap.Map.Overlay = orbitalMap_.OverlayAlpha();
         snap.Map.Transit = orbitalMap_.TransitAlpha();
         snap.Map.Progress = orbitalMap_.Progress();
@@ -3589,6 +3624,7 @@ void NextWanderingGameInstance::DriveTruckFromMap(int index)
 
 bool NextWanderingGameInstance::OnKey(SDL_Event& event)
 {
+    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) padHints_ = false;
     const bool handled = HandleKey(event);
     // Apply Tab and menu transitions before the next queued mouse event.
     UpdateDriveMouseMode();
@@ -3800,7 +3836,12 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
         }
         return true;
     }
-    if (down && !repeat && enter && !showControls_ && !orbitalMap_.IsVisible() && !orbitalMap_.IsOpen() &&
+    if (showControls_)
+    {
+        if (down && !repeat && key == SDLK_ESCAPE) showControls_ = false;
+        return true;
+    }
+    if (down && !repeat && enter && !orbitalMap_.IsVisible() && !orbitalMap_.IsOpen() &&
         (mode_ == EMode::Foot || mode_ == EMode::Drive) && haul_.Book().ShiftComplete())
     {
         OpenReview();
@@ -3888,7 +3929,8 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
     // Esc: key reference while on the ground (F1-F4 belong to the engine's debug panels).
     if (key == SDLK_ESCAPE && (mode_ == EMode::Foot || mode_ == EMode::Drive))
     {
-        showControls_ = !showControls_;
+        ClearInputState();
+        showControls_ = true;
         return true;
     }
 
@@ -3995,6 +4037,12 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
         }
         if (key == SDLK_P)
         {
+            vehicle_.TogglePark();
+            PushToast(vehicle_.Drivetrain().Parked ? "已挂 P 挡 · 再按 P 解除驻车" : "已解除驻车");
+            return true;
+        }
+        if (key == SDLK_Z)
+        {
             RigSupport();
             return true;
         }
@@ -4085,6 +4133,11 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
             }
             return true;
         }
+        if (vehicle_.Drivetrain().Parked && ((key >= SDLK_1 && key <= SDLK_5) || key == SDLK_UP || key == SDLK_DOWN))
+        {
+            PushToast("请先按 P 解除驻车");
+            return true;
+        }
         if (key == SDLK_1) { vehicle_.SetGear(NextWandering::EGearMode::Low); return true; }
         if (key == SDLK_2) { vehicle_.SetGear(NextWandering::EGearMode::Auto); return true; }
         if (key == SDLK_3) { vehicle_.SetGear(NextWandering::EGearMode::High); return true; }
@@ -4160,6 +4213,16 @@ bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat
     case SDLK_J: CycleTrackedContract(); return true;
     case SDLK_H: showHud_ = !showHud_; return true;
     case SDLK_F8: ReturnToShotLossless(); return true;
+    case SDLK_BACKSPACE: mapConsole_.Selected.clear(); return true;
+    case SDLK_F: MoveMapSelection(0); return true;
+    case SDLK_UP: MoveMapSelection(-1); return true;
+    case SDLK_DOWN: MoveMapSelection(1); return true;
+    case SDLK_LEFT:
+    case SDLK_RIGHT:
+        mapConsole_.Tab = static_cast<NextWandering::EMapTab>((static_cast<int>(mapConsole_.Tab) + (key == SDLK_LEFT ? 2 : 1)) % 3);
+        mapConsole_.Selected.clear();
+        MoveMapSelection(1);
+        return true;
     case SDLK_1: mapConsole_.Tab = NextWandering::EMapTab::Contracts; return true;
     case SDLK_2: mapConsole_.Tab = NextWandering::EMapTab::Fleet; return true;
     case SDLK_3: mapConsole_.Tab = NextWandering::EMapTab::Sites; return true;
@@ -4173,6 +4236,7 @@ bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat
 
 bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 {
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) padHints_ = false;
     if (startupSplash_) return true;
     if (winchPicker_ || northDispatch_) return true;
     if (access_.truck >= 0 && break_ == EBreak::None) return true;
@@ -4235,6 +4299,7 @@ bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
         return false;
     }
     const bool driveLook = WantsDriveMouseLook();
+    if (driveLook && (xpos != 0 || ypos != 0)) padHints_ = false;
     const bool dragLook = mode_ != EMode::Drive && rmbDown_;
     if (!mapDrag && !driveLook && !dragLook)
     {
@@ -4281,6 +4346,12 @@ bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 }
 
 bool NextWanderingGameInstance::OnScroll(double /*xoffset*/, double yoffset)
+{
+    padHints_ = false;
+    return HandleZoom(yoffset);
+}
+
+bool NextWanderingGameInstance::HandleZoom(double yoffset)
 {
     if (access_.truck >= 0 && break_ == EBreak::None) return true;
     if (break_ == EBreak::Workshop)

@@ -126,8 +126,8 @@ void NextWanderingGameInstance::UpdateDriveAudio(float dt, bool driving)
             if (state.Drive.DiffLock != drive.DiffLock) PlayMechanism("diff", 0.36f);
             if (state.Hand != vehicle_.HandbrakeActive())
                 PlayMechanism(state.Hand ? "hand_off" : "hand_on", 0.22f);
-            if (speed > 7.f && keyBack_ && vehicle_.ForwardSpeedMs() > 0.f) state.Braking = true;
-            if (state.Braking && (!keyBack_ || speed < 1.f))
+            if (speed > 7.f && (keyBack_ || brake_ > 0.f) && vehicle_.ForwardSpeedMs() > 0.f) state.Braking = true;
+            if (state.Braking && ((!keyBack_ && brake_ == 0.f) || speed < 1.f))
             {
                 PlayMechanism("brake", setup.Scout() ? 0.08f : 0.21f);
                 state.Braking = false;

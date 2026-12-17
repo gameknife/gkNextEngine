@@ -3,6 +3,7 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Engine/Runtime/GameInstance.hpp"
 
+#include "Application/Game/NextWandering/DualSense.hpp"
 #include "Application/Game/NextWandering/Level/LevelIndex.hpp"
 #include "Application/Game/NextWandering/Level/LiveScadWatcher.hpp"
 #include "Application/Game/NextWandering/NextWanderingConfig.hpp"
@@ -91,6 +92,7 @@ private:
     int breakRow_ = -1;                  // the highlighted row of the break page (-1: its default)
     std::vector<SDL_Keycode> breakRows_; // the keys behind the rows drawn last frame
     bool breakOwnsPhysics_ = false;
+    std::string testPad_;
     bool testFocusLost_ = false;
     struct FDriveProbe
     {
@@ -205,6 +207,8 @@ private:
     };
     std::vector<FGaragePreset> garagePresets_;
     int garageTarget_ = -1;
+    std::vector<SDL_Keycode> garageKeys_;
+    int garageRow_ = 0;
     bool garageFleet_ = false;
     float garageYaw_ = 0.96f;
     float garagePitch_ = 0.34f;
@@ -504,6 +508,25 @@ private:
     float letterboxAlpha_ = 1.0f;
     glm::vec3 prevCamForward_{0.0f, 0.0f, -1.0f};
     bool hasPrevCamForward_ = false;
+
+    void PollController(float dt);
+    void UpdateRumble(float dt);
+    void StopRumble();
+    glm::vec2 rumble_{};
+    uint64_t nextRumbleMs_ = 0;
+    bool rumbleSupported_ = false;
+    bool HandleZoom(double yoffset);
+    bool padHints_ = false;
+    void MoveMapSelection(int step);
+    std::shared_ptr<struct SDL_Gamepad> controller_;
+    NextWandering::FDualSense dualSense_;
+    uint32_t buttons_ = 0;
+    glm::vec2 stick_{};
+    float throttle_ = 0.f;
+    float brake_ = 0.f;
+    bool sprint_ = false;
+    bool walk_ = false;
+    bool reel_ = false;
 
     // Shared directional & driving input state
     bool keyForward_ = false;

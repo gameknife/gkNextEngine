@@ -73,6 +73,7 @@ namespace NextWandering
 
     const char* FDrivetrainState::GearShortName() const
     {
+        if (Parked) return "P";
         switch (Gear)
         {
         case EGearMode::Reverse: return "R";
@@ -86,6 +87,7 @@ namespace NextWandering
 
     const char* FDrivetrainState::GearCode() const
     {
+        if (Parked) return "P";
         switch (Gear)
         {
         case EGearMode::Reverse: return "R";
@@ -106,6 +108,12 @@ namespace NextWandering
         out.handbrake = input.Handbrake ? 1.0f : 0.0f;
         outEffectiveReverse = false;
 
+        if (Parked)
+        {
+            out.handbrake = 1.f;
+            out.brake = 1.f;
+            return out;
+        }
         if (!hasFuel || Gear == EGearMode::Neutral)
         {
             out.throttle = 0.0f;

@@ -344,7 +344,7 @@ namespace NextWandering
             if (hover) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             y += (rowHeight + 2.0f) * u;
         }
-        Text(dl, EFont::Body, {left, y + 16.0f * u}, Col::Secondary, "方向键调整 · 左键下一档 · 右键上一档", 1.0f, false, fontScale);
+        Text(dl, EFont::Body, {left, y + 16.0f * u}, Col::Secondary, GamepadHints ? "十字键上下选择 · 左右调整 · A 下一档" : "方向键调整 · 左键下一档 · 右键上一档", 1.0f, false, fontScale);
         const ImVec2 back(left, y + 58.0f * u);
         const bool backHover = ImGui::IsMouseHoveringRect({back.x - 16.0f * u, back.y}, {right, back.y + 52.0f * u}, false);
         MenuRow(dl, back, u, backLabel, backHover, 1.0f, {}, Col::Secondary, 26.0f);

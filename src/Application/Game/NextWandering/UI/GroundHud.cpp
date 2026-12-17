@@ -175,8 +175,8 @@ namespace NextWandering::Ui
                 const std::string done = "交班完成";
                 Text(dl, EFont::Body, ImVec2(textX, y), Col::Ok, done, a, true);
                 const float kx = textX + Measure(EFont::Body, done).x + Px(14.0f);
-                right = std::max(right, kx + KeyHintWidth("Enter", "交班记录"));
-                KeyHint(dl, ImVec2(kx, y - Px(2.0f)), "Enter", "交班记录", a * 0.85f, Col::TextDim);
+                right = std::max(right, kx + KeyHintWidth("Enter@LB+R3", "交班记录"));
+                KeyHint(dl, ImVec2(kx, y - Px(2.0f)), "Enter@LB+R3", "交班记录", a * 0.85f, Col::TextDim);
                 y += Px(30.0f);
             }
             // Only the steps still open, a few at most.
@@ -490,11 +490,11 @@ namespace NextWandering::Ui
             }
 
             // Transfer case gate.
-            static constexpr const char* kGears[5] = {"R", "N", "L", "A", "H"};
+            static constexpr const char* kGears[6] = {"P", "R", "N", "L", "A", "H"};
             const float gx0 = min.x + Px(206.0f);
-            const float gs = Px(28.0f);
+            const float gs = Px(22.5f);
             const float gy = min.y + pad;
-            for (int i = 0; i < 5; ++i)
+            for (int i = 0; i < 6; ++i)
             {
                 const bool on = s.GearCode == kGears[i];
                 const ImVec2 g0(gx0 + static_cast<float>(i) * (gs + Px(4.0f)), gy);
@@ -510,7 +510,7 @@ namespace NextWandering::Ui
                 bool On;
                 ImU32 Colour;
             };
-            const FLamp lamps[3] = {{"AWD", s.Awd, Col::Nav}, {"DIFF", s.DiffLock, Col::Amber}, {"P", s.Handbrake, Col::Danger}};
+            const FLamp lamps[3] = {{"AWD", s.Awd, Col::Nav}, {"DIFF", s.DiffLock, Col::Amber}, {"HB", s.Handbrake, Col::Danger}};
             float lx = gx0;
             const float ly = gy + gs + Px(12.0f);
             for (const FLamp& l : lamps)
@@ -563,7 +563,7 @@ namespace NextWandering::Ui
             const float lineBold = Measure(EFont::Bold, "国").y;
             if (!attached)
             {
-                const float w = KeyHintWidth("F", "挂绞盘") + Px(16.0f) + KeyHintWidth("Tab", "选锚点");
+                const float w = KeyHintWidth("F", "挂绞盘") + (GamepadHints ? 0.f : Px(16.f) + KeyHintWidth("Tab", "选锚点"));
                 float x = clusterRight - pad - w;
                 const float y = clusterMin.y - Px(10.0f) - Px(28.0f);
                 x += KeyHint(dl, ImVec2(x, y), "F", "挂绞盘", a) + Px(16.0f);
@@ -587,7 +587,7 @@ namespace NextWandering::Ui
             float x = min.x + pad;
             x += KeyHint(dl, ImVec2(x, y), "F", "按住绞收", a) + Px(16.0f);
             x += KeyHint(dl, ImVec2(x, y), "G", "脱钩", a) + Px(16.0f);
-            KeyHint(dl, ImVec2(x, y), "Tab", "换锚点", a, Col::TextDim);
+            KeyHint(dl, ImVec2(x, y), "Tab@LB+RB", GamepadHints ? "换挂点" : "换锚点", a, Col::TextDim);
         }
 
         // ---- Centre bottom: interaction prompt ---------------------------------------------
@@ -598,7 +598,7 @@ namespace NextWandering::Ui
             const bool ready = haul.PromptReady;
             const ImU32 accent = ready ? Col::Nav : Col::Amber;
             const std::string header = fmt::format("{}  /  {} {}/{}{}", haul.SiteName, haul.BedName, haul.BayUsed,
-                                                  haul.BayCapacity, haul.Workshop ? fmt::format("    {:02} 号车位{}", haul.GarageLane, haul.ParkedInBay && !haul.BayUsed ? " · K 改装" : "") : "");
+                                                  haul.BayCapacity, haul.Workshop ? fmt::format("    {:02} 号车位{}", haul.GarageLane, haul.ParkedInBay && !haul.BayUsed ? (GamepadHints ? " · LB+右 改装" : " · K 改装") : "") : "");
             const std::string action = ready ? haul.Prompt : "先停稳 · " + haul.Prompt;
             const float actionW = ready ? KeyHintWidth("T", action) : Measure(EFont::Body, action).x;
             const ImVec2 label = Measure(EFont::Bold, header);
@@ -831,11 +831,13 @@ namespace NextWandering::Ui
         const float aHelp = anim.Fade("ground.help", !driving || std::abs(s.SpeedKmh) < 2.0f, 0.6f, 0.35f);
         if (aHelp > 0.0f)
         {
-            const char* helpKey = "Esc";
+            const char* helpKey = "Esc@START";
             const char* helpText = s.CanPause ? "暂停" : "操作说明";
             const bool cabHint = driving && !northSample;
             const float hw = KeyHintWidth(helpKey, helpText) + (cabHint ? Px(18.0f) + KeyHintWidth("E", "下车") : 0.0f);
             const ImVec2 h0(vp->Pos.x + (vp->Size.x - hw) * 0.5f, vp->Pos.y + vp->Size.y - Px(kMargin) - Px(24.0f));
+            KeyHint(dl, {h0.x, h0.y - Px(36)}, "M", "全图", aHelp, Col::TextDim);
+            if (driving) KeyHint(dl, {h0.x + KeyHintWidth("M", "全图") + Px(16), h0.y - Px(36)}, "P", s.GearCode == "P" ? "解除驻车" : "驻车", aHelp);
             KeyHint(dl, h0, helpKey, helpText, 0.8f * aHelp, Col::TextDim);
             if (cabHint)
             {
@@ -845,65 +847,168 @@ namespace NextWandering::Ui
         }
     }
 
-    void DrawControlsOverlay(ImDrawList* dl, const ImGuiViewport* vp, const FHudSnapshot& s, float alpha)
+    void DrawControlsOverlay(ImDrawList* dl, const ImGuiViewport* vp, float alpha)
     {
-        if (alpha <= 0.0f)
+        if (alpha <= 0.f) return;
+        const float u = std::min(vp->Size.x / 1920.f, vp->Size.y / 1080.f);
+        float offsetX = 0.f;
+        auto p = [&](float x, float y)
         {
-            return;
-        }
-        using FRow = std::pair<const char*, const char*>;
-        std::vector<std::pair<const char*, std::vector<FRow>>> groups;
-        if (s.ModeName == "drive")
+            return ImVec2(vp->Pos.x + vp->Size.x * .5f + (x + offsetX - 960) * u, vp->Pos.y + vp->Size.y * .5f + (y - 540) * u);
+        };
+        auto label = [&](float x, float y, std::string_view str, ImU32 col, float size = 23.f, bool center = false)
         {
-            groups = {
-                {"驾驶", {{"W / S", "油门 / 刹车"}, {"A / D", "转向"}, {"Space", "手刹"}, {"C", "切换视角"}, {"移动鼠标", "环视"}, {"滚轮", "相机距离"}, {"R", "原地扶正"}}},
-                {"分动箱", {{"1 / 2 / 3", "低速 L / 自动 A / 高速 H"}, {"4 / 5", "倒挡 R / 空挡 N"}, {"Up / Down", "升挡 / 降挡"}, {"Q", "全轮驱动 AWD"}, {"X", "差速锁（L / R 挡）"}}},
-                {"绞盘", {{"Tab", "按住选点"}, {"F", "挂钩，按住绞收"}, {"V", "换挂点"}, {"G", "脱钩"}, {"P", "车队救援"}, {"R", "轻度扶正"}}},
-                {"运输", {{"T", "装货 / 卸货 / 退回"}, {"J", "切换追踪的合同"}, {"M", "轨道全图"}, {"B", "呼叫救援回车库"}, {"E", "下车"}, {"F8", "返回长镜头"}}},
+            const float scale = size * u / Size(EFont::Bold);
+            auto pos = p(x, y);
+            if (center) pos.x -= Measure(EFont::Bold, str, scale).x * .5f;
+            Text(dl, EFont::Bold, pos, col, str, alpha, false, scale);
+        };
+        auto rect = [&](float x, float y, float w, float h, ImU32 col, float r = 6.f)
+        {
+            dl->AddRectFilled(p(x, y), p(x + w, y + h), Alpha(col, alpha), r * u);
+        };
+        dl->AddRectFilled(vp->Pos, {vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y}, Alpha(Col::Ink, alpha * .97f));
+        label(84, 48, "操作说明", Col::Snow, 43);
+        label(320, 63, GamepadHints ? "手柄" : "键盘与鼠标", Col::Secondary);
+        KeyHint(dl, p(1660, 64), "Esc", "返回", alpha);
+        rect(84, 119, 1752, 2, Col::Hairline);
+        if (!GamepadHints)
+        {
+            // Staggered keyboard. Each highlighted key carries its action directly below the legend.
+            rect(84, 157, 953, 362, Col::PlateRaised, 18);
+            auto key = [&](int row, int col, std::string_view name, std::string_view action, int width = 60)
+            {
+                const float x = 101.f + col, y = 173.f + row * 67;
+                const auto tint = name == "P" ? Col::Amber : Col::Nav;
+                rect(x, y, width, 60, action.empty() ? Col::Plate : Alpha(tint, .17f));
+                label(x + width * .5f, y + 5, name, action.empty() ? Col::TextDim : Col::Snow, 21, true);
+                label(x + width * .5f, y + 31, action, tint, 18, true);
             };
+            key(0, 0, "Esc", "暂停", 84);
+            key(0, 90, "1", "低速"); key(0, 156, "2", "自动"); key(0, 222, "3", "高速");
+            key(0, 288, "4", "倒挡"); key(0, 354, "5", "空挡"); key(0, 750, "F6", "保存", 100);
+            key(1, 0, "Tab", "选锚点", 94);
+            key(1, 100, "Q", "全驱"); key(1, 166, "W", "油门"); key(1, 232, "E", "乘降");
+            key(1, 298, "R", "扶正"); key(1, 364, "T", "装卸"); key(1, 430, "Y", "挂接");
+            key(1, 496, "U", "退货"); key(1, 562, "I", "对位"); key(1, 628, "O", "支援");
+            key(1, 694, "P", "驻车");
+            key(2, 0, "Caps", "", 114); key(2, 120, "A", "左转"); key(2, 186, "S", "制动");
+            key(2, 252, "D", "右转"); key(2, 318, "F", "绞收"); key(2, 384, "G", "脱钩");
+            key(2, 450, "H", "界面"); key(2, 516, "J", "合同"); key(2, 582, "K", "车库");
+            key(2, 648, "L", "详情"); key(2, 714, "Enter", "确认", 136);
+            key(3, 0, "Shift", "冲刺", 144); key(3, 150, "Z", "救援"); key(3, 216, "X", "差速");
+            key(3, 282, "C", "视角"); key(3, 348, "V", "挂点"); key(3, 414, "B", "回库");
+            key(3, 480, "N", "进度"); key(3, 546, "M", "全图"); key(3, 784, "Up", "升挡");
+            key(4, 0, "Ctrl", "慢走", 100); key(4, 106, "Alt", "", 78);
+            key(4, 190, "Space", "按住手刹  /  步行跳跃", 416);
+            key(4, 718, "<", "上页"); key(4, 784, "Dn", "降挡"); key(4, 850, ">", "下页");
         }
         else
         {
-            groups = {
-                {"步行", {{"W A S D", "移动（默认慢跑）"}, {"Ctrl", "慢走"}, {"Shift", "冲刺"}, {"Space", "跳跃"}, {"右键拖动", "环视"}, {"滚轮", "相机距离"}}},
-                {"运输", {{"E", "登上附近的运载车"}, {"J", "切换追踪的合同"}, {"M", "轨道全图"}, {"F8", "返回长镜头"}}},
-            };
-        }
-        dl->AddRectFilled(vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y), Alpha(IM_COL32(4, 6, 10, 150), alpha));
-        const float colW = Px(360.0f);
-        const float lineH = Px(32.0f);
-        const int cols = static_cast<int>(std::min<size_t>(2, groups.size()));
-        std::vector<float> colHeights(static_cast<size_t>(cols), 0.0f);
-        std::vector<int> colOf(groups.size(), 0);
-        for (size_t g = 0; g < groups.size(); ++g)
-        {
-            const int c = colHeights[0] <= colHeights[static_cast<size_t>(cols - 1)] ? 0 : cols - 1;
-            colOf[g] = c;
-            colHeights[static_cast<size_t>(c)] += Px(40.0f) + lineH * static_cast<float>(groups[g].second.size()) + Px(18.0f);
-        }
-        const float totalH = *std::max_element(colHeights.begin(), colHeights.end()) + Px(70.0f);
-        const float totalW = colW * static_cast<float>(cols) + Px(40.0f) * static_cast<float>(cols - 1) + Px(64.0f);
-        const ImVec2 min(vp->Pos.x + (vp->Size.x - totalW) * 0.5f, vp->Pos.y + (vp->Size.y - totalH) * 0.5f);
-        const ImVec2 max(min.x + totalW, min.y + totalH);
-        Plate(dl, min, max, alpha, FPlateStyle{.Fill = IM_COL32(13, 17, 22, 236), .Outline = Alpha(Col::Amber, 0.4f), .Chamfer = 16.0f});
-        SectionTitle(dl, ImVec2(min.x + Px(32.0f), min.y + Px(22.0f)), "操作说明", "CONTROLS", alpha);
-        std::vector<float> colY(static_cast<size_t>(cols), min.y + Px(70.0f));
-        for (size_t g = 0; g < groups.size(); ++g)
-        {
-            const int c = colOf[g];
-            const float x = min.x + Px(32.0f) + static_cast<float>(c) * (colW + Px(40.0f));
-            float& y = colY[static_cast<size_t>(c)];
-            Text(dl, EFont::Bold, ImVec2(x, y), Col::Amber, groups[g].first, alpha);
-            y += Px(34.0f);
-            for (const auto& [key, action] : groups[g].second)
+            offsetX = -900.f;
+            // Controller shell, grips, shoulder keys, sticks and face cluster.
+            const auto shell = IM_COL32(47, 61, 75, 255);
+            rect(1225, 219, 482, 210, shell, 98);
+            for (int side : {-1, 1})
             {
-                Keycap(dl, ImVec2(x, y), key, alpha);
-                Text(dl, EFont::Body, ImVec2(x + Px(118.0f), y + (Px(24.0f) - Measure(EFont::Body, "国").y) * 0.5f), Col::Text, action, alpha);
-                y += lineH;
+                const float x = 1466.f + side * 159;
+                dl->AddLine(p(x, 309), p(x + side * 55, 460), Alpha(shell, alpha), 110 * u);
+                dl->AddCircleFilled(p(x + side * 55, 460), 55 * u, Alpha(shell, alpha));
+                rect(x - 51, 196, 102, 38, Col::Secondary, 17);
+                label(x, 202, side < 0 ? "LB" : "RB", Col::Ink, 21, true);
+                label(x, 154, side < 0 ? "LT   制动" : "RT   油门", Col::Nav, 23, true);
+                label(x + side * 132, 204, side < 0 ? "组合键" : "绞盘", Col::Secondary, 21, true);
             }
-            y += Px(18.0f);
+            auto button = [&](float x, float y, float radius, std::string_view name, ImU32 tint)
+            {
+                dl->AddCircleFilled(p(x, y), radius * u, Alpha(Col::Ink, alpha));
+                dl->AddCircle(p(x, y), radius * u, Alpha(tint, alpha), 32, 2 * u);
+                label(x, y - 12, name, tint, 21, true);
+            };
+            button(1305, 300, 36, "LS", Col::Nav);
+            button(1532, 385, 36, "RS", Col::Nav);
+            rect(1377, 341, 28, 86, Col::Ink);
+            rect(1348, 370, 86, 28, Col::Ink);
+            label(1391, 350, "+", Col::Nav, 18, true);
+            label(1391, 397, "-", Col::Nav, 18, true);
+            label(1419, 272, "VIEW", Col::Snow, 17, true);
+            label(1513, 272, "START", Col::Snow, 17, true);
+            label(1419, 297, "全图", Col::Nav, 18, true);
+            label(1513, 297, "暂停", Col::Nav, 18, true);
+            button(1627, 263, 19, "Y", Col::Amber);
+            button(1669, 305, 19, "B", IM_COL32(255,132,113,255));
+            button(1585, 305, 19, "X", Col::Nav);
+            button(1627, 347, 19, "A", Col::Ok);
+            label(1100, 287, "转向 / 移动", Col::Nav);
+            label(1724, 245, "Y  乘降", Col::Amber);
+            label(1724, 282, "B  驻车", IM_COL32(255,132,113,255));
+            label(1724, 319, "X  视角", Col::Nav);
+            label(1724, 356, "A  装卸", Col::Ok);
+            label(1382, 454, "换挡", Col::Secondary, 22, true);
+            label(1532, 454, "环视", Col::Secondary, 22, true);
+            offsetX = 0.f;
         }
-        const float hw = KeyHintWidth("Esc", "关闭");
-        KeyHint(dl, ImVec2(max.x - Px(28.0f) - hw, min.y + Px(22.0f)), "Esc", "关闭", alpha, Col::TextDim);
+
+        label(1120, 169, "常用操作", Col::Amber, 28);
+        float top = 228;
+        auto shortcut = [&](const char* keyboard, const char* pad, const char* action)
+        {
+            label(1120, top, GamepadHints ? pad : keyboard, Col::Nav, 24);
+            label(1360, top, action, Col::Text, 24);
+            top += 53;
+        };
+        shortcut("W / S", "RT / LT", "油门 / 制动");
+        shortcut("A / D", "左摇杆", "转向");
+        shortcut("E", "Y", "上下车");
+        shortcut("C", "X", "切换驾驶视角");
+        shortcut("Esc", "START", "暂停与设置");
+        shortcut("M", "VIEW", "打开全图");
+
+        struct FShortcut
+        {
+            const char* Keyboard;
+            const char* Pad;
+            const char* Action;
+        };
+        auto group = [&](float x, const char* title, std::initializer_list<FShortcut> rows)
+        {
+            rect(x, 563, 550, 2, Col::Hairline);
+            label(x, 584, title, Col::Amber, 27);
+            float y = 646;
+            for (const auto& [keyboard, pad, action] : rows)
+            {
+                label(x, y, GamepadHints ? pad : keyboard, Col::Nav, 22);
+                label(x + 190, y, action, Col::Text, 22);
+                y += 44;
+            }
+        };
+        group(84, "01   驾驶与步行", {
+            {"P", "B", "按一次驻车，再按恢复原挡"},
+            {"方向键上下", "十字键上下", "升降挡   R · N · L · A · H"},
+            {"Q / X", "十字键左 / 右", "全驱 / 差速锁（低速或倒挡）"},
+            {"鼠标", "右摇杆", GamepadHints ? "环视" : "环视，步行时按住鼠标右键"},
+            {"滚轮", "LB + 右摇杆", "拉近或拉远镜头"},
+            {"WASD / 空格", "左摇杆 / X", "步行移动 / 跳跃"},
+            {"Shift / Ctrl", "RT / LT", "步行冲刺 / 慢走"},
+            {"J / L", "L3 / R3", "切换合同 / 展开或收起详情"}});
+        group(686, "02   运输与救援", {
+            {"T", "A", "在站点停稳装卸，步行取送"},
+            {"F", "RB", "快挂绞盘，按住持续收缆"},
+            {"G / V", "LB + B / RB", "脱钩 / 切换挂点"},
+            {"I / Y", "LB + X / Y", "挂车对位 / 挂接或摘挂"},
+            {"U", "LB + A", "在原站退货"},
+            {"R / Z", "LB + 上 / 下", "原地扶正 / 车队救援"},
+            {"O / K", "LB + 左 / 右", "车队补给 / 车库改装"},
+            {"H / Enter", "LB + L3 / R3", "显示界面 / 查看交班记录"}});
+        group(1288, "03   全图与菜单", {
+            {"M", "VIEW", "打开全图，再按返回"},
+            {"方向键左右", "LB / RB", "切换合同、车队、设施"},
+            {"方向键上下", "十字键上下", "选择条目，自动定位车辆与设施"},
+            {"Enter", "A", "确认追踪、设为目标或换车"},
+            {"N", "Y", "查看工区进度，再确认交班"},
+            {"WASD / 右键", "LS / RS", "平移 / 旋转地图"},
+            {"滚轮", "LT / RT", "缩小 / 放大地图"},
+            {"F / Backspace", "L3 / R3", "重新定位 / 关闭详情卡"},
+            {"Esc", "B", "返回或取消"}});
     }
 }

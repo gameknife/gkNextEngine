@@ -68,7 +68,10 @@ namespace NextWandering::Ui
                   std::string_view note = {}, ImU32 noteColour = Col::Secondary, float size = 30.0f);
     float MenuRowHeight(float unit, bool note, float size = 30.0f);
 
-    // Keycap: a small raised square with the key's label; returns its width.
+    // Set once per UI frame, so measurement and drawing use the same device.
+    inline bool GamepadHints = false;
+    void AdaptGameplayHints(std::string& line);
+    // Use "Esc@START" to override a default pairing, or "@START" for just the pad badge.
     float Keycap(ImDrawList* dl, ImVec2 pos, std::string_view key, float alpha, bool active = false);
     float KeycapWidth(std::string_view key);
     // "[key] action" pair; returns the total width.

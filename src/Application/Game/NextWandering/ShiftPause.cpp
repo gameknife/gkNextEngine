@@ -1,6 +1,7 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/NextWanderingGameInstance.hpp"
 #include "Application/Game/NextWandering/UI/Kit/UiDraw.hpp"
+#include "Application/Game/NextWandering/UI/GroundHud.hpp"
 #include "Engine/Runtime/Engine.hpp"
 #include "Engine/Runtime/Subsystems/NextPhysics.hpp"
 
@@ -246,7 +247,7 @@ void NextWanderingGameInstance::DrawBreak()
     {
         if (NextWandering::northSample) return "单趟试驾 · 退出后重置";
         if (!workLive_) return "本次不保存 · 退出后放弃本次更改";
-        if (store_.Status == NextWandering::FShiftStore::EStatus::Failed) return "保存失败 · 按 F6 重试";
+        if (store_.Status == NextWandering::FShiftStore::EStatus::Failed) return GamepadHints ? "保存失败 · 请选择重试保存" : "保存失败 · 按 F6 重试";
         const int truck = HaulTruck();
         if (truck >= 0 && truck < static_cast<int>(stations_.size()) && haul_.Book().Site(stations_[truck]))
             return "续玩停车点 · " + haul_.Book().SiteName(stations_[truck]);
@@ -274,21 +275,11 @@ void NextWanderingGameInstance::DrawBreak()
         footnote = status();
         break;
     case Page::Controls:
-        heading("操作说明");
-        line("W 前进     S 制动     A / D 转向     Space 手刹");
-        line("1 低速挡     2 自动挡     3 高速挡     4 倒车挡");
-        line(haul_.Book().BedSwapEnabled() ? "Q 全驱  X 差速锁  T 装卸  U 退货  K 改装  I 对位  Y 挂接/摘挂"
-                                          : "Q 全驱     X 差速锁     T 停稳装卸或退货");
-        line("R 原地扶正并保留货物     B 救援回库");
-        if (!NextWandering::northSample)
-        {
-            line("按住 Tab 鼠标选点     F 快挂收缆     G 脱钩     V 换点");
-            line("E 上下车     C 切换视角     M 全图     J 切换合同");
-        }
-        else line("M 地面调度台");
-        line("Enter 查看交班记录     H 显示或隐藏界面     F6 立即保存");
-        y += 18.0f * u;
-        break;
+        DrawControlsOverlay(dl, vp, 1.f);
+        breakRows_ = {SDLK_ESCAPE};
+        breakRow_ = 0;
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) BreakKey(SDLK_ESCAPE);
+        return;
     case Page::Settings:
         heading("设置");
         row(SDLK_1, onOff("驾驶音效", driveAudio_));
@@ -317,10 +308,10 @@ void NextWanderingGameInstance::DrawBreak()
             break;
         }
         heading("救援回库？");
-        line(haul_.Book().Towing(ActiveTruck()) ? "整组救援 · 半挂送回仓库。只救车头请先按 Y 摘挂。" : "救援将断开绞盘，把车辆拖回补给站。");
+        line(haul_.Book().Towing(ActiveTruck()) ? (GamepadHints ? "整组救援 · 半挂送回仓库。只救车头请先按 LB+Y 摘挂。" : "整组救援 · 半挂送回仓库。只救车头请先按 Y 摘挂。") : "救援将断开绞盘，把车辆拖回补给站。");
         if (haul_.Book().BayUsedSlots(ActiveTruck()) > 0)
             line("车上实物退回原仓库，散装货清空。已交付的货物保留。");
-        line("只需扶正车辆时，返回驾驶按 R，货物不会丢失。");
+        line(GamepadHints ? "只需扶正车辆时，返回驾驶按 LB+上，货物不会丢失。" : "只需扶正车辆时，返回驾驶按 R，货物不会丢失。");
         y += 12.0f * u;
         row(SDLK_RETURN, "确认救援");
         if (haul_.Book().Semi() >= 0)

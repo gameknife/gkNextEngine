@@ -317,10 +317,10 @@ namespace NextWandering::Ui
         if (film.SkipHint > 0.0f)
         {
             const float h = std::clamp(film.SkipHint, 0.0f, 1.0f);
-            const float hw = KeyHintWidth("Space", "跳过");
+            const float hw = KeyHintWidth("Enter", "跳过");
             const float x = v1.x - hw - std::max(Px(40.0f), vp->Size.x * 0.03f);
             const float y = pictureBottom + (bar - Px(24.0f)) * 0.5f;
-            KeyHint(dl, ImVec2(x, y), "Space", "跳过", h, Col::Text);
+            KeyHint(dl, ImVec2(x, y), "Enter", "跳过", h, Col::Text);
             const float line = y + Px(34.0f);
             dl->AddLine({x, line}, {x + hw, line}, Alpha(Col::Hairline, h), Px(2));
             dl->AddLine({x, line}, {x + hw * std::clamp(film.Progress, 0.0f, 1.0f), line}, Alpha(Col::Amber, h), Px(2));

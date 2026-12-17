@@ -259,14 +259,87 @@ namespace NextWandering::Ui
         return std::max(0.0f, x - pos.x - Px(kCaptionTracking));
     }
 
-    float KeycapWidth(std::string_view key)
+    // Explicit mappings override the common gameplay shortcuts.
+    static std::string_view PadBadge(std::string_view key)
+    {
+        if (!GamepadHints) return {};
+        if (const auto split = key.find('@'); split != key.npos) return key.substr(split + 1);
+        if (key == "Enter" || key == "T") return "A";
+        if (key == "Esc" || key == "P") return "B";
+        if (key == "E") return "Y";
+        if (key == "C") return "X";
+        if (key == "J") return "L3";
+        if (key == "L") return "R3";
+        if (key == "F") return "RB";
+        if (key == "G") return "LB+B";
+        if (key == "M") return "VIEW";
+        if (key == "Y") return "LB+Y";
+        if (key == "I") return "LB+X";
+        if (key == "U") return "LB+A";
+        return {};
+    }
+
+    // Existing mission text also embeds shortcuts. Match action phrases, leaving gear
+    // letters, vehicle identifiers and quantities (e.g. 600 L) untouched.
+    void AdaptGameplayHints(std::string& line)
+    {
+        if (!GamepadHints || line.empty()) return;
+        static constexpr std::pair<std::string_view, std::string_view> hints[] = {
+            {"按 Esc", "按 START"}, {"按 P 解除", "按 B 解除"}, {"按 Enter 查看交班", "按 LB+R3 查看交班"},
+            {"按 Enter 接管", "按 A 接管"}, {"按 M", "按 VIEW"}, {"M 换车", "VIEW 换车"},
+            {"M 全图", "VIEW 全图"}, {"M 调度台", "VIEW 调度台"}, {"W 前进", "RT 前进"},
+            {"A / D 转向", "LS 转向"}, {"S 制动", "LT 制动"}, {"J 切换", "L3 切换"},
+            {"J 或 M", "L3 或 VIEW"}, {"E 下车", "Y 下车"}, {"按 T", "按 A"}, {"T 装件", "A 装件"},
+            {"按 U", "按 LB+A"}, {"K 改装", "LB+右 改装"}, {"按 K", "按 LB+右"},
+            {"按 O", "按 LB+左"}, {"O 支援", "LB+左 支援"}, {"O 补满", "LB+左 补满"},
+            {"Y 摘挂", "LB+Y 摘挂"}, {"Y 挂接", "LB+Y 挂接"}, {"I 视角", "LB+X 视角"},
+            {"I 对位", "LB+X 对位"}, {"F 绞收", "RB 绞收"}, {"G 脱钩", "LB+B 脱钩"},
+            {"R 就近", "LB+上 就近"}, {"按 Z", "按 LB+下"}, {"B 回库", "暂停菜单救援回库"},
+            {"按 Q", "按十字键左"}, {"Q 全驱", "十字键左 全驱"}, {"X 锁差速", "十字键右 锁差速"},
+            {"X 差速锁", "十字键右 差速锁"}, {"按 1 切低挡", "用十字键上下切低挡"},
+            {"按 1 换低速挡", "用十字键上下换低速挡"}, {"1 低挡", "低挡"},
+            {"9 选维修斗", "选择维修斗"}, {"9 安装维修斗", "安装维修斗"}
+        };
+        for (const auto& [from, to] : hints)
+            if (const auto pos = line.find(from); pos != line.npos) line.replace(pos, from.size(), to);
+    }
+
+    static float BadgeWidth(std::string_view key)
+    {
+        return std::max(Px(24), Measure(EFont::Bold, key, .79f).x + Px(12));
+    }
+
+    static float KeyboardWidth(std::string_view key)
     {
         return std::max(Px(24.0f), Measure(EFont::Bold, key, 0.82f).x + Px(12.0f));
     }
 
+    float KeycapWidth(std::string_view key)
+    {
+        const auto badge = PadBadge(key);
+        if (!badge.empty()) return BadgeWidth(badge);
+        if (key.starts_with("@") || GamepadHints) return 0.f;
+        return KeyboardWidth(key.substr(0, key.find('@')));
+    }
+
     float Keycap(ImDrawList* dl, ImVec2 pos, std::string_view key, float alpha, bool active)
     {
-        const float w = KeycapWidth(key);
+        const float total = KeycapWidth(key);
+        if (total == 0.f) return 0.f;
+        const auto badge = PadBadge(key);
+        if (!badge.empty())
+        {
+            const float bw = BadgeWidth(badge);
+            const ImVec2 p(pos.x + total - bw, pos.y);
+            const ImU32 color = badge == "A" ? IM_COL32(123,226,159,255) : badge == "B" ? IM_COL32(255,132,113,255)
+                                : badge == "X" ? IM_COL32(114,191,255,255) : badge == "Y" ? Col::Amber : Col::Nav;
+            dl->AddRectFilled(p, {p.x + bw, p.y + Px(24)}, Alpha(color, alpha), Px(12));
+            const auto size = Measure(EFont::Bold, badge, .79f);
+            Text(dl, EFont::Bold, {p.x + (bw - size.x) / 2, p.y + (Px(24) - size.y) / 2}, Col::Ink, badge, alpha, false, .79f);
+            return total;
+        }
+        key = key.substr(0, key.find('@'));
+        const float w = KeyboardWidth(key);
         const float h = Px(24.0f);
         const ImVec2 max(pos.x + w, pos.y + h);
         const float r = Px(3.0f);
@@ -277,11 +350,12 @@ namespace NextWandering::Ui
         dl->AddText(Font(EFont::Bold), Size(EFont::Bold) * 0.82f,
                     ImVec2(pos.x + (w - ts.x) * 0.5f, pos.y + (h - ts.y) * 0.5f), Alpha(Col::Ink, alpha),
                     key.data(), key.data() + key.size());
-        return w;
+        return total;
     }
 
     float KeyHintWidth(std::string_view key, std::string_view action)
     {
+        if (!KeycapWidth(key)) return 0.f;
         return KeycapWidth(key) + Px(7.0f) + Measure(EFont::Body, action).x;
     }
 
@@ -289,6 +363,7 @@ namespace NextWandering::Ui
                   ImU32 actionColour)
     {
         const float kw = Keycap(dl, pos, key, alpha);
+        if (!kw) return 0.f;
         const ImVec2 ts = Measure(EFont::Body, action);
         const float tw = Text(dl, EFont::Body, ImVec2(pos.x + kw + Px(7.0f), pos.y + (Px(24.0f) - ts.y) * 0.5f),
                               actionColour, action, alpha, true);

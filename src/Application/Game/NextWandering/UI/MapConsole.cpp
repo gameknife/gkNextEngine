@@ -209,6 +209,11 @@ namespace NextWandering::Ui
 
         void ConsoleRowBack(ImDrawList* dl, ImVec2 min, ImVec2 max, bool selected, bool hovered, float a)
         {
+            // Reveal a newly focused row once, leaving subsequent mouse-wheel scrolling alone.
+            auto* storage = ImGui::GetStateStorage();
+            const auto rowId = ImGui::GetItemID();
+            if (selected && !storage->GetBool(rowId) && !ImGui::IsItemVisible()) ImGui::SetScrollHereY(.5f);
+            storage->SetBool(rowId, selected);
             if (selected || hovered)
             {
                 const ImU32 tint = selected ? Col::Amber : Col::Nav;
@@ -780,10 +785,11 @@ namespace NextWandering::Ui
                         dl->AddRectFilled(ImVec2(t0.x + Px(32.0f), t1.y - Px(3.0f)), ImVec2(t1.x - Px(32.0f), t1.y), Alpha(Col::Amber, a));
                     }
                     const float kw = KeycapWidth(tab.Key);
+                    const float offset = kw > 0.f ? kw + Px(10.f) : 0.f;
                     const ImVec2 ls = Measure(EFont::Bold, tab.Label);
-                    const float cx = (t0.x + t1.x) * 0.5f - (kw + Px(10.0f) + ls.x) * 0.5f;
+                    const float cx = (t0.x + t1.x) * 0.5f - (offset + ls.x) * 0.5f;
                     Keycap(dl, ImVec2(cx, midY - Px(12.0f)), tab.Key, a, active);
-                    Text(dl, EFont::Bold, ImVec2(cx + kw + Px(10.0f), midY - ls.y * 0.5f), active || hot ? Col::Text : Col::Secondary,
+                    Text(dl, EFont::Bold, ImVec2(cx + offset, midY - ls.y * 0.5f), active || hot ? Col::Text : Col::Secondary,
                          tab.Label, a);
                     x += tabW;
                 }
@@ -1346,7 +1352,7 @@ namespace NextWandering::Ui
                          Px(6.0f);
                     if (t.Hand && !t.Done)
                     {
-                        y += TextWrapped(dl, EFont::Body, ImVec2(x + Px(24.0f), y), Col::Amber, "手提件 · 车停路口，下车按 T 取货，抱到门口", w - Px(24.0f), a) + Px(4.0f);
+                        y += TextWrapped(dl, EFont::Body, ImVec2(x + Px(24.0f), y), Col::Amber, GamepadHints ? "手提件 · 车停路口，下车按 A 取货，抱到门口" : "手提件 · 车停路口，下车按 T 取货，抱到门口", w - Px(24.0f), a) + Px(4.0f);
                     }
                     if (!t.Done && !t.CargoDesc.empty() &&
                         std::find(described.begin(), described.end(), t.CargoName) == described.end())
@@ -1559,8 +1565,10 @@ namespace NextWandering::Ui
         ConsoleCompass(bg, ImVec2(o.x + W - m - Px(40.0f), o.y + H - m - Px(40.0f)), viewProj, vp, s.Map, a);
 
         static constexpr FKeyHintItem kMapKeys[] = {
-            {"WASD", "平移"}, {"滚轮", "缩放"}, {"左键", "选择"}, {"M", "返回"},
+            {"WASD@LS", "平移"}, {"右键@RS", "旋转"}, {"滚轮@LT/RT", "缩放"}, {"左右@LB/RB", "切页"},
+            {"上下@D-PAD", "选项"}, {"Enter", "确认"}, {"N@Y", "进度"}, {"F@L3", "定位"},
+            {"Backspace@R3", "收起"}, {"Esc", "返回"},
         };
-        KeyStrip(fg, o.x + W * 0.5f, o.y + H - Px(52.0f), kMapKeys, std::clamp((a - 0.3f) / 0.7f, 0.0f, 1.0f), false);
+        KeyStrip(fg, o.x + W * 0.5f, o.y + H - Px(52.0f), kMapKeys, std::clamp((a - 0.3f) / 0.7f, 0.0f, 1.0f), true);
     }
 }

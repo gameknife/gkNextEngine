@@ -368,7 +368,7 @@ namespace NextWandering
                     }
                     vel -= body->velocity;
                 }
-                // P braces the helper. With two live bodies the casualty is the remote truck.
+                // Z braces the helper. With two live bodies the casualty is the remote truck.
                 const auto& casualty = target ? *target : vehicle;
                 const auto casualtyId = target ? other : bid;
                 const auto up = casualty.BodyRotation() * glm::vec3(0,1,0);

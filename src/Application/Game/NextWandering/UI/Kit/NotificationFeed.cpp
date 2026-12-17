@@ -111,7 +111,14 @@ namespace NextWandering::Ui
         DrawFeed(dl, vp, alpha, rightInset);
         if (!milestones_.empty())
         {
-            DrawMilestone(dl, vp, milestones_.front(), alpha);
+            if (GamepadHints)
+            {
+                auto notice = milestones_.front();
+                AdaptGameplayHints(notice.Title);
+                AdaptGameplayHints(notice.Detail);
+                DrawMilestone(dl, vp, notice, alpha);
+            }
+            else DrawMilestone(dl, vp, milestones_.front(), alpha);
         }
     }
 
@@ -120,8 +127,16 @@ namespace NextWandering::Ui
         const float wrap = Px(380.0f);
         const float right = vp->Pos.x + vp->Size.x - Px(28.0f) - rightInset;
         float y = vp->Pos.y + vp->Size.y * 0.30f;
-        for (const FNotice& n : feed_)
+        for (const FNotice& source : feed_)
         {
+            FNotice adapted;
+            if (GamepadHints)
+            {
+                adapted = source;
+                AdaptGameplayHints(adapted.Title);
+                AdaptGameplayHints(adapted.Detail);
+            }
+            const auto& n = GamepadHints ? adapted : source;
             const float a = alpha * Envelope(n, 0.22f);
             const float slide = (1.0f - FUiAnim::EaseOut(std::clamp(n.Age / 0.22f, 0.0f, 1.0f))) * Px(48.0f);
             const ImVec2 titleSize = ImVec2(std::min(wrap, Measure(EFont::Bold, n.Title).x),

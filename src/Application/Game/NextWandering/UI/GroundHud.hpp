@@ -19,5 +19,5 @@ namespace NextWandering::Ui
                        FUiAnim& anim);
 
     // Esc: full key reference for the current mode, over a dimmed screen.
-    void DrawControlsOverlay(ImDrawList* dl, const ImGuiViewport* vp, const FHudSnapshot& s, float alpha);
+    void DrawControlsOverlay(ImDrawList* dl, const ImGuiViewport* vp, float alpha);
 }

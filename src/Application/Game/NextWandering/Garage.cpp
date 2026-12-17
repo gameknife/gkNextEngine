@@ -424,6 +424,7 @@ void NextWanderingGameInstance::DrawGarage()
     const float span = edge - x;
     const float unit = std::min(Px(1), vp->Size.y / 960.0f);
     const auto y = [&](float v) { return top + v * unit; };
+    garageKeys_.clear();
     SDL_Keycode action = 0;
     auto label = [&](EFont font, float tx, float ty, ImU32 col, std::string_view value, float maxWidth)
     {
@@ -434,6 +435,9 @@ void NextWanderingGameInstance::DrawGarage()
                       bool selected = false, bool primary = false)
     {
         const ImVec2 a{bx, by}, b{bx + w, by + h};
+        const bool focusable = !garageFleet_ && code != SDLK_TAB && code != SDLK_ESCAPE && code != SDLK_RETURN;
+        const bool focused = GamepadHints && focusable && garageRow_ == static_cast<int>(garageKeys_.size());
+        if (focusable) garageKeys_.push_back(code);
         const bool hover = ImGui::IsMouseHoveringRect(a, b, false);
         if (hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
             action = code;
@@ -443,8 +447,13 @@ void NextWanderingGameInstance::DrawGarage()
                           .Outline = selected || hover ? Col::Amber : Col::Hairline,
                           .AccentBar = selected ? Col::Amber : 0,
                           .Chamfer = 5});
-        Keycap(dl, {bx + Px(12), by + h * 0.5f - Px(13)}, key, 1, selected);
-        const float tx = bx + KeycapWidth(key) + Px(26);
+        if (focused) dl->AddRect(a, b, Col::Nav, Px(4), 0, Px(3));
+        const float ky = by + h * .5f - Px(13);
+        float tx = bx + Px(12);
+        if (!GamepadHints) tx += Text(dl, EFont::Bold, {tx, ky}, primary ? Col::Ink : Col::Secondary, key, 1) + Px(12);
+        const char* badge = focused ? "@A" : code == SDLK_TAB ? "@Y" : code == SDLK_RETURN ? "@X" :
+                            code == SDLK_ESCAPE ? "@B" : nullptr;
+        if (GamepadHints && badge) tx += Keycap(dl, {tx, ky}, badge, 1) + Px(8);
         label(EFont::Bold, tx, by + h * 0.5f - Size(EFont::Bold) * 0.5f,
               primary        ? Col::Ink
                   : selected ? Col::Amber
@@ -460,7 +469,7 @@ void NextWanderingGameInstance::DrawGarage()
         label(EFont::Heading, x, y(205), Col::Amber, "车库暂无车辆", span);
         label(EFont::Body, x, y(296), Col::Text, "将车辆驶入" + book.SiteName(book.GarageSite()), span);
         label(EFont::Body, x, y(345), Col::Secondary, fmt::format("驶入 {:02} 号车位，停稳并摘挂", GarageLane(HaulTruck()) + 1), span);
-        label(EFont::Body, x, y(410), Col::Secondary, "返回关卡按 M 查看外勤车辆和挂车", span);
+        label(EFont::Body, x, y(410), Col::Secondary, GamepadHints ? "返回关卡按 VIEW 查看外勤车辆和挂车" : "返回关卡按 M 查看外勤车辆和挂车", span);
         button(x, y(854), span, 64 * unit, SDLK_ESCAPE, "Esc", "返回关卡", false, true);
         if (action) GarageKey(action);
         return;
@@ -485,7 +494,12 @@ void NextWanderingGameInstance::DrawGarage()
     Text(dl, EFont::Bold, {mid - badgeWidth / 2 + Px(22), y(59) - Size(EFont::Bold) / 2}, Col::Text, badge, 1);
     if (!garageFleet_ && book.Expedition())
     {
-        const auto advice = DepartureAdvice();
+        auto advice = DepartureAdvice();
+        if (GamepadHints)
+        {
+            for (const char* prefix : {"按 9 ", "按 1 ", "按 2 ", "按 3 ", "按 4 "})
+                if (const auto pos = advice.find(prefix); pos != advice.npos) advice.erase(pos, std::strlen(prefix));
+        }
         const auto kit = fmt::format("灯束 {:.0f} m     碰撞减伤 {:.0f}%     绞盘 {:.0f} m", previewSetup_.BeamRange(),
             (1.f - previewSetup_.ImpactScale()) * 100.f, std::max(28.f, config_.Winch.MaxRangeMeters) + previewSetup_.CableExtension());
         const float cardWidth = std::min(right - left - width - Px(56),
@@ -595,7 +609,7 @@ void NextWanderingGameInstance::DrawGarage()
                                         : "接管车辆",
            false, true);
     button(start, foot, bw * 0.72f, 62 * unit, SDLK_ESCAPE, "Esc", "退出");
-    const auto help = garageFleet_ ? "上下键选择    拖动环绕    滚轮缩放" : "拖动或 A / D 环绕    滚轮缩放    R 复位";
+    const auto help = GamepadHints ? "十字键选择    A 确认    RS 环绕    LT / RT 缩放" : garageFleet_ ? "上下键选择    拖动环绕    滚轮缩放" : "拖动或 A / D 环绕    滚轮缩放    R 复位";
     const float hw = std::min(Measure(EFont::Body, help).x + Px(36), end - start - bw * 1.72f - Px(24));
     const float hx = (start + end - bw * 0.28f - hw) / 2;
     Plate(dl, {hx, foot}, {hx + hw, foot + 62 * unit}, 1);
@@ -632,6 +646,14 @@ void NextWanderingGameInstance::DrawGarage()
         note = contract.Id == "recover_heavy" ? "按 9 选维修斗 · 安装后按 T 装大修组件" :
             book.Expedition() ? fmt::format("{}   /   待运 {:.2f} 吨 · {} 格 · {}", contract.Title, remainingKg / 1000.f, slots, trips) :
             fmt::format("{}    /    剩余 {} 格    ·    {}", contract.Title, slots, trips);
+    }
+    if (GamepadHints)
+    {
+        if (note == "先按 P 收藏当前方案") note = "先选择收藏方案";
+        if (note == "已调用收藏 · 按 Enter 安装") note = "已调用收藏 · 按 X 安装";
+        if (note.starts_with("按 9 ")) note.erase(0, std::strlen("按 9 "));
+        if (const auto pos = note.find(" O "); pos != note.npos) note.replace(pos, 3, " LB+左 ");
+        AdaptGameplayHints(note);
     }
     if (!note.empty())
     {

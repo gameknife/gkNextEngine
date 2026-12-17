@@ -333,6 +333,8 @@ namespace NextWandering
                     menuRow_ = hasSave ? 3 : 2;
                 }
             }
+            const FKeyHintItem controls[] = {{"上下@D-PAD", "选择"}, {"Enter", "确认"}, {"Esc", "返回"}};
+            KeyStrip(draw, vp->Pos.x + vp->Size.x * .5f, vp->Pos.y + vp->Size.y - Px(66), controls, listIn, false);
             if (list.Hovered >= 0) menuRow_ = list.Hovered;
         }
         // The engine, quietly, in the corner.
@@ -402,10 +404,10 @@ namespace NextWandering
              done ? "风标站已恢复供热 · 气象数据回传中" :
              fmt::format("{}    /    纵向距离 {:.0f} m", loaded ? "满载 · 向东运送蓄热矿料" : "空车 · 返回堆场装货", distance), 1);
         Text(dl, EFont::Body, point(0, 249), Col::TextDim,
-             done ? "按 Enter 打开交班记录" : "沿橙色标杆行驶，在灯圈里停稳，按 T 装卸。", 1);
+             GamepadHints ? (done ? "按 A 打开交班记录" : "沿橙色标杆行驶，在灯圈里停稳，按 A 装卸。") : done ? "按 Enter 打开交班记录" : "沿橙色标杆行驶，在灯圈里停稳，按 T 装卸。", 1);
         dl->AddLine(point(0, 295), point(1, 295), Col::Hairline);
-        Text(dl, EFont::Body, point(0, 317), Col::Text, "W 前进    S 制动    A / D 转向    4 倒车挡    2 自动挡    B 回堆场", 1);
-        Text(dl, EFont::Body, point(0, 362), Col::Nav, "M / Esc 返回驾驶", 1);
+        Text(dl, EFont::Body, point(0, 317), Col::Text, GamepadHints ? "RT 前进    LT 制动    LS 转向    十字键上下换挡" : "W 前进    S 制动    A / D 转向    4 倒车挡    2 自动挡    B 回堆场", 1);
+        Text(dl, EFont::Body, point(0, 362), Col::Nav, GamepadHints ? "VIEW / B 返回驾驶" : "M / Esc 返回驾驶", 1);
     }
 
     static void DrawReview(const FHudSnapshot& s, const ImGuiViewport* vp)
@@ -427,8 +429,8 @@ namespace NextWandering
                 s.FlightProgress < 0.75f ? "井沿照明 · 恢复供电" : "东翼变电站 · 供电正常") : northSample ? (s.FlightProgress < 0.5f ? "北风线 · 运输完成" : "风标站 · 气象数据已接通") : s.FlightProgress < 0.32f ? "西线钢桥 · 已通车"
                               : s.FlightProgress < 0.68f ? "西脊山路 · 冰河浅滩" : "西脊观测站 · 值守中";
             Text(dl, EFont::Bold, ImVec2(origin.x + Px(34), bottom - bar * 0.5f - Px(12)), Col::Text, place, 1.0f);
-            const float w = KeyHintWidth("Space", "跳过");
-            KeyHint(dl, ImVec2(right - Px(34) - w, bottom - bar * 0.5f - Px(12)), "Space", "跳过", 1.0f, Col::TextDim);
+            const float w = KeyHintWidth("Enter", "跳过");
+            KeyHint(dl, ImVec2(right - Px(34) - w, bottom - bar * 0.5f - Px(12)), "Enter", "跳过", 1.0f, Col::TextDim);
             dl->AddLine(ImVec2(origin.x, bottom - bar), ImVec2(origin.x + vp->Size.x * s.FlightProgress, bottom - bar),
                         Col::Amber, Px(3));
             return;
@@ -451,7 +453,7 @@ namespace NextWandering
         Text(dl, EFont::Body, ImVec2(left, y + Px(98)), Col::TextDim, progress, 1.0f);
         SegmentMeter(dl, ImVec2(left, y + Px(133)), ImVec2(end, y + Px(141)), 1.0f, h.RequiredCount, Col::Ok, 1.0f);
         Text(dl, EFont::Bold, ImVec2(left, y + Px(163)), Col::Text, northSample ? "蓄热炉已点燃，风标站恢复值守" : south ? "双环就位 · 井沿复电 · 排土场开放补给" : "中继台供油 · 钢桥通车 · 西脊恢复值守", 1.0f);
-        const auto next = northSample ? "已交付 1 车蓄热矿料 · 补给点已开放" : remaining > 0 ? fmt::format("还有 {} 份委托，按 M 打开合同板继续运输", remaining)
+        const auto next = northSample ? "已交付 1 车蓄热矿料 · 补给点已开放" : remaining > 0 ? fmt::format("还有 {} 份委托，按 {} 打开合同板继续运输", remaining, GamepadHints ? "VIEW" : "M")
                                         : std::string(south ? "南区合同全部完成" : "北区合同全部完成");
         Text(dl, EFont::Body, ImVec2(left, y + Px(208)), Col::Nav, next, 1.0f);
         Text(dl, EFont::Body, ImVec2(left, y + Px(242)), Col::TextDim, northSample ? "独立试驾 · 关闭后重置" : s.SaveLabel, 1.0f);
@@ -589,7 +591,6 @@ namespace NextWandering
             Ui::HazardBanner(fg, e0, ImVec2(e0.x + es.x + Ui::Px(48.0f), e0.y + es.y + Ui::Px(22.0f)), errText, Ui::Col::Danger, 1.0f);
         }
         const float controls = anim_.Fade("controls", snapshot.ShowControls && haul.Roaming && !mapUp, 0.15f, 0.15f);
-        Ui::DrawControlsOverlay(fg, vp, snapshot, controls);
         notices_.Draw(fg, vp, 1.0f, mapUp ? console_.RightInset() : 0.0f);
         // Radio waits while the map is up, so no line is lost behind the console.
         if (!mapUp && snapshot.ShowHud)
@@ -617,6 +618,7 @@ namespace NextWandering
             Icon(fg, ImVec2(origin.x - Px(14), origin.y + size.y * 0.5f), ICON_FA_FLOPPY_DISK, Col::Secondary, saved, 0.62f);
             Text(fg, EFont::Body, origin, Col::Secondary, label, saved, true, 0.9f);
         }
+        Ui::DrawControlsOverlay(fg, vp, controls);
         curtain();
         return actions;
     }

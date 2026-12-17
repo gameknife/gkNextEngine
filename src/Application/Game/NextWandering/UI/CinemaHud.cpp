@@ -98,9 +98,9 @@ namespace NextWandering::Ui
             return;
         }
         static constexpr FKeyHintItem kKeys[] = {
-            {"Space", "暂停 / 继续"},
-            {ICON_FA_ARROW_LEFT " / " ICON_FA_ARROW_RIGHT, "后退 / 前进 1 秒"},
-            {"F8", "步行勘路"},
+            {"Space@A", "暂停 / 继续"},
+            {ICON_FA_ARROW_LEFT " / " ICON_FA_ARROW_RIGHT "@D-PAD", "后退 / 前进 1 秒"},
+            {"F8@Y", "步行勘路"},
             {"PgUp / PgDn", "切换长镜头"},
         };
         const float lineH = Measure(EFont::Bold, "0").y;

@@ -52,6 +52,30 @@ TEST_CASE("Light component owns procedural light properties", "[Unit][Assets][Li
     CHECK(transformed.p0.w == Catch::Approx(0.5f));
 }
 
+TEST_CASE("Area light transform puts the record on its half-precision mesh",
+          "[Unit][Assets][LightObject]")
+{
+    // The Cornell box ceiling panel: y = 0.999 * 5.55 rounds 1.48 mm lower in a GPUVertex.
+    const float panelHeight = 0.999f * 5.55f;
+    Assets::LightObject light{};
+    light.p0 = glm::vec4(-1.0f, panelHeight, -1.0f, 1.0f);
+    light.p1 = glm::vec4(-1.0f, panelHeight, 1.0f, 1.0f);
+    light.p3 = glm::vec4(1.0f, panelHeight, -1.0f, 1.0f);
+    light.normal_area = glm::vec4(0.0f, -1.0f, 0.0f, 4.0f);
+    light.lightType = Assets::LightTypeArea;
+
+    const glm::vec3 meshCorner = Assets::GPUVertexPosition(glm::vec3(light.p0));
+    REQUIRE(meshCorner.y != panelHeight);
+    const glm::mat4 transform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 2.0f, 0.0f));
+    const Assets::LightObject transformed = Assets::LightObjects::Transform(light, transform);
+
+    CHECK(transformed.p0.y == meshCorner.y + 2.0f);
+    CHECK(transformed.p1.y == meshCorner.y + 2.0f);
+    CHECK(transformed.p3.y == meshCorner.y + 2.0f);
+    CHECK(glm::vec3(transformed.normal_area) == glm::vec3(0.0f, -1.0f, 0.0f));
+    CHECK(transformed.normal_area.w == Catch::Approx(4.0f));
+}
+
 TEST_CASE("Area light transform preserves its declared normal orientation",
           "[Unit][Assets][LightObject]")
 {

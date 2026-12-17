@@ -111,6 +111,15 @@ namespace Assets
         }
     };
 
+    // The position a GPUVertex keeps of `position`: half precision, so up to 2^-11 of each
+    // coordinate off (2 mm at 5 m). Rasterization and the BLAS both see this one, not the original.
+    inline glm::vec3 GPUVertexPosition(const glm::vec3& position)
+    {
+        return glm::vec3(glm::detail::toFloat32(glm::detail::toFloat16(position.x)),
+                         glm::detail::toFloat32(glm::detail::toFloat16(position.y)),
+                         glm::detail::toFloat32(glm::detail::toFloat16(position.z)));
+    }
+
     inline GPUVertex MakeVertex(Vertex& cpuVertex)
     {
         GPUVertex vertex;

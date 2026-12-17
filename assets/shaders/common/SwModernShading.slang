@@ -5,7 +5,7 @@
 // (Core.SwModernStandard, Core.SwModernNoAmbientStandard, Core.SwModern{Background,Emissive}).
 //
 // SoftwareModern and SoftwareModernNoAmbient light a surface identically - CSM sun, every finite
-// light of the light-grid cell with deterministic area quadrature, a Cook-Torrance lobe - and differ
+// light of the light-grid cell with deterministic area quadrature, the path tracer's BSDF - and differ
 // only in where the indirect light comes from (ISwModernIndirect below): the sky IBL, or the
 // ambient-cube probes. Neither draws a random direction, so neither needs a denoiser; the only
 // per-frame variation is the shadow-filter rotation and area-light shadow corner that temporal
@@ -19,57 +19,84 @@
 
 #include "common/GTAOUpsample.slang"
 
-float3 FresnelSchlick(float cosTheta, float3 f0)
+// Roughness floor for the analytic lights. A point light has no extent to widen a near-mirror
+// lobe over, so below this its highlight collapses to an aliasing single-pixel spark; the sun and
+// area lights are widened by their own size on top of it (DiskLightSpecular).
+static const float SW_MODERN_MIN_ROUGHNESS = 0.04f;
+
+// Split-sum environment BRDF, analytic fit (Karis, "Physically Based Shading on Mobile"): the
+// directional albedo of the GGX lobe as f0 * x + f90 * y.
+float2 EnvironmentBRDF(float NoV, float roughness)
 {
-    float f = 1.0f - saturate(cosTheta);
-    float f2 = f * f;
-    return f0 + (1.0f - f0) * (f2 * f2 * f);
+    const float4 c0 = float4(-1.0f, -0.0275f, -0.572f, 0.022f);
+    const float4 c1 = float4(1.0f, 0.0425f, 1.04f, -0.04f);
+    const float4 r = roughness * c0 + c1;
+    const float a004 = min(r.x * r.x, exp2(-9.28f * NoV)) * r.x + r.y;
+    return float2(-1.04f, 1.04f) * a004 + r.zw;
 }
 
-float3 FresnelSchlickRoughness(float cosTheta, float3 f0, float roughness)
+// Directional albedo of the surface's specular lobe: the share of light arriving from every
+// direction that it reflects, and so what it withholds from whatever lies beneath it (the
+// diffuse lobe of a Mixture, the refracted ray of a Dielectric). f90 is the Schlick edge of
+// BSDFFresnelConductorF82; a Lambertian has no specular lobe at all, as in EvaluateSurfaceBSDF.
+float3 SpecularDirectionalAlbedo(FBSDFContext context, float NoV)
 {
-    float f = 1.0f - saturate(cosTheta);
-    float f2 = f * f;
-    return f0 + (max(float3(1.0f - roughness), f0) - f0) * (f2 * f2 * f);
+    if (context.MaterialModel == MaterialLambertian)
+    {
+        return float3(0.0f);
+    }
+    const float3 f0 = BSDFMaterialF0(context);
+    const float alpha = context.PerceptualRoughness * context.PerceptualRoughness;
+    const float3 f90 = lerp(float3(1.0f), f0, alpha);
+    const float2 scaleBias = EnvironmentBRDF(NoV, context.PerceptualRoughness);
+    return saturate(f0 * scaleBias.x + f90 * scaleBias.y);
 }
 
-float DistributionGGX(float NoH, float roughness)
+// Specular reflection of a disk-shaped light of angular radius asin(sinAngularRadius) around
+// `centerDirection`, per unit irradiance from it. Evaluated at the point of the disk closest to
+// the mirror direction (Karis 2013, representative point), with the lobe normalised as if widened
+// to alpha + sinAngularRadius / 2: a lobe much wider than the disk keeps the point-light answer,
+// and a mirror reflects the disk at its own radiance, E / solid angle.
+float3 DiskLightSpecular(FBSDFContext context, float3 R, float3 centerDirection,
+                         float sinAngularRadius)
 {
-    float a = roughness * roughness;
-    float a2 = a * a;
-    float denom = NoH * NoH * (a2 - 1.0f) + 1.0f;
-    return a2 / max(M_PI * denom * denom, 1e-5f);
+    const float3 toCenter = normalize(centerDirection);
+    float3 L = toCenter;
+    if (sinAngularRadius > 0.0f)
+    {
+        const float cosAngularRadius = sqrt(max(1.0f - sinAngularRadius * sinAngularRadius, 0.0f));
+        const float cosToCenter = dot(R, toCenter);
+        const float3 perpendicular = R - cosToCenter * toCenter;
+        const float perpendicularLength = length(perpendicular);
+        if (cosToCenter >= cosAngularRadius)
+        {
+            L = R;
+        }
+        else if (perpendicularLength > 1e-5f)
+        {
+            L = normalize(toCenter * cosAngularRadius +
+                          perpendicular * (sinAngularRadius / perpendicularLength));
+        }
+    }
+    const float NoL = dot(context.Normal, L);
+    if (NoL <= 0.0f)
+    {
+        return float3(0.0f);
+    }
+    const FBSDFEval eval = EvaluateSurfaceBSDF(context, L);
+    const float alpha = max(context.PerceptualRoughness * context.PerceptualRoughness,
+                            BSDF_MIN_ROUGHNESS * BSDF_MIN_ROUGHNESS);
+    const float widenedAlpha = alpha + 0.5f * sinAngularRadius;
+    const float normalization = (alpha / widenedAlpha) * (alpha / widenedAlpha);
+    return eval.Specular * (NoL * normalization);
 }
 
-float GeometrySchlickGGX(float NoV, float roughness)
+// Diffuse lobe weight (albedo-demodulated, cosine excluded) for one light direction, including the
+// subsurface wrap a Mixture takes past its terminator - the same split EvaluateLightDirectSample
+// and AccumulateSunBSDF make.
+float3 DiffuseLobeWeight(FBSDFContext context, FBSDFEval eval, float cosL)
 {
-    float r = roughness + 1.0f;
-    float k = (r * r) * 0.125f;
-    return NoV / max(NoV * (1.0f - k) + k, 1e-5f);
-}
-
-float GeometrySmith(float NoV, float NoL, float roughness)
-{
-    return GeometrySchlickGGX(NoV, roughness) * GeometrySchlickGGX(NoL, roughness);
-}
-
-float3 DielectricF0(float refractionIndex)
-{
-    float f = (refractionIndex - 1.0f) / max(refractionIndex + 1.0f, 1e-5f);
-    return float3(f * f);
-}
-
-// Cook-Torrance specular, shared by the sun and every finite light so both analytic light types
-// reflect off a surface the same way.
-float3 SpecularBRDF(float3 N, float3 V, float3 L, float NoV, float NoL, float roughness, float3 f0)
-{
-    const float3 H = normalize(V + L);
-    const float NoH = max(dot(N, H), 0.0f);
-    const float VoH = max(dot(V, H), 0.0f);
-    const float D = DistributionGGX(NoH, roughness);
-    const float G = GeometrySmith(NoV, NoL, roughness);
-    const float3 F = FresnelSchlick(VoH, f0);
-    return (D * G * F) / max(4.0f * NoV * NoL, 1e-5f);
+    return cosL > 0.0f ? eval.DiffuseDemodulated : BSDFWrapDiffuseWeight(context);
 }
 
 // Perceived brightness a light lands on the receiver before shadowing, used both to skip lights
@@ -102,18 +129,6 @@ float2 AreaLightShadowUV(uint2 pixel, uint frame, bool temporalDither)
     const float seed = dot(float2(pixel), float2(0.06711056f, 0.00583715f));
     const uint spatialOffset = uint(frac(52.9829189f * frac(seed)) * 4.0f);
     return AreaLightQuadratureUV((spatialOffset + frame) & 3u);
-}
-
-float3 MaterialF0(Material material, float3 albedo, float metalness)
-{
-    // A Mixture keeps the historical 0.04 unless its IOR was authored (gk_material ior):
-    // matching IOR 1.45 exactly would shift every existing glossy surface slightly.
-    const bool authoredIor = material.MaterialModel == MaterialMixture &&
-                             abs(material.RefractionIndex - 1.45f) > 1e-3f;
-    float3 dielectricF0 = material.MaterialModel == MaterialDielectric || authoredIor
-        ? DielectricF0(max(material.RefractionIndex, 1.0f))
-        : float3(0.04f);
-    return lerp(dielectricF0, albedo, metalness);
 }
 
 float4 VisibleBackground(float3 direction)
@@ -244,8 +259,8 @@ FSwModernShadingOutput ShadeSwModernEmissive(float4 albedo)
     return result;
 }
 
-// Standard shading method: indirect light + finite lights + sun, with a Cook-Torrance specular
-// lobe. Contains no miss and no emissive branch, which is exactly what the scheduler buys.
+// Standard shading method: indirect light + finite lights + sun through the path tracer's BSDF.
+// Contains no miss and no emissive branch, which is exactly what the scheduler buys.
 FSwModernShadingOutput ShadeSwModernStandard<TIndirect : ISwModernIndirect>(
     FSwModernShadingInput surface, int2 pixel, TIndirect indirect)
 {
@@ -255,42 +270,52 @@ FSwModernShadingOutput ShadeSwModernStandard<TIndirect : ISwModernIndirect>(
 
     FSwModernShadingOutput result;
     result.Diffuse = float4(0, 0, 0, 1);
-    result.Ambient = float4(0, 0, 0, 0);
+    result.Ambient = float4(0, 0, 0, 1);
 
-    float4 specularColor = float4(0);
-    const float3 N = normalize(surface.Normal);
-    const float3 V = normalize(eye - surface.Position);
-    const float3 R = reflect(-V, N);
-    const float roughness = clamp(surface.Roughness, 0.04f, 1.0f);
-    const float metalness = saturate(surface.Metalness);
-
+    // The surface as the path tracer's BSDF sees it (common/BSDF.slang): Smith height-correlated
+    // shadowing, F82 Fresnel, f0 from the material IOR, the diffuse lobe weighted by 1 - F(VoH),
+    // and no specular lobe on a Lambertian. Sharing it leaves visibility and the source of
+    // indirect light as the only differences between the two renderers.
     const float3 albedo = Camera.DebugDraw_Lighting ? float3(1.0f, 1.0f, 1.0f) : surface.Albedo.rgb;
-    const float3 f0 = MaterialF0(material, albedo, metalness);
+    const float3 V = normalize(eye - surface.Position);
+    const FBSDFContext bsdf = BuildBSDFContextFromSurface(
+        surface.Position, normalize(surface.Normal), -V, material, albedo,
+        clamp(surface.Roughness, SW_MODERN_MIN_ROUGHNESS, 1.0f), saturate(surface.Metalness));
+    const float3 N = bsdf.Normal;
+    const float3 R = reflect(-V, N);
+    const float roughness = bsdf.PerceptualRoughness;
     const float NoV = max(dot(N, V), 0.001f);
-    const float subsurface = MaterialSubsurface(material);
-    const float sheen = MaterialSheen(material);
-    const float3 kS = FresnelSchlickRoughness(NoV, f0, roughness);
-    float3 kD = (1.0f - kS) * (1.0f - metalness);
-    if (material.MaterialModel == MaterialDielectric)
-    {
-        kD = float3(0.0f);
-    }
+    const float subsurface = bsdf.Subsurface;
+    const float sheen = bsdf.Sheen;
+    const bool hasDiffuseLobe = material.MaterialModel == MaterialMixture ||
+                                material.MaterialModel == MaterialLambertian;
 
+    float3 specular = float3(0);
     float3 direct = float3(0);
 
-    // Indirect light. GTAO occludes the indirect diffuse and nothing else: applying it here rather
-    // than to the composed total keeps CSM sun light, specular and emissive out of its reach.
-    const float3 ambient = kD * albedo * indirect.Diffuse(surface.Position, N);
-    result.Ambient = float4(ambient * surface.AmbientOcclusion, 1.0f);
-    specularColor.rgb += indirect.Specular(surface.Position, N, R, roughness) * kS;
+    // Indirect light, split by the specular lobe's directional albedo: what it reflects comes from
+    // the mirror direction, what it lets through reaches the diffuse lobe (or, for a dielectric,
+    // the refracted ray). GTAO occludes the indirect diffuse and nothing else: applying it here
+    // rather than to the composed total keeps CSM sun light, specular and emissive out of its reach.
+    const float3 specularAlbedo = SpecularDirectionalAlbedo(bsdf, NoV);
+    const float3 transmittedWeight = 1.0f - specularAlbedo;
+    if (hasDiffuseLobe)
+    {
+        const float3 ambient = transmittedWeight * (1.0f - bsdf.Metalness) * albedo *
+                               indirect.Diffuse(surface.Position, N);
+        result.Ambient = float4(ambient * surface.AmbientOcclusion, 1.0f);
+    }
+    if (any(specularAlbedo > float3(0.0f)))
+    {
+        specular += indirect.Specular(surface.Position, N, R, roughness) * specularAlbedo;
+    }
     if (material.MaterialModel == MaterialDielectric)
     {
-        // A dielectric has no diffuse lobe (kD is zero); what it lets through takes that place.
-        // Thin-surface approximation: one refraction, no exit interface.
-        const float3 T = refract(-V, N, 1.0f / max(material.RefractionIndex, 1.0f));
+        // Thin-surface approximation: one refraction into the transmitted medium, no exit interface.
+        const float3 T = refract(-V, N, bsdf.EtaOutside / bsdf.EtaInside);
         if (dot(T, T) > 1e-6f)
         {
-            direct += (1.0f - kS) * albedo *
+            direct += transmittedWeight * albedo *
                       indirect.Transmission(surface.Position, normalize(T), roughness);
         }
     }
@@ -422,19 +447,16 @@ FSwModernShadingOutput ShadeSwModernStandard<TIndirect : ISwModernIndirect>(
                     continue;
                 }
 
-                const float3 radiance =
-                    incident * (NoL * lightVisibility / float(lightSampleCount));
-
-                direct += kD * albedo * incident * wrapped *
-                          (lightVisibility * M_1_PI / float(lightSampleCount));
-                specularColor.rgb += incident * BSDFSheen(cosL, NoV, sheen, albedo) *
-                                     (lightVisibility / float(lightSampleCount));
-                direct += kD * albedo * incident *
+                const FBSDFEval eval = EvaluateSurfaceBSDF(bsdf, L);
+                const float sampleWeight = lightVisibility / float(lightSampleCount);
+                direct += albedo * incident * DiffuseLobeWeight(bsdf, eval, cosL) * wrapped *
+                          sampleWeight;
+                specular += incident * BSDFSheen(cosL, NoV, sheen, albedo) * sampleWeight;
+                direct += albedo * incident *
                           (transmission * foliageVisibility * M_1_PI / float(lightSampleCount));
-                if (lightSampleCount == 1u && NoL > 0.0f)
+                if (lightSampleCount == 1u)
                 {
-                    specularColor.rgb +=
-                        SpecularBRDF(N, V, L, NoV, NoL, roughness, f0) * radiance;
+                    specular += incident * eval.Specular * (NoL * lightVisibility);
                 }
             }
 
@@ -453,47 +475,46 @@ FSwModernShadingOutput ShadeSwModernStandard<TIndirect : ISwModernIndirect>(
                                                  specularIncident, specularPosition))
                 {
                     const float specularNoL = max(dot(N, specularL), 0.0f);
-                    const float specularContribution =
-                        LightContribution(specularIncident, specularNoL);
-                    if (specularContribution >= 1e-4f)
+                    if (LightContribution(specularIncident, specularNoL) >= 1e-4f)
                     {
-                        const float3 specularRadiance =
-                            specularIncident * (specularNoL * lightVisibility);
-                        specularColor.rgb += SpecularBRDF(
-                            N, V, specularL, NoV, specularNoL, roughness, f0) *
-                            specularRadiance;
+                        specular += specularIncident * EvaluateSurfaceBSDF(bsdf, specularL).Specular *
+                                    (specularNoL * lightVisibility);
                     }
                 }
             }
         }
     }
 
-    // 太阳：Lambert + CSM 阴影
+    // Sun: CSM shadow; the 0.25-degree disk widens the highlight of a smooth surface.
     if (Camera.HasSun)
     {
-        float3 L = normalize(Camera.SunDirection.xyz);
+        const float3 L = normalize(Camera.SunDirection.xyz);
         const float cosL = dot(L, N);
-        float NoL = max(cosL, 0.0f);
-        float viewDist = -mul(Camera.ModelView, float4(surface.Position, 1.0f)).z;
-        float shadow = Common.SampleSunShadowCSM(
+        const float viewDist = -mul(Camera.ModelView, float4(surface.Position, 1.0f)).z;
+        const float shadow = Common.SampleSunShadowCSM(
             surface.Position + N * surface.TerminatorOffset, N, viewDist);
-        float3 sunRadiance = Camera.SunColor.rgb * (NoL * shadow);
-
-        direct += kD * albedo * Camera.SunColor.rgb * BSDFWrappedDiffuseCosine(cosL, subsurface) *
-                  (shadow * M_1_PI);
-        specularColor.rgb += Camera.SunColor.rgb * BSDFSheen(cosL, NoV, sheen, albedo) * shadow;
-        specularColor.rgb += SpecularBRDF(N, V, L, NoV, NoL, roughness, f0) * sunRadiance;
+        if (shadow > 0.0f && cosL > BSDFWrapLimit(subsurface))
+        {
+            const float3 sunIrradiance = Camera.SunColor.rgb * shadow;
+            const FBSDFEval eval = EvaluateSurfaceBSDF(bsdf, L);
+            direct += albedo * sunIrradiance * DiffuseLobeWeight(bsdf, eval, cosL) *
+                      BSDFWrappedDiffuseCosine(cosL, subsurface);
+            specular += sunIrradiance * BSDFSheen(cosL, NoV, sheen, albedo);
+            const float sinSunRadius = sqrt(max(1.0f - Common.SunCosAngularRadius() *
+                                                       Common.SunCosAngularRadius(), 0.0f));
+            specular += sunIrradiance * DiskLightSpecular(bsdf, R, L, sinSunRadius);
+        }
         const float transmission = Common.FoliageDirectWeight(material, N, L);
         if (transmission > 0.0f)
         {
             const float3 origin = Common.FoliageShadowOrigin(surface.Position, N, L, material.Reserved3);
             const float visibility = Common.SampleSunShadowCSM(origin, -N, viewDist);
-            direct += kD * albedo * Camera.SunColor.rgb * (transmission * visibility * M_1_PI);
+            direct += albedo * Camera.SunColor.rgb * (transmission * visibility * M_1_PI);
         }
     }
 
     // Direct sun, specular and transmission stay out of GTAO's reach (see result.Ambient above).
-    result.Diffuse = float4(direct + specularColor.rgb, 1.0f);
+    result.Diffuse = float4(direct + specular, 1.0f);
     return result;
 }
 

@@ -1,7 +1,7 @@
 ---
 title: "SoftwareModern 物理正确性与效率改进计划"
 category: plan
-status: 实施中（SM-1 已完成）
+status: 实施中（SM-1、SM-2 已完成）
 owner: engine/rendering
 created: 2026-12-17
 last_updated: 2026-12-17
@@ -40,9 +40,8 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
 
 - ~~SM-1 天空 IBL~~ 已完成：预滤波改为 NoL 加权的 filtered importance sampling，mip 与 `roughness * 7` 对齐；
   漫反射天光读 SH 余弦卷积；大气高光按粗糙度在 LUT 与带衰减的 SH 之间过渡；大气 SH 投影改用与着色器一致的基函数。
-- **SM-2 BRDF 对齐**：SoftwareModern 直接光改用 `BSDF.slang`（高度相关 Smith、F82 Fresnel、按 VoH 的 kD、
-  Lambertian 无高光叶、f0 取自 IOR、Dielectric 用 `RefractionIndex2`）；环境高光用 DFG 近似替代
-  `FresnelSchlickRoughness`；太阳按 0.25° 日盘加宽高光。完成标准：Cornell 墙面直接光与 PT 一致（无遮挡区）。
+- ~~SM-2 BRDF 对齐~~ 已完成：直接光逐样本调用 `EvaluateSurfaceBSDF`；环境光按解析 DFG 的方向反照率分给高光与
+  漫反射/透射；Lambertian 无高光；Dielectric 用 `RefractionIndex2`；太阳按日盘做代表点 + 能量归一化。
 - **SM-3 探针烘焙辐射度量**：每个探针一次追踪整个球面，按余弦投影到 6 面（光线减半）；去掉
   `* 2.0f` 与 `0.25` 魔法系数；命中点计算真实直接光（太阳 + 光源网格抽一盏灯，都带遮挡）加上前一帧探针的
   间接光（多次弹射自然收敛）；注册发光体只进 `SkyEmissiveDirect`（新语义：注册发光体的各向同性项），

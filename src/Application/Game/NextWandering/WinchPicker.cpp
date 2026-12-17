@@ -163,7 +163,7 @@ void NextWanderingGameInstance::DrawWinchPicker(const NextWandering::FHudSnapsho
         winch_.SelectHook(vehicle_, hit->Hook);
         hookPicked_ = draggingHook_ = true;
     }
-    if (!attached && hookPicked_ && !rmbDown_)
+    if (!attached && hookPicked_)
     {
         const bool target = hit && hit->TruckIndex != current;
         ImVec2 start;
@@ -218,7 +218,7 @@ void NextWanderingGameInstance::DrawWinchPicker(const NextWandering::FHudSnapsho
     }
     else
     {
-        caption(bottom, hookPicked_ ? "点击目标或拖线连接    ·    右键旋转    ·    滚轮缩放" :
+        caption(bottom, hookPicked_ ? "点击目标或拖线连接    ·    松开 Tab 恢复环视    ·    滚轮缩放" :
             "黄色 本车挂点    ·    蓝色 车辆    ·    白色 锚点    /    点击或拖动黄色挂点", fixed);
     }
 }

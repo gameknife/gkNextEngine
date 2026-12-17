@@ -876,6 +876,8 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("gpuMs", [this]() { return static_cast<double>(qualityPanel_.GpuMs()); });
     reg.Add("cameraView", [this]() -> std::string
             { return vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab ? "cab" : "orbit"; });
+    reg.Add("driveMouseLook", [this]() { return driveMouseLook_; });
+    reg.Add("cameraYawOffset", [this]() { return static_cast<double>(vehicleCamera_.YawOffset()); });
     reg.Add("playerX", [this]()
             { return static_cast<double>(mode_ == EMode::Drive ? vehicle_.BodyPosition().x : suitPlayer_.Position().x); });
     reg.Add("playerZ", [this]()
@@ -1268,6 +1270,7 @@ void NextWanderingGameInstance::OnSceneUnloaded()
     mapConsole_ = {};
     mapHover_.clear();
     mode_ = EMode::Shot;
+    UpdateDriveMouseMode();
 }
 
 void NextWanderingGameInstance::OnDestroy()
@@ -1292,6 +1295,34 @@ void NextWanderingGameInstance::ClearInputState()
     rmbDown_ = false;
     lmbDown_ = false;
     hasLastMouse_ = false;
+}
+
+bool NextWanderingGameInstance::WantsDriveMouseLook() const
+{
+    return sceneReady_ && mode_ == EMode::Drive && !startupSplash_ && break_ == EBreak::None &&
+           access_.truck < 0 && !winchPicker_ && !northDispatch_ && !orbitalMap_.IsOpen() &&
+           !orbitalMap_.IsVisible() && !review_.Open() && !prologue_.Active &&
+           haul_.Reveal == EReveal::None && !DevTools::FUiDevPanels::Get().IsConsoleOpen();
+}
+
+void NextWanderingGameInstance::UpdateDriveMouseMode()
+{
+    const bool look = WantsDriveMouseLook();
+    if (driveMouseLook_ != look)
+    {
+        driveMouseLook_ = look;
+        hasLastMouse_ = false;
+        rmbDown_ = lmbDown_ = false;
+    }
+
+    // Hidden validation windows use synthetic absolute mouse coordinates.
+    if (GetEngine().GetOptions().AgentValidation) return;
+    SDL_Window* window = GetEngine().GetWindow().Handle();
+    if (window && SDL_GetWindowRelativeMouseMode(window) != look)
+    {
+        SDL_SetWindowRelativeMouseMode(window, look);
+        hasLastMouse_ = false;
+    }
 }
 
 void NextWanderingGameInstance::EnterFootRoam()
@@ -2624,6 +2655,7 @@ void NextWanderingGameInstance::UpdateMenuScene(float dt)
 }
 void NextWanderingGameInstance::OnTick(double deltaSeconds)
 {
+    UpdateDriveMouseMode();
     UpdateSoundscape(static_cast<float>(deltaSeconds));
     const bool menuFailed = menuPending_ && !GetEngine().GetSceneLoadError().empty();
     if (menuFailed) menuPending_ = false;
@@ -3236,6 +3268,7 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
 
 Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::FUiFrameContext&)
 {
+    UpdateDriveMouseMode();
     if (startupSplash_ && !NextWandering::FWanderingHud::SplashShowsMenu()) return {Runtime::EUiDeveloperLayer::None};
     qualityPanel_.Sample(GetEngine());
     if (break_ != EBreak::None)
@@ -3249,9 +3282,10 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
         else DrawBreak();
         return {Runtime::EUiDeveloperLayer::None};
     }
-    if (sceneReady_ && !orbitalMap_.IsVisible() && !winchPicker_ && !northDispatch_ &&
-        !review_.Open() && !DevTools::FUiDevPanels::Get().IsConsoleOpen() &&
-        (mode_ == EMode::Drive || mode_ == EMode::Foot || prologue_.Active))
+    const bool hideRoamCursor = sceneReady_ && !orbitalMap_.IsVisible() && !winchPicker_ && !northDispatch_ &&
+                                !review_.Open() && !DevTools::FUiDevPanels::Get().IsConsoleOpen() &&
+                                (mode_ == EMode::Foot || prologue_.Active);
+    if (driveMouseLook_ || hideRoamCursor)
         ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     if (access_.truck >= 0) return {Runtime::EUiDeveloperLayer::None};
     // The HUD uses foreground draw lists, which otherwise cover the console input line.
@@ -3526,6 +3560,14 @@ void NextWanderingGameInstance::DriveTruckFromMap(int index)
 }
 
 bool NextWanderingGameInstance::OnKey(SDL_Event& event)
+{
+    const bool handled = HandleKey(event);
+    // Apply Tab and menu transitions before the next queued mouse event.
+    UpdateDriveMouseMode();
+    return handled;
+}
+
+bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
 {
     if (startupSplash_)
     {
@@ -4104,7 +4146,7 @@ bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat
 bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 {
     if (startupSplash_) return true;
-    if (winchPicker_ && event.button.button != SDL_BUTTON_RIGHT) return true;
+    if (winchPicker_ || northDispatch_) return true;
     if (access_.truck >= 0 && break_ == EBreak::None) return true;
     if (break_ != EBreak::None || review_.Open() || prologue_.Active || haul_.Reveal != EReveal::None)
     {
@@ -4121,6 +4163,7 @@ bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
     }
     if (event.button.button == SDL_BUTTON_RIGHT)
     {
+        if (mode_ == EMode::Drive && !orbitalMap_.IsOpen()) return true;
         rmbDown_ = (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
         hasLastMouse_ = false;
         return true;
@@ -4143,7 +4186,7 @@ bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 {
     if (access_.truck >= 0 && break_ == EBreak::None) return true;
-    if (break_ != EBreak::None || review_.Open() || prologue_.Active || haul_.Reveal != EReveal::None)
+    if (break_ != EBreak::None || winchPicker_ || northDispatch_ || review_.Open() || prologue_.Active || haul_.Reveal != EReveal::None)
     {
         return true;
     }
@@ -4163,19 +4206,25 @@ bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
         lastShotMouse_ = cur;
         return false;
     }
-    if (!rmbDown_ && !mapDrag)
+    const bool driveLook = WantsDriveMouseLook();
+    const bool dragLook = mode_ != EMode::Drive && rmbDown_;
+    if (!mapDrag && !driveLook && !dragLook)
     {
         return false;
     }
-    const glm::dvec2 cur(xpos, ypos);
-    if (!hasLastMouse_)
+    glm::dvec2 delta(xpos, ypos);
+    if (!driveLook || !SDL_GetWindowRelativeMouseMode(GetEngine().GetWindow().Handle()))
     {
+        const glm::dvec2 cur(xpos, ypos);
+        if (!hasLastMouse_)
+        {
+            lastMouse_ = cur;
+            hasLastMouse_ = true;
+            return true;
+        }
+        delta = cur - lastMouse_;
         lastMouse_ = cur;
-        hasLastMouse_ = true;
-        return true;
     }
-    const glm::dvec2 delta = cur - lastMouse_;
-    lastMouse_ = cur;
     if (mapDrag)
     {
         // Left drag pans the map, right drag turns and tilts it.

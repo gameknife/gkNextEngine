@@ -107,6 +107,9 @@ private:
     float breakFuel_ = 0;
     uint64_t breakSteps_ = 0;
     void ClearInputState();
+    bool WantsDriveMouseLook() const;
+    void UpdateDriveMouseMode();
+    bool HandleKey(SDL_Event& event);
 
     void EnterFootRoam();
     void TryBoardNearestTransporter();
@@ -514,6 +517,7 @@ private:
     bool keySpace_ = false;
     bool keyWinchReel_ = false;
     bool jumpQueued_ = false;
+    bool driveMouseLook_ = false;
     bool rmbDown_ = false;
     bool lmbDown_ = false;
     glm::dvec2 lastMouse_{0.0, 0.0};

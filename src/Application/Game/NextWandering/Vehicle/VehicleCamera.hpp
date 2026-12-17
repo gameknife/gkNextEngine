@@ -22,6 +22,7 @@ namespace NextWandering
         void Reset(const FTransporterVehicle& vehicle);
         void ToggleViewMode();
         EViewMode ViewMode() const { return mode_; }
+        float YawOffset() const { return yawOffset_; }
         void ApplyAutoFocus(FCameraSample& camera, const FTransporterVehicle& vehicle) const;
         const char* ViewModeName() const { return mode_ == EViewMode::InCab ? "驾驶室视角" : "重卡越野视角"; }
 

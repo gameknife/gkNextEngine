@@ -152,6 +152,9 @@
 - [PathTracing 材质模型统一](plans/shader-material-model-unification-plan.md)（待审阅）
 - [地理城市生成剩余项](plans/geo-city-generation-plan.md)（P0–P5 已完成；只保留未完成项）
 - [ScadLibrary AI 创作收口](plans/scadlibrary-ai-authoring-plan.md)（M0–M4 已完成；只剩 ScadStudio 退役门槛）
+- [SoftwareModern 物理正确性与效率改进](plans/software-modern-physical-correctness-plan.md)（实施中：
+  P0 天空 IBL / BRDF 对齐 / 探针烘焙 / GTAO → P1 局部光阴影 / 面积光 / SSR / 自发光 → P2 折射 / PCSS / 能量补偿 /
+  高光 AA / 漏光 / PT 参考模式）
 - [神经辐射缓存（NRC）实施计划](plans/neural-radiance-cache-plan.md)（实施中：`N0` 底座已完成；`N1` 训练旁路已展开：接口改动 → 资源与配置 → 训练样本 → 训练与优化 → 调试视图 → 自训练；`N2–N3` 查询评估、性能）
 
 未在本页重复列出的具体 loader、游戏代码入口和验证命令，以对应 `AGENT_GUIDE/`、代码旁注释与

@@ -5,6 +5,7 @@
 
 #include "Engine/Assets/GPU/UniformBuffer.hpp"
 #include "Engine/Assets/Core/Model.hpp"
+#include "Engine/Assets/GPU/HdrTextureCache.hpp"
 #include "Engine/Rendering/Atmosphere/SkyIrradianceProjector.hpp"
 
 #include <cstddef>
@@ -57,6 +58,37 @@ TEST_CASE("Atmosphere SH projection has positive finite L0", "[Unit][Atmosphere]
     {
         REQUIRE(std::isfinite(sh.coefficients[channel][0]));
         REQUIRE(sh.coefficients[channel][0] > 0.0f);
+    }
+}
+
+// The atmosphere SH lands in the same HDRSHs table as an HDRI's, so it must use the basis the shader
+// evaluates. A mirrored basis put the bright forward-scatter side of the sky behind the viewer.
+TEST_CASE("Atmosphere SH projection uses the shader's SH basis", "[Unit][Atmosphere]")
+{
+    Assets::AtmosphereSetting source;
+    Assets::FAtmosphereParams params{};
+    params.RayleighScattering = source.RayleighScattering;
+    params.RayleighDensityH = source.RayleighDensityH;
+    params.MieScattering = source.MieScattering;
+    params.MieDensityH = source.MieDensityH;
+    params.MieAbsorption = source.MieAbsorption;
+    params.MiePhaseG = source.MiePhaseG;
+    params.OzoneAbsorption = source.OzoneAbsorption;
+    params.OzoneWidth = source.OzoneWidth;
+    params.BottomRadius = source.BottomRadius;
+    params.TopRadius = source.TopRadius;
+    params.GroundAlbedo = source.GroundAlbedo;
+    params.SkyLuminanceScale = 1.0f;
+
+    for (const glm::vec3 horizontal : {glm::vec3(1, 0, 0), glm::vec3(0, 0, -1)})
+    {
+        const glm::vec3 sun = glm::normalize(horizontal + glm::vec3(0.0f, 0.25f, 0.0f));
+        const auto sh = Rendering::Atmosphere::SkyIrradianceProjector::Project(
+            params, sun, glm::vec3(500.0f), 0.0f, 512);
+        const glm::vec3 towardSun = Assets::EvaluateSh(sh, glm::normalize(horizontal + glm::vec3(0, 0.3f, 0)));
+        const glm::vec3 awayFromSun = Assets::EvaluateSh(sh, glm::normalize(-horizontal + glm::vec3(0, 0.3f, 0)));
+        CHECK(towardSun.r > awayFromSun.r);
+        CHECK(towardSun.g > awayFromSun.g);
     }
 }
 

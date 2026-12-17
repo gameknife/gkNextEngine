@@ -161,9 +161,7 @@ struct FSkyIndirect : ISwModernIndirect
 {
     float3 Diffuse(float3 position, float3 normal)
     {
-        return Bindless.GetGpuscene().Camera[0].HasSky
-            ? Common.SampleSkyRadiance(normal, 1.0f).rgb
-            : float3(0.0f);
+        return Common.SampleSkyDiffuse(normal);
     }
 
     float3 Specular(float3 position, float3 normal, float3 direction, float roughness)
@@ -206,9 +204,13 @@ struct FAmbientCubeIndirect : ISwModernIndirect
         return probe.rgb + sky * probe.a;
     }
 
+    // The probe faces already hold cosine-weighted bounce light; the sky they let through is
+    // cosine-convolved from its SH rather than read as one blurred direction.
     float3 Diffuse(float3 position, float3 normal)
     {
-        return Gather(Lift(position, normal), normal, 1.0f);
+        const float4 probe = interpolateAmbientCubes<IndirectSkyVisibilityAmbientCubeSampler>(
+            Lift(position, normal), normal);
+        return probe.rgb + Common.SampleSkyDiffuse(normal) * probe.a;
     }
 
     float3 Specular(float3 position, float3 normal, float3 direction, float roughness)

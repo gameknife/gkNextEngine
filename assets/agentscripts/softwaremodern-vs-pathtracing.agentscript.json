@@ -1,0 +1,20 @@
+{
+  "name": "softwaremodern-vs-pathtracing",
+  "target": "gkNextRenderer",
+  "scene": "CornellBox.proc",
+  "args": ["--cvar=sys.tickAnimation false"],
+  "defaults": { "waitFrames": 2, "stepTimeoutMs": 60000 },
+  "viewport": { "width": 1280, "height": 720 },
+  "steps": [
+    { "type": "cvar", "name": "r.progressiveRender", "set": true },
+    { "type": "cvar", "name": "r.rendererType", "set": 0 },
+    { "type": "wait-frames", "n": 1200, "timeoutMs": 300000, "comment": "PathTracing reference: progressive accumulation." },
+    { "type": "screenshot", "out": "screenshots/r0_pathtracing", "timeoutMs": 60000 },
+    { "type": "cvar", "name": "r.rendererType", "set": 2 },
+    { "type": "wait-frames", "n": 1500, "timeoutMs": 300000, "comment": "SoftwareModern: voxelize and let the ambient bake converge." },
+    { "type": "screenshot", "out": "screenshots/r2_softwaremodern", "timeoutMs": 60000 },
+    { "type": "cvar", "name": "r.rendererType", "set": 4 },
+    { "type": "wait-frames", "n": 120, "timeoutMs": 120000 },
+    { "type": "screenshot", "out": "screenshots/r4_noambient", "timeoutMs": 60000 }
+  ]
+}

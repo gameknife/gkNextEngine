@@ -1,5 +1,6 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Engine/Rendering/Atmosphere/SkyIrradianceProjector.hpp"
+#include "Engine/Assets/GPU/HdrTextureCache.hpp"
 
 namespace Rendering::Atmosphere
 {
@@ -162,24 +163,6 @@ namespace Rendering::Atmosphere
             }
             return radiance;
         }
-
-        std::array<float, 9> Basis(glm::vec3 direction)
-        {
-            const float x = direction.x;
-            const float y = direction.y;
-            const float z = direction.z;
-            return {
-                0.2820947918f,
-                0.4886025119f * y,
-                0.4886025119f * z,
-                0.4886025119f * x,
-                1.0925484306f * x * y,
-                1.0925484306f * y * z,
-                0.3153915653f * (3.0f * z * z - 1.0f),
-                1.0925484306f * x * z,
-                0.5462742153f * (x * x - y * y),
-            };
-        }
     }
 
     Assets::SphericalHarmonics SkyIrradianceProjector::Project(
@@ -203,7 +186,7 @@ namespace Rendering::Atmosphere
             const glm::vec3 radiance =
                 UnitRadiance(params, direction, normalizedSun, cameraAltitudeKm) *
                 sunIrradiance * params.SkyLuminanceScale;
-            const auto basis = Basis(direction);
+            const auto basis = Assets::ShBasis(direction);
             for (uint32_t coefficient = 0; coefficient < basis.size(); ++coefficient)
             {
                 for (uint32_t channel = 0; channel < 3; ++channel)

@@ -17,16 +17,19 @@
 #include <webp/decode.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include <system_error>
+#include <thread>
 
 #define M_NEXT_PI 3.14159265358979323846f
 
 namespace
 {
     constexpr uint32_t kHdrCacheMagic = 0x48445243; // 'HDRC'
-    constexpr uint32_t kHdrCacheVersion = 2;
+    // 3: mips are NoL-weighted, filtered-importance-sampled GGX (was 8-16 point samples).
+    constexpr uint32_t kHdrCacheVersion = 3;
 
     struct HdrCacheHeader
     {
@@ -52,125 +55,235 @@ namespace
         return hash;
     }
 
-    void PrefilterEnvironmentMapLevel(const float* sourcePixels, int sourceWidth, int sourceHeight,
-                                      float* targetPixels, int targetWidth, int targetHeight,
-                                      float roughness)
+    // Box-filtered copies of the source equirect, finest first. Filtered importance sampling reads
+    // the level whose texel matches each GGX sample's solid angle instead of point-sampling the
+    // full-resolution source, so a handful of samples per texel stays free of speckle.
+    struct FEquirectPyramid
     {
-        const int sampleCount = std::max(1, static_cast<int>(8 * (1.0f - roughness) + 16 * roughness));
+        std::vector<std::vector<float>> Levels;
+        std::vector<std::pair<int, int>> Sizes;
+    };
 
-        for (int y = 0; y < targetHeight; ++y)
+    FEquirectPyramid BuildEquirectPyramid(const float* pixels, int width, int height)
+    {
+        FEquirectPyramid pyramid;
+        pyramid.Levels.emplace_back(pixels, pixels + static_cast<size_t>(width) * height * 4);
+        pyramid.Sizes.push_back({width, height});
+        while (width > 1 || height > 1)
         {
+            const int nextWidth = std::max(1, width / 2);
+            const int nextHeight = std::max(1, height / 2);
+            const std::vector<float>& source = pyramid.Levels.back();
+            std::vector<float> next(static_cast<size_t>(nextWidth) * nextHeight * 4, 0.0f);
+            for (int y = 0; y < nextHeight; ++y)
+            {
+                for (int x = 0; x < nextWidth; ++x)
+                {
+                    for (int dy = 0; dy < 2; ++dy)
+                    {
+                        for (int dx = 0; dx < 2; ++dx)
+                        {
+                            const int sx = std::min(x * 2 + dx, width - 1);
+                            const int sy = std::min(y * 2 + dy, height - 1);
+                            const size_t sourceIndex = (static_cast<size_t>(sy) * width + sx) * 4;
+                            const size_t targetIndex = (static_cast<size_t>(y) * nextWidth + x) * 4;
+                            for (int channel = 0; channel < 4; ++channel)
+                            {
+                                next[targetIndex + channel] += source[sourceIndex + channel] * 0.25f;
+                            }
+                        }
+                    }
+                }
+            }
+            pyramid.Levels.push_back(std::move(next));
+            pyramid.Sizes.push_back({nextWidth, nextHeight});
+            width = nextWidth;
+            height = nextHeight;
+        }
+        return pyramid;
+    }
+
+    // Bilinear lookup that wraps in u (longitude) and clamps in v (latitude).
+    glm::vec3 SampleEquirectBilinear(const FEquirectPyramid& pyramid, int level, float u, float v)
+    {
+        const auto [width, height] = pyramid.Sizes[level];
+        const std::vector<float>& pixels = pyramid.Levels[level];
+        const float x = u * width - 0.5f;
+        const float y = v * height - 0.5f;
+        const float x0f = std::floor(x);
+        const float y0f = std::floor(y);
+        const float fx = x - x0f;
+        const float fy = y - y0f;
+        const int x0 = ((static_cast<int>(x0f) % width) + width) % width;
+        const int x1 = (x0 + 1) % width;
+        const int y0 = std::clamp(static_cast<int>(y0f), 0, height - 1);
+        const int y1 = std::clamp(static_cast<int>(y0f) + 1, 0, height - 1);
+        const auto fetch = [&](int px, int py)
+        {
+            const size_t index = (static_cast<size_t>(py) * width + px) * 4;
+            return glm::vec3(pixels[index + 0], pixels[index + 1], pixels[index + 2]);
+        };
+        return glm::mix(glm::mix(fetch(x0, y0), fetch(x1, y0), fx),
+                        glm::mix(fetch(x0, y1), fetch(x1, y1), fx), fy);
+    }
+
+    glm::vec3 SampleEquirectTrilinear(const FEquirectPyramid& pyramid, float u, float v, float lod)
+    {
+        const float maxLevel = static_cast<float>(pyramid.Levels.size() - 1);
+        lod = std::clamp(lod, 0.0f, maxLevel);
+        const int level0 = static_cast<int>(lod);
+        const int level1 = std::min(level0 + 1, static_cast<int>(maxLevel));
+        const float t = lod - static_cast<float>(level0);
+        const glm::vec3 a = SampleEquirectBilinear(pyramid, level0, u, v);
+        return t > 0.0f ? glm::mix(a, SampleEquirectBilinear(pyramid, level1, u, v), t) : a;
+    }
+
+    template <typename TRowFn>
+    void ForEachRowParallel(int rows, TRowFn&& rowFn)
+    {
+        const unsigned workerCount =
+            std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
+        std::atomic<int> nextRow{0};
+        const auto worker = [&]()
+        {
+            for (int row = nextRow.fetch_add(1); row < rows; row = nextRow.fetch_add(1))
+            {
+                rowFn(row);
+            }
+        };
+        std::vector<std::thread> threads;
+        threads.reserve(workerCount - 1);
+        for (unsigned i = 1; i < workerCount; ++i)
+        {
+            threads.emplace_back(worker);
+        }
+        worker();
+        for (std::thread& thread : threads)
+        {
+            thread.join();
+        }
+    }
+
+    // One prefiltered level of the split-sum specular environment (Karis 2013): GGX with N = V = R,
+    // NoL-weighted, at perceptual roughness `roughness` (alpha = roughness^2, as BSDF.slang). Each
+    // sample reads the source level whose texel solid angle matches the sample's (Colbert & Krivanek,
+    // "GPU-based importance sampling"), with the usual +1 bias.
+    void PrefilterEnvironmentMapLevel(const FEquirectPyramid& source, float* targetPixels,
+                                      int targetWidth, int targetHeight, float roughness)
+    {
+        struct FLobeSample
+        {
+            glm::vec3 Direction; // L in the frame where N = V = +z
+            float NoL;
+            float SampleSolidAngle;
+        };
+
+        const int sampleCount = roughness < 0.3f ? 32 : 64;
+        const float alpha = std::max(roughness * roughness, 1.0e-4f);
+        const float alpha2 = alpha * alpha;
+        std::vector<FLobeSample> lobe;
+        lobe.reserve(sampleCount);
+        for (int i = 0; i < sampleCount; ++i)
+        {
+            // Hammersley point set.
+            uint32_t bits = static_cast<uint32_t>(i);
+            bits = (bits << 16u) | (bits >> 16u);
+            bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
+            bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
+            bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
+            bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
+            const float xi1 = (static_cast<float>(i) + 0.5f) / static_cast<float>(sampleCount);
+            const float xi2 = static_cast<float>(bits) * 2.3283064365386963e-10f;
+
+            const float cosThetaH = std::sqrt((1.0f - xi1) / (1.0f + (alpha2 - 1.0f) * xi1));
+            const float sinThetaH = std::sqrt(std::max(1.0f - cosThetaH * cosThetaH, 0.0f));
+            const float phi = 2.0f * M_NEXT_PI * xi2;
+            const glm::vec3 h(sinThetaH * std::cos(phi), sinThetaH * std::sin(phi), cosThetaH);
+            // V = +z, so VoH = NoH = cosThetaH and L = 2 VoH H - V.
+            const glm::vec3 l = 2.0f * cosThetaH * h - glm::vec3(0.0f, 0.0f, 1.0f);
+            if (l.z <= 0.0f)
+            {
+                continue;
+            }
+            const float denominator = cosThetaH * cosThetaH * (alpha2 - 1.0f) + 1.0f;
+            const float distribution = alpha2 / (M_NEXT_PI * denominator * denominator);
+            // pdf(L) = D NoH / (4 VoH) = D / 4 when N = V.
+            const float pdf = distribution * 0.25f;
+            lobe.push_back({l, l.z, 1.0f / (static_cast<float>(sampleCount) * std::max(pdf, 1.0e-8f))});
+        }
+
+        const auto [sourceWidth, sourceHeight] = source.Sizes[0];
+        const float sourceTexelSolidAngle =
+            (2.0f * M_NEXT_PI / sourceWidth) * (M_NEXT_PI / sourceHeight);
+
+        ForEachRowParallel(targetHeight, [&](int y)
+        {
+            const float v = (y + 0.5f) / targetHeight;
+            const float theta = v * M_NEXT_PI;
+            const float sinTheta = std::sin(theta);
+            const float cosTheta = std::cos(theta);
             for (int x = 0; x < targetWidth; ++x)
             {
                 const float u = (x + 0.5f) / targetWidth;
-                const float v = (y + 0.5f) / targetHeight;
-
-                const float theta = v * M_NEXT_PI;
                 const float phi = u * 2.0f * M_NEXT_PI;
+                const glm::vec3 normal(sinTheta * std::cos(phi), cosTheta, sinTheta * std::sin(phi));
+                const glm::vec3 up = std::abs(normal.y) > 0.999f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
+                const glm::vec3 tangent = glm::normalize(glm::cross(up, normal));
+                const glm::vec3 bitangent = glm::cross(normal, tangent);
 
-                const float sinTheta = std::sin(theta);
-                const float cosTheta = std::cos(theta);
-                const float sinPhi = std::sin(phi);
-                const float cosPhi = std::cos(phi);
-
-                const float mainDirX = sinTheta * cosPhi;
-                const float mainDirY = cosTheta;
-                const float mainDirZ = sinTheta * sinPhi;
-
-                float upX = 0.0f, upY = 1.0f, upZ = 0.0f;
-                if (std::abs(mainDirY) > 0.999f)
-                {
-                    upX = 1.0f;
-                    upY = 0.0f;
-                    upZ = 0.0f;
-                }
-
-                float tangentX = upY * mainDirZ - upZ * mainDirY;
-                float tangentY = upZ * mainDirX - upX * mainDirZ;
-                float tangentZ = upX * mainDirY - upY * mainDirX;
-
-                const float tangentLen = std::sqrt(tangentX * tangentX + tangentY * tangentY + tangentZ * tangentZ);
-                tangentX /= tangentLen;
-                tangentY /= tangentLen;
-                tangentZ /= tangentLen;
-
-                const float bitangentX = mainDirY * tangentZ - mainDirZ * tangentY;
-                const float bitangentY = mainDirZ * tangentX - mainDirX * tangentZ;
-                const float bitangentZ = mainDirX * tangentY - mainDirY * tangentX;
-
-                float colorR = 0.0f, colorG = 0.0f, colorB = 0.0f;
+                glm::vec3 color(0.0f);
                 float totalWeight = 0.0f;
-
-                for (int i = 0; i < sampleCount; ++i)
+                for (const FLobeSample& sample : lobe)
                 {
-                    const float xi1 = static_cast<float>(i) / sampleCount;
-                    const float xi2 = static_cast<float>((i * 17 + 13) % sampleCount) / sampleCount;
-
-                    const float alpha = roughness * roughness;
-                    const float alpha2 = alpha * alpha;
-
-                    const float sampleCosTheta = std::sqrt((1.0f - xi1) / (1.0f + (alpha2 - 1.0f) * xi1));
-                    const float sampleSinTheta = std::sqrt(1.0f - sampleCosTheta * sampleCosTheta);
-                    const float localPhi = 2.0f * M_NEXT_PI * xi2;
-
-                    const float localX = sampleSinTheta * std::cos(localPhi);
-                    const float localY = sampleSinTheta * std::sin(localPhi);
-                    const float localZ = sampleCosTheta;
-
-                    const float worldX = localX * tangentX + localY * bitangentX + localZ * mainDirX;
-                    const float worldY = localX * tangentY + localY * bitangentY + localZ * mainDirY;
-                    const float worldZ = localX * tangentZ + localY * bitangentZ + localZ * mainDirZ;
-
-                    const float sampleTheta = std::acos(std::clamp(worldY, -1.0f, 1.0f));
-                    float samplePhi = std::atan2(worldZ, worldX);
-                    if (samplePhi < 0)
+                    const glm::vec3 direction = sample.Direction.x * tangent +
+                                                sample.Direction.y * bitangent +
+                                                sample.Direction.z * normal;
+                    const float sampleSinTheta =
+                        std::sqrt(std::max(1.0f - direction.y * direction.y, 0.0f));
+                    float samplePhi = std::atan2(direction.z, direction.x);
+                    if (samplePhi < 0.0f)
                     {
                         samplePhi += 2.0f * M_NEXT_PI;
                     }
-
                     const float sampleU = samplePhi / (2.0f * M_NEXT_PI);
-                    const float sampleV = sampleTheta / M_NEXT_PI;
-
-                    const int sampleX = static_cast<int>(sampleU * sourceWidth) % sourceWidth;
-                    const int sampleY = static_cast<int>(sampleV * sourceHeight) % sourceHeight;
-
-                    const int sampleIndex = (sampleY * sourceWidth + sampleX) * 4;
-
-                    constexpr float weight = 1.0f;
-                    colorR += sourcePixels[sampleIndex + 0] * weight;
-                    colorG += sourcePixels[sampleIndex + 1] * weight;
-                    colorB += sourcePixels[sampleIndex + 2] * weight;
-                    totalWeight += weight;
+                    const float sampleV = std::acos(std::clamp(direction.y, -1.0f, 1.0f)) / M_NEXT_PI;
+                    const float texelSolidAngle =
+                        sourceTexelSolidAngle * std::max(sampleSinTheta, 1.0e-4f);
+                    const float lod =
+                        0.5f * std::log2(sample.SampleSolidAngle / texelSolidAngle) + 1.0f;
+                    color += SampleEquirectTrilinear(source, sampleU, sampleV, lod) * sample.NoL;
+                    totalWeight += sample.NoL;
                 }
-
                 if (totalWeight > 0.0f)
                 {
-                    colorR /= totalWeight;
-                    colorG /= totalWeight;
-                    colorB /= totalWeight;
+                    color /= totalWeight;
                 }
 
-                const int targetIndex = (y * targetWidth + x) * 4;
-                targetPixels[targetIndex + 0] = colorR;
-                targetPixels[targetIndex + 1] = colorG;
-                targetPixels[targetIndex + 2] = colorB;
+                const size_t targetIndex = (static_cast<size_t>(y) * targetWidth + x) * 4;
+                targetPixels[targetIndex + 0] = color.r;
+                targetPixels[targetIndex + 1] = color.g;
+                targetPixels[targetIndex + 2] = color.b;
                 targetPixels[targetIndex + 3] = 1.0f;
             }
-        }
+        });
     }
+
+    // Mip m holds roughness m / (kHdrPrefilterMipLevels - 1). Common.SampleIBL reads it back with
+    // lod = roughness * HDR_PREFILTER_MAX_LOD; the two constants must stay equal.
+    constexpr int kHdrPrefilterMipLevels = 8;
 
     void PrefilterHdrEnvironmentMap(const float* hdrPixels, int width, int height,
                                     std::vector<std::vector<float>>& mipLevels,
                                     std::vector<std::pair<int, int>>& mipDimensions)
     {
-        constexpr int maxMipLevels = 8;
         mipLevels.clear();
         mipDimensions.clear();
+        const FEquirectPyramid source = BuildEquirectPyramid(hdrPixels, width, height);
 
         int currentWidth = width;
         int currentHeight = height;
 
-        for (int mipLevel = 0; mipLevel < maxMipLevels; ++mipLevel)
+        for (int mipLevel = 0; mipLevel < kHdrPrefilterMipLevels; ++mipLevel)
         {
             if (currentWidth < 4 || currentHeight < 4)
             {
@@ -178,13 +291,12 @@ namespace
             }
 
             mipDimensions.push_back({currentWidth, currentHeight});
-            mipLevels.emplace_back(currentWidth * currentHeight * 4);
+            mipLevels.emplace_back(static_cast<size_t>(currentWidth) * currentHeight * 4);
 
             if (mipLevel > 0)
             {
-                const float roughness = static_cast<float>(mipLevel) / (maxMipLevels - 1);
-                PrefilterEnvironmentMapLevel(hdrPixels, width, height,
-                                             mipLevels[mipLevel].data(),
+                const float roughness = static_cast<float>(mipLevel) / (kHdrPrefilterMipLevels - 1);
+                PrefilterEnvironmentMapLevel(source, mipLevels[mipLevel].data(),
                                              currentWidth, currentHeight, roughness);
             }
 

@@ -7,23 +7,46 @@
 
 namespace Assets
 {
-    SphericalHarmonics ProjectHdrToSh(const float* hdrPixels, int width, int height)
+    std::array<float, 9> ShBasis(const glm::vec3& direction)
     {
-        SphericalHarmonics result{};
-
-        for (int i = 0; i < 3; ++i)
-        {
-            for (int j = 0; j < 9; ++j)
-            {
-                result.coefficients[i][j] = 0.0f;
-            }
-        }
-
         constexpr float shC0 = 0.282095f;
         constexpr float shC1 = 0.488603f;
         constexpr float shC2 = 1.092548f;
         constexpr float shC3 = 0.315392f;
         constexpr float shC4 = 0.546274f;
+        const float x = direction.x;
+        const float y = direction.y;
+        const float z = direction.z;
+        return {
+            shC0,
+            -shC1 * y,
+            shC1 * z,
+            -shC1 * x,
+            shC2 * x * y,
+            -shC2 * y * z,
+            shC3 * (3.0f * y * y - 1.0f),
+            -shC2 * x * z,
+            shC4 * (x * x - z * z),
+        };
+    }
+
+    glm::vec3 EvaluateSh(const SphericalHarmonics& sh, const glm::vec3& direction)
+    {
+        const auto basis = ShBasis(direction);
+        glm::vec3 result(0.0f);
+        for (uint32_t coefficient = 0; coefficient < basis.size(); ++coefficient)
+        {
+            for (uint32_t channel = 0; channel < 3; ++channel)
+            {
+                result[channel] += sh.coefficients[channel][coefficient] * basis[coefficient];
+            }
+        }
+        return result;
+    }
+
+    SphericalHarmonics ProjectHdrToSh(const float* hdrPixels, int width, int height)
+    {
+        SphericalHarmonics result{};
 
         for (int y = 0; y < height; ++y)
         {
@@ -37,35 +60,18 @@ namespace Assets
             {
                 const float u = (x + 0.5f) / width;
                 const float phi = u * 2.0f * M_NEXT_PI;
-                const float sinPhi = std::sin(phi);
-                const float cosPhi = std::cos(phi);
 
                 // Match Common.SampleIBL's atan2(direction.x, direction.z) mapping.
-                const float dx = sinTheta * sinPhi;
-                const float dy = cosTheta;
-                const float dz = sinTheta * cosPhi;
-
-                float basis[9];
-                basis[0] = shC0;
-                basis[1] = -shC1 * dy;
-                basis[2] = shC1 * dz;
-                basis[3] = -shC1 * dx;
-                basis[4] = shC2 * dx * dy;
-                basis[5] = -shC2 * dy * dz;
-                basis[6] = shC3 * (3.0f * dy * dy - 1.0f);
-                basis[7] = -shC2 * dx * dz;
-                basis[8] = shC4 * (dx * dx - dz * dz);
+                const auto basis = ShBasis(glm::vec3(sinTheta * std::sin(phi), cosTheta, sinTheta * std::cos(phi)));
 
                 const int pixelIndex = (y * width + x) * 4;
-                const float r = hdrPixels[pixelIndex + 0];
-                const float g = hdrPixels[pixelIndex + 1];
-                const float b = hdrPixels[pixelIndex + 2];
-
-                for (int i = 0; i < 9; ++i)
+                for (int channel = 0; channel < 3; ++channel)
                 {
-                    result.coefficients[0][i] += r * basis[i] * weight;
-                    result.coefficients[1][i] += g * basis[i] * weight;
-                    result.coefficients[2][i] += b * basis[i] * weight;
+                    const float radiance = hdrPixels[pixelIndex + channel];
+                    for (int i = 0; i < 9; ++i)
+                    {
+                        result.coefficients[channel][i] += radiance * basis[i] * weight;
+                    }
                 }
             }
         }

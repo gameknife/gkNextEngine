@@ -635,11 +635,16 @@ namespace Common
         return float4(max(irradiance, float3(0.0f)), 1.0f);
     }
 
+    // Highest mip of a prefiltered HDR environment. Mip m holds GGX roughness m / HDR_PREFILTER_MAX_LOD
+    // (kHdrPrefilterMipLevels - 1 in TextureCodecsModule.cpp); the two must stay equal.
+    public static const float HDR_PREFILTER_MAX_LOD = 7.0f;
+
     public float4 SampleIBL(uint skyIdx, float3 direction, float rotate, float roughness)
     {
         float3 d = normalize(direction);
         float2 t = float2((atan2(d.x, d.z) + M_PI * rotate) * M_1_OVER_TWO_PI, acos(d.y) * M_1_PI);
-        return min(float4(10, 10, 10, 1), Bindless.GetSampleTexture(skyIdx).SampleLevel(t, roughness * 8.0f));
+        return min(float4(10, 10, 10, 1),
+                   Bindless.GetSampleTexture(skyIdx).SampleLevel(t, saturate(roughness) * HDR_PREFILTER_MAX_LOD));
     };
 
     // Screen-space trace against the Primary Surface: each step reads the resolved surface instead

@@ -221,12 +221,13 @@ shader 和着色/compose 重复加权。
 
 ## CVar 与调试
 
-Engine 注册默认值是：`r.gtao.enable=true`、`quality=1`、`radius=1.0`、`strength=5.0`、
-`thickness=0.5`、`debugMode=0`。strength 是 visibility 的指数，物理上应是 1；默认 5 在补偿探针的
-天空可见度偏高：gather 点抬高一格后看到的天空比表面本身多，物体脚下尤其明显。playground 与无 SHARC 的 PT
-对比（整帧 PT 0.215），strength 1 时 0.258，灌木、树附近亮 25–33%；5 时 0.235；开阔地面两者都与 PT 一致。修正探针可见度之前
-不要把默认值改回 1。用户配置和 application override 可以改变实际值，因此排障时应读取当前 CVar，不要只看
-`UserSettings` 成员初始化器。
+Engine 注册默认值是：`r.gtao.enable=true`、`quality=1`、`radius=1.0`、`strength=1.0`、
+`thickness=0.5`、`debugMode=0`。strength 是 visibility 的指数，物理上就是 1。默认值曾是 5，依据是与 PT
+对比时 1 偏亮，但那时的 PT 参考本身偏暗（面光源记录没有落在 half 精度的发光网格上、渐进累积历史是 fp16，
+两处都已修）。与修正后的 PT（无 SHARC、16 次弹射）按 32 像素分块比较
+线性亮度，平均 |log2| 误差：1 → 0.207、2 → 0.208、3 → 0.216、5 → 0.237（playground、Cornell、
+MaterialShowcase 1 最好；GIBootcamp 与 conf_room 5 略好，但那里的偏差不来自遮蔽强度）。用户配置和
+application override 可以改变实际值，因此排障时应读取当前 CVar，不要只看 `UserSettings` 成员初始化器。
 
 `r.ssr.enable`（默认开）、`r.ssr.steps`（32）、`r.ssr.maxRoughness`（0.6）控制反射；关掉时间接高光
 完全来自探针或天空。

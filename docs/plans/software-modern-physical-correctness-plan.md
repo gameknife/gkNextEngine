@@ -96,16 +96,20 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
 - ~~SM-12 高光抗锯齿~~ 已完成：按相邻像素法线的差加宽 α²（Tokuyoshi–Kaplanyan，单侧较小差值，至多 0.18）。
   MaterialShowcase 最光滑的金属球 0.305 → 0.420（PT 0.458，镜面球上 SSR 漏掉的暗斑变小），其余材质不变；
   conf_room 4.31 → 4.37 ms。
-- **SM-18 主表面纹理不取 mip**：SurfaceBuild 经 `FetchGBuffer` / `SampleSurfaceMaterial` 对 albedo、法线、
-  MRA 一律 `SampleLevel(uv, 0)`。PT 的主射线带抖动，多帧平均掉了缩小纹理的混叠；SoftwareModern 每像素一个
-  样本，conf_room 桌面的颗粒闪烁（PT 平滑）就是它，缩小的纹理读 mip 0 还白白耗带宽。思路：可见性缓冲解码时
-  用相邻像素射线与同一三角形的交点求重心坐标导数，得到 UV 导数后 `SampleGrad`（或 ray cone 求 LOD），法线
-  贴图按 mip 过滤后的长度把方差交给 SM-12 的加宽（Toksvig）。完成标准：conf_room 桌面颗粒与 PT 一致，
-  SurfaceBuild 不变慢。
-- **SM-13 探针漏光与可见度**：gather 沿法线与视线方向偏移查询点，并按 clearance 收紧角点权重，减轻薄墙与墙角
-  漏光；同时修正抬高查询点造成的天空可见度偏高（物体脚下），之后把 `r.gtao.strength` 默认值改回 1。
-  SM-4 里 GTAO 强度的结论和 MaterialShowcase 的对比都是用有偏的 PT 量的，先用修正后的参考重测。
-  Cornell 天花板（只有间接光）现在 0.268，PT 0.228。
+- **SM-18 主表面纹理没有 mip**：SurfaceBuild 经 `FetchGBuffer` / `SampleSurfaceMaterial` 对 albedo、法线、
+  MRA 一律 `SampleLevel(uv, 0)`，而且材质的 LDR 纹理根本没有 mip 链（`TextureCodecsModule` 解码后固定
+  `MipLevels = 1`，Basis/BC7 压缩前也不生成）。PT 的主射线带抖动，多帧平均掉了缩小纹理的混叠；
+  SoftwareModern 每像素一个样本，conf_room 桌面的颗粒闪烁（PT 平滑）就是它，缩小的纹理读 mip 0 还白白耗
+  带宽。三步：(1) 解码时生成 mip 链再压缩（KTX2 缓存要换版本，显存多 1/3）；(2) 可见性缓冲解码时用相邻
+  像素射线与同一三角形平面的交点求 UV 导数，经 `FetchGBuffer` 传给采样，`SampleGrad`（其他调用方传零导数，
+  行为不变）；(3) 法线贴图按 mip 过滤后的长度把方差交给 SM-12 的加宽（Toksvig）。完成标准：conf_room 桌面
+  颗粒与 PT 一致，SurfaceBuild 不变慢。
+- **SM-13 探针漏光与可见度**：`r.gtao.strength` 默认值已改回 1——与修正后的 PT 分块比较，1 的平均误差最小
+  （见设计文档"CVar 与调试"），SM-4 时"物体脚下偏亮"是有偏参考造成的，playground 与 Cornell 暗四分位
+  的偏差现在只有 −0.05 / −0.04 log2。剩下的偏差不在遮蔽强度上：GIBootcamp 敞口盒子的内后墙亮 26%
+  （PT 0.399，SoftwareModern 0.504，盒底一致），太阳阴影亮 7–13%。天空 HDR 的能量并不集中（峰值 20° 内只占
+  朝上辐照度的 22%），所以不是天空可见度缺方向。先查盒子后墙：探针角点的 clearance 漏光测试对这面墙是否
+  生效、盒顶面光源的 SM-6 积分在开口盒里是否偏亮。
 - **SM-14 PT 参考模式**：已修两处让参考偏暗的缺陷：`LightObjects::Transform` 把面光源角点按 GPUVertex 的
   half 精度取整，使记录落在发光网格上；渐进累积历史固定为 RGBA32F。剩余：`r.pt.reference` 关闭探针终止与
   提前退出，改为带补偿的俄罗斯轮盘赌，次级弹射对所有光源做 NEE，作为对比用的无偏参考；查明 PathTracingLite

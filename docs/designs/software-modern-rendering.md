@@ -93,6 +93,12 @@ LightObject（点光与矩形面积光）在一次遍历里求值：光照网格
 （`EvaluateSwModernLight`），当前像素最亮的 `r.lightObject.maxShadowedLights`（默认 2）盏留到循环结束再乘
 可见度，被挤出的灯当场按无阴影累加。
 
+所有直接光都经 PT 的 `EvaluateSurfaceBSDF`（Smith 高度相关遮蔽、F82 Fresnel、按 1 − F 加权的漫反射）。
+它的 GGX 波瓣带多次散射补偿（Turquin 2019）：乘 1 + f0 (1/E − 1)，E 是 f0 = 1 时波瓣的方向反照率
+（`BSDFEnvironmentBRDF`，Karis 的解析拟合）。单次散射的 GGX 丢掉了微表面之间多次弹射后反射出去的光，粗糙
+白金属因此不满足白炉测试；PT 的间接高光反弹只按 Fresnel 颜色加权，从来没丢这部分，补偿让它的 NEE 与间接
+一致。`SpecularDirectionalAlbedo`（间接高光的权重，也是下层漫反射与透射被扣掉的份额）含同一项。
+
 面积光每盏只求两次 BSDF（以前 2×2 积分点加代表点共五次）：
 
 - **漫反射**精确积分：`Common.IntegrateAreaLight` 把矩形裁剪到接收面地平线以上（最多 5 个顶点），按 Lambert

@@ -84,7 +84,10 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
 
 - **SM-9 透明与折射**：电介质表面在着色时用屏幕空间 / 体素折射射线取背后的光照，替代只取探针的乳白色透射。
 - **SM-10 PCSS**：太阳阴影按 0.25° 日盘与遮挡距离估算半影宽度。
-- **SM-11 多次散射能量补偿**：SoftwareModern 直接与间接高光，以及 PT 的 GGX 评估，按 Fdez-Agüera / Turquin 补偿。
+- ~~SM-11 多次散射能量补偿~~ 已完成：`EvaluateSurfaceBSDF` 的 GGX 与 `SpecularDirectionalAlbedo` 乘
+  1 + f0 (1/E − 1)（Turquin）。MaterialShowcase 最粗的金属球 PT 0.470 → 0.585、SoftwareModern 0.313 → 0.457，
+  其余材质不变；conf_room SoftwareModern 均值 0.256 → 0.260。剩下的差距在间接：粗于 `r.ssr.maxRoughness`
+  的高光只有六面探针。
 - **SM-12 高光抗锯齿**：按法线的屏幕空间变化加宽粗糙度（Tokuyoshi–Kaplanyan）。
 - **SM-13 探针漏光与可见度**：gather 沿法线与视线方向偏移查询点，并按 clearance 收紧角点权重，减轻薄墙与墙角
   漏光；同时修正抬高查询点造成的天空可见度偏高（物体脚下），之后把 `r.gtao.strength` 默认值改回 1。

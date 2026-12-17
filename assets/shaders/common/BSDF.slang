@@ -333,6 +333,30 @@ public float3 BSDFMaterialF0(FBSDFContext context)
     return lerp(dielectricF0, context.BaseColor, context.Metalness);
 }
 
+// Karis's analytic fit of the GGX lobe's split-sum DFG terms: its directional albedo is
+// f0 * x + f90 * y.
+public float2 BSDFEnvironmentBRDF(float NoV, float perceptualRoughness)
+{
+    const float4 c0 = float4(-1.0f, -0.0275f, -0.572f, 0.022f);
+    const float4 c1 = float4(1.0f, 0.0425f, 1.04f, -0.04f);
+    const float4 r = perceptualRoughness * c0 + c1;
+    const float a004 = min(r.x * r.x, exp2(-9.28f * NoV)) * r.x + r.y;
+    return float2(-1.04f, 1.04f) * a004 + r.zw;
+}
+
+// The single-scattering GGX lobe drops what its microfacets shadow from one another; a real rough
+// surface reflects that light after more than one bounce between them. Turquin (2019) gives it back
+// by scaling the lobe by 1 + f0 (1 / E - 1), E being the lobe's directional albedo at f0 = 1: a
+// white rough metal then reflects everything (the furnace test), a dielectric's 4% barely changes.
+// The path tracer's indirect glossy bounce never lost that energy (it weights a reflected ray by the
+// Fresnel colour alone), so this is what makes its next-event estimate agree with it.
+public float3 BSDFMultipleScatteringScale(float3 f0, float NoV, float perceptualRoughness)
+{
+    const float2 dfg = BSDFEnvironmentBRDF(NoV, perceptualRoughness);
+    const float albedo = clamp(dfg.x + dfg.y, 0.2f, 1.0f);
+    return 1.0f + f0 * (1.0f / albedo - 1.0f);
+}
+
 public FBSDFEval EvaluateSurfaceBSDF(FBSDFContext context, float3 wi)
 {
     FBSDFEval result = FBSDFEval();
@@ -362,11 +386,14 @@ public FBSDFEval EvaluateSurfaceBSDF(FBSDFContext context, float3 wi)
     const float3 H = normalize(V + L);
     const float NoH = max(dot(N, H), 0.0f);
     const float VoH = max(dot(V, H), 0.0f);
-    const float3 F = BSDFFresnelConductorF82(VoH, BSDFMaterialF0(context), context.Metalness, context.PerceptualRoughness);
+    const float3 f0 = BSDFMaterialF0(context);
+    const float3 F = BSDFFresnelConductorF82(VoH, f0, context.Metalness, context.PerceptualRoughness);
     const float D = BSDFDistributionGGX(NoH, context.PerceptualRoughness);
     const float G = BSDFGeometrySmithCorrelated(NoV, NoL, context.PerceptualRoughness);
 
-    result.Specular = (D * G * F) / max(4.0f * NoV * NoL, 1e-7f) + EvaluateSnowMicroGlint(context, N, H, NoL);
+    result.Specular = (D * G * F) / max(4.0f * NoV * NoL, 1e-7f) *
+                          BSDFMultipleScatteringScale(f0, NoV, context.PerceptualRoughness) +
+                      EvaluateSnowMicroGlint(context, N, H, NoL);
     result.SpecularPdf = D * NoH / max(4.0f * VoH, 1e-7f);
     result.Flags |= BSDF_LOBE_REFLECTION;
     if (context.PerceptualRoughness <= BSDF_DELTA_ROUGHNESS)

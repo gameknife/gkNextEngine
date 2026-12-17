@@ -26,19 +26,12 @@ static const float SW_MODERN_MIN_ROUGHNESS = 0.04f;
 
 // Split-sum environment BRDF, analytic fit (Karis, "Physically Based Shading on Mobile"): the
 // directional albedo of the GGX lobe as f0 * x + f90 * y.
-float2 EnvironmentBRDF(float NoV, float roughness)
-{
-    const float4 c0 = float4(-1.0f, -0.0275f, -0.572f, 0.022f);
-    const float4 c1 = float4(1.0f, 0.0425f, 1.04f, -0.04f);
-    const float4 r = roughness * c0 + c1;
-    const float a004 = min(r.x * r.x, exp2(-9.28f * NoV)) * r.x + r.y;
-    return float2(-1.04f, 1.04f) * a004 + r.zw;
-}
-
 // Directional albedo of the surface's specular lobe: the share of light arriving from every
 // direction that it reflects, and so what it withholds from whatever lies beneath it (the
 // diffuse lobe of a Mixture, the refracted ray of a Dielectric). f90 is the Schlick edge of
 // BSDFFresnelConductorF82; a Lambertian has no specular lobe at all, as in EvaluateSurfaceBSDF.
+// It includes the light the lobe reflects after several bounces between microfacets
+// (BSDFMultipleScatteringScale), as EvaluateSurfaceBSDF does.
 float3 SpecularDirectionalAlbedo(FBSDFContext context, float NoV)
 {
     if (context.MaterialModel == MaterialLambertian)
@@ -48,8 +41,9 @@ float3 SpecularDirectionalAlbedo(FBSDFContext context, float NoV)
     const float3 f0 = BSDFMaterialF0(context);
     const float alpha = context.PerceptualRoughness * context.PerceptualRoughness;
     const float3 f90 = lerp(float3(1.0f), f0, alpha);
-    const float2 scaleBias = EnvironmentBRDF(NoV, context.PerceptualRoughness);
-    return saturate(f0 * scaleBias.x + f90 * scaleBias.y);
+    const float2 scaleBias = BSDFEnvironmentBRDF(NoV, context.PerceptualRoughness);
+    return saturate((f0 * scaleBias.x + f90 * scaleBias.y) *
+                    BSDFMultipleScatteringScale(f0, NoV, context.PerceptualRoughness));
 }
 
 // Specular reflection of a disk-shaped light of angular radius asin(sinAngularRadius) around

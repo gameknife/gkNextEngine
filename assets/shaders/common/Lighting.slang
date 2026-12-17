@@ -87,6 +87,73 @@ namespace Common
                                (dv * uu - du * uv) / determinant));
     }
 
+    // The part of an area light a receiver sees past its housing, as a rectangle of the light's uv;
+    // false when none of it is. A recessed emitter (a troffer, a downlight) sits at the bottom of a
+    // box whose walls hide it from grazing directions. Scene::ApplyLightHousings measures each
+    // wall's height in front of the emitter and packs them as halves into p1.w (u = 0 and u = 1
+    // edges) and p3.w (v = 0 and v = 1). A receiver beyond an edge sees the emitter only over that
+    // edge's wall: from height h in front of the emitter, past a wall of height d, the visible part
+    // starts where the line over the wall's top lands, at a factor h / (h - d) of the receiver's
+    // offset from the edge. The walls are separable because they stand on the rectangle's edges.
+    // Renderers that trace the scene see the housing itself and must not use this.
+    public bool GetAreaLightVisibleUV(uint lightIndex, float3 position, out float2 uvMin, out float2 uvMax)
+    {
+        return GetAreaLightVisibleUV(Bindless.GetGpuscene().Lights[lightIndex], position, uvMin, uvMax);
+    }
+
+    public bool GetAreaLightVisibleUV(LightObject light, float3 position, out float2 uvMin, out float2 uvMax)
+    {
+        uvMin = float2(0.0f);
+        uvMax = float2(1.0f);
+        const uint packedU = asuint(light.p1.w);
+        const uint packedV = asuint(light.p3.w);
+        if (light.lightType != LightTypeArea || (packedU | packedV) == 0u)
+        {
+            return true;
+        }
+        const float4 walls = float4(f16tof32(packedU & 0xFFFFu), f16tof32(packedU >> 16u),
+                                    f16tof32(packedV & 0xFFFFu), f16tof32(packedV >> 16u));
+        const float3 edgeU = light.p1.xyz - light.p0.xyz;
+        const float3 edgeV = light.p3.xyz - light.p0.xyz;
+        const float3 offset = position - light.p0.xyz;
+        const float height = dot(offset, normalize(light.normal_area.xyz));
+        const float uu = dot(edgeU, edgeU);
+        const float uv = dot(edgeU, edgeV);
+        const float vv = dot(edgeV, edgeV);
+        const float determinant = uu * vv - uv * uv;
+        if (determinant <= EPS * EPS)
+        {
+            return true;
+        }
+        const float du = dot(offset, edgeU);
+        const float dv = dot(offset, edgeV);
+        const float2 projected = float2((du * vv - dv * uv) / determinant, (dv * uu - du * uv) / determinant);
+        [unroll]
+        for (uint axis = 0u; axis < 2u; ++axis)
+        {
+            const float low = walls[axis * 2u];
+            const float high = walls[axis * 2u + 1u];
+            const float p = projected[axis];
+            if (p < 0.0f && low > 0.0f)
+            {
+                if (height <= low)
+                {
+                    return false;
+                }
+                uvMin[axis] = p * (1.0f - height / (height - low));
+            }
+            if (p > 1.0f && high > 0.0f)
+            {
+                if (height <= high)
+                {
+                    return false;
+                }
+                uvMax[axis] = p + (1.0f - p) * height / (height - high);
+            }
+        }
+        return all(uvMin < uvMax);
+    }
+
     // BSDF-independent evaluation of one finite light, for forward renderers that shade every
     // light deterministically instead of importance-sampling one of them. Returns the incident
     // direction and L_e * dOmega arriving at the shading point, so the caller applies its own
@@ -176,9 +243,23 @@ namespace Common
                                    out float3 radiance, out float solidAngle,
                                    out float3 vectorIrradiance)
     {
+        float2 uvMin;
+        float2 uvMax;
+        return IntegrateAreaLight(lightIndex, position, normal, radiance, solidAngle, vectorIrradiance,
+                                  uvMin, uvMax);
+    }
+
+    // The same, also returning the part of the light that was integrated
+    // (GetAreaLightVisibleUV), for a caller that places other samples on it.
+    public bool IntegrateAreaLight(uint lightIndex, float3 position, float3 normal,
+                                   out float3 radiance, out float solidAngle,
+                                   out float3 vectorIrradiance, out float2 uvMin, out float2 uvMax)
+    {
         radiance = float3(0.0f);
         solidAngle = 0.0f;
         vectorIrradiance = float3(0.0f);
+        uvMin = float2(0.0f);
+        uvMax = float2(1.0f);
 
         GPUScene gpuScene = Bindless.GetGpuscene();
         LightObject light = gpuScene.Lights[lightIndex];
@@ -197,11 +278,21 @@ namespace Common
             return false;
         }
 
+        // Only the part of the emitter the receiver sees past its housing.
+        if (!GetAreaLightVisibleUV(light, position, uvMin, uvMax))
+        {
+            return false;
+        }
+        const float3 edgeU = light.p1.xyz - light.p0.xyz;
+        const float3 edgeV = light.p3.xyz - light.p0.xyz;
+        const float3 origin = light.p0.xyz + edgeU * uvMin.x + edgeV * uvMin.y - position;
+        const float3 spanU = edgeU * (uvMax.x - uvMin.x);
+        const float3 spanV = edgeV * (uvMax.y - uvMin.y);
         float3 corners[4];
-        corners[0] = light.p0.xyz - position;
-        corners[1] = light.p1.xyz - position;
-        corners[2] = light.p1.xyz + light.p3.xyz - light.p0.xyz - position;
-        corners[3] = light.p3.xyz - position;
+        corners[0] = origin;
+        corners[1] = origin + spanU;
+        corners[2] = origin + spanU + spanV;
+        corners[3] = origin + spanV;
 
         // Sutherland-Hodgman against the receiver's tangent plane: a quad loses at most one corner
         // and gains two, so the clipped polygon has at most five, and it stays convex.

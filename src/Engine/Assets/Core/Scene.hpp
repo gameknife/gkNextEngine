@@ -325,6 +325,20 @@ namespace Assets
         std::vector<LightObject> lights_;
         uint64_t lightsGeneration_ = 0;
         uint64_t lightsSignature_ = 0;
+        // The housing around each area light's emitter, measured by ray casts against the CPU BVH
+        // (ApplyLightHousings) and keyed by the light's corners: one recess depth per edge, and
+        // what it was measured on.
+        struct FLightHousing
+        {
+            glm::vec4 walls = glm::vec4(0.0f);
+            std::weak_ptr<const Assets::CPU::FCPUBLASSet> blasSet;
+            uint64_t snapshotRevision = 0;
+            uint64_t firstSeen = 0;
+            uint64_t lastSeen = 0;
+            uint32_t measurements = 0;
+        };
+        uint64_t lightHousingFrame_ = 0;
+        std::unordered_map<uint64_t, FLightHousing> lightHousings_;
         std::vector<AnimationTrack> tracks_;
         std::vector<ModelData> offsets_;
         std::vector<ModelSectionRange> modelSectionRanges_;
@@ -504,6 +518,7 @@ namespace Assets
         void RebuildNodeIndex();
         std::vector<LightObject> ResolveActiveLights() const;
         void UpdateLights();
+        void ApplyLightHousings(std::vector<LightObject>& lights);
         void DrawAreaLights() const;
         void RegisterNodeIndex(const std::shared_ptr<Node>& node);
         void UnregisterNodeIndex(uint32_t id);

@@ -2,6 +2,7 @@
 // buffers and HDR SH refresh. Split from Scene.cpp; same class, separate TU.
 #include "Engine/Assets/Core/Scene.hpp"
 #include <glm/detail/type_half.hpp>
+#include <glm/gtc/packing.hpp>
 #include <meshoptimizer.h>
 #include "Engine/Assets/GPU/TextureImage.hpp"
 #include "Engine/Common/CoreMinimal.hpp"
@@ -259,6 +260,175 @@ namespace Assets
         return resolvedLights;
     }
 
+    namespace
+    {
+        // How deep each edge of an area light's emitter is recessed: the housing of a troffer or a
+        // downlight, and the ribs and louvres inside it. Seen from a receiver at angle theta past
+        // an edge, a wall of height d on that edge hides a band of the emitter d * tan(theta) wide,
+        // and so does a rib of height d across the emitter. The probe casts short rays from a grid
+        // on the emitter toward that side at a few angles, takes the blocked fraction of the
+        // emitter, and fits the one wall height that hides as much. Rays reach at most maxHeight
+        // in front of the emitter and only a little past its edge, so the room's walls and beams
+        // beyond do not count: a wall a metre away read as a housing would darken that very wall.
+        // An emitter hidden from straight in front is behind a lens or diffuser the probe cannot
+        // see through; it is left whole. Order: the u = 0 edge (p0-p3), u = 1, v = 0 (p0-p1),
+        // v = 1, as Common.GetAreaLightVisibleUV reads them.
+        glm::vec4 MeasureLightHousing(const CPU::FCPUTLASSnapshot& snapshot, const LightObject& light)
+        {
+            // Strata along the side's axis resolve a band a few centimetres wide on a metre-long
+            // emitter; across it two rows are enough.
+            constexpr int alongCount = 16;
+            constexpr int acrossCount = 2;
+            constexpr float angles[] = {glm::radians(45.0f), glm::radians(60.0f), glm::radians(72.0f)};
+            constexpr float maxHeight = 0.2f;
+            constexpr float startOffset = 0.001f;
+            const glm::vec3 p0(light.p0);
+            const glm::vec3 edges[2] = {glm::vec3(light.p1) - p0, glm::vec3(light.p3) - p0};
+            const float normalLength = glm::length(glm::vec3(light.normal_area));
+            if (!(normalLength > 0.0f))
+            {
+                return glm::vec4(0.0f);
+            }
+            const glm::vec3 normal = glm::vec3(light.normal_area) / normalLength;
+            const auto gridPoint = [&](int i, int j)
+            {
+                return p0 + edges[0] * ((i + 0.5f) / alongCount) + edges[1] * ((j + 0.5f) / alongCount) +
+                       normal * startOffset;
+            };
+            int covered = 0;
+            for (int i = 0; i < alongCount; i += 4)
+            {
+                for (int j = 0; j < alongCount; j += 4)
+                {
+                    covered += CPU::FCPUAccelerationStructure::RayCastInSnapshot(
+                                   snapshot, gridPoint(i, j), normal, true, maxHeight).Hit ? 1 : 0;
+                }
+            }
+            if (covered * 2 > (alongCount / 4) * (alongCount / 4))
+            {
+                return glm::vec4(0.0f);
+            }
+            glm::vec4 walls(0.0f);
+            for (int side = 0; side < 4; ++side)
+            {
+                const glm::vec3& edge = edges[side / 2];
+                const float length = glm::length(edge);
+                if (!std::isfinite(length) || length < 1.0e-3f)
+                {
+                    continue;
+                }
+                const glm::vec3& across = edges[1 - side / 2];
+                const glm::vec3 outward = edge * ((side % 2 == 0 ? -1.0f : 1.0f) / length);
+                // A wall stands on the edge: a ray that passes the edge by more than this has left
+                // the housing, and what it meets is the room.
+                const float margin = std::max(0.02f, 0.05f * length);
+                float fitNumerator = 0.0f;
+                float fitDenominator = 0.0f;
+                float hiddenFrom = 0.0f;
+                for (const float angle : angles)
+                {
+                    const float tangent = std::tan(angle);
+                    const glm::vec3 direction = normal * std::cos(angle) + outward * std::sin(angle);
+                    int blocked = 0;
+                    for (int i = 0; i < alongCount; ++i)
+                    {
+                        const float along = (i + 0.5f) / alongCount;
+                        const float toEdge = (side % 2 == 0 ? along : 1.0f - along) * length;
+                        const float reach = std::min(maxHeight / std::cos(angle), (toEdge + margin) / std::sin(angle));
+                        for (int j = 0; j < acrossCount; ++j)
+                        {
+                            const glm::vec3 origin = p0 + edge * along + across * ((j + 0.5f) / acrossCount) +
+                                                     normal * startOffset;
+                            blocked += CPU::FCPUAccelerationStructure::RayCastInSnapshot(
+                                           snapshot, origin, direction, true, reach).Hit ? 1 : 0;
+                        }
+                    }
+                    const float hidden = float(blocked) / float(alongCount * acrossCount);
+                    if (hidden >= 1.0f)
+                    {
+                        // Fully hidden: the wall is at least this high; steeper views still count.
+                        hiddenFrom = std::max(hiddenFrom, length / tangent);
+                        break;
+                    }
+                    fitNumerator += hidden * length * tangent;
+                    fitDenominator += tangent * tangent;
+                }
+                const float fitted = fitDenominator > 0.0f ? fitNumerator / fitDenominator : 0.0f;
+                walls[side] = std::min(std::max(fitted, hiddenFrom), maxHeight);
+            }
+            return walls;
+        }
+
+        uint64_t HashLightCorners(const LightObject& light)
+        {
+            uint64_t hash = 1469598103934665603ull;
+            for (const glm::vec4* corner : {&light.p0, &light.p1, &light.p3})
+            {
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    hash ^= std::bit_cast<uint32_t>((*corner)[axis]);
+                    hash *= 1099511628211ull;
+                }
+            }
+            return hash;
+        }
+    }
+
+    // Writes each area light's housing into the uploaded record (two halves each in p1.w and
+    // p3.w, which nothing else reads). The cache is keyed by a light's corners, so a light that
+    // moves is a new light every frame: it is measured only after it has held still for
+    // kSettleFrames, and is lit whole until then. A light is measured again on the next few BVH
+    // builds after it appears, which brings in a housing instanced with it but not yet built, and
+    // afterwards only when the meshes change: the BVH rebuilds every half second while anything
+    // moves, and housings move with their lights. Measuring stops for the frame after
+    // kMeasureBudget; the rest wait. Without a BVH every light is lit whole.
+    void Scene::ApplyLightHousings(std::vector<LightObject>& lights)
+    {
+        constexpr uint64_t kSettleFrames = 4;
+        constexpr uint32_t kMeasurementsPerLight = 3;
+        constexpr auto kMeasureBudget = std::chrono::microseconds(1000);
+        const uint64_t frame = ++lightHousingFrame_;
+        const CPU::FCPUAccelerationStructure::SnapshotPtr snapshot =
+            cpuAccelerationStructure_ ? cpuAccelerationStructure_->AcquireSnapshot() : nullptr;
+        const auto start = std::chrono::steady_clock::now();
+        bool budgetLeft = true;
+        for (LightObject& light : lights)
+        {
+            if (light.lightType != LightTypeArea)
+            {
+                continue;
+            }
+            FLightHousing& housing = lightHousings_[HashLightCorners(light)];
+            if (housing.lastSeen + 1 != frame)
+            {
+                housing.firstSeen = frame;
+            }
+            housing.lastSeen = frame;
+            if (snapshot && budgetLeft && frame - housing.firstSeen >= kSettleFrames)
+            {
+                const std::weak_ptr<const CPU::FCPUBLASSet>& blasSet = snapshot->blasSet;
+                const bool sameMeshes =
+                    !housing.blasSet.owner_before(blasSet) && !blasSet.owner_before(housing.blasSet);
+                const bool newBuild = housing.snapshotRevision != snapshot->sceneRevision;
+                if (housing.measurements == 0 || !sameMeshes ||
+                    (newBuild && housing.measurements < kMeasurementsPerLight))
+                {
+                    housing.walls = MeasureLightHousing(*snapshot, light);
+                    housing.measurements = sameMeshes ? housing.measurements + 1 : 1;
+                    housing.blasSet = blasSet;
+                    housing.snapshotRevision = snapshot->sceneRevision;
+                    budgetLeft = std::chrono::steady_clock::now() - start < kMeasureBudget;
+                }
+            }
+            light.p1.w = std::bit_cast<float>(glm::packHalf2x16(glm::vec2(housing.walls.x, housing.walls.y)));
+            light.p3.w = std::bit_cast<float>(glm::packHalf2x16(glm::vec2(housing.walls.z, housing.walls.w)));
+        }
+        if (lightHousings_.size() > 2 * lights.size() + 64)
+        {
+            std::erase_if(lightHousings_, [frame](const auto& entry) { return entry.second.lastSeen != frame; });
+        }
+    }
+
     void Scene::UpdateLights()
     {
         std::vector<LightObject> uploadLights = ResolveActiveLights();
@@ -319,6 +489,7 @@ namespace Assets
             uploadLights[i].reserved1 = std::bit_cast<uint32_t>(i + 1 == lightCount_ ? 1.0f : cdf);
             uploadLights[i].reserved2 = std::bit_cast<uint32_t>(pdf);
         }
+        ApplyLightHousings(uploadLights);
 
         void* data = lightBufferMemory_->Map(0, sizeof(LightObject) * lightCount_);
         std::memcpy(data, uploadLights.data(), sizeof(LightObject) * lightCount_);

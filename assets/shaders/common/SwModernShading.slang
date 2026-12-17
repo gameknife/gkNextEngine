@@ -583,14 +583,19 @@ FSwModernLightTerms EvaluateSwModernLight(FBSDFContext bsdf, Material material, 
     float3 radiance;
     float solidAngle;
     float3 vectorIrradiance;
-    if (Common.IntegrateAreaLight(lightIndex, position, N, radiance, solidAngle, vectorIrradiance))
+    float2 visibleMin;
+    float2 visibleMax;
+    if (Common.IntegrateAreaLight(lightIndex, position, N, radiance, solidAngle, vectorIrradiance,
+                                  visibleMin, visibleMax))
     {
         const float projected = max(dot(vectorIrradiance, N), 0.0f);
         const float3 L = vectorIrradiance * rsqrt(max(dot(vectorIrradiance, vectorIrradiance), 1e-20f));
         const float3 incident = radiance * solidAngle;
         AddSwModernLightDiffuse(terms, bsdf, material, albedo, NoV, L, projected / solidAngle, incident);
 
-        const float2 specularUV = Common.GetAreaLightSpecularUV(lightIndex, position, R);
+        // The representative point stays on the part the housing leaves visible.
+        const float2 specularUV =
+            clamp(Common.GetAreaLightSpecularUV(lightIndex, position, R), visibleMin, visibleMax);
         float3 specularL;
         float3 unused;
         float3 specularPosition;
@@ -632,9 +637,16 @@ float3 ShadowSwModernLight<TIndirect : ISwModernIndirect>(
     const float3 position = bsdf.Position;
     const float3 N = bsdf.Normal;
     const bool quadrature = Common.GetLightQuadratureSampleCount(lightIndex) != 1u && Camera.PrimaryRayJitter;
-    const float2 shadowUV = quadrature
+    float2 shadowUV = quadrature
         ? AreaLightShadowUV(uint2(pixel), Camera.TotalFrames, true)
         : float2(0.5f);
+    // Shadow points on the part of the emitter the housing leaves visible.
+    float2 visibleMin;
+    float2 visibleMax;
+    if (Common.GetAreaLightVisibleUV(lightIndex, position, visibleMin, visibleMax))
+    {
+        shadowUV = lerp(visibleMin, visibleMax, shadowUV);
+    }
     const float sourceRadius = Common.GetLightSampleRadius(lightIndex, quadrature ? 0.25f : 1.0f);
     float3 L;
     float3 incident;

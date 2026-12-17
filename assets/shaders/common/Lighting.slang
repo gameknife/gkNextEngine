@@ -527,12 +527,17 @@ namespace Common
         return frac(float(seed & 0x00FFFFFFu) / 16777216.0f + float(frame) * 0.6180339887f);
     }
 
-    // Filter radius of the CSM disk kernel in world units, clamped to [1, 2] texels of the
-    // selected cascade. A fixed texel radius would blur 4x wider in world space each cascade out
-    // and, on the old 8cm cascade-0 texels, wider than a character's arm.
+    // Least filter radius of the CSM disk kernel in world units, at least one texel of the selected
+    // cascade. A fixed texel radius would blur 4x wider in world space each cascade out and, on the
+    // old 8cm cascade-0 texels, wider than a character's arm.
     static const float SUN_SHADOW_FILTER_WORLD_RADIUS = 0.03f;
     static const float SUN_SHADOW_FILTER_MIN_TEXELS = 1.0f;
-    static const float SUN_SHADOW_FILTER_MAX_TEXELS = 2.0f;
+    // The penumbra grows with the distance from the occluder (PCSS): its radius is that distance
+    // times the tangent of the sun's angular radius, the same 0.25 degree disc the path tracer
+    // samples. The blocker search looks as far as an occluder this many metres away could shadow,
+    // and no penumbra is wider than SUN_SHADOW_FILTER_MAX_TEXELS of the cascade.
+    static const float SUN_SHADOW_SEARCH_OCCLUDER_DISTANCE = 30.0f;
+    static const float SUN_SHADOW_FILTER_MAX_TEXELS = 8.0f;
     // Receiver offsets, in texels of the selected cascade: the normal offset grows as the surface
     // turns away from the sun, the depth bias covers the filter footprint on a sloped receiver.
     static const float SUN_SHADOW_NORMAL_OFFSET_TEXELS = 1.0f;
@@ -543,9 +548,10 @@ namespace Common
     // 都以所选 cascade 的 texel 世界尺寸表示，因此在世界空间里各 cascade 一致，不随 cascade
     // 的覆盖范围和深度范围放大。
     // 返回 [0,1]，1 = 完全无遮蔽，0 = 完全阴影。
-    // 时域超分激活（PrimaryRayJitter）时 disk kernel 逐帧随机旋转：单帧是有颗粒感的
-    // 随机采样，upscaler 的时域累积把多帧旋转 kernel 平均成均匀圆盘，得到比固定 3x3 PCF
+    // 有时域累积（时域超分的 PrimaryRayJitter，或静止相机的渐进累积）时 disk kernel 逐帧随机
+    // 旋转：单帧是有颗粒感的随机采样，多帧把旋转 kernel 平均成均匀圆盘，得到比固定 3x3 PCF
     // 更软、无带状伪影的半影；无时域累积时旋转角固定为 0，退化为确定性 disk PCF。
+    // 半影宽度按 PCSS 随遮挡距离变化：先在最宽半影范围内找遮挡物，取平均深度求距离。
     public float SampleSunShadowCSM(float3 worldPos, float3 normal, float viewDist)
     {
         UniformBufferObject Camera = Bindless.GetGpuscene().Camera[0];
@@ -559,8 +565,10 @@ namespace Common
         const float sinTheta = sqrt(saturate(1.0f - NoL * NoL));
         const float tanTheta = min(sinTheta / max(NoL, 1e-3f), SUN_SHADOW_MAX_SLOPE);
 
-        const float filterTexels = clamp(SUN_SHADOW_FILTER_WORLD_RADIUS / texelWorld,
-                                         SUN_SHADOW_FILTER_MIN_TEXELS, SUN_SHADOW_FILTER_MAX_TEXELS);
+        const float sunTan = tan(0.25f / 180.0f * M_PI);
+        const float searchTexels = clamp(
+            max(SUN_SHADOW_FILTER_WORLD_RADIUS, SUN_SHADOW_SEARCH_OCCLUDER_DISTANCE * sunTan) / texelWorld,
+            SUN_SHADOW_FILTER_MIN_TEXELS, SUN_SHADOW_FILTER_MAX_TEXELS);
 
         // Normal offset moves the lookup off the receiver's own depth texels; its size follows the
         // texel so cascade 0 keeps contact shadows instead of inheriting a far cascade's offset.
@@ -576,19 +584,44 @@ namespace Common
         if (projCoords.z < 0.0f || projCoords.z > 1.0f)
             return 1.0f;
 
-        // World-space bias converted into this cascade's [0,1] depth: half a texel plus the depth
-        // the receiver plane drops across the filter radius.
-        const float biasWorld = texelWorld * (SUN_SHADOW_DEPTH_BIAS_TEXELS + filterTexels * tanTheta * 0.5f);
-        const float bias = biasWorld / depthRange;
-
         Sampler2D shadowMap = Bindless.GetShadowMap(int(c));
         uint2 texSize;
         shadowMap.GetDimensions(texSize.x, texSize.y);
         float2 texelSize = 1.0f / float2(texSize);
 
-        const float rotation = Camera.PrimaryRayJitter
+        const float rotation = Camera.PrimaryRayJitter || Camera.ProgressiveRender
             ? Common.SunShadowJitterRotation(worldPos, Camera.TotalFrames)
             : 0.0f;
+
+        // Blocker search over the widest penumbra this cascade allows. World-space bias converted
+        // into the cascade's [0,1] depth: half a texel plus the depth the receiver plane drops
+        // across the radius.
+        const float searchBias =
+            texelWorld * (SUN_SHADOW_DEPTH_BIAS_TEXELS + searchTexels * tanTheta * 0.5f) / depthRange;
+        float blockerDepth = 0.0f;
+        float blockerCount = 0.0f;
+        [unroll]
+        for (uint tap = 0u; tap < 8u; ++tap)
+        {
+            const float radius = sqrt((float(tap) + 0.5f) * 0.125f);
+            const float theta = float(tap) * 2.39996323f + (rotation + 0.5f) * M_TWO_PI;
+            const float2 offset = (searchTexels * radius) * texelSize * float2(cos(theta), sin(theta));
+            const float closestDepth = shadowMap.SampleLevel(uv + offset, 0).r;
+            if (projCoords.z - searchBias > closestDepth)
+            {
+                blockerDepth += closestDepth;
+                blockerCount += 1.0f;
+            }
+        }
+        // No blocker among the search taps is not proof of none: eight taps over an eight-texel
+        // disc can step over a thin occluder. Filter at the least radius then, as before PCSS.
+        const float occluderDistance =
+            blockerCount > 0.0f ? (projCoords.z - blockerDepth / blockerCount) * depthRange : 0.0f;
+        const float filterTexels = clamp(
+            max(SUN_SHADOW_FILTER_WORLD_RADIUS, occluderDistance * sunTan) / texelWorld,
+            SUN_SHADOW_FILTER_MIN_TEXELS, searchTexels);
+        const float bias =
+            texelWorld * (SUN_SHADOW_DEPTH_BIAS_TEXELS + filterTexels * tanTheta * 0.5f) / depthRange;
 
         float shadow = 0.0f;
         [unroll]

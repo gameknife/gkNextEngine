@@ -110,6 +110,12 @@ LightObject（点光与矩形面积光）在一次遍历里求值：光照网格
 0.18；每个轴取两侧差值中较小的一个，轮廓处另一侧属于别的表面时不加宽。加宽后的粗糙度也进
 `ReflectionWeight`，SSR 按它采样。四次相邻法线读取，conf_room 1080p 约 0.05 ms。
 
+太阳阴影是 CSM 上的 PCSS（`Common.SampleSunShadowCSM`，SoftwareTracing 与 NoAmbient 共用）：先在最宽半影
+（30 m 外遮挡物的半影，至多 8 texel）内 8 点找遮挡物，取平均深度得遮挡距离，PCF 半径为距离 × tan 0.25°
+（PT 采样的同一日盘），至少 3 cm。8 点找不到遮挡物不等于没有（会跨过细杆），这时按最小半径滤波，不直接判亮。
+有帧累积（时域超分或静止相机的渐进累积）时 disk 每帧旋转，否则固定为确定性 PCF。远 cascade 的 texel 已大于
+这些半径，行为不变。
+
 面积光每盏只求两次 BSDF（以前 2×2 积分点加代表点共五次）：
 
 - **漫反射**精确积分：`Common.IntegrateAreaLight` 把矩形裁剪到接收面地平线以上（最多 5 个顶点），按 Lambert

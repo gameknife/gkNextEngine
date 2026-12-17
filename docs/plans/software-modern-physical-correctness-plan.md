@@ -86,7 +86,9 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
   直接光着色。MaterialShowcase 三颗玻璃球 0.98 / 1.00 / 0.99 → 0.43 / 0.60 / 0.29（PT 0.45 / 0.79 / 0.24），
   耗时在噪声内。SM-17（玻璃球上的黑三角）随之消失：那是透射在几何内部查探针取到零。NoAmbient 的玻璃仍只有
   反射（没有场景可追）。
-- **SM-10 PCSS**：太阳阴影按 0.25° 日盘与遮挡距离估算半影宽度。
+- ~~SM-10 PCSS~~ 已完成：8 点找遮挡物，PCF 半径 = 遮挡距离 × tan 0.25°（至少 3 cm、至多 8 texel），找不到
+  遮挡物按最小半径。渐进累积也旋转 disk。GIBootcamp 阴影边缘的台阶消失、远端随距离变软，接近 PT；
+  2.386 → 2.355 ms（噪声内）。
 - ~~SM-11 多次散射能量补偿~~ 已完成：`EvaluateSurfaceBSDF` 的 GGX 与 `SpecularDirectionalAlbedo` 乘
   1 + f0 (1/E − 1)（Turquin）。MaterialShowcase 最粗的金属球 PT 0.470 → 0.585、SoftwareModern 0.313 → 0.457，
   其余材质不变；conf_room SoftwareModern 均值 0.256 → 0.260。剩下的差距在间接：粗于 `r.ssr.maxRoughness`

@@ -261,6 +261,41 @@ namespace Common
 
     // Unit normal of an area light's emitting face, the plane it is mounted in. False for a point
     // light, which has neither.
+    // Does a light use `materialIndex` as its emitter? Renderers that light registered emitters
+    // analytically must not count their radiance a second time where a ray or a probe sees them.
+    // Matched by material, not by point on the quad: a voxel hit lands on the emitter voxel's face,
+    // not on the emitter's own plane.
+    public bool IsRegisteredEmitterMaterial(float3 position, uint materialIndex)
+    {
+        GPUScene scene = Bindless.GetGpuscene();
+        if (scene.Camera[0].LightCount == 0u || scene.SoftMeshShader.Lights == 0)
+        {
+            return false;
+        }
+        const FLightCell cell = GetLightCell(position);
+        for (uint slot = 0u; slot < cell.Count; ++slot)
+        {
+            if (scene.Lights[cell.GetLightIndex(slot)].lightMatIdx == materialIndex)
+            {
+                return true;
+            }
+        }
+        if (cell.UsesGlobalFallback)
+        {
+            return false;
+        }
+        // The grid culls lights far from the cell; identity must not depend on that.
+        const FLightCell everyLight = GetGlobalLightCell();
+        for (uint lightIndex = 0u; lightIndex < everyLight.Count; ++lightIndex)
+        {
+            if (scene.Lights[lightIndex].lightMatIdx == materialIndex)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public bool GetAreaLightNormal(uint lightIndex, out float3 normal)
     {
         LightObject light = Bindless.GetGpuscene().Lights[lightIndex];

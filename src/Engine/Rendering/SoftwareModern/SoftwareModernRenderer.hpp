@@ -26,8 +26,9 @@ namespace Vulkan::SoftwareModern
     };
 
     // Deferred raster renderer for the SoftwareModern family: surface build, tile classification,
-    // GTAO, one deterministic shading kernel per bucket, then a plain compose. Nothing is sampled
-    // stochastically beyond what temporal upscaling integrates, so there is no denoiser or history.
+    // GTAO, one deterministic shading kernel per bucket, screen-space reflections, then a plain
+    // compose. Nothing is sampled stochastically beyond what temporal upscaling integrates (the
+    // reflection ray's lobe sample), so there is no denoiser or history.
     class SoftwareModernRenderer final : public Vulkan::LogicRendererBase
     {
     public:
@@ -44,6 +45,7 @@ namespace Vulkan::SoftwareModern
         void ShadeSurface(VkCommandBuffer commandBuffer, const Assets::GPUScene& gpuScene);
         void Compose(VkCommandBuffer commandBuffer, const Assets::GPUScene& gpuScene);
         void DispatchGTAO(VkCommandBuffer commandBuffer, const Assets::GPUScene& gpuScene);
+        void DispatchReflections(VkCommandBuffer commandBuffer, const Assets::GPUScene& gpuScene);
 
         const EIndirectLighting indirect_;
         // Primary Surface path: build once, then lighting-only kernels.
@@ -54,6 +56,8 @@ namespace Vulkan::SoftwareModern
         std::unique_ptr<PipelineCommon::ZeroBindPipeline> backgroundBucketPipeline_;
         std::unique_ptr<PipelineCommon::ZeroBindPipeline> emissiveBucketPipeline_;
         std::unique_ptr<PipelineCommon::ZeroBindPipeline> gtaoPipeline_;
+        std::unique_ptr<PipelineCommon::ZeroBindPipeline> reflectionPipeline_;
+        std::unique_ptr<PipelineCommon::ZeroBindPipeline> reflectionResolvePipeline_;
         std::unique_ptr<PipelineCommon::ZeroBindPipeline> composePipeline_;
     };
 }

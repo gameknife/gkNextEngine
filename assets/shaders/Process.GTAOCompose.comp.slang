@@ -82,13 +82,14 @@ void main(uint3 DTid : SV_DispatchThreadID)
     const int2 imageMax = int2(fullSize) - int2(1, 1);
     const float4 directSpecularOrEmissive = Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_DIFFUSE)[pixel];
     const float4 ambient = Bindless.GetViewStorageTexture<float4>(Bindless.RT_AMBIENT)[pixel];
+    const float4 indirectSpecular = Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_SPECULAR)[pixel];
     const float depth = Bindless.GetViewStorageTexture<float>(Bindless.RT_PREV_DEPTHBUFFER)[pixel];
     const float3 worldNormal = Bindless.GetViewStorageTexture<float4>(Bindless.RT_NORMAL)[pixel].xyz;
     const bool surface = GTAOIsSurfaceDepth(depth) && dot(worldNormal, worldNormal) >= 0.25f;
 
     // GTAO runs before Core Shading, so the shading kernel already upsampled the occlusion and
     // folded it into RT_AMBIENT. Applying it again here would square it.
-    float3 total = directSpecularOrEmissive.rgb + ambient.rgb;
+    float3 total = directSpecularOrEmissive.rgb + ambient.rgb + indirectSpecular.rgb;
     if (camera.GTAODebugMode == 1u)
     {
         // Debug view of the raw visibility, so it upsamples regardless of who applied it.

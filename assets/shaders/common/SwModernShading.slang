@@ -156,7 +156,33 @@ struct FSwModernShadingOutput
 {
     float4 Diffuse; // RT_SINGLE_DIFFUSE payload: direct + specular (+ transmission), or sky/emitter
     float4 Ambient; // RT_AMBIENT payload: indirect diffuse, GTAO already applied
+    // RT_SINGLE_SPECULAR payload: indirect specular from the probes or the sky, weighted and
+    // occluded. Core.SwModernReflection replaces it wherever a reflected ray finds the scene on
+    // screen.
+    float4 Specular;
+    // RT_SPECULAR_ALBEDO payload (SurfaceBuild leaves that plane to this family): the specular
+    // lobe's directional albedo and the perceptual roughness, for Core.SwModernReflection. A
+    // negative roughness marks a registered emitter, whose light the direct terms already carry.
+    float4 ReflectionWeight;
 };
+
+FSwModernShadingOutput NoSwModernShadingOutput()
+{
+    FSwModernShadingOutput result;
+    result.Diffuse = float4(0, 0, 0, 1);
+    result.Ambient = float4(0, 0, 0, 1);
+    result.Specular = float4(0, 0, 0, 1);
+    result.ReflectionWeight = float4(0, 0, 0, 0);
+    return result;
+}
+
+void StoreSwModernShadingOutput(int2 pixel, FSwModernShadingOutput lighting)
+{
+    Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_DIFFUSE).Store(pixel, lighting.Diffuse);
+    Bindless.GetViewStorageTexture<float4>(Bindless.RT_AMBIENT).Store(pixel, lighting.Ambient);
+    Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_SPECULAR).Store(pixel, lighting.Specular);
+    Bindless.GetViewStorageTexture<float4>(Bindless.RT_SPECULAR_ALBEDO).Store(pixel, lighting.ReflectionWeight);
+}
 
 // Where a surface's indirect light comes from: the one thing the two renderers do differently.
 // Every method returns incident radiance before any BSDF weight.
@@ -333,7 +359,7 @@ struct FAmbientCubeIndirect : ISwModernIndirect
 // Background shading method: the sky the primary ray escaped into. Its own scheduler bucket.
 FSwModernShadingOutput ShadeSwModernBackground(float3 primaryRayDir)
 {
-    FSwModernShadingOutput result;
+    FSwModernShadingOutput result = NoSwModernShadingOutput();
     result.Diffuse = VisibleBackground(primaryRayDir);
     result.Ambient = float4(0, 0, 0, 0);
     return result;
@@ -342,11 +368,12 @@ FSwModernShadingOutput ShadeSwModernBackground(float3 primaryRayDir)
 // Emissive shading method: emitted radiance, no BRDF, no lights, no ambient. Its own scheduler
 // bucket, and the reason Background/Emissive were the first real buckets - they already existed as
 // early-outs inside every Core Shading kernel.
-FSwModernShadingOutput ShadeSwModernEmissive(float4 albedo)
+FSwModernShadingOutput ShadeSwModernEmissive(float4 albedo, bool registeredEmitter)
 {
-    FSwModernShadingOutput result;
+    FSwModernShadingOutput result = NoSwModernShadingOutput();
     result.Diffuse = min(albedo, float4(1000, 1000, 1000, 1));
     result.Ambient = float4(0, 0, 0, 0);
+    result.ReflectionWeight.a = registeredEmitter ? -1.0f : 0.0f;
     return result;
 }
 
@@ -526,9 +553,7 @@ FSwModernShadingOutput ShadeSwModernStandard<TIndirect : ISwModernIndirect>(
     const float3 eye = mul(Camera.ModelViewInverse, float4(0, 0, 0, 1)).xyz;
     const Material material = Bindless.GetGpuscene().GetMaterial(surface.MaterialId);
 
-    FSwModernShadingOutput result;
-    result.Diffuse = float4(0, 0, 0, 1);
-    result.Ambient = float4(0, 0, 0, 1);
+    FSwModernShadingOutput result = NoSwModernShadingOutput();
 
     // The surface as the path tracer's BSDF sees it (common/BSDF.slang): Smith height-correlated
     // shadowing, F82 Fresnel, f0 from the material IOR, the diffuse lobe weighted by 1 - F(VoH),
@@ -553,8 +578,9 @@ FSwModernShadingOutput ShadeSwModernStandard<TIndirect : ISwModernIndirect>(
 
     // Indirect light, split by the specular lobe's directional albedo: what it reflects comes from
     // the mirror direction, what it lets through reaches the diffuse lobe (or, for a dielectric,
-    // the refracted ray). GTAO occludes the indirect diffuse and nothing else: applying it here
-    // rather than to the composed total keeps CSM sun light, specular and emissive out of its reach.
+    // the refracted ray). GTAO occludes the indirect diffuse fully and the indirect specular through
+    // the cone it leaves open (below); applying it here rather than to the composed total keeps CSM
+    // sun light, direct specular and emissive out of its reach.
     const float3 specularAlbedo = SpecularDirectionalAlbedo(bsdf, NoV);
     const float3 transmittedWeight = 1.0f - specularAlbedo;
     const bool hasIndirectSpecular = any(specularAlbedo > float3(0.0f));
@@ -577,7 +603,20 @@ FSwModernShadingOutput ShadeSwModernStandard<TIndirect : ISwModernIndirect>(
         const float3 ambient = transmittedWeight * (1.0f - bsdf.Metalness) * albedo * indirectDiffuse;
         result.Ambient = float4(ambient * surface.AmbientOcclusion, 1.0f);
     }
-    specular += indirectSpecular * specularAlbedo;
+    if (hasIndirectSpecular)
+    {
+        // Specular occlusion from the GTAO visibility (Lagarde & de Rousiers 2014): the occluded
+        // fraction of a narrow lobe depends on how the reflected direction sits against the
+        // occluders, approximated from the cosine-weighted visibility, NoV and roughness. The probes
+        // already see occluders larger than a cell, and the sky term none indoors at all under
+        // NoAmbient; this restores the creases and contact regions below either. The reflection
+        // pass replaces the whole term wherever it finds the scene on screen.
+        const float ao = surface.AmbientOcclusion;
+        const float alpha = roughness * roughness;
+        const float specularOcclusion = saturate(pow(NoV + ao, exp2(-16.0f * alpha - 1.0f)) - 1.0f + ao);
+        result.Specular = float4(indirectSpecular * specularAlbedo * specularOcclusion, 1.0f);
+        result.ReflectionWeight = float4(specularAlbedo, roughness);
+    }
     if (material.MaterialModel == MaterialDielectric)
     {
         // Thin-surface approximation: one refraction into the transmitted medium, no exit interface.
@@ -687,7 +726,7 @@ FSwModernShadingOutput ShadeSwModernStandard<TIndirect : ISwModernIndirect>(
 }
 
 // Standard-bucket entry shared by both renderers: loads the surface Core.SurfaceBuild resolved,
-// upsamples GTAO, shades with `indirect` and stores both lighting channels.
+// upsamples GTAO, shades with `indirect` and stores the lighting channels.
 void ShadeSwModernStandardPixel<TIndirect : ISwModernIndirect>(int2 pixel, TIndirect indirect)
 {
     let Camera = Bindless.GetGpuscene().Camera[0];
@@ -710,9 +749,7 @@ void ShadeSwModernStandardPixel<TIndirect : ISwModernIndirect>(int2 pixel, TIndi
     // pixels the shading rate actually claims, while compose runs on every pixel.
     shadingInput.AmbientOcclusion = GTAOSkyOcclusion(Camera, pixel, size, s.Depth, s.Normal);
 
-    const FSwModernShadingOutput lighting = ShadeSwModernStandard(shadingInput, pixel, indirect);
-    Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_DIFFUSE).Store(pixel, lighting.Diffuse);
-    Bindless.GetViewStorageTexture<float4>(Bindless.RT_AMBIENT).Store(pixel, lighting.Ambient);
+    StoreSwModernShadingOutput(pixel, ShadeSwModernStandard(shadingInput, pixel, indirect));
 }
 
 #endif

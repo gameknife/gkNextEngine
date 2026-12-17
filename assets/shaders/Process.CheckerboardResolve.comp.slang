@@ -38,6 +38,11 @@ void CopySoftwareModernLighting(int2 target, int2 source)
         Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_DIFFUSE)[source];
     Bindless.GetViewStorageTexture<float4>(Bindless.RT_AMBIENT)[target] =
         Bindless.GetViewStorageTexture<float4>(Bindless.RT_AMBIENT)[source];
+    // The indirect specular and the weight Core.SwModernReflection reads, which runs after this.
+    Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_SPECULAR)[target] =
+        Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_SPECULAR)[source];
+    Bindless.GetViewStorageTexture<float4>(Bindless.RT_SPECULAR_ALBEDO)[target] =
+        Bindless.GetViewStorageTexture<float4>(Bindless.RT_SPECULAR_ALBEDO)[source];
 }
 
 [shader("compute")]

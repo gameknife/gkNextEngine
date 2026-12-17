@@ -1,7 +1,7 @@
 ---
 title: "SoftwareModern 物理正确性与效率改进计划"
 category: plan
-status: 实施中（SM-1～SM-6、SM-8 已完成，SM-14 部分完成）
+status: 实施中（SM-1～SM-8 已完成，SM-14 部分完成）
 owner: engine/rendering
 created: 2026-12-17
 last_updated: 2026-12-17
@@ -64,12 +64,18 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
   Karis 归一化、以镜面方向反照率为上限；每盏灯求 BSDF 从 5 次降到 2 次，conf_room 快 0.25 ms。Cornell 后墙
   上沿 0.291（PT 0.293）。立项时"后墙上沿偏亮"的判断来自有偏的 PT 参考（SM-14）；conf_room 墙上的硬边亮斑
   是代表点高光乘了整块灯板，已随归一化消失。conf_room 剩余的偏亮是灯具外壳遮挡，转入 SM-15。
+- **SM-16 体素阴影的台阶抖动**：MaterialShowcase 里顶灯穿过球体的体素阴影在地面上是 0.25 m 台阶状的网格抖动
+  （每像素轮换 4 个积分点、各点的台阶不同，TAAU 没有把它积平）。思路：DDA 在射线经过的格子里累积到最近实心格
+  的距离，给出连续的部分可见度，而不是二值。完成标准：MaterialShowcase 地面阴影无网格图案，Cornell 阴影区不变。
+- **SM-17 第二排白球的黑三角**：MaterialShowcase 第二排白球朝向前排发光球的一侧有黑色三角，SM-5 之前已存在。
+  先定位来源（点光源阴影 / 透射 / GTAO），再修。
 - **SM-15 灯具外壳遮挡**：嵌入式灯具的外壳挡住掠射方向的光，但它在体素阴影跳过的光源层之内，0.25 m 体素也
   分辨不出。思路：建场景时为每盏面积光估计开口（外壳深度与开口矩形），着色时用接收点看到的开口投影裁剪
   灯面多边形，积分与代表点都只用裁剪后的部分。完成标准：conf_room 左墙直接光与 PT 相差 15% 以内
   （现 0.33 vs 0.21），Cornell 不变。
-- **SM-7 间接高光**：着色输出间接高光到独立通道；compose 对低粗糙度像素做屏幕空间反射，失败回退到探针；
-  加高光遮蔽（GTAO + 探针天空可见度）。
+- ~~SM-7 间接高光~~ 已完成：间接高光进独立通道（`RT_SINGLE_SPECULAR`），探针项乘 GTAO 推出的高光遮蔽；
+  半分辨率追踪 + 全分辨率 resolve 的屏幕空间反射替换屏幕上看得到的部分，约 0.6 ms。conf_room 金球 0.152 →
+  0.185（PT 0.196）。屏幕外的反射仍只有探针：可以在 SSR 失败后沿体素 DDA 再走一段、在命中处取探针，作为后续。
 - ~~SM-8 自发光网格~~ 随 SM-3 完成：未注册发光体的辐亮度作为方向性 radiance 进入探针六面，
   SoftwareModern 经 gather 得到它们的照明。
 

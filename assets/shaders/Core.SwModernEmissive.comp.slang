@@ -8,6 +8,8 @@ import Shader.ShadingScheduler;
 
 // Emissive shading bucket shared by the SoftwareModern family. Emitted radiance is absolute, so this
 // kernel reads one plane of the surface and stores. Full rate, for the same reason as Background.
+// It also says whether the emitter belongs to a registered light, which the reflection pass must
+// not reflect a second time.
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -21,8 +23,10 @@ void main(uint3 Gid : SV_GroupID, uint3 GTid : SV_GroupThreadID)
         return;
     }
 
-    const FSwModernShadingOutput lighting =
-        ShadeSwModernEmissive(Surface.LoadAlbedo(viewBase, pixel));
-    Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_DIFFUSE).Store(pixel, lighting.Diffuse);
-    Bindless.GetViewStorageTexture<float4>(Bindless.RT_AMBIENT).Store(pixel, lighting.Ambient);
+    let Camera = Bindless.GetGpuscene().Camera[0];
+    const float3 position = Surface.ReconstructPosition(Camera.ProjectionInverse, Camera.ModelViewInverse,
+                                                        pixel, Surface.Dimensions(viewBase),
+                                                        Surface.LoadDepth(viewBase, pixel));
+    const bool registered = Common.IsRegisteredEmitterMaterial(position, Surface.LoadMaterialId(viewBase, pixel));
+    StoreSwModernShadingOutput(pixel, ShadeSwModernEmissive(Surface.LoadAlbedo(viewBase, pixel), registered));
 }

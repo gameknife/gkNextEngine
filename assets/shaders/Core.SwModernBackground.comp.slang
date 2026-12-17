@@ -28,7 +28,5 @@ void main(uint3 Gid : SV_GroupID, uint3 GTid : SV_GroupThreadID)
     const float4 target = mul(Camera.ProjectionInverse, float4(uv.x, uv.y, 1, 1));
     const float4 rayDir4 = mul(Camera.ModelViewInverse, float4(normalize(target.xyz), 0));
 
-    const FSwModernShadingOutput lighting = ShadeSwModernBackground(normalize(rayDir4.xyz));
-    Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_DIFFUSE).Store(pixel, lighting.Diffuse);
-    Bindless.GetViewStorageTexture<float4>(Bindless.RT_AMBIENT).Store(pixel, lighting.Ambient);
+    StoreSwModernShadingOutput(pixel, ShadeSwModernBackground(normalize(rayDir4.xyz)));
 }

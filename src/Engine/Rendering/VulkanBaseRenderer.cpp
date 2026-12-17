@@ -1019,6 +1019,8 @@ namespace Vulkan
             TransitionActiveViewImages(commandBuffer, {
                 {Assets::Bindless::RT_SINGLE_DIFFUSE, compute, readWrite},
                 {Assets::Bindless::RT_AMBIENT, compute, readWrite},
+                {Assets::Bindless::RT_SINGLE_SPECULAR, compute, readWrite},
+                {Assets::Bindless::RT_SPECULAR_ALBEDO, compute, readWrite},
             }, "checkerboard software modern lighting resolve");
             break;
         }

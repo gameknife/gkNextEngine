@@ -6,6 +6,8 @@
 #include "Engine/Utilities/Math.hpp"
 #include "Engine/Vulkan/GpuResources.hpp"
 
+#include <bit>
+
 namespace Vulkan::SoftwareModern
 {
     SoftwareModernRenderer::SoftwareModernRenderer(Vulkan::VulkanBaseRenderer& baseRender,
@@ -36,6 +38,10 @@ namespace Vulkan::SoftwareModern
             SwapChain(), "assets/shaders/Core.SwModernEmissive.comp.slang.spv", GetScene());
         gtaoPipeline_ = std::make_unique<PipelineCommon::ZeroBindPipeline>(
             SwapChain(), "assets/shaders/Core.GTAO.comp.slang.spv", GetScene());
+        reflectionPipeline_ = std::make_unique<PipelineCommon::ZeroBindPipeline>(
+            SwapChain(), "assets/shaders/Core.SwModernReflection.comp.slang.spv", GetScene());
+        reflectionResolvePipeline_ = std::make_unique<PipelineCommon::ZeroBindPipeline>(
+            SwapChain(), "assets/shaders/Core.SwModernReflectionResolve.comp.slang.spv", GetScene());
         composePipeline_ = std::make_unique<PipelineCommon::ZeroBindPipeline>(
             SwapChain(), "assets/shaders/Process.GTAOCompose.comp.slang.spv", GetScene());
     }
@@ -48,6 +54,8 @@ namespace Vulkan::SoftwareModern
         backgroundBucketPipeline_.reset();
         emissiveBucketPipeline_.reset();
         gtaoPipeline_.reset();
+        reflectionPipeline_.reset();
+        reflectionResolvePipeline_.reset();
         composePipeline_.reset();
     }
 
@@ -74,6 +82,9 @@ namespace Vulkan::SoftwareModern
         baseRender_.ResolveCheckerboardShading(
             commandBuffer, gpuScene, PipelineCommon::ECheckerboardResolveSet::SoftwareModern);
 
+        // After the resolve: rays land on either parity, and both have to hold lighting.
+        DispatchReflections(commandBuffer, gpuScene);
+
         Compose(commandBuffer, gpuScene);
     }
 
@@ -91,6 +102,8 @@ namespace Vulkan::SoftwareModern
             {Assets::Bindless::RT_GTAO, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
             {Assets::Bindless::RT_SINGLE_DIFFUSE, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderWrite},
             {Assets::Bindless::RT_AMBIENT, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderWrite},
+            {Assets::Bindless::RT_SINGLE_SPECULAR, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderWrite},
+            {Assets::Bindless::RT_SPECULAR_ALBEDO, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderWrite},
         }, "software modern surface shading");
 
         // One indirect dispatch per shading bucket over its own tile list. The three buckets write
@@ -123,6 +136,50 @@ namespace Vulkan::SoftwareModern
                       Utilities::Math::GetSafeDispatchCount((extent.height + 1u) / 2u, 8), 1);
     }
 
+    void SoftwareModernRenderer::DispatchReflections(
+        VkCommandBuffer commandBuffer, const Assets::GPUScene& gpuScene)
+    {
+        const auto& settings = baseRender_.FrameSettings().userSettings;
+        if (!settings.ScreenSpaceReflections || settings.ScreenSpaceReflectionMaxRoughness <= 0.0f)
+        {
+            return;
+        }
+
+        SCOPED_GPU_TIMER("reflection pass");
+        constexpr auto compute = PipelineCommon::ERenderStage::Compute;
+        constexpr auto read = PipelineCommon::EResourceAccess::ShaderRead;
+        constexpr auto write = PipelineCommon::EResourceAccess::ShaderWrite;
+        constexpr auto readWrite = read | write;
+        const VkExtent2D extent = baseRender_.ActiveViewRenderExtent();
+        const uint32_t maxRoughnessBits = std::bit_cast<uint32_t>(settings.ScreenSpaceReflectionMaxRoughness);
+
+        // One ray per 2x2 block. RT_DISOCCLUSION_PING belongs to the tracing renderers'
+        // disocclusion filter, which never runs here; its top-left quarter holds the rays.
+        baseRender_.TransitionActiveViewImages(commandBuffer, {
+            {Assets::Bindless::RT_PREV_DEPTHBUFFER, compute, read},
+            {Assets::Bindless::RT_NORMAL, compute, read},
+            {Assets::Bindless::RT_SINGLE_DIFFUSE, compute, read},
+            {Assets::Bindless::RT_AMBIENT, compute, read},
+            {Assets::Bindless::RT_SPECULAR_ALBEDO, compute, read},
+            {Assets::Bindless::RT_DISOCCLUSION_PING, compute, write},
+        }, "software modern reflection trace");
+        reflectionPipeline_->BindPipeline(commandBuffer, gpuScene, baseRender_.ActiveViewBankBase(),
+                                          settings.ScreenSpaceReflectionSteps, maxRoughnessBits);
+        vkCmdDispatch(commandBuffer,
+                      Utilities::Math::GetSafeDispatchCount((extent.width + 1u) / 2u, 8),
+                      Utilities::Math::GetSafeDispatchCount((extent.height + 1u) / 2u, 8), 1);
+
+        baseRender_.TransitionActiveViewImages(commandBuffer, {
+            {Assets::Bindless::RT_DISOCCLUSION_PING, compute, read},
+            {Assets::Bindless::RT_SINGLE_SPECULAR, compute, readWrite},
+        }, "software modern reflection resolve");
+        reflectionResolvePipeline_->BindPipeline(commandBuffer, gpuScene, baseRender_.ActiveViewBankBase(),
+                                                 0u, maxRoughnessBits);
+        vkCmdDispatch(commandBuffer,
+                      Utilities::Math::GetSafeDispatchCount(extent.width, 8),
+                      Utilities::Math::GetSafeDispatchCount(extent.height, 8), 1);
+    }
+
     void SoftwareModernRenderer::Compose(
         VkCommandBuffer commandBuffer, const Assets::GPUScene& gpuScene)
     {
@@ -132,6 +189,7 @@ namespace Vulkan::SoftwareModern
         baseRender_.TransitionActiveViewImages(commandBuffer, {
             {Assets::Bindless::RT_SINGLE_DIFFUSE, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
             {Assets::Bindless::RT_AMBIENT, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
+            {Assets::Bindless::RT_SINGLE_SPECULAR, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
             {Assets::Bindless::RT_OBJECTID_0, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
             {Assets::Bindless::RT_PREV_DEPTHBUFFER, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
             {Assets::Bindless::RT_NORMAL, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},

@@ -52,8 +52,10 @@ last_updated: 2026-12-17
 4. 每个桶一次 indirect dispatch。Background / Emissive 两个 kernel（`Core.SwModern{Background,Emissive}`）
    两者共用；Standard kernel 按配置二选一：`Core.SwModernStandard`（探针）或
    `Core.SwModernNoAmbientStandard`（天空）。光照逻辑都在 `common/SwModernShading.slang`。
-5. 开启 checkerboard 时，`Process.CheckerboardResolve` 的 `SoftwareModern` 集合补全两个光照通道。
-6. `Process.GTAOCompose.comp.slang` 把两个光照通道相加（AO 已经在里面了），画
+5. 开启 checkerboard 时，`Process.CheckerboardResolve` 的 `SoftwareModern` 集合补全光照通道与反射权重。
+6. 若 `r.ssr.enable`，`Core.SwModernReflection`（半分辨率追踪）和 `Core.SwModernReflectionResolve`
+   （全分辨率 resolve）用屏幕上看得到的反射替换探针给的间接高光（见下文“反射”）。
+7. `Process.GTAOCompose.comp.slang` 把三个光照通道相加（AO 已经在里面了），画
    selection/hover/lock/danger outline，并编码 HDR 或做 SDR tonemap 到 `RT_SCENE_COLOR`。
 
 ## 间接光接口
@@ -123,13 +125,40 @@ TAAU 积成半影。连续采样（R2）能把体素阶梯磨得更平，但静�
 
 ## 光照通道拆分
 
-- `RT_SINGLE_DIFFUSE` 保存直接光、specular（含间接 specular）、玻璃透射与 emissive；
+- `RT_SINGLE_DIFFUSE` 保存直接光、直接 specular、玻璃透射与 emissive；
 - `RT_AMBIENT` 只保存间接 diffuse（天空或探针 GI）；
-- Standard kernel 只对 `RT_AMBIENT` 乘 `pow(saturate(ao), strength)`，compose 只做相加。
+- `RT_SINGLE_SPECULAR` 保存间接 specular：探针或天空沿镜面方向的 radiance × 镜面方向反照率 × 高光遮蔽，
+  反射 pass 在它找到画面的地方替换；
+- `RT_SPECULAR_ALBEDO`（这一族的 SurfaceBuild 不写它）保存镜面方向反照率与感知粗糙度，供反射 pass 使用；
+  已注册发光体的像素写负的粗糙度；
+- Standard kernel 对 `RT_AMBIENT` 乘 `pow(saturate(ao), strength)`，对探针间接 specular 乘由 AO 推出的
+  高光遮蔽（Lagarde），compose 只做相加。
 
 不要在 GTAO pass 后对总颜色整体相乘；那会把已有 CSM 的太阳光再次压暗，也会错误遮蔽 specular 和
 emissive。若增加新的环境光项，必须先判断它属于可遮蔽的间接 diffuse，还是应留在不受 GTAO 影响的
 直接/自发光通道。探针 GI 本身已含大尺度遮蔽，GTAO 只补足探针分辨率以下的接触阴影。
+
+## 反射
+
+探针只有六个方向，天空项室内全无遮挡，所以光滑表面只靠探针时映不出任何东西。反射分两步：
+
+- **追踪**（半分辨率）：每个 2×2 块每帧发一条射线，起点在块内轮换。粗糙度 0.1 以下沿镜面方向，以上按 GGX
+  可见法线分布每帧重新采样，靠 temporal upscaler 或渐进累积收敛到模糊的反射。射线按屏幕空间等距步进
+  （`r.ssr.steps`，短射线更少），越到深度缓冲之后就二分细化。命中要满足三条，否则继续往前走：在接收面切
+  平面之上（射线整条都在，所以平面以下的东西不可能被打到；这也是防止表面映出自己的原因：掠射时射线刚离开
+  平面，在接下来很多像素里都比平面在像素中心的深度更深）、离表面不超过厚度阈值（否则是从前景物体背后穿
+  过去）、表面朝向射线。结果写到 `RT_DISOCCLUSION_PING` 的左上四分之一：那张图属于追踪类渲染器的
+  disocclusion filter，这一族从不运行它。
+- **Resolve**（全分辨率）：每个像素取周围 3×3 个块的射线，按到射线起点的距离加高斯权重（宽度随粗糙度从
+  0.6 增到 2 像素），只留与自己同一平面、法线相近的，按命中比例在探针结果上混合。粗糙度在
+  `r.ssr.maxRoughness`（0.6）之前的最后四分之一里淡出。
+
+命中处的 radiance 是该像素本帧已有的直接光加间接 diffuse，不含它自己的间接 specular（那正是 resolve 在
+写的）。已注册的面光源与点光源的发光体命中后返回 0：它们的光已经由直接光的解析高光完整计入。未注册的
+发光体（屏幕、灯箱）照常反射。
+
+代价（conf_room，1080p）约 0.6 ms；全分辨率追踪要 1.45 ms。conf_room 金球（PT 0.196）从只用探针的 0.152
+提到 0.185，桌面映出旗子与球。屏幕外的东西（金球上半部映的相机身后的房间）仍只有探针。
 
 ## 探针天空可见度的累积
 
@@ -166,13 +195,17 @@ Engine 注册默认值是：`r.gtao.enable=true`、`quality=1`、`radius=1.0`、
 不要把默认值改回 1。用户配置和 application override 可以改变实际值，因此排障时应读取当前 CVar，不要只看
 `UserSettings` 成员初始化器。
 
+`r.ssr.enable`（默认开）、`r.ssr.steps`（32）、`r.ssr.maxRoughness`（0.6）控制反射；关掉时间接高光
+完全来自探针或天空。
+
 `r.gtao.debugMode=1` 显示原始 AO visibility，`debugMode=2` 显示 `RT_AMBIENT`（已乘 AO 的间接
 diffuse）。前者用于查采样/上采样，后者用于查光照拆分；二者都不是最终 tonemapped 画质基准。
 SoftwareModern 还支持 AmbientCube debug view（`TryAmbientCubeDebugView`），直接显示探针数据。
 
 ## 明确没有时序 history
 
-两个 renderer 都不创建或复制 color/AO history。`NextEngine::GetUniformBufferObject()` 对它们把
+两个 renderer 都不创建或复制 color/AO/反射 history。反射射线每帧换方向，靠 temporal upscaler 积分，
+没有自己的累积。`NextEngine::GetUniformBufferObject()` 对它们把
 `TemporalFrames` 设为 0；primary jitter 只在 temporal upscaler 生效时打开。Motion output 仍是
 upscaler contract 的有效输出，但不能据此宣称它们在执行引擎 TAA。
 

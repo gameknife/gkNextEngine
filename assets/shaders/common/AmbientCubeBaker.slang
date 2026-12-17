@@ -100,33 +100,7 @@ uint AmbientBakeVisibilitySeed(float3 origin, uint iterate)
 // the quad: a voxel hit lands on the emitter voxel's face, not on the emitter's own plane.
 bool AmbientBakeIsRegisteredEmitter(float3 position, uint materialIndex)
 {
-    GPUScene scene = Bindless.GetGpuscene();
-    if (scene.Camera[0].LightCount == 0u || scene.SoftMeshShader.Lights == 0)
-    {
-        return false;
-    }
-    const Common.FLightCell cell = Common.GetLightCell(position);
-    for (uint slot = 0u; slot < cell.Count; ++slot)
-    {
-        if (scene.Lights[cell.GetLightIndex(slot)].lightMatIdx == materialIndex)
-        {
-            return true;
-        }
-    }
-    if (cell.UsesGlobalFallback)
-    {
-        return false;
-    }
-    // The grid culls lights far from the cell; identity must not depend on that.
-    const Common.FLightCell everyLight = Common.GetGlobalLightCell();
-    for (uint lightIndex = 0u; lightIndex < everyLight.Count; ++lightIndex)
-    {
-        if (scene.Lights[lightIndex].lightMatIdx == materialIndex)
-        {
-            return true;
-        }
-    }
-    return false;
+    return Common.IsRegisteredEmitterMaterial(position, materialIndex);
 }
 
 // Direct light reflected by a Lambertian surface at `position` per unit albedo (irradiance / pi):

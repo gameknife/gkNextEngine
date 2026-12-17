@@ -67,12 +67,12 @@ ISwModernIndirect
   Diffuse(position, normal)                          → 漫反射 irradiance
   Specular(position, normal, direction, roughness)   → 沿反射方向的环境 radiance
   DiffuseAndSpecular(...)                            → 两者一起，供能共享工作的来源
-  Transmission(position, direction, roughness)       → 玻璃沿折射方向的 radiance
+  Transmission(position, direction, roughness, materialId) → 玻璃沿折射方向的 radiance
   HasLightVisibility() / LightVisibility(...)        → 局部光的世界空间可见度（无场景时为 1）
 ```
 
 - `FSkyIndirect`（NoAmbient）：漫反射读 `Common.SampleSkyDiffuse`（天空 SH 的余弦卷积），高光读
-  `Common.SampleSkyRadiance(direction, roughness)`，无遮蔽；透射为 0。
+  `Common.SampleSkyRadiance(direction, roughness)`，无遮蔽；透射为 0（没有场景可追，玻璃只剩反射）。
 - `FAmbientCubeIndirect`（SoftwareModern）：`interpolateAmbientCubes<IndirectSkyVisibilityAmbientCubeSampler>`
   返回 `(bounce, skyVisibility)`。漫反射为 `bounce + skyVisibility × SampleSkyDiffuse(normal)`，高光为
   `bounce + skyVisibility × SampleSkyRadiance(direction, roughness)`。
@@ -81,8 +81,13 @@ ISwModernIndirect
   - 天空项由天空乘六面插值的天空可见度，所以室内不会被整片天空照亮；
   - **不读取** `SkyEmissiveDirect`：它只含注册发光体的各向同性平均，注册光源已经作为直接光计入；
   - Diffuse / Specular 把查询点沿法线抬高一个当前 cascade 的 cell（`SurfaceOffsetCells=1`），避免
-    贴地 probe 的自遮挡；Transmission 在原位置查询。两者都要时走 `DiffuseAndSpecular`，一次 gather 读两个
-    方向（`interpolateAmbientCubes2`），1080p 省约 0.3 ms；
+    贴地 probe 的自遮挡。两者都要时走 `DiffuseAndSpecular`，一次 gather 读两个方向
+    （`interpolateAmbientCubes2`），1080p 省约 0.3 ms；
+  - Transmission 沿折射方向走体素 DDA（最多 8 段、32 m），穿过玻璃自己材质的格子（薄表面模型没有出射界面，
+    前后两层壳都要穿过去），在第一个别的表面上着色：注册或未注册的发光体取其辐亮度，其余按本渲染器给自己
+    表面的方式当 Lambert 面照亮——探针六面与可见天空（`Diffuse`）加所在 light-grid cell 每盏灯的解析积分，
+    不算阴影。分辨率是体素格、法线是体素面的，但位置和颜色对；什么都没打到才退回原位置的探针与天空。只取
+    探针时玻璃读到的是它周围的光，整颗是乳白色的，在几何内部取到零的位置还会出现黑三角。
   - 级联过渡带内混合两级而不是随机选一级，见 [GI 缓存与体素资源](gi-cache-architecture.md)。
 
 新增间接光来源（例如半分辨率 GI、屏幕空间反射）应实现这个接口，不要在着色函数里加分支。

@@ -192,9 +192,9 @@ interface ISwModernIndirect
     // Diffuse and Specular together, for a source that can share work between them.
     void DiffuseAndSpecular(float3 position, float3 normal, float3 direction, float roughness,
                             out float3 diffuse, out float3 specular);
-    // Radiance arriving through a transmissive surface along `direction`; zero when the source has
-    // no notion of what lies behind the surface.
-    float3 Transmission(float3 position, float3 direction, float roughness);
+    // Radiance arriving at `position` along the refracted `direction`, through a surface of material
+    // `materialId`; zero when the source has no notion of what lies behind the surface.
+    float3 Transmission(float3 position, float3 direction, float roughness, uint materialId);
     // Whether the source holds a scene that finite-light shadows can be traced through.
     bool HasLightVisibility();
     // Visibility of the point `lightPosition` on light `lightIndex` from a surface, traced through
@@ -226,7 +226,7 @@ struct FSkyIndirect : ISwModernIndirect
         specular = Specular(position, normal, direction, roughness);
     }
 
-    float3 Transmission(float3 position, float3 direction, float roughness)
+    float3 Transmission(float3 position, float3 direction, float roughness, uint materialId)
     {
         return float3(0.0f);
     }
@@ -249,6 +249,44 @@ struct FSkyIndirect : ISwModernIndirect
 // (ProbeBaker.cpp), and the walk treats a marked corner's whole cell as solid, so a surface reads as
 // solid up to two cells off it on the positive side of each axis.
 static const float kSwModernVoxelShadowLayerCells = 2.5f;
+
+// Irradiance at a point from every finite light of its light-grid cell, without shadows: the
+// rectangle integrated exactly (Common.IntegrateAreaLight), a point light at its centre.
+float3 SwModernUnshadowedLightIrradiance(float3 position, float3 normal)
+{
+    float3 irradiance = float3(0.0f);
+    let Camera = Bindless.GetGpuscene().Camera[0];
+    if (Camera.LightCount == 0u || Bindless.GetGpuscene().SoftMeshShader.Lights == 0)
+    {
+        return irradiance;
+    }
+    const Common.FLightCell lightCell = Common.GetLightCell(position);
+    for (uint lightSlot = 0u; lightSlot < lightCell.Count; ++lightSlot)
+    {
+        const uint lightIndex = lightCell.GetLightIndex(lightSlot);
+        float3 radiance;
+        float solidAngle;
+        float3 vectorIrradiance;
+        if (Common.IntegrateAreaLight(lightIndex, position, normal, radiance, solidAngle, vectorIrradiance))
+        {
+            irradiance += radiance * max(dot(vectorIrradiance, normal), 0.0f);
+            continue;
+        }
+        float3 L;
+        float3 incident;
+        float3 lightPosition;
+        if (Common.EvaluateLightIncident(lightIndex, float2(0.5f), position, L, incident, lightPosition))
+        {
+            irradiance += incident * max(dot(L, normal), 0.0f);
+        }
+    }
+    return irradiance;
+}
+
+// A refracted ray walks through at most this many cells of its own glass (each crossing restarts the
+// walk one cell further on) before it gives up and reads the probes, and no farther than this.
+static const uint kSwModernTransmissionSegments = 8u;
+static const float kSwModernTransmissionDistance = 32.0f;
 
 // Soft visibility of a disc-shaped light sample through the voxels, by cone tracing the distance
 // field (as UE's distance field shadows do): the least, along the walk, of each empty cell's
@@ -348,8 +386,41 @@ struct FAmbientCubeIndirect : ISwModernIndirect
         specular = specularProbe.rgb + Common.SampleSkyRadiance(direction, roughness).rgb * specularProbe.a;
     }
 
-    float3 Transmission(float3 position, float3 direction, float roughness)
+    // The refracted ray through the voxels, shaded where it lands: what lies behind the glass, not
+    // the probe light around it, which read every glass object as milky white. Cells of the glass's
+    // own material are walked through (its shell, front and back: the thin-surface model has no
+    // exit interface); an emitter returns its emission, anything else is lit as a Lambertian the way
+    // this renderer lights its own surfaces: the probe faces and visible sky (Diffuse) plus every
+    // light of its cell integrated over the rectangle, unshadowed. Coarse - the cell is the
+    // resolution of what shows through, and the hit's normal is a voxel face's - but at the right
+    // place and colour. A ray that finds nothing keeps the probe and sky lookup.
+    float3 Transmission(float3 position, float3 direction, float roughness, uint materialId)
     {
+        FHiVoxelDDARayTracer tracer;
+        float3 origin = position;
+        for (uint segment = 0u; segment < kSwModernTransmissionSegments; ++segment)
+        {
+            Vertex hit;
+            NodeProxy hitNode;
+            if (!tracer.TraceRayDDA(origin, direction, kSwModernTransmissionDistance, hit, hitNode))
+            {
+                break;
+            }
+            const float cell = GetAmbientCubeUnitAtPosition(hit.Position);
+            if (hit.MaterialIndex == materialId)
+            {
+                origin = hit.Position + direction * cell;
+                continue;
+            }
+            const Material hitMaterial = Bindless.GetGpuscene().GetMaterial(hit.MaterialIndex);
+            const float3 albedo = Common.SampleSurfaceMaterial(hitMaterial, hit).Albedo.rgb;
+            if (hitMaterial.MaterialModel == MaterialDiffuseLight)
+            {
+                return albedo;
+            }
+            const float3 normal = normalize(hit.Normal);
+            return albedo * (Diffuse(hit.Position, normal) + SwModernUnshadowedLightIrradiance(hit.Position, normal) * M_1_PI);
+        }
         return Gather(position, direction, roughness);
     }
 
@@ -690,7 +761,7 @@ FSwModernShadingOutput ShadeSwModernStandard<TIndirect : ISwModernIndirect>(
         if (dot(T, T) > 1e-6f)
         {
             direct += transmittedWeight * albedo *
-                      indirect.Transmission(surface.Position, normalize(T), roughness);
+                      indirect.Transmission(surface.Position, normalize(T), roughness, surface.MaterialId);
         }
     }
 

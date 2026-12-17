@@ -87,6 +87,22 @@ void AdvanceAmbientCubeSampleCount(inout uint4 skyvis_pxnxs0s1, uint sampleCount
     skyvis_pxnxs0s1.z = min(sampleCount + 1u, 255u);
 }
 
+// Running-average update of one 8-bit face sky-visibility byte. The step is 1/(n+1) of the
+// difference and soon falls below one unit, so truncating it (a plain uint()) dropped the fraction
+// on every update: a probe whose samples vary at all settled about (n+1)/2 units under its mean,
+// close to half the range at the 254-sample cap. Rounding stochastically keeps the mean exact.
+uint AmbientBakeBlendSkyVisibility(uint previous, float faceVisibility, float weight, uint seed)
+{
+    const float blended = lerp(float(previous), 255.0f * faceVisibility, weight);
+    return min(uint(blended + AmbientBakeHash01(seed)), 255u);
+}
+
+uint AmbientBakeVisibilitySeed(float3 origin, uint iterate)
+{
+    return AmbientBakeHash(asuint(origin.x) ^ (asuint(origin.y) * 0x9e3779b9u) ^
+                           (asuint(origin.z) * 0x85ebca6bu) ^ (iterate * 0xc2b2ae35u));
+}
+
 public struct FGpuProbeGenerator : IProbeGenerator
 {
     bool FaceTask(IRayTracer tracer, float3 origin, float3 basis, uint iterate, uint bakeCascadeIndex,
@@ -269,6 +285,7 @@ public struct FGpuProbeGenerator : IProbeGenerator
             uint4 skyvis_pxnxs0s1 = UnpackBytes(Cubes[cubeIdx].SkyVisibilityPXNXS0S1);
             uint sampleCount = skyvis_pxnxs0s1.z;
             float currWeight = AmbientCubeAccumulationWeight(sampleCount);
+            uint visibilitySeed = AmbientBakeVisibilitySeed(origin, iterate);
             float4 faceSun;
             float4 faceSkyEmissive;
             float faceSkyVis;
@@ -277,22 +294,22 @@ public struct FGpuProbeGenerator : IProbeGenerator
 
             FaceTask(tracer, origin, float3(0, 1, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].PosY, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
             sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.z = uint(lerp(float(skyvis_pznzpyny.z), 255.0f * faceSkyVis, currWeight));
+            skyvis_pznzpyny.z = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.z, faceSkyVis, currWeight, visibilitySeed++);
             FaceTask(tracer, origin, float3(0, -1, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].NegY, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
             sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.w = uint(lerp(float(skyvis_pznzpyny.w), 255.0f * faceSkyVis, currWeight));
+            skyvis_pznzpyny.w = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.w, faceSkyVis, currWeight, visibilitySeed++);
             FaceTask(tracer, origin, float3(1, 0, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].PosX, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
             sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pxnxs0s1.x = uint(lerp(float(skyvis_pxnxs0s1.x), 255.0f * faceSkyVis, currWeight));
+            skyvis_pxnxs0s1.x = AmbientBakeBlendSkyVisibility(skyvis_pxnxs0s1.x, faceSkyVis, currWeight, visibilitySeed++);
             FaceTask(tracer, origin, float3(-1, 0, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].NegX, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
             sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pxnxs0s1.y = uint(lerp(float(skyvis_pxnxs0s1.y), 255.0f * faceSkyVis, currWeight));
+            skyvis_pxnxs0s1.y = AmbientBakeBlendSkyVisibility(skyvis_pxnxs0s1.y, faceSkyVis, currWeight, visibilitySeed++);
             FaceTask(tracer, origin, float3(0, 0, 1), iterate, bakeCascadeIndex, Cubes[cubeIdx].PosZ, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
             sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.x = uint(lerp(float(skyvis_pznzpyny.x), 255.0f * faceSkyVis, currWeight));
+            skyvis_pznzpyny.x = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.x, faceSkyVis, currWeight, visibilitySeed++);
             FaceTask(tracer, origin, float3(0, 0, -1), iterate, bakeCascadeIndex, Cubes[cubeIdx].NegZ, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
             sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.y = uint(lerp(float(skyvis_pznzpyny.y), 255.0f * faceSkyVis, currWeight));
+            skyvis_pznzpyny.y = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.y, faceSkyVis, currWeight, visibilitySeed++);
 
             sunDirect *= 1.0f / 6.0f;
             skyEmissiveDirect *= 1.0f / 6.0f;
@@ -324,6 +341,7 @@ public struct FGpuProbeGenerator : IProbeGenerator
             // fresh/previously skipped probe's count; it still needs its first real samples.
             uint sampleCount = min(skyvis_pxnxs0s1.z, max(bakePasses, 1u));
             float currWeight = AmbientCubeAccumulationWeight(sampleCount);
+            uint visibilitySeed = AmbientBakeVisibilitySeed(origin, iterate);
             float4 faceSun;
             float4 faceSkyEmissive;
             float faceSkyVis;
@@ -332,22 +350,22 @@ public struct FGpuProbeGenerator : IProbeGenerator
 
             FaceTask(tracer, origin, float3(0, 1, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].PosY, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
             sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.z = uint(lerp(float(skyvis_pznzpyny.z), 255.0f * faceSkyVis, currWeight));
+            skyvis_pznzpyny.z = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.z, faceSkyVis, currWeight, visibilitySeed++);
             FaceTask(tracer, origin, float3(0, -1, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].NegY, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
             sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.w = uint(lerp(float(skyvis_pznzpyny.w), 255.0f * faceSkyVis, currWeight));
+            skyvis_pznzpyny.w = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.w, faceSkyVis, currWeight, visibilitySeed++);
             FaceTask(tracer, origin, float3(1, 0, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].PosX, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
             sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pxnxs0s1.x = uint(lerp(float(skyvis_pxnxs0s1.x), 255.0f * faceSkyVis, currWeight));
+            skyvis_pxnxs0s1.x = AmbientBakeBlendSkyVisibility(skyvis_pxnxs0s1.x, faceSkyVis, currWeight, visibilitySeed++);
             FaceTask(tracer, origin, float3(-1, 0, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].NegX, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
             sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pxnxs0s1.y = uint(lerp(float(skyvis_pxnxs0s1.y), 255.0f * faceSkyVis, currWeight));
+            skyvis_pxnxs0s1.y = AmbientBakeBlendSkyVisibility(skyvis_pxnxs0s1.y, faceSkyVis, currWeight, visibilitySeed++);
             FaceTask(tracer, origin, float3(0, 0, 1), iterate, bakeCascadeIndex, Cubes[cubeIdx].PosZ, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
             sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.x = uint(lerp(float(skyvis_pznzpyny.x), 255.0f * faceSkyVis, currWeight));
+            skyvis_pznzpyny.x = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.x, faceSkyVis, currWeight, visibilitySeed++);
             FaceTask(tracer, origin, float3(0, 0, -1), iterate, bakeCascadeIndex, Cubes[cubeIdx].NegZ, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
             sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.y = uint(lerp(float(skyvis_pznzpyny.y), 255.0f * faceSkyVis, currWeight));
+            skyvis_pznzpyny.y = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.y, faceSkyVis, currWeight, visibilitySeed++);
 
             sunDirect *= 1.0f / 6.0f;
             skyEmissiveDirect *= 1.0f / 6.0f;

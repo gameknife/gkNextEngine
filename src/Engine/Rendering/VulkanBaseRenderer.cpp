@@ -300,15 +300,16 @@ namespace Vulkan
                                        EPostProcess::DebugGBuffer,
                                    EHistoryChannel::Diffuse | EHistoryChannel::Specular | EHistoryChannel::Albedo | EHistoryChannel::ObjectId,
                                     false, true}, 1, 0},
+            // SoftwareModernNoAmbient's deferred raster pipeline with ambient-cube indirect light:
+            // the same outputs and no history, plus the probe resources (VoxelData carries the
+            // probes' leak-test clearance, so the gather needs it as much as the cubes).
             RendererDescriptor{ERT_SoftwareModern, "SoftwareModern", {
                                    ESceneResource::Voxel | ESceneResource::Ambient | ESceneResource::LightGrid,
                                    EViewPrepass::Cull | EViewPrepass::Clear | EViewPrepass::Visibility | EViewPrepass::CSM,
-                                   ERenderOutput::Color | ERenderOutput::Depth | ERenderOutput::Motion | ERenderOutput::ObjectId |
-                                       ERenderOutput::Normal | ERenderOutput::Albedo | ERenderOutput::Diffuse | ERenderOutput::Specular,
-                                   EPostProcess::Temporal | EPostProcess::Upscale |
-                                       EPostProcess::DebugGBuffer,
-                                   EHistoryChannel::Diffuse | EHistoryChannel::Specular | EHistoryChannel::Albedo | EHistoryChannel::ObjectId,
-                                    false, true}, 0, 0},
+                                   ERenderOutput::Color | ERenderOutput::Depth | ERenderOutput::Motion |
+                                       ERenderOutput::ObjectId | ERenderOutput::Normal,
+                                   EPostProcess::Upscale | EPostProcess::DebugGBuffer,
+                                    EHistoryChannel::None, false, true}, 0, 0},
             RendererDescriptor{ERT_VoxelTracing, "VoxelTracing", {
                                    ESceneResource::Voxel | ESceneResource::Ambient,
                                    EViewPrepass::None,
@@ -1014,11 +1015,11 @@ namespace Vulkan
                 {Assets::Bindless::RT_ALBEDO, compute, readWrite},
             }, "checkerboard tracing lighting resolve");
             break;
-        case PipelineCommon::ECheckerboardResolveSet::SoftwareModernNoAmbient:
+        case PipelineCommon::ECheckerboardResolveSet::SoftwareModern:
             TransitionActiveViewImages(commandBuffer, {
                 {Assets::Bindless::RT_SINGLE_DIFFUSE, compute, readWrite},
                 {Assets::Bindless::RT_AMBIENT, compute, readWrite},
-            }, "checkerboard software modern no ambient lighting resolve");
+            }, "checkerboard software modern lighting resolve");
             break;
         }
 
@@ -3006,7 +3007,7 @@ namespace Vulkan
             ? Rendering::Upscaler::ComputeHdrCompressionScale(
                   inputs.ubo->PaperWhiteNit, inputs.ubo->HDR)
             : 1.0f;
-        // Not every renderer contract writes RT_ALBEDO. SoftwareModernNoAmbient declares only
+        // Not every renderer contract writes RT_ALBEDO. The SoftwareModern renderers declare only
         // Color/Depth/Motion/ObjectId/Normal, so guiding on that image would weight the kernel by
         // whatever another renderer last left there.
         const FRendererContract& contract = GetRendererContract(logicRenderers_.current);
@@ -4081,7 +4082,7 @@ namespace Vulkan
             swapchainLayout);
         inputs.hudlessColor = inputs.scalingOutputColor;
         // Process.Compose writes the reactive mask; only the renderers whose output is the
-        // diffuse/specular sample pair run it (SoftwareModernNoAmbient and VoxelTracing do not).
+        // diffuse/specular sample pair run it (the SoftwareModern renderers and VoxelTracing do not).
         if (HasAll(GetRendererContract(logicRenderers_.current).outputs,
                    ERenderOutput::Diffuse | ERenderOutput::Specular))
         {

@@ -6,7 +6,6 @@
 #include "Engine/Rendering/Compatibility/CompatibilityRenderer.hpp"
 #include "Engine/Rendering/PathTracing/PathTracingLiteRenderer.hpp"
 #include "Engine/Rendering/PathTracing/PathTracingRenderer.hpp"
-#include "Engine/Rendering/SoftwareModern/SoftwareModernNoAmbientRenderer.hpp"
 #include "Engine/Rendering/SoftwareModern/SoftwareModernRenderer.hpp"
 #include "Engine/Rendering/SoftwareTracing/SoftwareTracingRenderer.hpp"
 #include "Engine/Rendering/VoxelTracing/VoxelTracingRenderer.hpp"
@@ -18,6 +17,13 @@ namespace
         Vulkan::VulkanBaseRenderer& renderer)
     {
         return std::make_unique<T>(renderer);
+    }
+
+    template <Vulkan::SoftwareModern::EIndirectLighting Indirect>
+    std::unique_ptr<Vulkan::LogicRendererBase> CreateSoftwareModernRenderer(
+        Vulkan::VulkanBaseRenderer& renderer)
+    {
+        return std::make_unique<Vulkan::SoftwareModern::SoftwareModernRenderer>(renderer, Indirect);
     }
 
     std::unique_ptr<Rendering::Atmosphere::IAtmosphereSubsystem> CreateAtmosphere(
@@ -38,12 +44,13 @@ namespace Vulkan
         RegisterLogicRendererFactory(
             ERT_SoftwareTracing, &CreateLogicRenderer<SoftwareTracing::SoftwareTracingRenderer>);
         RegisterLogicRendererFactory(
-            ERT_SoftwareModern, &CreateLogicRenderer<SoftwareModern::SoftwareModernRenderer>);
+            ERT_SoftwareModern,
+            &CreateSoftwareModernRenderer<SoftwareModern::EIndirectLighting::AmbientCube>);
         RegisterLogicRendererFactory(
             ERT_VoxelTracing, &CreateLogicRenderer<VoxelTracing::VoxelTracingRenderer>);
         RegisterLogicRendererFactory(
             ERT_SoftwareModernNoAmbient,
-            &CreateLogicRenderer<SoftwareModernNoAmbient::SoftwareModernNoAmbientRenderer>);
+            &CreateSoftwareModernRenderer<SoftwareModern::EIndirectLighting::Sky>);
         RegisterLogicRendererFactory(
             ERT_Compatibility, &CreateLogicRenderer<Compatibility::CompatibilityRenderer>);
         Rendering::Atmosphere::RegisterAtmosphereSubsystemFactory(&CreateAtmosphere);

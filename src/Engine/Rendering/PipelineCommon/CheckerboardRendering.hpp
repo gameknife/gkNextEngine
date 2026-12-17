@@ -16,7 +16,8 @@ namespace Vulkan::PipelineCommon
     enum class ECheckerboardResolveSet : uint32_t
     {
         Tracing = 1,
-        SoftwareModernNoAmbient = 2,
+        // RT_SINGLE_DIFFUSE + RT_AMBIENT: both SoftwareModern renderers.
+        SoftwareModern = 2,
     };
 
     constexpr uint32_t GetCheckerboardDispatchWidth(const uint32_t width, const bool enabled)

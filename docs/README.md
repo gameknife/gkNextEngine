@@ -42,8 +42,8 @@
 - [Visibility Surface、G-buffer 与 Shading Scheduler](designs/visibility-surface-gbuffer-shading-scheduler.md)
 - [直接样本后处理与 Upscaler 输入链](designs/direct-sample-post-chain.md)（含历史年龄、disocclusion filter、首跳 Sobol 采样与升采样器噪声度量）
 - [Tracing Direct Lighting 与 ReSTIR DI](designs/pathtracing-restir-design.md)
-- [SoftwareModernNoAmbient 与 GTAO](designs/software-modern-noambient-rendering.md)
-- [SoftwareModern / SoftwareTracing 性能分析与优化方案](designs/software-modern-performance-analysis.md)（代码审计完成；优化待实施）
+- [SoftwareModern 渲染家族与 GTAO](designs/software-modern-rendering.md)（SoftwareModern / NoAmbient：光栅直接光 + 探针或天空间接光）
+- [SoftwareTracing 与 AmbientCube 烘焙性能分析](designs/software-tracing-performance-analysis.md)（代码审计完成；优化待实施）
 - [大气散射与高度雾](designs/atmosphere-and-height-fog-design.md)
 - [GI 缓存与体素资源](designs/gi-cache-architecture.md)
 - [神经辐射缓存（NRC）与 Slang 神经着色底座](designs/neural-radiance-cache-design.md)（实施中：M0 底座已完成，执行计划见下方“剩余计划”；CoopVec 在线训练 MLP，与 SHARC A/B）

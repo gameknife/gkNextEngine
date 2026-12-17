@@ -71,7 +71,7 @@ last_updated: 2026-12-04
 
 - **`IRadianceCache`**（`common/RadianceCache.slang`）有三个实现：`FNullRadianceCache`，以及 `common/Sharc.slang` 的
   `FSharcUpdateCache` / `FSharcQueryCache`。`FPathTracingRenderer::Render<TCache>`（`common/PathTracingRenderer.slang`）
-  的调用方有 `Core.PathTracing`、`Core.SharcUpdate`、`Core.SharcQuery`，以及 PathTracingLite、SoftwareModern、
+  的调用方有 `Core.PathTracing`、`Core.SharcUpdate`、`Core.SharcQuery`，以及 PathTracingLite、
   SoftwareTracing 的 shading（后几个都用 Null 缓存）。
 - **回调的位置**（`PathTracingRenderer.slang`）：
   - `RecordSurfaceHit`：主顶点和每次弹射，它手里有顶点和入射方向；
@@ -129,7 +129,7 @@ last_updated: 2026-12-04
   - 三个实现跟着改：Null / SHARC 不读新参数，`ResolvePending` 为空。调用处只改参数，不动计算顺序和随机数的取用。
 - **单测**：不新增；这一项的保证是画面不变。
 - **完成标准**：`gnb visual` 全部场景比对通过，RMSE 不高于噪声底；smoke 13/13。smoke 覆盖了 PathTracingLite、
-  SoftwareModern、SoftwareTracing，它们也走 `Render<TCache>`。
+  SoftwareTracing，它们也走 `Render<TCache>`。
 - **验证**：通用检查，加上面两次 `gnb visual`。单独一个提交，不夹带 NRC 代码。
 
 ### N1-2 `NeuralRadianceCache` 骨架：资源、配置、查询

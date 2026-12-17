@@ -275,7 +275,7 @@ void NextRendererGameInstance::DrawSettings(FRendererUiState& uiState)
         switch (currentRenderer)
         {
         case Vulkan::ERT_SoftwareModern:
-            desc = "Modern GPU rasterization + software ambient cube GI.";
+            desc = "Rasterized direct lighting + ambient cube indirect GI.";
             break;
         case Vulkan::ERT_SoftwareTracing:
             desc = "Hardware/Software ray query tracing + ambient GI.";

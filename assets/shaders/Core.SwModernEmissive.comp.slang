@@ -3,10 +3,10 @@ import Shader.PathTracing;
 import Shader.SurfaceBuffer;
 import Shader.ShadingScheduler;
 #include "common/PreProcessor.slang"
-#include "common/NoAmbientShading.slang"
+#include "common/SwModernShading.slang"
 #include "common/ShadingBucket.slang"
 
-// Emissive shading bucket for SoftwareModernNoAmbient. Emitted radiance is absolute, so this
+// Emissive shading bucket shared by the SoftwareModern family. Emitted radiance is absolute, so this
 // kernel reads one plane of the surface and stores. Full rate, for the same reason as Background.
 
 [shader("compute")]
@@ -21,8 +21,8 @@ void main(uint3 Gid : SV_GroupID, uint3 GTid : SV_GroupThreadID)
         return;
     }
 
-    const FNoAmbientShadingOutput lighting =
-        ShadeNoAmbientEmissive(Surface.LoadAlbedo(viewBase, pixel));
+    const FSwModernShadingOutput lighting =
+        ShadeSwModernEmissive(Surface.LoadAlbedo(viewBase, pixel));
     Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_DIFFUSE).Store(pixel, lighting.Diffuse);
     Bindless.GetViewStorageTexture<float4>(Bindless.RT_AMBIENT).Store(pixel, lighting.Ambient);
 }

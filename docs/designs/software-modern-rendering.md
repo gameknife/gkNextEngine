@@ -1,56 +1,106 @@
 ---
-title: "SoftwareModernNoAmbient 渲染与 GTAO"
+title: "SoftwareModern 渲染家族与 GTAO"
 category: design
 status: 现行
 owner: engine/rendering
 created: 2026-07-17
-last_updated: 2026-07-17
+last_updated: 2026-12-17
 ---
 
-# SoftwareModernNoAmbient 渲染与 GTAO
+# SoftwareModern 渲染家族与 GTAO
 
-`SoftwareModernNoAmbient` 是不依赖 VoxelData、AmbientCube 或 TLAS 的轻量 deferred 路径。它保留 visibility、PBR 直接光、IBL、CSM、屏幕空间 GTAO 与 HDR/SDR 输出，但当前没有引擎时序累积。旧文档曾同时记录已实现的 GTAO、后来移除的 `ReProjectSimple`，以及未落地的体素天光遮蔽；本文只描述当前代码。
+`SoftwareModern` 与 `SoftwareModernNoAmbient` 是同一个 deferred 光栅化 renderer
+（`SoftwareModernRenderer`）的两种配置，唯一的差别是**间接光从哪里来**：
+
+| Renderer | 间接光 | 场景资源 | 定位 |
+| --- | --- | --- | --- |
+| `SoftwareModernNoAmbient` | sky IBL（无遮蔽） | LightGrid | 最轻；不需要体素与探针 |
+| `SoftwareModern` | AmbientCube 探针 GI | Voxel + Ambient + LightGrid | 干净的直接光 + 低频 GI |
+| `SoftwareTracing`（另一条路径） | 体素 DDA + 探针 terminal，随机采样 | Voxel + Ambient + LightGrid | 最贵，画质接近硬件路径追踪 |
+
+两者的直接光完全相同：解析的太阳光 + CSM、有限光源（面积/点光）、PBR specular。每像素只做一次
+确定性求值，没有随机采样，也没有引擎时序累积，所以画面在静止与运动时都是干净的。需要随机路径采样与
+更高画质时用 SoftwareTracing；它的流程与本文无关。
 
 ## Contract 与使用边界
 
-精确 contract 定义在 `VulkanBaseRenderer.cpp` 的 `RendererDescriptors`：
+精确 contract 定义在 `VulkanBaseRenderer.cpp` 的 `RendererDescriptors`。两者都：
 
-- scene resources 为 `None`，prepass 为 Cull、Clear、Visibility、CSM；
+- prepass 为 Cull、Clear、Visibility、CSM，走 [Primary Surface 路径](visibility-surface-gbuffer-shading-scheduler.md)；
 - 输出 Color、Depth、Motion、ObjectId、Normal；
 - 允许 spatial upscale 与 debug G-buffer，不允许 temporal post-process；
-- history channel 为 `None`；
-- `supportsSceneOverrideWithoutPrepare=true`，所以材质预览等独立小 Scene 可以安全复用它。
+- history channel 为 `None`。
 
-“无 Ambient”指不使用 AmbientCube GI，不表示没有环境光。该路径仍采样 sky IBL，也不表示没有 AO；近中景天光遮蔽由 GTAO 提供。
+差别：
 
-## 当前 pass 顺序
+- `SoftwareModern` 额外要求 Voxel + Ambient（VoxelData 承载探针的防漏光 clearance，gather 离不开它），
+  `supportsSceneOverrideWithoutPrepare=false`；
+- `SoftwareModernNoAmbient` 的 scene resources 只有 LightGrid，`supportsSceneOverrideWithoutPrepare=true`，
+  材质预览等独立小 Scene 可以安全复用它。
 
-该 renderer 只有 [Primary Surface 路径](visibility-surface-gbuffer-shading-scheduler.md)一条路线
-（`r.surface.build` / `r.surface.scheduler` / `r.gtao.applyInCore` 开关与迁移前的单体入口
-`Core.SwModernNoAmbient` 都已删除）：
+“NoAmbient”指不使用 AmbientCube GI，不表示没有环境光：它仍采样 sky IBL，近中景遮蔽由 GTAO 提供。
+
+## Pass 顺序
+
+`SoftwareModernRenderer::Render`：
 
 1. `Core.SurfaceBuild.comp.slang` 从 visibility buffer 全率解析出 dense G-buffer。
 2. `Task.ShadingClassify` + `Task.ShadingClassifyFinalize` 把屏幕分成 8×8 tile 的 Background /
    Emissive / Standard 三个桶。
 3. 若 `r.gtao.enable`，`Core.GTAO.comp.slang` 在 half-resolution `R16_SFLOAT` 的 `RT_GTAO` 上计算
    horizon visibility。它排在着色**之前**——读的 depth/normal 来自 Build 而不是着色输出。
-4. 每个桶一次 indirect dispatch（`Core.SwModernNoAmbient{Standard,Background,Emissive}`），光照
-   逻辑都在 `common/NoAmbientShading.slang`。Standard kernel 用 3×3 depth/normal joint bilateral
-   把 AO 上采样到全分辨率，并把它乘进自己写出的 `RT_AMBIENT`。
-5. `Process.GTAOCompose.comp.slang` 把两个光照通道相加（AO 已经在里面了），画
+4. 每个桶一次 indirect dispatch。Background / Emissive 两个 kernel（`Core.SwModern{Background,Emissive}`）
+   两者共用；Standard kernel 按配置二选一：`Core.SwModernStandard`（探针）或
+   `Core.SwModernNoAmbientStandard`（天空）。光照逻辑都在 `common/SwModernShading.slang`。
+5. 开启 checkerboard 时，`Process.CheckerboardResolve` 的 `SoftwareModern` 集合补全两个光照通道。
+6. `Process.GTAOCompose.comp.slang` 把两个光照通道相加（AO 已经在里面了），画
    selection/hover/lock/danger outline，并编码 HDR 或做 SDR tonemap 到 `RT_SCENE_COLOR`。
 
-着色阶段有意把光照拆开：
+## 间接光接口
 
-- `RT_SINGLE_DIFFUSE` 保存太阳直接光、specular 与 emissive；
-- `RT_AMBIENT` 只保存 sky diffuse；
-- Standard shading kernel 只对 `RT_AMBIENT` 乘 `pow(saturate(ao), strength)`，compose 只做相加。
+`ShadeSwModernStandard<TIndirect : ISwModernIndirect>` 是唯一的表面着色函数，间接光通过接口注入：
 
-不要在 GTAO pass 后对总颜色整体相乘；那会把已有 CSM 的太阳光再次压暗，也会错误遮蔽 specular 和 emissive。若增加新的环境光项，必须先判断它属于可遮蔽的 sky diffuse，还是应留在不受 GTAO 影响的直接/自发光通道。
+```text
+ISwModernIndirect
+  Diffuse(position, normal)                          → 漫反射 irradiance
+  Specular(position, normal, direction, roughness)   → 沿反射方向的环境 radiance
+  Transmission(position, direction, roughness)       → 玻璃沿折射方向的 radiance
+```
+
+- `FSkyIndirect`（NoAmbient）：`Common.SampleSkyRadiance`，无遮蔽；透射为 0。
+- `FAmbientCubeIndirect`（SoftwareModern）：`interpolateAmbientCubes<IndirectSkyVisibilityAmbientCubeSampler>`
+  返回 `(bounce, skyVisibility)`，结果为 `bounce + skyVisibility × SampleSkyRadiance(direction, roughness)`。
+  - `bounce` 是 HL2 六面的间接反弹（ID 通道），乘 `r.gi.indirectIntensity`；
+  - 天空项由 sky SH 乘六面插值的天空可见度，所以室内不会被整片天空照亮；
+  - **不读取** `SkyEmissiveDirect`：它是各向同性的平均，会把注册的面积光再算一遍（光源已经作为直接光
+    计入），在 Cornell 这类场景里表现为天花板大面积过曝。未注册的自发光网格只经由反弹贡献间接光；
+  - Diffuse / Specular 把查询点沿法线抬高一个当前 cascade 的 cell（`SurfaceOffsetCells=1`），避免
+    贴地 probe 的自遮挡；Transmission 在原位置查询。
+
+新增间接光来源（例如半分辨率 GI、屏幕空间反射）应实现这个接口，不要在着色函数里加分支。
+
+## 光照通道拆分
+
+- `RT_SINGLE_DIFFUSE` 保存直接光、specular（含间接 specular）、玻璃透射与 emissive；
+- `RT_AMBIENT` 只保存间接 diffuse（天空或探针 GI）；
+- Standard kernel 只对 `RT_AMBIENT` 乘 `pow(saturate(ao), strength)`，compose 只做相加。
+
+不要在 GTAO pass 后对总颜色整体相乘；那会把已有 CSM 的太阳光再次压暗，也会错误遮蔽 specular 和
+emissive。若增加新的环境光项，必须先判断它属于可遮蔽的间接 diffuse，还是应留在不受 GTAO 影响的
+直接/自发光通道。探针 GI 本身已含大尺度遮蔽，GTAO 只补足探针分辨率以下的接触阴影。
+
+## 探针天空可见度的累积
+
+烘焙把每面天空可见度存为 8 bit 滑动平均（`AmbientCubeBaker.slang`）。步长是差值的 `1/(n+1)`，很快
+小于一个单位；`uint()` 截断会让有噪声的 probe 一路向下漂移，所以更新用随机舍入
+（`AmbientBakeBlendSkyVisibility`）保持无偏。SoftwareModern 的天空项与 splat 光照直接使用这份数据；
+改变它的含义时要 bump `AmbientBakeCache.cpp` 的 `kCacheVersion`，让磁盘缓存重烘。
 
 ## GTAO 采样语义
 
-GTAO 从 `RT_PREV_DEPTHBUFFER` 的 NDC depth 和 `RT_NORMAL` 的 world normal 重建 view-space position/normal。每个 half-resolution 像素在 2×2 full-resolution footprint 中轮转代表样本，并用 frame/pixel noise 旋转切片；世界半径投影到屏幕后钳制到 2..64 pixels。
+GTAO 从 `RT_PREV_DEPTHBUFFER` 的 NDC depth 和 `RT_NORMAL` 的 world normal 重建 view-space
+position/normal。每个 half-resolution 像素在 2×2 full-resolution footprint 中轮转代表样本，并用
+frame/pixel noise 旋转切片；世界半径投影到屏幕后钳制到 2..64 pixels。
 
 `r.gtao.quality` 对应的 slice × step × two-side 样本数是：
 
@@ -61,22 +111,43 @@ GTAO 从 `RT_PREV_DEPTHBUFFER` 的 NDC depth 和 `RT_NORMAL` 的 world normal �
 | 2 | 4 | 8 | 64 |
 | 3 | 6 | 10 | 120 |
 
-distance falloff 限制世界半径，thickness heuristic 降低深度断层造成的 halo。shader 输出原始 visibility；用户 strength 只在 `GTAOSkyOcclusion`（Core Shading 调用）应用一次。不要在采样 shader 和着色/compose 重复加权。
+distance falloff 限制世界半径，thickness heuristic 降低深度断层造成的 halo。shader 输出原始
+visibility；用户 strength 只在 `GTAOSkyOcclusion`（Standard kernel 调用）应用一次。不要在采样
+shader 和着色/compose 重复加权。
 
 ## CVar 与调试
 
-Engine 注册默认值是：`r.gtao.enable=true`、`quality=1`、`radius=1.0`、`strength=5.0`、`thickness=0.5`、`debugMode=0`。用户配置和 application override 可以改变实际值，因此排障时应读取当前 CVar，不要只看 `UserSettings` 成员初始化器。
+Engine 注册默认值是：`r.gtao.enable=true`、`quality=1`、`radius=1.0`、`strength=5.0`、
+`thickness=0.5`、`debugMode=0`。用户配置和 application override 可以改变实际值，因此排障时应读取
+当前 CVar，不要只看 `UserSettings` 成员初始化器。
 
-`debugMode=1` 显示原始 AO visibility，`debugMode=2` 显示未遮蔽的 sky diffuse。前者用于查采样/上采样，后者用于查光照拆分；二者都不是最终 tonemapped 画质基准。
+`r.gtao.debugMode=1` 显示原始 AO visibility，`debugMode=2` 显示 `RT_AMBIENT`（已乘 AO 的间接
+diffuse）。前者用于查采样/上采样，后者用于查光照拆分；二者都不是最终 tonemapped 画质基准。
+SoftwareModern 还支持 AmbientCube debug view（`TryAmbientCubeDebugView`），直接显示探针数据。
 
 ## 明确没有时序 history
 
-当前 renderer 不创建或复制 color/AO history。`NextEngine::GetUniformBufferObject()` 对该 renderer 禁用普通 TAA jitter，并把 `TemporalFrames` 设为 1。Motion output 仍是 upscaler contract 的有效输出，但不能据此宣称 NoAmbient 正在执行引擎 TAA。
+两个 renderer 都不创建或复制 color/AO history。`NextEngine::GetUniformBufferObject()` 对它们把
+`TemporalFrames` 设为 0；primary jitter 只在 temporal upscaler 生效时打开。Motion output 仍是
+upscaler contract 的有效输出，但不能据此宣称它们在执行引擎 TAA。
 
-若未来加入新的时序 AA/AO，必须由 upscaler contract 或独立、明确的 feature design 定义资源与生命周期，不能恢复已删除的通用颜色 history。通用约束见 [直接样本后处理与 Upscaler 输入链](direct-sample-post-chain.md)。
+若未来加入新的时序 AA/AO/GI，必须由 upscaler contract 或独立、明确的 feature design 定义资源与
+生命周期，不能恢复已删除的通用颜色 history。通用约束见
+[直接样本后处理与 Upscaler 输入链](direct-sample-post-chain.md)。
 
 ## 修改与验证
 
-修改这条路径时至少对比 GTAO 开/关、四档 quality、两个 debug mode、sky/sun/emissive 分离、CSM、HDR/SDR、材质 preview SceneOverride 和两个不同相机。屏幕空间 AO 不能表示屏外或大尺度封闭关系；不要用增加 radius/strength 掩盖这一边界，也不要把未实现的 voxel sky visibility 写成现有能力。
+修改这条路径时至少对比：
 
-按 Engine 范围构建 `gkNextRenderer gkNextUnitTests`，用 `gnb shot` 检查静态画面；代表样本会随帧轮转，画质修改还应观察连续帧和相机运动，而不是只看一张稳定帧。
+- GTAO 开/关、四档 quality、两个 debug mode；
+- sky/sun/emissive 分离、CSM、HDR/SDR；
+- 室外开阔场景（`playground.glb`：开阔草地亮度应与 SoftwareTracing 一致，低于无遮蔽的 NoAmbient）、
+  封闭室内（`CornellBox.proc`：注册面积光不应双算，墙面有 color bleeding）、材质场景（金属、玻璃）；
+- NoAmbient 的材质 preview SceneOverride，以及两个不同相机。
+
+屏幕空间 AO 不能表示屏外或大尺度封闭关系，那是探针 GI 的职责；不要在 NoAmbient 上用增加
+radius/strength 掩盖这一边界。
+
+按 Engine 范围构建 `gkNextRenderer gkNextUnitTests`，用 `gnb shot` 或 `gnb validate`（切换
+`r.rendererType` 1/2/4 截图对比）检查画面；GTAO 代表样本会随帧轮转，画质修改还应观察连续帧和相机
+运动，而不是只看一张稳定帧。

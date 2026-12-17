@@ -19,7 +19,7 @@ RGB9E5 是单个 32-bit radiance 值的编码选择，不是块压缩。它保�
 
 ## Renderer 使用关系
 
-- SoftwareTracing、SoftwareModern 和 VoxelTracing 请求 Voxel + Ambient。
+- SoftwareTracing、SoftwareModern 和 VoxelTracing 请求 Voxel + Ambient。SoftwareModern 只在当前表面附近查询探针，读 ID 反弹与每面天空可见度，不读 `SkyEmissiveDirect`（注册面积光已作为直接光计入），见 [SoftwareModern 渲染家族](software-modern-rendering.md)。
 - PathTracing 的 contract 声明 Voxel、Ambient、TLAS、SHARC，并固定使用 SHARC；`ShouldSkipAmbientCubeUpdates()` 会跳过其 AmbientCube 更新。PathTracingLite 声明 Voxel、Ambient、TLAS，保留 AmbientCube 更新，且不创建 SHARC 或 ReSTIR 资源。
 - SoftwareModernNoAmbient 不请求任何 scene GI resource；它使用直接/IBL/CSM 与屏幕空间 GTAO，不会因为 VoxelData 存在就自动获得体素天光遮蔽。
 

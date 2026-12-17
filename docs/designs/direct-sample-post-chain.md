@@ -9,8 +9,9 @@ last_updated: 2026-11-26
 
 # 直接样本后处理与 Upscaler 输入链
 
-PathTracing、SoftwareTracing 和 SoftwareModern 共用
-`PipelineCommon::SamplePostChain`。实时路径不做颜色 history reprojection；renderer 生成的
+PathTracing 和 SoftwareTracing 共用
+`PipelineCommon::SamplePostChain`（SoftwareModern 家族是确定性 deferred 着色，走自己的
+`Process.GTAOCompose`，见 [SoftwareModern 渲染家族](software-modern-rendering.md)）。实时路径不做颜色 history reprojection；renderer 生成的
 当前帧 diffuse/specular 样本直接 compose 成 scene color，随后交给 DLSS、FSR 或 native resolve。
 唯一的引擎内空间滤波是只作用于"升采样器还没有历史"的像素的 disocclusion filter（见下文），
 收敛后的像素逐位是 renderer 的原始样本。
@@ -71,7 +72,7 @@ intermediate，随后 firefly neighborhood clamp 与以当前帧 albedo/normal �
   age、object id、depth 三张上一帧平面在 `CopyObjectIdHistory` 里一起拷贝。
 
 消费方：disocclusion 加采样（`r.temporalFrames` 内乘 `r.lowHistorySampleScale`，PathTracing、
-PathTracingLite、SoftwareTracing、SoftwareModern 都适用）、disocclusion filter、temporal post filter
+PathTracingLite、SoftwareTracing 都适用）、disocclusion filter、temporal post filter
 的强度调制。
 
 ## 首跳采样序列

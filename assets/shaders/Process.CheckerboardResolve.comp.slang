@@ -13,7 +13,7 @@ import Shader.ShadingScheduler;
 // at every silhouette. Console checkerboard practice has always kept geometry full rate.
 
 static const uint RESOLVE_TRACING = 1u;
-static const uint RESOLVE_SOFTWARE_MODERN_NO_AMBIENT = 2u;
+static const uint RESOLVE_SOFTWARE_MODERN = 2u;
 
 void CopyTracingLighting(int2 target, int2 source)
 {
@@ -32,7 +32,7 @@ void CopyTracingLighting(int2 target, int2 source)
         Bindless.GetViewStorageTexture<float>(Bindless.RT_SPECULAR_HITDIST)[source];
 }
 
-void CopySoftwareModernNoAmbientLighting(int2 target, int2 source)
+void CopySoftwareModernLighting(int2 target, int2 source)
 {
     Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_DIFFUSE)[target] =
         Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_DIFFUSE)[source];
@@ -71,8 +71,8 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
     {
         CopyTracingLighting(targetPixel, sourcePixel);
     }
-    else if (resolveSet == RESOLVE_SOFTWARE_MODERN_NO_AMBIENT)
+    else if (resolveSet == RESOLVE_SOFTWARE_MODERN)
     {
-        CopySoftwareModernNoAmbientLighting(targetPixel, sourcePixel);
+        CopySoftwareModernLighting(targetPixel, sourcePixel);
     }
 }

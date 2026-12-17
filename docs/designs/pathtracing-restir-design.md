@@ -64,7 +64,7 @@ Core.RestirSpatialShade
 
 第二阶段入口 `Core.RestirSpatialShade` 调用 `common/RestirSpatialShade.slang` 的算法主体，使用 `ZeroBindWithTLASPipeline + FHardwareRayTracer`。`RestirSpatialShade` 仍然对 tracer 泛型，但现在只有硬件 tracer 实例化它。
 
-`FSoftwareTracingDirectIlluminator` 单独承载 CSM sun + light NEE，不能把 tracing light 逻辑塞回 `FShadowMapDirectIlluminator`，否则会无意改变 SoftwareModern。它的 `RestirPrimary` 恒为 false，因此 `DirectIlluminatePrimary` 走经典分支——这一点是 SoftwareTracing 保住面光 NEE 而不再有 ReSTIR 的全部机制。
+`FSoftwareTracingDirectIlluminator` 单独承载 CSM sun + light NEE，不能把 tracing light 逻辑塞回 `FShadowMapDirectIlluminator`（legacy sun-only fallback）。它的 `RestirPrimary` 恒为 false，因此 `DirectIlluminatePrimary` 走经典分支——这一点是 SoftwareTracing 保住面光 NEE 而不再有 ReSTIR 的全部机制。
 
 经典 direct 使用 `Common.EvaluateLightDirectSample`；ReSTIR gather、重评估和 final shading
 统一使用 `Common.EvaluateLightDiffuseSample`。两者都调用 `EvaluateSurfaceBSDF`，不得重新内嵌

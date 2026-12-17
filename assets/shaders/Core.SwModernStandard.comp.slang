@@ -2,16 +2,16 @@ import Shader.Bindless;
 import Shader.PathTracing;
 import Shader.SurfaceBuffer;
 import Shader.ShadingScheduler;
+#include "common/PreProcessor.slang"
 #include "common/ShaderClock.slang"
 #include "common/SwModernShading.slang"
 #include "common/ShadingBucket.slang"
 
-// Standard shading bucket for SoftwareModern.
-//
-// Every lane in this dispatch owns a pixel that the classification proved is a real, non-emissive
-// surface, so a wave no longer mixes path-traced pixels with sky pixels that idle through the whole
-// trace. That coherence is the point here: the terminal writes themselves are trivial, but a heavy
-// kernel pays for every divergent lane in it.
+// Standard shading bucket for SoftwareModern: the same deferred raster lighting as
+// SoftwareModernNoAmbient (CSM sun, finite lights, GGX), with the ambient-cube probes as the
+// indirect light instead of the bare sky. Every term is evaluated once, deterministically, so the
+// renderer needs neither a sample budget nor a denoiser - that is what separates it from
+// SoftwareTracing, which traces the indirect light it gets from the same probes.
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -22,5 +22,25 @@ void main(uint3 Gid : SV_GroupID, uint3 GTid : SV_GroupThreadID)
     {
         return;
     }
-    ShadeSwModernPixel(pixel);
+
+    START_SHADERCLOCK()
+    let Camera = Bindless.GetGpuscene().Camera[0];
+    const uint viewBase = Bindless.GetGpuscene().CustomData0;
+
+    float4 debugViewColor;
+    const float3 position = Surface.ReconstructPosition(
+        Camera.ProjectionInverse, Camera.ModelViewInverse, pixel, Surface.Dimensions(viewBase),
+        Surface.LoadDepth(viewBase, pixel));
+    if (TryAmbientCubeDebugView(position, debugViewColor))
+    {
+        Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_DIFFUSE).Store(pixel, debugViewColor);
+        Bindless.GetViewStorageTexture<float4>(Bindless.RT_AMBIENT).Store(pixel, float4(0, 0, 0, 0));
+        END_SHADERCLOCK(pixel)
+        return;
+    }
+
+    FAmbientCubeIndirect indirect;
+    indirect.SurfaceOffsetCells = 1.0f;
+    ShadeSwModernStandardPixel(pixel, indirect);
+    END_SHADERCLOCK(pixel)
 }

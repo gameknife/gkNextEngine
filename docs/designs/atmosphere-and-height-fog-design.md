@@ -80,8 +80,8 @@ M0–M3 已于 2026-07-29 实现并验收。体积雾光轴与真正的介质散
 - 天空辐射采样只有一个入口族：`Common.SampleIBL` / `SampleIBLRough` / `SampleIBLDiffuse`
   （`assets/shaders/common/SceneSampling.slang`）。高频走 bindless 贴图，辐照度走
   `GPUScene.HDRSHs[SkyIdx]` 的 3 阶球谐。
-- 全仓天空采样点共 7 处：`common/PathTracingRenderer.slang`（bounce miss、primary miss）、
-  `Core.SwModernNoAmbient.comp.slang`（背景 ×2、diffuse irradiance、specular reflection）、
+- 全仓天空采样点：`common/PathTracingRenderer.slang`（bounce miss、primary miss）、
+  `common/SwModernShading.slang`（SoftwareModern 家族的背景、`FSkyIndirect` / `FAmbientCubeIndirect` 的 diffuse 与 specular）、
   `common/AmbientCubeBaker.slang`（GI 烘焙）、`Bake.ClearAmbientCubeCache.comp.slang`（cache 默认值）。
 - 太阳是解析 disk：角半径 0.25°，`Common.EvaluateAnalyticSunDisk` 返回 `SunColor.rgb / SunSolidAngle()`。
   即**引擎把 `UniformBufferObject::SunColor` 当作太阳辐照度使用**。

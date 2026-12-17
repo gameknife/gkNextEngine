@@ -100,7 +100,8 @@ void main(uint3 DTid : SV_DispatchThreadID)
     }
     else if (camera.GTAODebugMode == 2u)
     {
-        // The sky diffuse channel; it already carries the occlusion Core Shading applied.
+        // The indirect diffuse channel (sky under NoAmbient, ambient-cube GI under SoftwareModern);
+        // it already carries the occlusion Core Shading applied.
         total = ambient.rgb;
     }
     const float exposure = max(camera.PaperWhiteNit / 40000.0f, 1.0e-6f);

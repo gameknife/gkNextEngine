@@ -1,25 +1,43 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Engine/Rendering/SoftwareModern/SoftwareModernRenderer.hpp"
 
+#include "Engine/Assets/GPU/UniformBuffer.hpp"
 #include "Engine/Rendering/PipelineCommon/CommonComputePipeline.hpp"
+#include "Engine/Utilities/Math.hpp"
+#include "Engine/Vulkan/GpuResources.hpp"
 
 namespace Vulkan::SoftwareModern
 {
-    SoftwareModernRenderer::SoftwareModernRenderer(VulkanBaseRenderer& baseRender) : LogicRendererBase(baseRender) {}
-    SoftwareModernRenderer::~SoftwareModernRenderer() { DeleteSwapChain(); }
+    SoftwareModernRenderer::SoftwareModernRenderer(Vulkan::VulkanBaseRenderer& baseRender,
+                                                   const EIndirectLighting indirect) :
+        LogicRendererBase(baseRender),
+        indirect_(indirect)
+    {
+    }
+
+    SoftwareModernRenderer::~SoftwareModernRenderer()
+    {
+        DeleteSwapChain();
+    }
 
     void SoftwareModernRenderer::CreateSwapChain(const VkExtent2D& extent)
     {
         (void)extent;
+        const char* standardShader = indirect_ == EIndirectLighting::AmbientCube
+            ? "assets/shaders/Core.SwModernStandard.comp.slang.spv"
+            : "assets/shaders/Core.SwModernNoAmbientStandard.comp.slang.spv";
         surfaceBuild_.CreateSwapChain(SwapChain(), GetScene());
         scheduler_.CreateSwapChain(SwapChain(), GetScene());
         standardBucketPipeline_ = std::make_unique<PipelineCommon::ZeroBindPipeline>(
-            SwapChain(), "assets/shaders/Core.SwModernStandard.comp.slang.spv", GetScene());
+            SwapChain(), standardShader, GetScene());
         backgroundBucketPipeline_ = std::make_unique<PipelineCommon::ZeroBindPipeline>(
-            SwapChain(), "assets/shaders/Core.TracingBackground.comp.slang.spv", GetScene());
+            SwapChain(), "assets/shaders/Core.SwModernBackground.comp.slang.spv", GetScene());
         emissiveBucketPipeline_ = std::make_unique<PipelineCommon::ZeroBindPipeline>(
-            SwapChain(), "assets/shaders/Core.TracingEmissive.comp.slang.spv", GetScene());
-        samplePostChain_.CreateSwapChain(SwapChain(), GetScene());
+            SwapChain(), "assets/shaders/Core.SwModernEmissive.comp.slang.spv", GetScene());
+        gtaoPipeline_ = std::make_unique<PipelineCommon::ZeroBindPipeline>(
+            SwapChain(), "assets/shaders/Core.GTAO.comp.slang.spv", GetScene());
+        composePipeline_ = std::make_unique<PipelineCommon::ZeroBindPipeline>(
+            SwapChain(), "assets/shaders/Process.GTAOCompose.comp.slang.spv", GetScene());
     }
 
     void SoftwareModernRenderer::DeleteSwapChain()
@@ -29,7 +47,8 @@ namespace Vulkan::SoftwareModern
         standardBucketPipeline_.reset();
         backgroundBucketPipeline_.reset();
         emissiveBucketPipeline_.reset();
-        samplePostChain_.DeleteSwapChain();
+        gtaoPipeline_.reset();
+        composePipeline_.reset();
     }
 
     void SoftwareModernRenderer::Render(VkCommandBuffer commandBuffer, const uint32_t imageIndex)
@@ -38,39 +57,93 @@ namespace Vulkan::SoftwareModern
             GetScene().FetchGPUScene(imageIndex, baseRender_.ActiveViewBankBase());
         baseRender_.ConfigureCheckerboardShading(gpuScene);
 
-        // Resolve the visibility buffer once, at full rate. The tracing set consumes
-        // RT_SPECULAR_ALBEDO, so this build writes it too.
-        surfaceBuild_.Run(baseRender_, commandBuffer, gpuScene, true);
+        // Build resolves the visibility buffer once, at full rate, for every consumer below.
+        // Nothing in this family reads RT_SPECULAR_ALBEDO, so it does not pay for it.
+        surfaceBuild_.Run(baseRender_, commandBuffer, gpuScene, false);
+
+        // Classification reads only depth + the material word, so it runs right after Build and
+        // before anything that could serialize on the shading kernels.
         scheduler_.Classify(baseRender_, commandBuffer, gpuScene);
 
-        // Core Shading consumes the surface and produces lighting. RT_ALBEDO is the exception:
-        // it is written here as the compose demodulation guide for sky and emissive pixels.
+        // GTAO runs on the dense depth/normal buffer Build produced, before shading, so the
+        // standard kernel can fold it into the indirect diffuse it writes.
+        DispatchGTAO(commandBuffer, gpuScene);
+
+        ShadeSurface(commandBuffer, gpuScene);
+
+        baseRender_.ResolveCheckerboardShading(
+            commandBuffer, gpuScene, PipelineCommon::ECheckerboardResolveSet::SoftwareModern);
+
+        Compose(commandBuffer, gpuScene);
+    }
+
+    void SoftwareModernRenderer::ShadeSurface(
+        VkCommandBuffer commandBuffer, const Assets::GPUScene& gpuScene)
+    {
+        SCOPED_GPU_TIMER("shadingpass");
         baseRender_.TransitionActiveViewImages(commandBuffer, {
             {Assets::Bindless::RT_PREV_DEPTHBUFFER, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
             {Assets::Bindless::RT_NORMAL, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
-            {Assets::Bindless::RT_OBJECTID_0, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
-            {Assets::Bindless::RT_MOTIONVECTOR, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
+            {Assets::Bindless::RT_ALBEDO, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
             {Assets::Bindless::RT_BSDF_DATA, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
-            {Assets::Bindless::RT_ALBEDO, PipelineCommon::ERenderStage::Compute,
-             PipelineCommon::EResourceAccess::ShaderRead | PipelineCommon::EResourceAccess::ShaderWrite},
+            // GTAO ran before shading on this path, so the kernel consumes occlusion directly and
+            // Process.GTAOCompose no longer upsamples it.
+            {Assets::Bindless::RT_GTAO, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
             {Assets::Bindless::RT_SINGLE_DIFFUSE, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderWrite},
-            {Assets::Bindless::RT_SINGLE_SPECULAR, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderWrite},
-            {Assets::Bindless::RT_DIFFUSE_HITDIST, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderWrite},
-            {Assets::Bindless::RT_SPECULAR_HITDIST, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderWrite},
+            {Assets::Bindless::RT_AMBIENT, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderWrite},
         }, "software modern surface shading");
 
-        {
-            SCOPED_GPU_TIMER("shadingpass");
-            using EBucket = PipelineCommon::ShadingSchedulerPass::EBucket;
-            scheduler_.DispatchBucket(commandBuffer, *standardBucketPipeline_, gpuScene, EBucket::Standard);
-            scheduler_.DispatchBucket(commandBuffer, *backgroundBucketPipeline_, gpuScene, EBucket::Background);
-            scheduler_.DispatchBucket(commandBuffer, *emissiveBucketPipeline_, gpuScene, EBucket::Emissive);
-        }
-        baseRender_.ResolveCheckerboardShading(
-            commandBuffer, gpuScene, PipelineCommon::ECheckerboardResolveSet::Tracing);
+        // One indirect dispatch per shading bucket over its own tile list. The three buckets write
+        // disjoint pixels, so they need no barrier between them.
+        using EBucket = PipelineCommon::ShadingSchedulerPass::EBucket;
+        scheduler_.DispatchBucket(commandBuffer, *standardBucketPipeline_, gpuScene, EBucket::Standard);
+        scheduler_.DispatchBucket(commandBuffer, *backgroundBucketPipeline_, gpuScene, EBucket::Background);
+        scheduler_.DispatchBucket(commandBuffer, *emissiveBucketPipeline_, gpuScene, EBucket::Emissive);
+    }
 
-        samplePostChain_.Run(
-            baseRender_, commandBuffer, imageIndex,
-            PipelineCommon::MakeSamplePostSettings(baseRender_));
+    void SoftwareModernRenderer::DispatchGTAO(
+        VkCommandBuffer commandBuffer, const Assets::GPUScene& gpuScene)
+    {
+        const auto& settings = baseRender_.FrameSettings().userSettings;
+        if (!settings.GTAOEnable)
+        {
+            return;
+        }
+
+        SCOPED_GPU_TIMER("gtao pass");
+        baseRender_.TransitionActiveViewImages(commandBuffer, {
+            {Assets::Bindless::RT_PREV_DEPTHBUFFER, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
+            {Assets::Bindless::RT_NORMAL, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
+            {Assets::Bindless::RT_GTAO, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderWrite},
+        }, "gtao");
+        gtaoPipeline_->BindPipeline(commandBuffer, gpuScene);
+        const VkExtent2D extent = baseRender_.ActiveViewRenderExtent();
+        vkCmdDispatch(commandBuffer,
+                      Utilities::Math::GetSafeDispatchCount((extent.width + 1u) / 2u, 8),
+                      Utilities::Math::GetSafeDispatchCount((extent.height + 1u) / 2u, 8), 1);
+    }
+
+    void SoftwareModernRenderer::Compose(
+        VkCommandBuffer commandBuffer, const Assets::GPUScene& gpuScene)
+    {
+        const VkExtent2D activeExtent = baseRender_.ActiveViewRenderExtent();
+
+        SCOPED_GPU_TIMER("simplecompose pass");
+        baseRender_.TransitionActiveViewImages(commandBuffer, {
+            {Assets::Bindless::RT_SINGLE_DIFFUSE, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
+            {Assets::Bindless::RT_AMBIENT, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
+            {Assets::Bindless::RT_OBJECTID_0, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
+            {Assets::Bindless::RT_PREV_DEPTHBUFFER, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
+            {Assets::Bindless::RT_NORMAL, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
+            {Assets::Bindless::RT_GTAO, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderRead},
+            {Assets::Bindless::RT_SCENE_COLOR, PipelineCommon::ERenderStage::Compute, PipelineCommon::EResourceAccess::ShaderWrite},
+        }, "gtao compose");
+        // Occlusion is already folded into RT_AMBIENT by Core Shading; compose only adds the
+        // channels together. The shading-rate skip it needs rides the camera UBO, not CustomData2.
+        composePipeline_->BindPipeline(commandBuffer, gpuScene, baseRender_.ActiveViewBankBase(),
+                                       0u, gpuScene.CustomData2);
+        vkCmdDispatch(commandBuffer,
+                      Utilities::Math::GetSafeDispatchCount(activeExtent.width, 8),
+                      Utilities::Math::GetSafeDispatchCount(activeExtent.height, 8), 1);
     }
 }

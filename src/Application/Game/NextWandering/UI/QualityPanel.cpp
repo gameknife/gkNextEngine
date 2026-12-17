@@ -240,7 +240,10 @@ namespace NextWandering
                                 {{30, "30 FPS"}, {60, "60 FPS"}, {120, "120 FPS"}},
                                 static_cast<double>(settings.AmbientCubeBakeTargetFps)});
             }
-            else if (settings.GTAOEnable)
+            // Both raster renderers apply GTAO to their indirect diffuse; the tracers do not.
+            const bool usesGtao = rendererType == Vulkan::ERT_SoftwareModern ||
+                                  rendererType == Vulkan::ERT_SoftwareModernNoAmbient;
+            if (usesGtao && settings.GTAOEnable)
             {
                 rows.push_back({"环境遮蔽质量", "r.gtao.quality", {{0, "低"}, {1, "中"}, {2, "高"}, {3, "极致"}},
                                 static_cast<double>(settings.GTAOQuality)});

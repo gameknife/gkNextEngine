@@ -87,7 +87,7 @@ scale，若跨介质）。near-delta 走确定性；rough dielectric BTDF 暂不
 - **ReSTIR**：只处理 primary diffuse，独立于 scatter 模型；不受影响（但 §5 要回归）。
 
 ### 3.4 SwModern 私有 BRDF 不并入
-`Core.SwModernNoAmbient.comp.slang` 的 `k=(r+1)²/8` 实时近似 BRDF 保持独立（主计划 §6 已定）。
+`common/SwModernShading.slang`（SoftwareModern 家族）的 `k=(r+1)²/8` 实时近似 BRDF 保持独立（主计划 §6 已定）。
 
 ## 4. 分阶段实现（每步独立验证，判据=收敛正确性）
 

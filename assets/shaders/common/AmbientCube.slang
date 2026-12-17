@@ -297,6 +297,21 @@ public struct IDAmbientCubeSampler : IAmbientCubeSampler
     }
 };
 
+// For a consumer that shades the direct light and the visible sky itself (SoftwareModern's raster
+// shading): rgb = IndirectIntensity * bounce, a = sky visibility toward `normal`; the caller adds
+// visibility * its own directional sky. SkyEmissiveDirect is deliberately left out: it is an
+// isotropic average, so it would light a surface from emitters behind it, and the registered
+// emitters in it are already the caller's direct light. Their bounce is still in the faces.
+public struct IndirectSkyVisibilityAmbientCubeSampler : IAmbientCubeSampler
+{
+    static float4 Sample(AmbientCube cube, float3 normal)
+    {
+        const float3 bounce = sampleAmbientCubeHL2_ID(cube, normal).rgb *
+                              Bindless.GetGpuscene().Camera[0].IndirectIntensity;
+        return float4(bounce, AmbientCubeSkyVisibility(cube, normal));
+    }
+};
+
 static const float kTraceHistoryLength = 32.0f;
 
 // ---------- Phase 3 sparse brick indirection ----------

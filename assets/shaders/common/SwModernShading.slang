@@ -1,14 +1,23 @@
-#ifndef GK_NEXT_NO_AMBIENT_SHADING_SLANG
-#define GK_NEXT_NO_AMBIENT_SHADING_SLANG
+#ifndef GK_NEXT_SW_MODERN_SHADING_SLANG
+#define GK_NEXT_SW_MODERN_SHADING_SLANG
 
-// SoftwareModernNoAmbient shading kernels, shared by the three scheduler bucket entries
-// (Core.SwModernNoAmbient{Standard,Background,Emissive}).
+// Deferred raster shading for the SoftwareModern family, shared by the scheduler bucket entries
+// (Core.SwModernStandard, Core.SwModernNoAmbientStandard, Core.SwModern{Background,Emissive}).
+//
+// SoftwareModern and SoftwareModernNoAmbient light a surface identically - CSM sun, every finite
+// light of the light-grid cell with deterministic area quadrature, a Cook-Torrance lobe - and differ
+// only in where the indirect light comes from (ISwModernIndirect below): the sky IBL, or the
+// ambient-cube probes. Neither draws a random direction, so neither needs a denoiser; the only
+// per-frame variation is the shadow-filter rotation and area-light shadow corner that temporal
+// upscaling integrates.
 //
 // The split is the whole point of the surface refactor: this file knows how to light a resolved
 // surface and nothing about where that surface came from. Anything that decodes the visibility
 // buffer belongs in Core.SurfaceBuild, never here.
 //
-// Requires: Shader.Bindless, Shader.PathTracing and common/PreProcessor.slang.
+// Requires: Shader.Bindless, Shader.PathTracing, Shader.SurfaceBuffer and common/PreProcessor.slang.
+
+#include "common/GTAOUpsample.slang"
 
 float3 FresnelSchlick(float cosTheta, float3 f0)
 {
@@ -112,9 +121,8 @@ float4 VisibleBackground(float3 direction)
     return Common.SampleVisibleBackground(direction);
 }
 
-// A surface resolved far enough to be lit. Both entry paths fill this in; the kernel below cannot
-// tell them apart, which is what makes the surface path a pure refactor at full rate.
-struct FNoAmbientShadingInput
+// A surface resolved far enough to be lit, as Core.SurfaceBuild left it.
+struct FSwModernShadingInput
 {
     float3 Position;
     float3 Normal;      // world shading normal, normal map already applied
@@ -122,24 +130,102 @@ struct FNoAmbientShadingInput
     float Metalness;    // effective, MRA and material-model override already applied
     float4 Albedo;      // base color, diffuse texture already multiplied in
     uint MaterialId;    // resolved GPUScene material index
-    // Sky-occlusion multiplier for the ambient term, strength already applied. On the Primary
-    // Surface path GTAO runs before shading, so the caller supplies it here and Process.GTAOCompose
-    // no longer upsamples. The legacy path has no AO available yet and passes 1.
-    float SkyOcclusion;
+    // GTAO multiplier for the indirect diffuse term, strength already applied. GTAO runs before
+    // shading, so the caller upsamples it here and Process.GTAOCompose never does.
+    float AmbientOcclusion;
     // Shadow-terminator lift along Normal for the sun shadow lookup (Shader/SurfaceBuffer.slang).
     float TerminatorOffset;
 };
 
-struct FNoAmbientShadingOutput
+struct FSwModernShadingOutput
 {
-    float4 Diffuse; // RT_SINGLE_DIFFUSE payload: direct + specular
-    float4 Ambient; // RT_AMBIENT payload: sky diffuse, GTAO is applied later by Process.GTAOCompose
+    float4 Diffuse; // RT_SINGLE_DIFFUSE payload: direct + specular (+ transmission), or sky/emitter
+    float4 Ambient; // RT_AMBIENT payload: indirect diffuse, GTAO already applied
 };
 
-// Background shading method: the sky the primary ray escaped into. Its own scheduler bucket.
-FNoAmbientShadingOutput ShadeNoAmbientBackground(float3 primaryRayDir)
+// Where a surface's indirect light comes from: the one thing the two renderers do differently.
+// Every method returns incident radiance before any BSDF weight.
+interface ISwModernIndirect
 {
-    FNoAmbientShadingOutput result;
+    // Cosine-convolved radiance arriving around `normal` (irradiance / pi).
+    float3 Diffuse(float3 position, float3 normal);
+    // Radiance arriving along `direction`, prefiltered to `roughness`. `normal` is the surface's.
+    float3 Specular(float3 position, float3 normal, float3 direction, float roughness);
+    // Radiance arriving through a transmissive surface along `direction`; zero when the source has
+    // no notion of what lies behind the surface.
+    float3 Transmission(float3 position, float3 direction, float roughness);
+}
+
+// SoftwareModernNoAmbient: the sky IBL, occluded only by the GTAO the caller applies to diffuse.
+struct FSkyIndirect : ISwModernIndirect
+{
+    float3 Diffuse(float3 position, float3 normal)
+    {
+        return Bindless.GetGpuscene().Camera[0].HasSky
+            ? Common.SampleSkyRadiance(normal, 1.0f).rgb
+            : float3(0.0f);
+    }
+
+    float3 Specular(float3 position, float3 normal, float3 direction, float roughness)
+    {
+        return Bindless.GetGpuscene().Camera[0].HasSky
+            ? Common.SampleSkyRadiance(direction, roughness).rgb
+            : float3(0.0f);
+    }
+
+    float3 Transmission(float3 position, float3 direction, float roughness)
+    {
+        return float3(0.0f);
+    }
+}
+
+// SoftwareModern: the ambient-cube probes supply the bounce and how much of the sky is visible, the
+// sky IBL supplies what the visible sky looks like (the probes keep only an isotropic average of
+// it). One trilinear gather per query at a fixed position and direction - no scattered ray, no
+// position jitter, no random sky test - so the term is exactly as stable as the probes are.
+struct FAmbientCubeIndirect : ISwModernIndirect
+{
+    // Lift off the surface before the gather, in cells of the cascade that holds the point. A full
+    // cell puts the lower layer of the trilinear corners above the surface: a corner probe under
+    // it sees no sky through its upward face, and at half a cell flat open ground came out a third
+    // darker than its sky. The tracing renderers hid that behind a randomised visibility threshold.
+    float SurfaceOffsetCells;
+
+    float3 Lift(float3 position, float3 normal)
+    {
+        return position + normal * (SurfaceOffsetCells * GetAmbientCubeUnitAtPosition(position));
+    }
+
+    float3 Gather(float3 position, float3 direction, float roughness)
+    {
+        const float4 probe =
+            interpolateAmbientCubes<IndirectSkyVisibilityAmbientCubeSampler>(position, direction);
+        const float3 sky = Bindless.GetGpuscene().Camera[0].HasSky
+            ? Common.SampleSkyRadiance(direction, roughness).rgb
+            : float3(0.0f);
+        return probe.rgb + sky * probe.a;
+    }
+
+    float3 Diffuse(float3 position, float3 normal)
+    {
+        return Gather(Lift(position, normal), normal, 1.0f);
+    }
+
+    float3 Specular(float3 position, float3 normal, float3 direction, float roughness)
+    {
+        return Gather(Lift(position, normal), direction, roughness);
+    }
+
+    float3 Transmission(float3 position, float3 direction, float roughness)
+    {
+        return Gather(position, direction, roughness);
+    }
+}
+
+// Background shading method: the sky the primary ray escaped into. Its own scheduler bucket.
+FSwModernShadingOutput ShadeSwModernBackground(float3 primaryRayDir)
+{
+    FSwModernShadingOutput result;
     result.Diffuse = VisibleBackground(primaryRayDir);
     result.Ambient = float4(0, 0, 0, 0);
     return result;
@@ -148,23 +234,24 @@ FNoAmbientShadingOutput ShadeNoAmbientBackground(float3 primaryRayDir)
 // Emissive shading method: emitted radiance, no BRDF, no lights, no ambient. Its own scheduler
 // bucket, and the reason Background/Emissive were the first real buckets - they already existed as
 // early-outs inside every Core Shading kernel.
-FNoAmbientShadingOutput ShadeNoAmbientEmissive(float4 albedo)
+FSwModernShadingOutput ShadeSwModernEmissive(float4 albedo)
 {
-    FNoAmbientShadingOutput result;
+    FSwModernShadingOutput result;
     result.Diffuse = min(albedo, float4(1000, 1000, 1000, 1));
     result.Ambient = float4(0, 0, 0, 0);
     return result;
 }
 
-// Standard shading method: sky irradiance + finite lights + sun, with a Cook-Torrance specular
+// Standard shading method: indirect light + finite lights + sun, with a Cook-Torrance specular
 // lobe. Contains no miss and no emissive branch, which is exactly what the scheduler buys.
-FNoAmbientShadingOutput ShadeNoAmbientStandard(FNoAmbientShadingInput surface, int2 pixel)
+FSwModernShadingOutput ShadeSwModernStandard<TIndirect : ISwModernIndirect>(
+    FSwModernShadingInput surface, int2 pixel, TIndirect indirect)
 {
     let Camera = Bindless.GetGpuscene().Camera[0];
     const float3 eye = mul(Camera.ModelViewInverse, float4(0, 0, 0, 1)).xyz;
     const Material material = Bindless.GetGpuscene().GetMaterial(surface.MaterialId);
 
-    FNoAmbientShadingOutput result;
+    FSwModernShadingOutput result;
     result.Diffuse = float4(0, 0, 0, 1);
     result.Ambient = float4(0, 0, 0, 0);
 
@@ -187,21 +274,24 @@ FNoAmbientShadingOutput ShadeNoAmbientStandard(FNoAmbientShadingInput surface, i
         kD = float3(0.0f);
     }
 
-    // 天光：HDR radiance SH 经 Lambert cosine kernel 卷积后的 diffuse radiance。
-    float3 ambient = float3(0);
-    if (Camera.HasSky)
-    {
-        float3 irr = Common.SampleSkyRadiance(N, 1).rgb;
-        ambient = kD * albedo * irr;
-
-        float3 skySpecular = Common.SampleSkyRadiance(R, roughness).rgb;
-        specularColor.rgb += skySpecular * kS;
-    }
-    // GTAO occludes sky diffuse and nothing else. Applying it here rather than to the composed
-    // total is what keeps CSM sun light, specular and emissive out of its reach.
-    result.Ambient = float4(ambient * surface.SkyOcclusion, 1.0f);
-
     float3 direct = float3(0);
+
+    // Indirect light. GTAO occludes the indirect diffuse and nothing else: applying it here rather
+    // than to the composed total keeps CSM sun light, specular and emissive out of its reach.
+    const float3 ambient = kD * albedo * indirect.Diffuse(surface.Position, N);
+    result.Ambient = float4(ambient * surface.AmbientOcclusion, 1.0f);
+    specularColor.rgb += indirect.Specular(surface.Position, N, R, roughness) * kS;
+    if (material.MaterialModel == MaterialDielectric)
+    {
+        // A dielectric has no diffuse lobe (kD is zero); what it lets through takes that place.
+        // Thin-surface approximation: one refraction, no exit interface.
+        const float3 T = refract(-V, N, 1.0f / max(material.RefractionIndex, 1.0f));
+        if (dot(T, T) > 1e-6f)
+        {
+            direct += (1.0f - kS) * albedo *
+                      indirect.Transmission(surface.Position, normalize(T), roughness);
+        }
+    }
 
     // Finite lights (GPUScene LightObjects, point or quad emitters). Point lights retain a
     // single delta sample. Quad lights use deterministic 2x2 Gaussian quadrature across
@@ -400,23 +490,38 @@ FNoAmbientShadingOutput ShadeNoAmbientStandard(FNoAmbientShadingInput surface, i
         }
     }
 
-    // GTAO is applied only to the sky term in Process.GTAOCompose. Direct sun,
-    // specular, and emissive lighting remain untouched.
+    // Direct sun, specular and transmission stay out of GTAO's reach (see result.Ambient above).
     result.Diffuse = float4(direct + specularColor.rgb, 1.0f);
     return result;
 }
 
-// Full-screen entry used by the analytic allocation (scheduler off) and by the legacy inline path,
-// where one dispatch has to cope with every shading method. The scheduler replaces this dispatch
-// with one per bucket; the arithmetic is the same either way.
-FNoAmbientShadingOutput ShadeNoAmbientSurface(FNoAmbientShadingInput surface, int2 pixel)
+// Standard-bucket entry shared by both renderers: loads the surface Core.SurfaceBuild resolved,
+// upsamples GTAO, shades with `indirect` and stores both lighting channels.
+void ShadeSwModernStandardPixel<TIndirect : ISwModernIndirect>(int2 pixel, TIndirect indirect)
 {
-    const Material material = Bindless.GetGpuscene().GetMaterial(surface.MaterialId);
-    if (material.MaterialModel == MaterialDiffuseLight)
-    {
-        return ShadeNoAmbientEmissive(surface.Albedo);
-    }
-    return ShadeNoAmbientStandard(surface, pixel);
+    let Camera = Bindless.GetGpuscene().Camera[0];
+    const uint viewBase = Bindless.GetGpuscene().CustomData0;
+
+    const uint2 size = Surface.Dimensions(viewBase);
+    const Surface.FSurfaceShading s = Surface.LoadShading(viewBase, pixel);
+
+    FSwModernShadingInput shadingInput;
+    shadingInput.Position = Surface.ReconstructPosition(
+        Camera.ProjectionInverse, Camera.ModelViewInverse, pixel, size, s.Depth);
+    shadingInput.Normal = s.Normal;
+    shadingInput.Roughness = s.Roughness;
+    shadingInput.Metalness = s.Metalness;
+    shadingInput.Albedo = s.Albedo;
+    shadingInput.MaterialId = s.MaterialId;
+    shadingInput.TerminatorOffset = s.TerminatorOffset;
+    // GTAO is upsampled and applied here, not at compose time. The nine-tap bilateral is more
+    // expensive inside an already register-heavy shading kernel, but this kernel only runs on the
+    // pixels the shading rate actually claims, while compose runs on every pixel.
+    shadingInput.AmbientOcclusion = GTAOSkyOcclusion(Camera, pixel, size, s.Depth, s.Normal);
+
+    const FSwModernShadingOutput lighting = ShadeSwModernStandard(shadingInput, pixel, indirect);
+    Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_DIFFUSE).Store(pixel, lighting.Diffuse);
+    Bindless.GetViewStorageTexture<float4>(Bindless.RT_AMBIENT).Store(pixel, lighting.Ambient);
 }
 
 #endif

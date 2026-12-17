@@ -30,12 +30,12 @@ Engine 核心可以定义稳定接缝，但不得依赖 `src/Modules/`。Streaml
 | PathTracing | Voxel、Ambient、TLAS、SHARC | Cull、Clear、Visibility | Temporal、DLSS、Frame Generation；Diffuse/Specular/Albedo/ObjectId history |
 | PathTracingLite | Voxel、Ambient、TLAS | Cull、Clear、Visibility | 无 SHARC / ReSTIR 的硬件光追路径；Temporal、DLSS、Frame Generation；四类 history |
 | SoftwareTracing | Voxel、Ambient | Cull、Clear、Visibility、CSM | Temporal + spatial upscale；四类 history |
-| SoftwareModern | Voxel、Ambient | Cull、Clear、Visibility、CSM | Temporal + spatial upscale；四类 history |
+| SoftwareModern | Voxel、Ambient | Cull、Clear、Visibility、CSM | 光栅直接光 + AmbientCube 间接光；GTAO 后直接 compose；无 temporal/history |
 | VoxelTracing | Voxel、Ambient | 无 | 只承诺 Color 与 spatial upscale；无 history |
 | SoftwareModernNoAmbient | 无 scene GI resource | Cull、Clear、Visibility、CSM | GTAO 后直接 compose；无 temporal/history |
 
-表格是理解入口，精确位集仍以 `RendererDescriptors` 为准。特别注意：NoAmbient 当前不请求 Voxel/Ambient，也没有历史；旧的 voxel sky-visibility 设计没有落地。
-NoAmbient 的光照拆分、GTAO 与无 history 语义见 [SoftwareModernNoAmbient 渲染与 GTAO](software-modern-noambient-rendering.md)。
+表格是理解入口，精确位集仍以 `RendererDescriptors` 为准。特别注意：SoftwareModern 与 NoAmbient 是同一个 deferred renderer（`SoftwareModernRenderer`）的两种配置，都没有历史；NoAmbient 不请求 Voxel/Ambient，SoftwareModern 的间接光（反弹 + 按探针天空可见度遮蔽的天空）来自 AmbientCube。
+两者的光照拆分、间接光接口、GTAO 与无 history 语义见 [SoftwareModern 渲染家族与 GTAO](software-modern-rendering.md)。
 
 ## 每帧顺序
 

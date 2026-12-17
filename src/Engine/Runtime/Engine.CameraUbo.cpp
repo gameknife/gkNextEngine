@@ -99,7 +99,10 @@ Assets::UniformBufferObject NextEngine::GetUniformBufferObject(const VkOffset2D 
     ubo.CheckerboardSparseLighting = renderer_->IsSparseCheckerboardLightingActive();
 
     glm::mat4x4 projectionUnJit = ubo.Projection;
-    const bool noAmbientRenderer = renderer_->CurrentLogicRendererType() == Vulkan::ERT_SoftwareModernNoAmbient;
+    // Both SoftwareModern renderers shade one deterministic sample per pixel and keep no history.
+    const Vulkan::ERendererType logicRenderer = renderer_->CurrentLogicRendererType();
+    const bool historylessRenderer = logicRenderer == Vulkan::ERT_SoftwareModern ||
+        logicRenderer == Vulkan::ERT_SoftwareModernNoAmbient;
     const bool enablePrimaryRayJitter = renderer_->IsTemporalSuperResolutionActive();
 
     if (enablePrimaryRayJitter)
@@ -273,7 +276,7 @@ Assets::UniformBufferObject NextEngine::GetUniformBufferObject(const VkOffset2D 
     ubo.ForceBlackBackground = false;
     // Progressive accumulation takes exactly one independent sample per frame, so it never boosts
     // freshly disoccluded pixels; the realtime path boosts until the history is TemporalFrames old.
-    ubo.TemporalFrames = noAmbientRenderer || progressiveSampling
+    ubo.TemporalFrames = historylessRenderer || progressiveSampling
         ? 0u
         : config_.userSettings.TemporalFrames;
     ubo.HDR = renderer_->SwapChain().IsHDR();

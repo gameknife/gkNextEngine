@@ -191,10 +191,11 @@ dispatch 的形状是 tile 的而工作密度只有一半——**开了 checkerb
 比省下的还多；**仍按 tile 数 dispatch、让后一半 group 立刻退出** 省掉了 atomic，但 lane 压实也一起
 没了（shading 退回 0.135 ms）。
 
-四个 surface renderer 都只有 scheduler 这一条路径。`Standard` 每个 renderer 一个 kernel，其 Core
-Shading 体在 `common/NoAmbientShading.slang` / `SwModernShading.slang` / `SwTracingShading.slang` /
-`PathTracingLiteShading.slang`；`Background` 与 `Emissive` 则按 renderer 家族共享——NoAmbient 一套，
-SwTracing / SwModern / PathTracingLite 共用一套，因为「天空是什么颜色」不取决于旁边的表面由谁着色，
+四个 surface renderer 都只有 scheduler 这一条路径。`Standard` 每个 renderer 一个 kernel：
+`Core.SwModernStandard` / `Core.SwModernNoAmbientStandard` 共用 `common/SwModernShading.slang`（只差
+间接光接口的实现），另两个的 Core Shading 体在 `SwTracingShading.slang` / `PathTracingLiteShading.slang`；
+`Background` 与 `Emissive` 则按 renderer 家族共享——SoftwareModern 家族（两个 renderer）一套，
+SwTracing / PathTracingLite 共用一套，因为「天空是什么颜色」不取决于旁边的表面由谁着色，
 也不取决于二次光线是软件还是硬件 tracing。
 
 tracing 家族的两个 terminal kernel 是手写的，而不是调用 `FPathTracingRenderer.PrimaryHit`：那条路
@@ -253,7 +254,7 @@ AuxDraw 声明自己只画光栅化到的像素，GaussianSplat 按「这帧是�
 
 ## GTAO 与屏幕空间消费者
 
-- GTAO 已移到 Build 后、Core 前，**上采样与应用也在 Core**：`Core.SwModernNoAmbientStandard` 调
+- GTAO 已移到 Build 后、Core 前，**上采样与应用也在 Core**：两个 SoftwareModern 的 Standard kernel 调
   `GTAOSkyOcclusion` 把遮蔽折进 `RT_AMBIENT`，`Process.GTAOCompose` 只做通道相加（只有
   `r.gtao.debugMode=1` 的原始 AO 视图还会自己上采样）。九抽 bilateral 放进重 kernel 单次更贵，但
   它只跑在着色率认领的像素上，而 compose 每个像素都跑。用户 strength 仍然只在 `GTAOSkyOcclusion`
@@ -270,8 +271,8 @@ AuxDraw 声明自己只画光栅化到的像素，GaussianSplat 按「这帧是�
 
 | Renderer | 状态 | Seam |
 | --- | --- | --- |
-| SoftwareModernNoAmbient | surface only | 单体 shader 拆成 `Core.SurfaceBuild` + 三个 bucket kernel；lighting 逻辑在 `common/NoAmbientShading.slang` |
-| SoftwareModern | surface only | `FSurfacePrimaryRayCaster : IPrimaryRayCaster` 替换 `FVisibilityBufferRayCaster` |
+| SoftwareModernNoAmbient | surface only | `Core.SurfaceBuild` + 三个 bucket kernel；lighting 逻辑在 `common/SwModernShading.slang`（`FSkyIndirect`） |
+| SoftwareModern | surface only | 与 NoAmbient 同一个 renderer 类和 kernel 布局，Standard kernel 换成 `FAmbientCubeIndirect` |
 | SoftwareTracing | surface only | 同上 |
 | PathTracingLite | surface only | primary 本来就是 VB 重放，换 caster 即可；Standard bucket 用 `ZeroBindWithTLASPipeline`（二次光线仍是硬件 tracing），Background/Emissive 复用 tracing 家族的共享 kernel |
 | PathTracing | 不迁移 | ReSTIR + SHARC 的 extras 表就住在 `ReservedAddress0`/`CustomData1`，正是调度器要用的两个槽 |
@@ -319,11 +320,11 @@ albedo / roughness / metalness / motion。这是必要的，因为从 depth 重�
 ## 与其他文档的关系
 
 - [双平面 Visibility Buffer](massive-visibility-buffer-design.md)：Visibility ID 格式与容量契约（不变）。
-- [SoftwareModernNoAmbient 渲染与 GTAO](software-modern-noambient-rendering.md)：第一批迁移对象的现状。
+- [SoftwareModern 渲染家族与 GTAO](software-modern-rendering.md)：SoftwareModern / NoAmbient 的现状。
 - [直接样本后处理与 Upscaler 输入链](direct-sample-post-chain.md)：compose/upscaler 输入契约（不变）。
 - [渲染运行时架构与契约](rendering-runtime-architecture.md)：renderer contract、资源状态 tracker 规则。
 - 实现入口：`Shader/SurfaceBuffer.slang`、`Shader/ShadingScheduler.slang`、`Core.SurfaceBuild.comp.slang`、
-  `common/NoAmbientShading.slang`、`common/GTAOUpsample.slang`、`common/ShadingBucket.slang`、
+  `common/SwModernShading.slang`、`common/GTAOUpsample.slang`、`common/ShadingBucket.slang`、
   `common/PrimaryRayCasters.slang`、
   `common/PathTracingRenderer.slang`、`common/SceneSampling.slang`、
   `Process.CheckerboardResolve.comp.slang`、`PipelineCommon/SurfaceBuildPass.*`、

@@ -3,10 +3,10 @@ import Shader.PathTracing;
 import Shader.SurfaceBuffer;
 import Shader.ShadingScheduler;
 #include "common/PreProcessor.slang"
-#include "common/NoAmbientShading.slang"
+#include "common/SwModernShading.slang"
 #include "common/ShadingBucket.slang"
 
-// Background shading bucket for SoftwareModernNoAmbient: the pixels the primary ray missed.
+// Background shading bucket shared by the SoftwareModern family: the pixels the primary ray missed.
 // Always full rate - the kernel is a sky sample and a store, so a checkerboard rate would save
 // nothing and would force the resolve to reconstruct data that is already exact.
 
@@ -28,7 +28,7 @@ void main(uint3 Gid : SV_GroupID, uint3 GTid : SV_GroupThreadID)
     const float4 target = mul(Camera.ProjectionInverse, float4(uv.x, uv.y, 1, 1));
     const float4 rayDir4 = mul(Camera.ModelViewInverse, float4(normalize(target.xyz), 0));
 
-    const FNoAmbientShadingOutput lighting = ShadeNoAmbientBackground(normalize(rayDir4.xyz));
+    const FSwModernShadingOutput lighting = ShadeSwModernBackground(normalize(rayDir4.xyz));
     Bindless.GetViewStorageTexture<float4>(Bindless.RT_SINGLE_DIFFUSE).Store(pixel, lighting.Diffuse);
     Bindless.GetViewStorageTexture<float4>(Bindless.RT_AMBIENT).Store(pixel, lighting.Ambient);
 }

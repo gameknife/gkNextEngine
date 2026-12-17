@@ -325,7 +325,7 @@ voxel 格式、ambient cube 格式、DDA、烘焙着色器都不换，只改"寻
 
 各阶段完成时同步更新 [GI 缓存与体素资源](../designs/gi-cache-architecture.md)（arena 的 region 列表、
 "明确未实现"一节）、[Bake 磁盘缓存](../designs/ambientcube-bake-cache-design.md)（payload 与恢复流程）
-和 [SoftwareModern 性能分析](../designs/software-modern-performance-analysis.md) 里涉及驻留标记的条目。
+和 [SoftwareTracing 性能分析](../designs/software-tracing-performance-analysis.md)。
 
 ## 6. 风险
 

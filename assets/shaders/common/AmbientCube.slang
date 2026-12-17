@@ -109,45 +109,6 @@ public uint4 UnpackNibblesHigh(uint packed)
         (packed >> 28) & 0xFu);
 }
 
-public static const float3 cubeVectors[6] = {
-    float3(0, 1, 0),
-    float3(0, -1, 0),
-    float3(0, 0, 1),
-    float3(0, 0, -1),
-    float3(1, 0, 0),
-    float3(-1, 0, 0),
-};
-
-public static const uint FACE_TRACING = 16;
-public static const uint FACE_TRACING_FAST = 9;
-public static const uint FACE_TRACING_SUPER = 4;
-
-const static float2 grid2x2[4] = {
-    float2(-0.5, -0.5), float2(0.5, -0.5),
-    float2(-0.5, 0.5), float2(0.5, 0.5)
-};
-
-const static float2 grid3x3[9] = {
-    float2(-0.667, -0.667), float2(0.0, -0.667), float2(0.667, -0.667),
-    float2(-0.667, 0.0), float2(0.0, 0.0), float2(0.667, 0.0),
-    float2(-0.667, 0.667), float2(0.0, 0.667), float2(0.667, 0.667)
-};
-
-const static float2 grid4x4[16] = {
-    float2(-0.75, -0.75), float2(-0.25, -0.75), float2(0.25, -0.75), float2(0.75, -0.75),
-    float2(-0.75, -0.25), float2(-0.25, -0.25), float2(0.25, -0.25), float2(0.75, -0.25),
-    float2(-0.75, 0.25), float2(-0.25, 0.25), float2(0.25, 0.25), float2(0.75, 0.25),
-    float2(-0.75, 0.75), float2(-0.25, 0.75), float2(0.25, 0.75), float2(0.75, 0.75)
-};
-
-const static float2 grid5x5[25] = {
-    float2(-0.8, -0.8), float2(-0.4, -0.8), float2(0.0, -0.8), float2(0.4, -0.8), float2(0.8, -0.8),
-    float2(-0.8, -0.4), float2(-0.4, -0.4), float2(0.0, -0.4), float2(0.4, -0.4), float2(0.8, -0.4),
-    float2(-0.8, 0.0), float2(-0.4, 0.0), float2(0.0, 0.0), float2(0.4, 0.0), float2(0.8, 0.0),
-    float2(-0.8, 0.4), float2(-0.4, 0.4), float2(0.0, 0.4), float2(0.4, 0.4), float2(0.8, 0.4),
-    float2(-0.8, 0.8), float2(-0.4, 0.8), float2(0.0, 0.8), float2(0.4, 0.8), float2(0.8, 0.8)
-};
-
 uint PackColor(float4 source)
 {
     // Cube color faces carry no alpha; RGB9E5 gives wider HDR range + better
@@ -227,81 +188,45 @@ float AmbientCubeSkyVisibility(AmbientCube cube, float3 normal)
     return skyvis / 255.0f;
 }
 
-float4 sampleAmbientCubeDirectBounce(AmbientCube cube, float3 normal)
-{
-    float4 color = UnpackColor(cube.SunDirect) + UnpackColor(cube.SkyEmissiveDirect);
-    color.a = AmbientCubeSkyVisibility(cube, normal);
-    return color;
-}
-
-float4 sampleAmbientCubeDirectSurface(AmbientCube cube, float3 normal)
-{
-    float4 color = UnpackColor(cube.SkyEmissiveDirect);
-    color.a = AmbientCubeSkyVisibility(cube, normal);
-    return color;
-}
-
-
-float4 sampleAmbientCubeHL2_Full(AmbientCube cube, float3 normal)
-{
-    float4 color = sampleAmbientCubeHL2_ID(cube, normal) + sampleAmbientCubeDirectSurface(cube, normal);
-    color.a = AmbientCubeSkyVisibility(cube, normal);
-    return color;
-}
+// What the probe channels hold (AmbientCubeBaker.slang writes them):
+//   PosX..NegZ        cosine-weighted mean radiance arriving over that face's hemisphere
+//                     (irradiance / pi) from lit surfaces and from emitters no light is registered
+//                     for. The visible sky is not in them.
+//   SkyVisibility*    the cosine-weighted fraction of that hemisphere that escapes to the sky.
+//   SkyEmissiveDirect the mean radiance of registered emitters seen directly, over the sphere.
+//   SunDirect         unused, zero.
+// A consumer that lights registered emitters and the sky itself reads the faces and the
+// visibility; one that does not adds SkyEmissiveDirect and visibility * the sky's SH (see
+// interpolateAmbientCubesRadiance).
 
 interface IAmbientCubeSampler
 {
     static float4 Sample(AmbientCube cube, float3 normal);
 }
 
+// rgb = faces around `normal`, a = sky visibility toward it.
+public struct FacesAmbientCubeSampler : IAmbientCubeSampler
+{
+    static float4 Sample(AmbientCube cube, float3 normal)
+    {
+        return float4(sampleAmbientCubeHL2_ID(cube, normal).rgb, AmbientCubeSkyVisibility(cube, normal));
+    }
+};
 
-
-
+// Faces plus the isotropic registered-emitter term; interpolateAmbientCubesRadiance adds the sky.
 public struct FullAmbientCubeSampler : IAmbientCubeSampler
 {
     static float4 Sample(AmbientCube cube, float3 normal)
     {
-        return sampleAmbientCubeHL2_Full(cube, normal);
-    }
-};
-
-public struct FullAmbientCubeWNSunSampler : IAmbientCubeSampler
-{
-    static float4 Sample(AmbientCube cube, float3 normal)
-    {
-        return sampleAmbientCubeHL2_Full(cube, normal);
-    }
-};
-
-public struct DIAmbientCubeSampler : IAmbientCubeSampler
-{
-    static float4 Sample(AmbientCube cube, float3 normal)
-    {
-        return sampleAmbientCubeDirectBounce(cube, normal);
-    }
-};
-
-public struct LightCacheAmbientCubeSampler : IAmbientCubeSampler
-{
-    static float4 Sample(AmbientCube cube, float3 normal)
-    {
-        return sampleAmbientCubeDirectSurface(cube, normal);
-    }
-};
-
-public struct IDAmbientCubeSampler : IAmbientCubeSampler
-{
-    static float4 Sample(AmbientCube cube, float3 normal)
-    {
-        return sampleAmbientCubeHL2_ID(cube, normal);
+        return float4(sampleAmbientCubeHL2_ID(cube, normal).rgb + UnpackColor(cube.SkyEmissiveDirect).rgb,
+                      AmbientCubeSkyVisibility(cube, normal));
     }
 };
 
 // For a consumer that shades the direct light and the visible sky itself (SoftwareModern's raster
-// shading): rgb = IndirectIntensity * bounce, a = sky visibility toward `normal`; the caller adds
-// visibility * its own directional sky. SkyEmissiveDirect is deliberately left out: it is an
-// isotropic average, so it would light a surface from emitters behind it, and the registered
-// emitters in it are already the caller's direct light. Their bounce is still in the faces.
+// shading): rgb = IndirectIntensity * faces, a = sky visibility toward `normal`; the caller adds
+// visibility * its own directional sky. SkyEmissiveDirect is left out: the registered emitters in
+// it are the caller's direct light.
 public struct IndirectSkyVisibilityAmbientCubeSampler : IAmbientCubeSampler
 {
     static float4 Sample(AmbientCube cube, float3 normal)
@@ -779,6 +704,23 @@ public float4 interpolateAmbientCubes<T : IAmbientCubeSampler>(float3 inPos, flo
 public float4 interpolateAmbientCubesStable<T : IAmbientCubeSampler>(float3 inPos, float3 normal, uint stableCascadeIndex)
 {
     return gatherAmbientCubes<T>(inPos, normal, true, stableCascadeIndex);
+}
+
+// Everything the probes know about the light arriving around `normal`, cosine-convolved
+// (irradiance / pi): bounce, unregistered emitters, the registered emitters as an isotropic
+// average, and the visible fraction of the sky. a = sky visibility. For renderers that light
+// neither the registered emitters nor the sky themselves at this point: the path tracer's probe
+// terminal and the voxel / probe tracers.
+public float4 interpolateAmbientCubesRadiance(float3 inPos, float3 normal)
+{
+    float4 debugColor;
+    if (TryAmbientCubeDebugView(inPos, debugColor))
+    {
+        return debugColor;
+    }
+    float4 probe = gatherAmbientCubes<FullAmbientCubeSampler>(inPos, normal, false, 0u);
+    probe.rgb += Common.SampleSkyDiffuse(normal) * probe.a;
+    return probe;
 }
 
 // Solid test for the voxel containing `pos` (cascade-local grid coordinates). `clearanceVoxels`

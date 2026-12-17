@@ -19,9 +19,30 @@ RGB9E5 是单个 32-bit radiance 值的编码选择，不是块压缩。它保�
 
 ## Renderer 使用关系
 
-- SoftwareTracing、SoftwareModern 和 VoxelTracing 请求 Voxel + Ambient。SoftwareModern 只在当前表面附近查询探针，读 ID 反弹与每面天空可见度，不读 `SkyEmissiveDirect`（注册面积光已作为直接光计入），见 [SoftwareModern 渲染家族](software-modern-rendering.md)。
+- SoftwareTracing、SoftwareModern 和 VoxelTracing 请求 Voxel + Ambient。SoftwareModern 只在当前表面附近查询探针，读六面反弹与每面天空可见度，不读 `SkyEmissiveDirect`（注册发光体已作为直接光计入），见 [SoftwareModern 渲染家族](software-modern-rendering.md)。
 - PathTracing 的 contract 声明 Voxel、Ambient、TLAS、SHARC，并固定使用 SHARC；`ShouldSkipAmbientCubeUpdates()` 会跳过其 AmbientCube 更新。PathTracingLite 声明 Voxel、Ambient、TLAS，保留 AmbientCube 更新，且不创建 SHARC 或 ReSTIR 资源。
 - SoftwareModernNoAmbient 不请求任何 scene GI resource；它使用直接/IBL/CSM 与屏幕空间 GTAO，不会因为 VoxelData 存在就自动获得体素天光遮蔽。
+
+## AmbientCube 通道语义
+
+烘焙（`AmbientCubeBaker.slang`）每次更新从探针中心向整个球面发一组光线（桌面 32、Android 12），每条
+光线按它与各面轴的余弦同时计入面前的三个面：
+
+| 通道 | 含义 |
+|---|---|
+| `PosX..NegZ` | 该面半球的余弦加权平均入射 radiance（irradiance / π），来自被照亮的表面和**未注册**的自发光网格；不含天空 |
+| `SkyVisibility*` | 该面半球中逃逸到天空的余弦加权比例（8 bit，随机舍入的滑动平均） |
+| `SkyEmissiveDirect` | 直接看到的**已注册**发光体在整个球面上的平均 radiance |
+| `SunDirect` | 不再使用，写 0 |
+
+命中普通表面的光线带回该表面的反射 radiance：`albedo × (直接光 + 间接光)`。直接光是命中点的太阳和从光源
+网格抽取的一盏有限光，二者都从命中点做阴影测试；间接光是命中点处探针自己的估计（上一轮 pong 池的六面 +
+天空可见度 × 天空 SH），所以每轮多一次弹射，滑动平均收敛到全部弹射。命中发光体时按材质判断是否有光源以它
+为发光体：有则计入 `SkyEmissiveDirect`，否则作为方向性 radiance 计入面。
+
+消费方按自己是否已经计算注册光源与天空选择读法：SoftwareModern 只读面与可见度；PathTracing 的探针终止、
+VoxelTracing 与探针 tracer 用 `interpolateAmbientCubesRadiance`，在面上加 `SkyEmissiveDirect` 与
+`可见度 × SampleSkyDiffuse`。改变任一通道含义都要 bump `AmbientBakeCache.cpp` 的 `kCacheVersion`。
 
 ## Ambient arena
 

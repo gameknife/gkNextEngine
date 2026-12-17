@@ -1,24 +1,8 @@
 import Shader.Bindless;
 import Shader.PathTracing;
 
-float4 AmbientCubeClearSky()
-{
-    UniformBufferObject camera = Bindless.GetGpuscene().Camera[0];
-    if (!camera.HasSky && !Common.AtmosphereEnabled(camera))
-    {
-        return float4(0.0f);
-    }
-
-    float4 sky = float4(0.0f);
-    sky += Common.SampleSkyRadiance(float3(0.0f, 0.0f, 1.0f), 1.0f);
-    sky += Common.SampleSkyRadiance(float3(0.0f, 0.0f, -1.0f), 1.0f);
-    sky += Common.SampleSkyRadiance(float3(0.0f, 1.0f, 0.0f), 1.0f);
-    sky += Common.SampleSkyRadiance(float3(0.0f, -1.0f, 0.0f), 1.0f);
-    sky += Common.SampleSkyRadiance(float3(1.0f, 0.0f, 0.0f), 1.0f);
-    sky += Common.SampleSkyRadiance(float3(-1.0f, 0.0f, 0.0f), 1.0f);
-    return sky / 6.0f;
-}
-
+// A cleared probe holds no bounce and sees all of the sky: consumers add the sky through the
+// visibility bytes (AmbientCube.slang), so an unbaked probe already reads as open sky.
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void main(uint3 DTid : SV_DispatchThreadID)
@@ -28,7 +12,6 @@ void main(uint3 DTid : SV_DispatchThreadID)
     uint cubeTotal = Bindless.GetGpuscene().CustomData0;
 
     AmbientCube* Cubes = Bindless.GetGpuscene().Cubes;
-    float4 clearSky = AmbientCubeClearSky();
 
     if (idx < cubeTotal)
     {
@@ -39,7 +22,7 @@ void main(uint3 DTid : SV_DispatchThreadID)
         Cubes[idx].PosX = 0;
         Cubes[idx].NegX = 0;
         Cubes[idx].SunDirect = 0;
-        Cubes[idx].SkyEmissiveDirect = packRGB9E5(clearSky.rgb);
+        Cubes[idx].SkyEmissiveDirect = 0;
         Cubes[idx].SkyVisibilityPZNZPYNY = PackBytes(uint4(255u, 255u, 255u, 255u));
         Cubes[idx].SkyVisibilityPXNXS0S1 = PackBytes(uint4(255u, 255u, 0u, 0u));
     }

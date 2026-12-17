@@ -67,13 +67,15 @@ ISwModernIndirect
   Transmission(position, direction, roughness)       → 玻璃沿折射方向的 radiance
 ```
 
-- `FSkyIndirect`（NoAmbient）：`Common.SampleSkyRadiance`，无遮蔽；透射为 0。
+- `FSkyIndirect`（NoAmbient）：漫反射读 `Common.SampleSkyDiffuse`（天空 SH 的余弦卷积），高光读
+  `Common.SampleSkyRadiance(direction, roughness)`，无遮蔽；透射为 0。
 - `FAmbientCubeIndirect`（SoftwareModern）：`interpolateAmbientCubes<IndirectSkyVisibilityAmbientCubeSampler>`
-  返回 `(bounce, skyVisibility)`，结果为 `bounce + skyVisibility × SampleSkyRadiance(direction, roughness)`。
-  - `bounce` 是 HL2 六面的间接反弹（ID 通道），乘 `r.gi.indirectIntensity`；
-  - 天空项由 sky SH 乘六面插值的天空可见度，所以室内不会被整片天空照亮；
-  - **不读取** `SkyEmissiveDirect`：它是各向同性的平均，会把注册的面积光再算一遍（光源已经作为直接光
-    计入），在 Cornell 这类场景里表现为天花板大面积过曝。未注册的自发光网格只经由反弹贡献间接光；
+  返回 `(bounce, skyVisibility)`。漫反射为 `bounce + skyVisibility × SampleSkyDiffuse(normal)`，高光为
+  `bounce + skyVisibility × SampleSkyRadiance(direction, roughness)`。
+  - `bounce` 是六面的余弦加权入射 radiance（反弹光与未注册的自发光网格），乘 `r.gi.indirectIntensity`；
+    通道语义见 [GI 缓存与体素资源](gi-cache-architecture.md#ambientcube-通道语义)；
+  - 天空项由天空乘六面插值的天空可见度，所以室内不会被整片天空照亮；
+  - **不读取** `SkyEmissiveDirect`：它只含注册发光体的各向同性平均，注册光源已经作为直接光计入；
   - Diffuse / Specular 把查询点沿法线抬高一个当前 cascade 的 cell（`SurfaceOffsetCells=1`），避免
     贴地 probe 的自遮挡；Transmission 在原位置查询。
 

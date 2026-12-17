@@ -26,7 +26,9 @@ namespace
     // Bump when the bake itself changes meaning: bake shaders, the distance-field transform, the
     // convergence pass count, or the brick classification. Struct sizes and grid constants are
     // hashed directly below and need no bump.
-    constexpr uint32_t kCacheVersion = 5u; // 5: hardware rays respect GI bake participation
+    // 6: probe faces hold cosine-weighted bounce (direct light at the hit + recursive gather),
+    //    SkyEmissiveDirect only registered emitters, the sky only through visibility.
+    constexpr uint32_t kCacheVersion = 6u;
 
     // Streaming XXH64 so a multi-million-vertex scene never needs a staging byte buffer.
     class FHashStream

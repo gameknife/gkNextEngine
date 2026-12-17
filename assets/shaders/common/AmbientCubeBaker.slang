@@ -3,11 +3,18 @@ implementing PathTracing;
 #include "PreProcessor.slang"
 
 // Probe baker for ambient cubes.
-// Split out of AmbientCube.slang: AmbientCube.slang owns sampler interfaces and
-// runtime fetch helpers; this file owns the bake-side logic that writes back into
-// the cube/voxel buffers (FaceTask tracing, distance/inside detection). Tracing
-// always bakes direct+indirect: the indirect bounce samples neighbour cubes via
-// interpolateAmbientCubesStable, so there is no separate propagation pass.
+// Split out of AmbientCube.slang: AmbientCube.slang owns sampler interfaces, the channel layout
+// and runtime fetch helpers; this file owns the bake-side logic that writes back into the
+// cube/voxel buffers (probe ray tracing, distance/inside detection).
+//
+// Each update traces one set of rays over the whole sphere and shares every ray between the
+// three faces it falls in front of, weighted by its cosine to each face axis, so a face holds
+// the cosine-weighted mean radiance over its hemisphere (irradiance / pi). A ray that hits a
+// surface carries what that surface reflects: albedo / pi times the direct light there (sun and
+// one sampled finite light, both shadowed from the hit) plus the probes' own estimate of the
+// indirect light there (interpolateAmbientCubesStable on last pass's pool). Every pass therefore
+// adds one bounce, and the running average converges to all of them; there is no separate
+// propagation pass.
 
 uint AmbientBakeHash(uint value)
 {
@@ -24,47 +31,24 @@ float AmbientBakeHash01(uint value)
     return float(AmbientBakeHash(value) & 0x00FFFFFFu) / 16777216.0f;
 }
 
-float AmbientBakeRadicalInverseVdc(uint bits)
+float3 AmbientBakeUniformSphere(float2 u)
 {
-    bits = (bits << 16u) | (bits >> 16u);
-    bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
-    bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
-    bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
-    bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
-    return float(bits) * 2.3283064365386963e-10f;
-}
-
-float2 AmbientBakeHammersley2D(uint index, uint sampleCount)
-{
-    return float2((float(index) + 0.5f) / float(sampleCount), AmbientBakeRadicalInverseVdc(index));
-}
-
-float3 AmbientBakeUniformHemisphere(float2 u)
-{
-    float z = saturate(u.x);
-    float phi = M_TWO_PI * u.y;
-    float r = sqrt(max(0.0f, 1.0f - z * z));
+    const float z = 1.0f - 2.0f * u.x;
+    const float r = sqrt(max(0.0f, 1.0f - z * z));
+    const float phi = M_TWO_PI * u.y;
     return float3(r * cos(phi), r * sin(phi), z);
 }
 
-uint AmbientBakeFaceId(float3 basis)
+// Point `index` of the R2 sequence (Roberts 2018), rotated by a per-probe shift. A probe draws
+// passIndex * raysPerPass + ray, so its passes continue one low-discrepancy set instead of each
+// restarting a randomly shifted copy: after the convergence passes the union is as evenly spread
+// as a single bake with all those rays, which is what keeps a bright, rarely seen patch (a sunlit
+// floor through a doorway) from turning into blotches.
+float2 AmbientBakeSequence2D(uint index, uint scramble)
 {
-    if (abs(basis.y) > 0.5f)
-    {
-        return basis.y > 0.0f ? 0u : 1u;
-    }
-    if (abs(basis.x) > 0.5f)
-    {
-        return basis.x > 0.0f ? 2u : 3u;
-    }
-    return basis.z > 0.0f ? 4u : 5u;
-}
-
-float2 AmbientBakeSample2D(uint sampleIndex, uint sampleCount, uint scramble)
-{
-    float2 u = AmbientBakeHammersley2D(sampleIndex, sampleCount);
-    float2 shift = float2(AmbientBakeHash01(scramble), AmbientBakeHash01(scramble ^ 0x9e3779b9u));
-    return frac(u + shift);
+    const float2 alpha = float2(0.7548776662466927f, 0.5698402909980532f);
+    const float2 shift = float2(AmbientBakeHash01(scramble), AmbientBakeHash01(scramble ^ 0x9e3779b9u));
+    return frac(shift + float(index) * alpha);
 }
 
 float AmbientCubeAccumulationWeight(uint sampleCount)
@@ -72,14 +56,21 @@ float AmbientCubeAccumulationWeight(uint sampleCount)
     return 1.0f / float(min(sampleCount, 254u) + 1u);
 }
 
-// Ambient cubes are converged over many scheduler passes. On Android, tracing
-// sixteen rays per face makes the initial bake prohibitively long on mobile
-// GPUs, so prefer the four-ray stratified approximation. Desktop retains the
-// full sample set for maximum bake quality.
+// Weight for the bounce faces: a linearly weighted mean (pass k counts k + 1 times). The bounce a
+// pass carries is read from probes that are themselves still converging, so early passes see too
+// little light; a plain mean would keep that deficit, in a pattern that follows the bake order.
+// Costs about a third more variance than the plain mean.
+float AmbientCubeBounceAccumulationWeight(uint sampleCount)
+{
+    return 2.0f / float(min(sampleCount, 254u) + 2u);
+}
+
+// Rays per probe update, over the whole sphere; each one feeds the three faces it is in front of.
+// Probes converge over many scheduler passes, so Android keeps a pass short.
 #ifdef PLATFORM_ANDROID
-static const uint AMBIENT_BAKE_FACE_TRACING = FACE_TRACING_SUPER;
+static const uint AMBIENT_BAKE_PROBE_RAYS = 12;
 #else
-static const uint AMBIENT_BAKE_FACE_TRACING = FACE_TRACING_FAST;
+static const uint AMBIENT_BAKE_PROBE_RAYS = 32;
 #endif
 
 void AdvanceAmbientCubeSampleCount(inout uint4 skyvis_pxnxs0s1, uint sampleCount)
@@ -103,83 +94,238 @@ uint AmbientBakeVisibilitySeed(float3 origin, uint iterate)
                            (asuint(origin.z) * 0x85ebca6bu) ^ (iterate * 0xc2b2ae35u));
 }
 
+// Does a light use `materialIndex` as its emitter? The renderers light registered emitters
+// themselves, so the faces must not hand their radiance back as bounce; it goes to the isotropic
+// SkyEmissiveDirect instead, for the consumers that do not. Matched by material, not by point on
+// the quad: a voxel hit lands on the emitter voxel's face, not on the emitter's own plane.
+bool AmbientBakeIsRegisteredEmitter(float3 position, uint materialIndex)
+{
+    GPUScene scene = Bindless.GetGpuscene();
+    if (scene.Camera[0].LightCount == 0u || scene.SoftMeshShader.Lights == 0)
+    {
+        return false;
+    }
+    const Common.FLightCell cell = Common.GetLightCell(position);
+    for (uint slot = 0u; slot < cell.Count; ++slot)
+    {
+        if (scene.Lights[cell.GetLightIndex(slot)].lightMatIdx == materialIndex)
+        {
+            return true;
+        }
+    }
+    if (cell.UsesGlobalFallback)
+    {
+        return false;
+    }
+    // The grid culls lights far from the cell; identity must not depend on that.
+    const Common.FLightCell everyLight = Common.GetGlobalLightCell();
+    for (uint lightIndex = 0u; lightIndex < everyLight.Count; ++lightIndex)
+    {
+        if (scene.Lights[lightIndex].lightMatIdx == materialIndex)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Direct light reflected by a Lambertian surface at `position` per unit albedo (irradiance / pi):
+// the sun, and one finite light drawn from the light grid, each shadowed by the bake tracer.
+float3 AmbientBakeHitDirect(IRayTracer tracer, float3 position, float3 normal, float lightSelector,
+                            float2 lightUv)
+{
+    GPUScene scene = Bindless.GetGpuscene();
+    const UniformBufferObject camera = scene.Camera[0];
+    float3 irradiance = float3(0.0f);
+    if (camera.HasSun)
+    {
+        const float3 L = normalize(camera.SunDirection.xyz);
+        const float NoL = dot(normal, L);
+        if (NoL > 0.0f)
+        {
+            const float3 origin = tracer.GetAreaLightShadowOrigin(position, normal, position + L, EPS2);
+            if (!tracer.TraceOcclusion(origin, L))
+            {
+                irradiance += camera.SunColor.rgb * NoL;
+            }
+        }
+    }
+
+    uint lightIndex;
+    float lightPdf;
+    if (camera.LightCount > 0u && scene.SoftMeshShader.Lights != 0 &&
+        Common.SelectLightAt(position, lightSelector, lightIndex, lightPdf))
+    {
+        const LightObject light = scene.Lights[lightIndex];
+        float3 L;
+        float3 incident;
+        float3 lightPosition;
+        if (Common.GetLightSampleMeasure(light) > 0.0f &&
+            Common.EvaluateLightIncident(lightIndex, Common.CanonicalizeLightUV(light, lightUv),
+                                         position, L, incident, lightPosition))
+        {
+            const float NoL = dot(normal, L);
+            if (NoL > 0.0f)
+            {
+                const float3 origin =
+                    tracer.GetAreaLightShadowOrigin(position, normal, lightPosition, EPS2);
+                const float3 target = Common.GetLightVisibilityTarget(lightIndex, origin, lightPosition);
+                if (!tracer.TraceAreaLightSegment(origin, target, EPS, lightIndex))
+                {
+                    irradiance += incident * (NoL / lightPdf);
+                }
+            }
+        }
+    }
+    return irradiance * M_1_PI;
+}
+
+// One probe update's worth of rays, before it is blended into the probe.
+struct FProbeBakeSample
+{
+    float3 FaceRadiance[6];  // order: +Y -Y +X -X +Z -Z
+    float FaceSky[6];
+    float FaceWeight[6];
+    float3 RegisteredEmitters;
+};
+
 public struct FGpuProbeGenerator : IProbeGenerator
 {
-    bool FaceTask(IRayTracer tracer, float3 origin, float3 basis, uint iterate, uint bakeCascadeIndex,
-                  inout uint IndirectLight, out float4 outSunDirect, out float4 outSkyEmissiveDirect,
-                  out float outSkyVisibility, float currWeight)
+    FProbeBakeSample TraceProbe(IRayTracer tracer, float3 origin, uint iterate, uint bakeCascadeIndex,
+                                uint passIndex)
     {
         UniformBufferObject Camera = Bindless.GetGpuscene().Camera[0];
-        float cubeUnit = GetAmbientCubeUnit();
+        const float cubeUnit = GetAmbientCubeUnitAtCascade(bakeCascadeIndex);
 
-        origin = origin + basis * cubeUnit * 0.25f;
-        // 输出结果
-        float4 sunDirect = float4(0.0);
-        float4 skyEmissiveDirect = float4(0.0);
-        float4 bounceColor = float4(0.0);
+        FProbeBakeSample bake;
+        for (uint face = 0u; face < 6u; ++face)
+        {
+            bake.FaceRadiance[face] = float3(0.0f);
+            bake.FaceSky[face] = 0.0f;
+            bake.FaceWeight[face] = 0.0f;
+        }
+        bake.RegisteredEmitters = float3(0.0f);
 
-        float skyVisibility = 0.0;
-
+        // The direction shift stays fixed per probe so its passes extend one sequence; the light
+        // samples at the hits are independent per pass.
         uint scramble = AmbientBakeHash(asuint(origin.x) ^ (asuint(origin.y) * 0x9e3779b9u) ^
                                         (asuint(origin.z) * 0x85ebca6bu));
-        scramble ^= AmbientBakeHash(AmbientBakeFaceId(basis) + bakeCascadeIndex * 17u);
-        scramble ^= AmbientBakeHash(iterate * 131u + Camera.TotalFrames * 8191u);
+        scramble ^= AmbientBakeHash(bakeCascadeIndex * 17u + 1u);
+        const uint passScramble = scramble ^ AmbientBakeHash(iterate * 131u + Camera.TotalFrames * 8191u);
 
         // Bake rays reach a fixed number of cells rather than a fixed distance, so a coarse cascade
         // still sees the occluders that are several of its cells away and every cascade pays about
         // the same per ray. Cascade 0 at the default 0.25 m keeps the old 20 m reach.
-        float bakeRayLength = clamp(80.0f * GetAmbientCubeUnitAtCascade(bakeCascadeIndex), 20.0f, 200.0f);
+        const float bakeRayLength = clamp(80.0f * cubeUnit, 20.0f, 200.0f);
 
-        // 这个采样还是有点过重，可以考虑用probe间的光能传递来完成，而非直接tracing
-        for (uint i = 0; i < AMBIENT_BAKE_FACE_TRACING; i++)
+        for (uint i = 0; i < AMBIENT_BAKE_PROBE_RAYS; i++)
         {
-            float2 sampleUv = AmbientBakeSample2D(i, AMBIENT_BAKE_FACE_TRACING, scramble);
-            float3 hemiVec = AmbientBakeUniformHemisphere(sampleUv);
-            float3 rayDir = AlignWithNormal(hemiVec, basis);
+            const float3 rayDir = AmbientBakeUniformSphere(
+                AmbientBakeSequence2D(passIndex * AMBIENT_BAKE_PROBE_RAYS + i, scramble));
 
+            float3 radiance = float3(0.0f);
+            float sky = 0.0f;
             Vertex hitVertex;
             NodeProxy hitNode;
             float4 tempColor = float4(0.0);
             float hitDist = 0;
-            if (tracer.TraceRay(origin, rayDir, bakeRayLength, hitVertex, hitNode, tempColor, hitDist))
+            if (tracer.TraceRay(origin + rayDir * (cubeUnit * 0.25f), rayDir, bakeRayLength,
+                                hitVertex, hitNode, tempColor, hitDist))
             {
-                Material hitMaterial = Bindless.GetGpuscene().GetMaterial(hitVertex.MaterialIndex);
-                float4 outAlbedo = Common.SampleSurfaceMaterial(hitMaterial, hitVertex).Albedo;
-
+                const Material hitMaterial = Bindless.GetGpuscene().GetMaterial(hitVertex.MaterialIndex);
+                const float3 albedo = Common.SampleSurfaceMaterial(hitMaterial, hitVertex).Albedo.rgb;
                 if (hitMaterial.MaterialModel == MaterialDiffuseLight)
                 {
-                    skyEmissiveDirect += outAlbedo;
+                    if (AmbientBakeIsRegisteredEmitter(hitVertex.Position, hitVertex.MaterialIndex))
+                    {
+                        bake.RegisteredEmitters += albedo;
+                    }
+                    else
+                    {
+                        radiance = albedo;
+                    }
                 }
-                else
+                else if (dot(hitVertex.Normal, rayDir) < 0.0f)
                 {
-                    bounceColor += outAlbedo * interpolateAmbientCubesStable<DIAmbientCubeSampler>(hitVertex.Position, hitVertex.Normal, bakeCascadeIndex) * 2.0f; // magic bounce twice
+                    const float3 normal = normalize(hitVertex.Normal);
+                    const uint lightSeed = AmbientBakeHash(passScramble ^ (i * 0x9e3779b9u + 0x632be5abu));
+                    const float3 direct = AmbientBakeHitDirect(
+                        tracer, hitVertex.Position, normal, AmbientBakeHash01(lightSeed),
+                        float2(AmbientBakeHash01(lightSeed ^ 0x85ebca6bu),
+                               AmbientBakeHash01(lightSeed ^ 0xc2b2ae35u)));
+                    // The surface's own indirect light, read the way a shading point reads it: a
+                    // cell off the surface so the lower corners are not buried under it.
+                    const float3 gatherPosition =
+                        hitVertex.Position + normal * GetAmbientCubeUnitAtPosition(hitVertex.Position);
+                    const float4 indirect = interpolateAmbientCubesStable<FacesAmbientCubeSampler>(
+                        gatherPosition, normal, bakeCascadeIndex);
+                    radiance = albedo * (direct + indirect.rgb + Common.SampleSkyDiffuse(normal) * indirect.a);
                 }
             }
             else
             {
-                skyEmissiveDirect += Common.SampleSkyRadiance(rayDir, 1.0f);
-                skyVisibility += 1.0f;
+                sky = 1.0f;
+            }
+
+            const float faceCosine[6] = {
+                max(rayDir.y, 0.0f), max(-rayDir.y, 0.0f),
+                max(rayDir.x, 0.0f), max(-rayDir.x, 0.0f),
+                max(rayDir.z, 0.0f), max(-rayDir.z, 0.0f),
+            };
+            for (uint face = 0u; face < 6u; ++face)
+            {
+                bake.FaceRadiance[face] += radiance * faceCosine[face];
+                bake.FaceSky[face] += sky * faceCosine[face];
+                bake.FaceWeight[face] += faceCosine[face];
             }
         }
 
-        skyEmissiveDirect = skyEmissiveDirect / float(AMBIENT_BAKE_FACE_TRACING);
-        bounceColor = bounceColor / float(AMBIENT_BAKE_FACE_TRACING);
-        skyVisibility = skyVisibility / float(AMBIENT_BAKE_FACE_TRACING);
-
-        // // 太阳光
-        if (Camera.HasSun)
+        // Ratio estimate per face: dividing by the cosine weight the rays actually drew, rather
+        // than its expectation, keeps visibility in [0, 1] and a lit hemisphere from flickering
+        // with how many rays happened to land in it.
+        for (uint face = 0u; face < 6u; ++face)
         {
-            float3 sunDir = Camera.SunDirection.xyz;
-            float sunAtten = tracer.TraceOcclusion(origin, sunDir) ? 0.0f : 1.0f;
-            float ndotl = clamp(dot(basis, sunDir), 0.0f, 1.0f);
-            sunDirect += Camera.SunColor * sunAtten * ndotl * (Camera.HasSun ? 1.0f : 0.0f) * 0.25f;
+            const float invWeight = bake.FaceWeight[face] > 0.0f ? 1.0f / bake.FaceWeight[face] : 0.0f;
+            bake.FaceRadiance[face] *= invWeight;
+            bake.FaceSky[face] *= invWeight;
         }
+        bake.RegisteredEmitters *= 1.0f / float(AMBIENT_BAKE_PROBE_RAYS);
+        return bake;
+    }
 
-        IndirectLight = LerpPackedColorAlt(IndirectLight, bounceColor, currWeight);
-        outSunDirect = sunDirect;
-        outSkyEmissiveDirect = skyEmissiveDirect;
-        outSkyVisibility = skyVisibility;
-        return false;
+    // Blend one update into the probe and advance its sample count.
+    void BakeProbe(IRayTracer tracer, float3 origin, int cubeIdx, uint sampleCount)
+    {
+        AmbientCube* Cubes = Bindless.GetGpuscene().Cubes;
+        const uint iterate = Bindless.GetGpuscene().Camera[0].TotalFrames;
+        const uint bakeCascadeIndex = Bindless.GetGpuscene().CustomData1;
+        const FProbeBakeSample bake = TraceProbe(tracer, origin, iterate, bakeCascadeIndex, sampleCount);
+
+        uint4 skyvis_pznzpyny = UnpackBytes(Cubes[cubeIdx].SkyVisibilityPZNZPYNY);
+        uint4 skyvis_pxnxs0s1 = UnpackBytes(Cubes[cubeIdx].SkyVisibilityPXNXS0S1);
+        const float currWeight = AmbientCubeAccumulationWeight(sampleCount);
+        const float bounceWeight = AmbientCubeBounceAccumulationWeight(sampleCount);
+        uint visibilitySeed = AmbientBakeVisibilitySeed(origin, iterate);
+
+        Cubes[cubeIdx].PosY = LerpPackedColorAlt(Cubes[cubeIdx].PosY, float4(bake.FaceRadiance[0], 0), bounceWeight);
+        Cubes[cubeIdx].NegY = LerpPackedColorAlt(Cubes[cubeIdx].NegY, float4(bake.FaceRadiance[1], 0), bounceWeight);
+        Cubes[cubeIdx].PosX = LerpPackedColorAlt(Cubes[cubeIdx].PosX, float4(bake.FaceRadiance[2], 0), bounceWeight);
+        Cubes[cubeIdx].NegX = LerpPackedColorAlt(Cubes[cubeIdx].NegX, float4(bake.FaceRadiance[3], 0), bounceWeight);
+        Cubes[cubeIdx].PosZ = LerpPackedColorAlt(Cubes[cubeIdx].PosZ, float4(bake.FaceRadiance[4], 0), bounceWeight);
+        Cubes[cubeIdx].NegZ = LerpPackedColorAlt(Cubes[cubeIdx].NegZ, float4(bake.FaceRadiance[5], 0), bounceWeight);
+        skyvis_pznzpyny.z = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.z, bake.FaceSky[0], currWeight, visibilitySeed++);
+        skyvis_pznzpyny.w = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.w, bake.FaceSky[1], currWeight, visibilitySeed++);
+        skyvis_pxnxs0s1.x = AmbientBakeBlendSkyVisibility(skyvis_pxnxs0s1.x, bake.FaceSky[2], currWeight, visibilitySeed++);
+        skyvis_pxnxs0s1.y = AmbientBakeBlendSkyVisibility(skyvis_pxnxs0s1.y, bake.FaceSky[3], currWeight, visibilitySeed++);
+        skyvis_pznzpyny.x = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.x, bake.FaceSky[4], currWeight, visibilitySeed++);
+        skyvis_pznzpyny.y = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.y, bake.FaceSky[5], currWeight, visibilitySeed++);
+
+        Cubes[cubeIdx].SunDirect = 0u;
+        Cubes[cubeIdx].SkyEmissiveDirect = LerpPackedColorAlt(
+            Cubes[cubeIdx].SkyEmissiveDirect, float4(bake.RegisteredEmitters, 0), currWeight);
+        AdvanceAmbientCubeSampleCount(skyvis_pxnxs0s1, sampleCount);
+        Cubes[cubeIdx].SkyVisibilityPZNZPYNY = PackBytes(skyvis_pznzpyny);
+        Cubes[cubeIdx].SkyVisibilityPXNXS0S1 = PackBytes(skyvis_pxnxs0s1);
     }
 
     float DetectDistance(IRayTracer tracer, float3 origin, float3 rayDir)
@@ -278,47 +424,8 @@ public struct FGpuProbeGenerator : IProbeGenerator
 
         if (minDist < 8 && cubeIdx >= 0) // 只处理表面，增值算法的时候可以具体的把他做好
         {
-            uint iterate = Bindless.GetGpuscene().Camera[0].TotalFrames;
-
-            uint bakeCascadeIndex = Bindless.GetGpuscene().CustomData1;
-            uint4 skyvis_pznzpyny = UnpackBytes(Cubes[cubeIdx].SkyVisibilityPZNZPYNY);
-            uint4 skyvis_pxnxs0s1 = UnpackBytes(Cubes[cubeIdx].SkyVisibilityPXNXS0S1);
-            uint sampleCount = skyvis_pxnxs0s1.z;
-            float currWeight = AmbientCubeAccumulationWeight(sampleCount);
-            uint visibilitySeed = AmbientBakeVisibilitySeed(origin, iterate);
-            float4 faceSun;
-            float4 faceSkyEmissive;
-            float faceSkyVis;
-            float4 sunDirect = float4(0.0f);
-            float4 skyEmissiveDirect = float4(0.0f);
-
-            FaceTask(tracer, origin, float3(0, 1, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].PosY, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
-            sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.z = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.z, faceSkyVis, currWeight, visibilitySeed++);
-            FaceTask(tracer, origin, float3(0, -1, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].NegY, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
-            sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.w = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.w, faceSkyVis, currWeight, visibilitySeed++);
-            FaceTask(tracer, origin, float3(1, 0, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].PosX, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
-            sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pxnxs0s1.x = AmbientBakeBlendSkyVisibility(skyvis_pxnxs0s1.x, faceSkyVis, currWeight, visibilitySeed++);
-            FaceTask(tracer, origin, float3(-1, 0, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].NegX, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
-            sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pxnxs0s1.y = AmbientBakeBlendSkyVisibility(skyvis_pxnxs0s1.y, faceSkyVis, currWeight, visibilitySeed++);
-            FaceTask(tracer, origin, float3(0, 0, 1), iterate, bakeCascadeIndex, Cubes[cubeIdx].PosZ, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
-            sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.x = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.x, faceSkyVis, currWeight, visibilitySeed++);
-            FaceTask(tracer, origin, float3(0, 0, -1), iterate, bakeCascadeIndex, Cubes[cubeIdx].NegZ, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
-            sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.y = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.y, faceSkyVis, currWeight, visibilitySeed++);
-
-            sunDirect *= 1.0f / 6.0f;
-            skyEmissiveDirect *= 1.0f / 6.0f;
-            Cubes[cubeIdx].SunDirect = LerpPackedColorAlt(Cubes[cubeIdx].SunDirect, sunDirect, currWeight);
-            Cubes[cubeIdx].SkyEmissiveDirect =
-                LerpPackedColorAlt(Cubes[cubeIdx].SkyEmissiveDirect, skyEmissiveDirect, currWeight);
-            AdvanceAmbientCubeSampleCount(skyvis_pxnxs0s1, sampleCount);
-            Cubes[cubeIdx].SkyVisibilityPZNZPYNY = PackBytes(skyvis_pznzpyny);
-            Cubes[cubeIdx].SkyVisibilityPXNXS0S1 = PackBytes(skyvis_pxnxs0s1);
+            const uint sampleCount = (Cubes[cubeIdx].SkyVisibilityPXNXS0S1 >> 16u) & 0xFFu;
+            BakeProbe(tracer, origin, cubeIdx, sampleCount);
         }
     }
 
@@ -331,50 +438,11 @@ public struct FGpuProbeGenerator : IProbeGenerator
         uint4 unpacked = UnpackNibblesLow(Voxels[voxelIdx].distanceToSolid);
         if (unpacked.x < 15 && cubeIdx >= 0) // 只处理表面，增值算法的时候可以具体的把他做好
         {
-            uint iterate = Bindless.GetGpuscene().Camera[0].TotalFrames;
-
-            uint bakeCascadeIndex = Bindless.GetGpuscene().CustomData1;
-            uint4 skyvis_pznzpyny = UnpackBytes(Cubes[cubeIdx].SkyVisibilityPZNZPYNY);
-            uint4 skyvis_pxnxs0s1 = UnpackBytes(Cubes[cubeIdx].SkyVisibilityPXNXS0S1);
             // A geometry requeue lowers the CPU passes while keeping the old radiance published.
             // Apply that limit here, where the probe is already in GPU memory. Never increase a
             // fresh/previously skipped probe's count; it still needs its first real samples.
-            uint sampleCount = min(skyvis_pxnxs0s1.z, max(bakePasses, 1u));
-            float currWeight = AmbientCubeAccumulationWeight(sampleCount);
-            uint visibilitySeed = AmbientBakeVisibilitySeed(origin, iterate);
-            float4 faceSun;
-            float4 faceSkyEmissive;
-            float faceSkyVis;
-            float4 sunDirect = float4(0.0f);
-            float4 skyEmissiveDirect = float4(0.0f);
-
-            FaceTask(tracer, origin, float3(0, 1, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].PosY, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
-            sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.z = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.z, faceSkyVis, currWeight, visibilitySeed++);
-            FaceTask(tracer, origin, float3(0, -1, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].NegY, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
-            sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.w = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.w, faceSkyVis, currWeight, visibilitySeed++);
-            FaceTask(tracer, origin, float3(1, 0, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].PosX, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
-            sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pxnxs0s1.x = AmbientBakeBlendSkyVisibility(skyvis_pxnxs0s1.x, faceSkyVis, currWeight, visibilitySeed++);
-            FaceTask(tracer, origin, float3(-1, 0, 0), iterate, bakeCascadeIndex, Cubes[cubeIdx].NegX, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
-            sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pxnxs0s1.y = AmbientBakeBlendSkyVisibility(skyvis_pxnxs0s1.y, faceSkyVis, currWeight, visibilitySeed++);
-            FaceTask(tracer, origin, float3(0, 0, 1), iterate, bakeCascadeIndex, Cubes[cubeIdx].PosZ, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
-            sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.x = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.x, faceSkyVis, currWeight, visibilitySeed++);
-            FaceTask(tracer, origin, float3(0, 0, -1), iterate, bakeCascadeIndex, Cubes[cubeIdx].NegZ, faceSun, faceSkyEmissive, faceSkyVis, currWeight);
-            sunDirect += faceSun; skyEmissiveDirect += faceSkyEmissive;
-            skyvis_pznzpyny.y = AmbientBakeBlendSkyVisibility(skyvis_pznzpyny.y, faceSkyVis, currWeight, visibilitySeed++);
-
-            sunDirect *= 1.0f / 6.0f;
-            skyEmissiveDirect *= 1.0f / 6.0f;
-            Cubes[cubeIdx].SunDirect = LerpPackedColorAlt(Cubes[cubeIdx].SunDirect, sunDirect, currWeight);
-            Cubes[cubeIdx].SkyEmissiveDirect =
-                LerpPackedColorAlt(Cubes[cubeIdx].SkyEmissiveDirect, skyEmissiveDirect, currWeight);
-            AdvanceAmbientCubeSampleCount(skyvis_pxnxs0s1, sampleCount);
-            Cubes[cubeIdx].SkyVisibilityPZNZPYNY = PackBytes(skyvis_pznzpyny);
-            Cubes[cubeIdx].SkyVisibilityPXNXS0S1 = PackBytes(skyvis_pxnxs0s1);
+            const uint storedCount = (Cubes[cubeIdx].SkyVisibilityPXNXS0S1 >> 16u) & 0xFFu;
+            BakeProbe(tracer, origin, cubeIdx, min(storedCount, max(bakePasses, 1u)));
         }
     }
 }

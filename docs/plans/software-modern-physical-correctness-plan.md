@@ -1,7 +1,7 @@
 ---
 title: "SoftwareModern 物理正确性与效率改进计划"
 category: plan
-status: 实施中（SM-1、SM-2 已完成）
+status: 实施中（SM-1～SM-3、SM-8 已完成）
 owner: engine/rendering
 created: 2026-12-17
 last_updated: 2026-12-17
@@ -27,8 +27,12 @@ SoftwareTracing 终止项）在可见性、探针 GI 辐射度量、BRDF 与环�
 conf_room 1080p 整帧：PT 27.6 ms，SoftwareModern 5.45 ms，NoAmbient 4.41 ms，GTAO ≈0.6 ms，
 打开 `r.lightObject.screenSpaceShadow` 再加 ≈3.0 ms。
 
-注意 PathTracing 也不是严格真值：每次弹射后 0.5 概率换成探针终止项，次级弹射只对太阳 NEE。
-主表面直接光可信（`r.bounces 0` 与 NoAmbient 在无遮挡处一致）。
+注意 PathTracing 也不是严格真值：默认从第一次弹射起查询 SHARC，低估多次弹射。对比间接光时用
+`r.sharc.queryMinBounce 99`、`r.bounces 16` 的 PT：Cornell 天花板 0.185（默认 PT 0.142）。PathTracingLite
+的天花板只有 0.077，它的探针终止路径另有偏暗，留给 SM-14。主表面直接光可信（`r.bounces 0`）。
+
+SoftwareModern 与 PT 直接光的差距主要在局部光阴影（Cornell 球下 0.379 vs 0.001）与后墙上沿（0.154 vs 0.002），
+分别归 SM-5、SM-6。
 
 ## 2. 任务
 
@@ -42,13 +46,15 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
   漫反射天光读 SH 余弦卷积；大气高光按粗糙度在 LUT 与带衰减的 SH 之间过渡；大气 SH 投影改用与着色器一致的基函数。
 - ~~SM-2 BRDF 对齐~~ 已完成：直接光逐样本调用 `EvaluateSurfaceBSDF`；环境光按解析 DFG 的方向反照率分给高光与
   漫反射/透射；Lambertian 无高光；Dielectric 用 `RefractionIndex2`；太阳按日盘做代表点 + 能量归一化。
-- **SM-3 探针烘焙辐射度量**：每个探针一次追踪整个球面，按余弦投影到 6 面（光线减半）；去掉
-  `* 2.0f` 与 `0.25` 魔法系数；命中点计算真实直接光（太阳 + 光源网格抽一盏灯，都带遮挡）加上前一帧探针的
-  间接光（多次弹射自然收敛）；注册发光体只进 `SkyEmissiveDirect`（新语义：注册发光体的各向同性项），
-  天空改由天空可见度 × 天空 SH 方向性给出。`AmbientBakeCache` 版本号加一。完成标准：Cornell 天花板向 PT 靠拢，
-  点光源产生反弹。
+- ~~SM-3 探针烘焙辐射度量~~ 已完成：每次更新从探针中心向整个球面发 32 条光线，按余弦计入面前的三个面；
+  命中点算太阳与一盏灯（都带阴影）加上命中点处探针的间接光，多次弹射自然收敛；注册发光体只进
+  `SkyEmissiveDirect`，天空只经可见度给出；背面命中算黑（不再把墙外的阳光带进室内）；反弹面用线性加权的
+  滑动平均，压掉"早期邻居未收敛"留下的斑块，32 轮即与 128 轮一样平滑。Cornell 天花板 0.075 → 0.213
+  （无 SHARC 的 PT 0.185），PathTracingLite / SoftwareTracing 同向靠拢。
 - **SM-4 GTAO 与级联过渡**：`r.gtao.strength` 默认 1；SoftwareModern 的探针 gather 在级联过渡带内做两次
-  gather 确定性混合（不再按帧随机）；漫反射与高光两次 gather 合并为一次。
+  gather 确定性混合（不再按帧随机）；漫反射与高光两次 gather 合并为一次。SM-3 之后发光体近旁两级探针差别
+  变大，MaterialShowcase 发光球下的过渡带逐像素随机选级成了明显的椒盐噪点（`r.ambientCube.blendCells 0`
+  即消失），完成标准包括这里干净。
 
 ### P1
 
@@ -58,7 +64,8 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
   高光用代表点 + 能量归一化；去掉 2×2 积分点。完成标准：conf_room 墙顶无亮斑，每盏灯评估次数从 5 降到 2。
 - **SM-7 间接高光**：着色输出间接高光到独立通道；compose 对低粗糙度像素做屏幕空间反射，失败回退到探针；
   加高光遮蔽（GTAO + 探针天空可见度）。
-- **SM-8 自发光网格**：未注册发光体的辐亮度进入探针 ID 面（方向性），SoftwareModern 经 gather 得到它们的照明。
+- ~~SM-8 自发光网格~~ 随 SM-3 完成：未注册发光体的辐亮度作为方向性 radiance 进入探针六面，
+  SoftwareModern 经 gather 得到它们的照明。
 
 ### P2
 

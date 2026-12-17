@@ -50,7 +50,7 @@ void main(uint3 DTid : SV_DispatchThreadID)
             return;
         }
 
-        float4 radiance = interpolateAmbientCubes<FullAmbientCubeSampler>(hitVertex.Position, hitVertex.Normal);
+        float4 radiance = interpolateAmbientCubesRadiance(hitVertex.Position, hitVertex.Normal);
         outColor = Bindless.GetGpuscene().GetMaterial(hitVertex.MaterialIndex).Diffuse * radiance;
         if (Camera.DebugDraw_Lighting)
         {

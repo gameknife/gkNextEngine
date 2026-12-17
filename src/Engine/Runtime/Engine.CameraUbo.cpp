@@ -297,6 +297,7 @@ Assets::UniformBufferObject NextEngine::GetUniformBufferObject(const VkOffset2D 
         std::min(config_.userSettings.LightObjectMaxShadowedLights, 2u);
     ubo.LightObjectShadowSteps =
         std::clamp(config_.userSettings.LightObjectShadowSteps, 4u, 12u);
+    ubo.LightObjectVoxelShadow = config_.userSettings.LightObjectVoxelShadow;
 
     // The light grid anchors to the camera, but the anchor is uploaded rather than re-derived in
     // each shader: the build pass and every query must agree on cell boundaries to the bit, and a

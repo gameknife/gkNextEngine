@@ -66,6 +66,7 @@ ISwModernIndirect
   Specular(position, normal, direction, roughness)   → 沿反射方向的环境 radiance
   DiffuseAndSpecular(...)                            → 两者一起，供能共享工作的来源
   Transmission(position, direction, roughness)       → 玻璃沿折射方向的 radiance
+  HasLightVisibility() / LightVisibility(...)        → 局部光的世界空间可见度（无场景时为 1）
 ```
 
 - `FSkyIndirect`（NoAmbient）：漫反射读 `Common.SampleSkyDiffuse`（天空 SH 的余弦卷积），高光读
@@ -83,6 +84,27 @@ ISwModernIndirect
   - 级联过渡带内混合两级而不是随机选一级，见 [GI 缓存与体素资源](gi-cache-architecture.md)。
 
 新增间接光来源（例如半分辨率 GI、屏幕空间反射）应实现这个接口，不要在着色函数里加分支。
+
+## 局部光与阴影
+
+LightObject（点光与矩形面积光）在一次遍历里求值：光照网格给出的每盏灯算一次无阴影的贡献
+（`EvaluateSwModernLight`），当前像素最亮的 `r.lightObject.maxShadowedLights`（默认 2）盏留到循环结束再乘
+可见度，被挤出的灯当场按无阴影累加。面积光的漫反射用 2×2 Gauss-Legendre 积分点，高光用代表点。
+
+可见度（`ShadowSwModernLight`）每帧对灯面上一个积分点做二值测试，按像素错开、逐帧轮换 4 个点，由 Native
+TAAU 积成半影。连续采样（R2）能把体素阶梯磨得更平，但静止画面上 TAAU 留下明显的点状噪声，所以保留 4 点。
+
+- **SoftwareModern**（`r.lightObject.voxelShadow`，默认开）：`FAmbientCubeIndirect.LightVisibility` 沿体素
+  DDA 测世界空间遮挡，屏幕外和被挡住的遮挡体同样有效。体素化在探针角点上发一格长的轴向射线，DDA 把被标记
+  角点的整格当实心，所以表面在各轴正方向上最多厚两格。射线两端因此各留 2.5 格不测：起点在射线离开接收面
+  这一层的地方（掠射角时更远），终点在进入面积光所在平面那一层之前（安装面挡不住自己的灯）。接收面一端没测的
+  那段交给 4 步的屏幕空间接触阴影。体素是 0.25 m，阴影边缘带体素阶梯，小于约 0.6 m 的物体只有接触阴影。
+- **NoAmbient** 没有体素，只有 `r.lightObject.screenSpaceShadow`（默认关）的屏幕空间阴影。打开它时两种渲染器
+  都按 `screenSpaceShadowDistance` / `screenSpaceShadowSteps` 走完整的屏幕空间 march，SoftwareModern 里它与体素
+  可见度相乘。
+
+代价（conf_room，1080p，SoftwareModern）：关体素阴影 5.29 ms，开 6.34 ms，其中体素 DDA 约 0.45 ms、接触阴影
+约 0.55 ms。Cornell 的球下与方块阴影区从 0.39 / 0.23 降到 0.005 / 0.04（无 SHARC 的 PT 0.011 / 0.055）。
 
 ## 光照通道拆分
 

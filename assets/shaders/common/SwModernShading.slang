@@ -120,6 +120,8 @@ float2 AreaLightQuadratureUV(uint sampleIndex)
 // Each pixel starts at a decorrelated corner and rotates through all four quadrature samples.
 // Native TAAU integrates the resulting binary visibility into a stable penumbra. Without temporal
 // jitter use the centre so a non-temporal renderer gets a stable, conservative approximation.
+// A continuous point on the rectangle (R2 over frames) softens the voxel staircase of a world-space
+// shadow further, but TAAU leaves it as visible stipple on a still frame; four points stay stable.
 float2 AreaLightShadowUV(uint2 pixel, uint frame, bool temporalDither)
 {
     if (!temporalDither)
@@ -172,6 +174,13 @@ interface ISwModernIndirect
     // Radiance arriving through a transmissive surface along `direction`; zero when the source has
     // no notion of what lies behind the surface.
     float3 Transmission(float3 position, float3 direction, float roughness);
+    // Whether the source holds a scene that finite-light shadows can be traced through.
+    bool HasLightVisibility();
+    // Visibility of the point `lightPosition` on light `lightIndex` from a surface, traced through
+    // that scene: geometry off screen or behind other surfaces still blocks it. 1 without one.
+    // `untestedNear` is how far from the surface the trace left untested, for the caller to cover.
+    float LightVisibility(float3 position, float3 normal, float3 lightPosition, uint lightIndex,
+                          out float untestedNear);
 }
 
 // SoftwareModernNoAmbient: the sky IBL, occluded only by the GTAO the caller applies to diffuse.
@@ -200,7 +209,25 @@ struct FSkyIndirect : ISwModernIndirect
     {
         return float3(0.0f);
     }
+
+    bool HasLightVisibility()
+    {
+        return false;
+    }
+
+    float LightVisibility(float3 position, float3 normal, float3 lightPosition, uint lightIndex,
+                          out float untestedNear)
+    {
+        untestedNear = 0.0f;
+        return 1.0f;
+    }
 }
+
+// Thickness, in cells, of the layer around a receiver or an emitter that a voxel shadow ray does not
+// test. Voxelization marks a probe corner when an axis ray of one cell from it reaches a surface
+// (ProbeBaker.cpp), and the walk treats a marked corner's whole cell as solid, so a surface reads as
+// solid up to two cells off it on the positive side of each axis.
+static const float kSwModernVoxelShadowLayerCells = 2.5f;
 
 // SoftwareModern: the ambient-cube probes supply the bounce and how much of the sky is visible, the
 // sky IBL supplies what the visible sky looks like (the probes keep only an isotropic average of
@@ -255,6 +282,54 @@ struct FAmbientCubeIndirect : ISwModernIndirect
     {
         return Gather(position, direction, roughness);
     }
+
+    // The voxels the probes are baked from. A surface's voxels reach up to two cells off it, so a
+    // ray that leaves a surface at a grazing angle runs inside them for a long way, and so does a
+    // ray that reaches an area light along the ceiling it is mounted in. Both ends of the segment
+    // are therefore left untested: the walk starts where the ray clears the receiver's own layer
+    // (reported back as untestedNear, for the screen-space contact shadow) and stops where it
+    // enters the emitter's. A mounting surface cannot shadow its own light.
+    bool HasLightVisibility()
+    {
+        return true;
+    }
+
+    float LightVisibility(float3 position, float3 normal, float3 lightPosition, uint lightIndex,
+                          out float untestedNear)
+    {
+        const float3 target = Common.GetLightVisibilityTarget(lightIndex, position, lightPosition);
+        const float3 segment = target - position;
+        const float distance = length(segment);
+        const float NoL = dot(normal, segment);
+        untestedNear = distance;
+        if (distance <= EPS || NoL <= 0.0f)
+        {
+            return 1.0f;
+        }
+        const float3 direction = segment / distance;
+
+        const float layer = kSwModernVoxelShadowLayerCells * GetAmbientCubeUnitAtPosition(position);
+        const float start = min(layer * distance / NoL, distance);
+        untestedNear = start;
+        float end = distance;
+        float3 lightNormal;
+        if (Common.GetAreaLightNormal(lightIndex, lightNormal))
+        {
+            const float facing = abs(dot(direction, lightNormal));
+            const float lightLayer = kSwModernVoxelShadowLayerCells * GetAmbientCubeUnitAtPosition(target);
+            end -= lightLayer / max(facing, 1e-3f);
+        }
+        if (end <= start)
+        {
+            return 1.0f;
+        }
+
+        FHiVoxelDDARayTracer tracer;
+        Vertex hitVertex;
+        NodeProxy hitNode;
+        return tracer.TraceRayDDA(position + direction * start, direction, end - start,
+                                  hitVertex, hitNode) ? 0.0f : 1.0f;
+    }
 }
 
 // Background shading method: the sky the primary ray escaped into. Its own scheduler bucket.
@@ -275,6 +350,150 @@ FSwModernShadingOutput ShadeSwModernEmissive(float4 albedo)
     result.Diffuse = min(albedo, float4(1000, 1000, 1000, 1));
     result.Ambient = float4(0, 0, 0, 0);
     return result;
+}
+
+// What one finite light adds to a surface before shadowing, split by the visibility each part waits
+// for: reflection by the light's own, foliage transmission by the visibility through the leaf.
+struct FSwModernLightTerms
+{
+    float3 Reflected;
+    float3 Transmitted;
+    float Weight; // perceived brightness, ranks the light for a shadow trace
+};
+
+FSwModernLightTerms NoSwModernLightTerms()
+{
+    FSwModernLightTerms terms;
+    terms.Reflected = float3(0.0f);
+    terms.Transmitted = float3(0.0f);
+    terms.Weight = 0.0f;
+    return terms;
+}
+
+// Point lights retain a single delta sample. Quad lights use deterministic 2x2 Gaussian quadrature
+// across p0/p1/p3, so their declared extent and orientation affect diffuse, GGX highlights and
+// falloff.
+FSwModernLightTerms EvaluateSwModernLight(FBSDFContext bsdf, Material material, uint lightIndex,
+                                          float3 albedo, float3 R, float NoV)
+{
+    const float3 position = bsdf.Position;
+    const float3 N = bsdf.Normal;
+    FSwModernLightTerms terms = NoSwModernLightTerms();
+    const uint lightSampleCount = Common.GetLightQuadratureSampleCount(lightIndex);
+    const float sampleWeight = 1.0f / float(lightSampleCount);
+    for (uint lightSample = 0u; lightSample < lightSampleCount; ++lightSample)
+    {
+        const float2 lightUV = lightSampleCount == 1u
+            ? float2(0.5f)
+            : AreaLightQuadratureUV(lightSample);
+        float3 L;
+        float3 incident;
+        float3 lightPosition;
+        if (!Common.EvaluateLightIncident(lightIndex, lightUV, position, L, incident, lightPosition))
+        {
+            continue;
+        }
+
+        const float cosL = dot(N, L);
+        const float NoL = max(cosL, 0.0f);
+        const float3 wrapped = BSDFWrappedDiffuseCosine(cosL, bsdf.Subsurface);
+        const float transmission = Common.FoliageDirectWeight(material, N, L);
+        const float contribution = LightContribution(incident, max(NoL, wrapped.x) + transmission);
+        if (contribution < 1e-4f)
+        {
+            continue;
+        }
+
+        const FBSDFEval eval = EvaluateSurfaceBSDF(bsdf, L);
+        terms.Weight += contribution * sampleWeight;
+        terms.Reflected += (albedo * DiffuseLobeWeight(bsdf, eval, cosL) * wrapped +
+                            BSDFSheen(cosL, NoV, bsdf.Sheen, albedo)) * incident * sampleWeight;
+        terms.Transmitted += albedo * incident * (transmission * M_1_PI * sampleWeight);
+        if (lightSampleCount == 1u)
+        {
+            terms.Reflected += incident * eval.Specular * NoL;
+        }
+    }
+
+    if (lightSampleCount > 1u && terms.Weight > 0.0f)
+    {
+        // Glossy area-light response uses a continuous representative point on the declared
+        // rectangle. Diffuse above remains integrated over its area; separating the two prevents
+        // four discrete GGX highlights.
+        const float2 specularUV = Common.GetAreaLightSpecularUV(lightIndex, position, R);
+        float3 specularL;
+        float3 specularIncident;
+        float3 specularPosition;
+        if (Common.EvaluateLightIncident(lightIndex, specularUV, position, specularL,
+                                         specularIncident, specularPosition))
+        {
+            const float specularNoL = max(dot(N, specularL), 0.0f);
+            if (LightContribution(specularIncident, specularNoL) >= 1e-4f)
+            {
+                terms.Reflected += specularIncident * EvaluateSurfaceBSDF(bsdf, specularL).Specular *
+                                   specularNoL;
+            }
+        }
+    }
+    return terms;
+}
+
+// One light's terms after its shadow. Visibility is binary per frame: an area light is tested at one
+// quadrature point, rotated per pixel and frame (AreaLightShadowUV), and Native TAAU integrates the
+// rotation into a penumbra. The world trace and the screen-space march multiply: the first sees
+// occluders the screen does not hold, the second the contact layer the world trace leaves untested,
+// or r.lightObject.screenSpaceShadowDistance when that shadow is switched on.
+float3 ShadowSwModernLight<TIndirect : ISwModernIndirect>(
+    FSwModernLightTerms terms, uint lightIndex, FBSDFContext bsdf, Material material, int2 pixel,
+    TIndirect indirect, bool voxelShadow, bool screenShadow, float shadowDistance)
+{
+    let Camera = Bindless.GetGpuscene().Camera[0];
+    const float3 position = bsdf.Position;
+    const float3 N = bsdf.Normal;
+    const float2 shadowUV = Common.GetLightQuadratureSampleCount(lightIndex) == 1u
+        ? float2(0.5f)
+        : AreaLightShadowUV(uint2(pixel), Camera.TotalFrames, Camera.PrimaryRayJitter);
+    float3 L;
+    float3 incident;
+    float3 lightPosition;
+    if (!Common.EvaluateLightIncident(lightIndex, shadowUV, position, L, incident, lightPosition))
+    {
+        return terms.Reflected + terms.Transmitted;
+    }
+
+    float reflected = 1.0f;
+    float contact = 0.0f;
+    if (voxelShadow)
+    {
+        reflected = indirect.LightVisibility(BSDFShadowOrigin(bsdf), N, lightPosition, lightIndex, contact);
+    }
+    // The contact layer is short: the shortest march (4 steps) resolves it, and it is the larger
+    // part of this shadow's cost.
+    float screenDistance = screenShadow ? shadowDistance : min(contact, shadowDistance);
+    const uint screenSteps = screenShadow ? Camera.LightObjectShadowSteps : 4u;
+    if (screenDistance > 0.0f && reflected > 0.0f)
+    {
+        reflected *= Common.ScreenSpaceShadowVisibility(position, N, lightPosition, screenDistance,
+                                                        screenSteps, uint2(pixel), Camera.PrimaryRayJitter);
+    }
+
+    float transmitted = 1.0f;
+    if (any(terms.Transmitted > float3(0.0f)))
+    {
+        const float3 origin = Common.FoliageShadowOrigin(position, N, L, material.Reserved3);
+        contact = 0.0f;
+        if (voxelShadow)
+        {
+            transmitted = indirect.LightVisibility(origin, -N, lightPosition, lightIndex, contact);
+        }
+        screenDistance = screenShadow ? shadowDistance : min(contact, shadowDistance);
+        if (screenDistance > 0.0f && transmitted > 0.0f)
+        {
+            transmitted *= Common.ScreenSpaceShadowVisibility(origin, -N, lightPosition, screenDistance,
+                                                              screenSteps, uint2(pixel), Camera.PrimaryRayJitter);
+        }
+    }
+    return terms.Reflected * reflected + terms.Transmitted * transmitted;
 }
 
 // Standard shading method: indirect light + finite lights + sun through the path tracer's BSDF.
@@ -349,168 +568,67 @@ FSwModernShadingOutput ShadeSwModernStandard<TIndirect : ISwModernIndirect>(
         }
     }
 
-    // Finite lights (GPUScene LightObjects, point or quad emitters). Point lights retain a
-    // single delta sample. Quad lights use deterministic 2x2 Gaussian quadrature across
-    // p0/p1/p3, so their declared extent and orientation affect diffuse, GGX highlights,
-    // falloff and the optional coarse screen-space penumbra.
+    // Finite lights (GPUScene LightObjects, point or quad emitters), in one pass: every light in the
+    // cell is evaluated once, unshadowed, and the strongest at this pixel are held back until the
+    // loop ends, then shadowed. Shadow traces dominate this pass, so visibility is budgeted to
+    // exactly r.lightObject.maxShadowedLights lights rather than a relative threshold that can admit
+    // every similarly bright light in a cell; the ranking stays per pixel because cell-centre
+    // ordering is too coarse near cell borders. A light pushed out of the held set is added
+    // unshadowed at that moment.
     GPUScene lightScene = Bindless.GetGpuscene();
     if (Camera.LightCount > 0 && lightScene.SoftMeshShader.Lights != 0)
     {
         const float shadowDistance = max(Camera.LightObjectShadowDistance, 0.0f);
-        const bool traceShadow =
-            Camera.LightObjectScreenSpaceShadow && shadowDistance > 0.0f &&
-            Camera.LightObjectMaxShadowedLights > 0u;
+        const bool screenShadow = Camera.LightObjectScreenSpaceShadow && shadowDistance > 0.0f;
+        const bool voxelShadow = indirect.HasLightVisibility() && Camera.LightObjectVoxelShadow != 0u;
+        const uint heldCount = (screenShadow || voxelShadow) ? Camera.LightObjectMaxShadowedLights : 0u;
 
-        // Resolve the lights that matter here once. Inside the light grid this is a
-        // bounded set; outside every cascade the cell reports a global fallback and both
-        // loops below degrade to the full scene, which stays correct but unaccelerated.
+        // Inside the light grid this is a bounded set; outside every cascade the cell reports a
+        // global fallback and the loop degrades to the full scene, correct but unaccelerated.
         const Common.FLightCell lightCell = Common.GetLightCell(surface.Position);
 
-        // Shadow marching dominates this pass. Select exactly the two strongest lights at
-        // this pixel instead of using a relative threshold that can admit every similarly
-        // bright light in a cell. Lighting still sums the full cell; only visibility is
-        // budgeted. The ranking stays per pixel because cell-centre ordering is too coarse
-        // near cell borders.
-        uint shadowLight0 = 0xFFFFFFFFu;
-        uint shadowLight1 = 0xFFFFFFFFu;
-        float shadowWeight0 = 0.0f;
-        float shadowWeight1 = 0.0f;
-        if (traceShadow)
-        {
-            for (uint probeSlot = 0; probeSlot < lightCell.Count; ++probeSlot)
-            {
-                const uint probeLightIndex = lightCell.GetLightIndex(probeSlot);
-                const uint probeSampleCount =
-                    Common.GetLightQuadratureSampleCount(probeLightIndex);
-                float3 probeIrradiance = float3(0.0f);
-                for (uint probeSample = 0u; probeSample < probeSampleCount; ++probeSample)
-                {
-                    const float2 probeUV = probeSampleCount == 1u
-                        ? float2(0.5f)
-                        : AreaLightQuadratureUV(probeSample);
-                    float3 probeL;
-                    float3 probeIncident;
-                    float3 probePosition;
-                    if (Common.EvaluateLightIncident(probeLightIndex, probeUV,
-                                                     surface.Position, probeL,
-                                                     probeIncident, probePosition))
-                    {
-                        probeIrradiance += probeIncident * (max(dot(N, probeL), 0.0f) +
-                                           Common.FoliageDirectWeight(material, N, probeL)) /
-                                           float(probeSampleCount);
-                    }
-                }
-                const float probeWeight = LightContribution(probeIrradiance, 1.0f);
-                if (probeWeight > shadowWeight0)
-                {
-                    shadowWeight1 = shadowWeight0;
-                    shadowLight1 = shadowLight0;
-                    shadowWeight0 = probeWeight;
-                    shadowLight0 = probeLightIndex;
-                }
-                else if (probeWeight > shadowWeight1)
-                {
-                    shadowWeight1 = probeWeight;
-                    shadowLight1 = probeLightIndex;
-                }
-            }
-        }
-
+        uint heldLight0 = 0xFFFFFFFFu;
+        uint heldLight1 = 0xFFFFFFFFu;
+        FSwModernLightTerms held0 = NoSwModernLightTerms();
+        FSwModernLightTerms held1 = NoSwModernLightTerms();
         for (uint lightSlot = 0; lightSlot < lightCell.Count; ++lightSlot)
         {
             const uint lightIndex = lightCell.GetLightIndex(lightSlot);
-            const uint lightSampleCount =
-                Common.GetLightQuadratureSampleCount(lightIndex);
-            float lightVisibility = 1.0f;
-            float foliageVisibility = 1.0f;
-            if (traceShadow &&
-                (lightIndex == shadowLight0 ||
-                 (Camera.LightObjectMaxShadowedLights > 1u && lightIndex == shadowLight1)))
+            const FSwModernLightTerms terms =
+                EvaluateSwModernLight(bsdf, material, lightIndex, albedo, R, NoV);
+            if (heldCount > 0u && terms.Weight > held0.Weight)
             {
-                const float2 shadowUV = lightSampleCount == 1u
-                    ? float2(0.5f)
-                    : AreaLightShadowUV(uint2(pixel), Camera.TotalFrames,
-                                        Camera.PrimaryRayJitter);
-                float3 shadowL;
-                float3 shadowIncident;
-                float3 shadowPosition;
-                if (Common.EvaluateLightIncident(lightIndex, shadowUV,
-                                                 surface.Position, shadowL,
-                                                 shadowIncident, shadowPosition))
+                const FSwModernLightTerms released = heldCount > 1u ? held1 : held0;
+                direct += released.Reflected + released.Transmitted;
+                if (heldCount > 1u)
                 {
-                    lightVisibility = Common.ScreenSpaceShadowVisibility(
-                        surface.Position, N, shadowPosition, shadowDistance,
-                        uint2(pixel), Camera.PrimaryRayJitter);
-                    if (Common.FoliageDirectWeight(material, N, shadowL) > 0.0f)
-                    {
-                        const float3 origin = Common.FoliageShadowOrigin(
-                            surface.Position, N, shadowL, material.Reserved3);
-                        foliageVisibility = Common.ScreenSpaceShadowVisibility(
-                            origin, -N, shadowPosition, shadowDistance,
-                            uint2(pixel), Camera.PrimaryRayJitter);
-                    }
+                    held1 = held0;
+                    heldLight1 = heldLight0;
                 }
+                held0 = terms;
+                heldLight0 = lightIndex;
             }
-
-            for (uint lightSample = 0u; lightSample < lightSampleCount; ++lightSample)
+            else if (heldCount > 1u && terms.Weight > held1.Weight)
             {
-                const float2 lightUV = lightSampleCount == 1u
-                    ? float2(0.5f)
-                    : AreaLightQuadratureUV(lightSample);
-                float3 L;
-                float3 incident;
-                float3 lightPosition;
-                if (!Common.EvaluateLightIncident(lightIndex, lightUV, surface.Position,
-                                                  L, incident, lightPosition))
-                {
-                    continue;
-                }
-
-                const float cosL = dot(N, L);
-                const float NoL = max(cosL, 0.0f);
-                const float3 wrapped = BSDFWrappedDiffuseCosine(cosL, subsurface);
-                const float transmission = Common.FoliageDirectWeight(material, N, L);
-                const float contribution = LightContribution(incident, max(NoL, wrapped.x) + transmission);
-                if (contribution < 1e-4f)
-                {
-                    continue;
-                }
-
-                const FBSDFEval eval = EvaluateSurfaceBSDF(bsdf, L);
-                const float sampleWeight = lightVisibility / float(lightSampleCount);
-                direct += albedo * incident * DiffuseLobeWeight(bsdf, eval, cosL) * wrapped *
-                          sampleWeight;
-                specular += incident * BSDFSheen(cosL, NoV, sheen, albedo) * sampleWeight;
-                direct += albedo * incident *
-                          (transmission * foliageVisibility * M_1_PI / float(lightSampleCount));
-                if (lightSampleCount == 1u)
-                {
-                    specular += incident * eval.Specular * (NoL * lightVisibility);
-                }
+                direct += held1.Reflected + held1.Transmitted;
+                held1 = terms;
+                heldLight1 = lightIndex;
             }
-
-            if (lightSampleCount > 1u)
+            else
             {
-                // Glossy area-light response uses a continuous representative point on
-                // the declared rectangle. Diffuse and visibility above remain integrated
-                // over its area; separating the two prevents four discrete GGX highlights.
-                const float2 specularUV =
-                    Common.GetAreaLightSpecularUV(lightIndex, surface.Position, R);
-                float3 specularL;
-                float3 specularIncident;
-                float3 specularPosition;
-                if (Common.EvaluateLightIncident(lightIndex, specularUV,
-                                                 surface.Position, specularL,
-                                                 specularIncident, specularPosition))
-                {
-                    const float specularNoL = max(dot(N, specularL), 0.0f);
-                    if (LightContribution(specularIncident, specularNoL) >= 1e-4f)
-                    {
-                        specular += specularIncident * EvaluateSurfaceBSDF(bsdf, specularL).Specular *
-                                    (specularNoL * lightVisibility);
-                    }
-                }
+                direct += terms.Reflected + terms.Transmitted;
             }
+        }
+
+        if (heldLight0 != 0xFFFFFFFFu)
+        {
+            direct += ShadowSwModernLight(held0, heldLight0, bsdf, material, pixel, indirect,
+                                          voxelShadow, screenShadow, shadowDistance);
+        }
+        if (heldLight1 != 0xFFFFFFFFu)
+        {
+            direct += ShadowSwModernLight(held1, heldLight1, bsdf, material, pixel, indirect,
+                                          voxelShadow, screenShadow, shadowDistance);
         }
     }
 

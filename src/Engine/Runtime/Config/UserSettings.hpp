@@ -113,6 +113,7 @@ struct UserSettings final
     float LightObjectShadowDistance = 6.0f;
     uint32_t LightObjectMaxShadowedLights = 2;
     uint32_t LightObjectShadowSteps = 12;
+    bool LightObjectVoxelShadow = true;
 
     // Cascaded world-space light grid. 0 cascades disables it: every light query falls back to the
     // global CDF, which restores the pre-grid behaviour exactly.

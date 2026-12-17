@@ -1,7 +1,7 @@
 ---
 title: "SoftwareModern 物理正确性与效率改进计划"
 category: plan
-status: 实施中（SM-1～SM-4、SM-8 已完成）
+status: 实施中（SM-1～SM-5、SM-8 已完成）
 owner: engine/rendering
 created: 2026-12-17
 last_updated: 2026-12-17
@@ -59,10 +59,12 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
 
 ### P1
 
-- **SM-5 局部光阴影**：SoftwareModern 用体素 DDA 测最亮两盏灯的远场遮挡，屏幕空间只负责接触阴影，默认开启；
-  排名与光照合并为一次遍历。NoAmbient 没有体素，保持屏幕空间。完成标准：Cornell 球与方块有阴影，后墙上沿变暗。
+- ~~SM-5 局部光阴影~~ 已完成：体素 DDA 测远场（`r.lightObject.voxelShadow`），两端各留 2.5 格，接收面一端由
+  4 步屏幕空间接触阴影补；排名与光照合并为一次遍历。后墙上沿没有变暗：那是面积光近场的问题，转入 SM-6
+  （无 SHARC 的 PT backwall_hi 0.072，SoftwareModern 0.27）。
 - **SM-6 面积光解析积分**：矩形光漫反射用裁剪到地平线以上的多边形精确积分（Lambert 边积分），
-  高光用代表点 + 能量归一化；去掉 2×2 积分点。完成标准：conf_room 墙顶无亮斑，每盏灯评估次数从 5 降到 2。
+  高光用代表点 + 能量归一化；去掉 2×2 积分点。完成标准：conf_room 墙顶无亮斑，Cornell 后墙上沿接近 PT，
+  每盏灯评估次数从 5 降到 2。
 - **SM-7 间接高光**：着色输出间接高光到独立通道；compose 对低粗糙度像素做屏幕空间反射，失败回退到探针；
   加高光遮蔽（GTAO + 探针天空可见度）。
 - ~~SM-8 自发光网格~~ 随 SM-3 完成：未注册发光体的辐亮度作为方向性 radiance 进入探针六面，

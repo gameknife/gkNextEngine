@@ -755,7 +755,7 @@ namespace Common
     // nearer geometry cast nothing, and the fixed step count cannot resolve an occluder thinner
     // than the local step. Callers must treat this as an approximation, never as a shadow test.
     public float ScreenSpaceShadowVisibility(float3 position, float3 normal, float3 lightPosition,
-                                             float maxTraceDistance, uint2 screenPixel,
+                                             float maxTraceDistance, uint maxSteps, uint2 screenPixel,
                                              bool temporalDither)
     {
         UniformBufferObject Camera = Bindless.GetGpuscene().Camera[0];
@@ -813,7 +813,7 @@ namespace Common
         const float2 startPixel = (clipStart.xy / clipStart.w) * (0.5f * float2(size));
         const float2 endPixel = (clippedEnd.xy / clippedEnd.w) * (0.5f * float2(size));
         const float projectedLength = length(endPixel - startPixel);
-        const uint maximumSteps = clamp(Camera.LightObjectShadowSteps, 4u, 12u);
+        const uint maximumSteps = clamp(maxSteps, 4u, 12u);
         const uint stepCount = projectedLength <= 24.0f
             ? min(4u, maximumSteps)
             : (projectedLength <= 96.0f ? min(8u, maximumSteps) : maximumSteps);

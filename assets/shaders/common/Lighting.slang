@@ -165,6 +165,15 @@ namespace Common
         return lightPosition - segment * (min(light.p0.w, distance * 0.5f) / distance);
     }
 
+    // Unit normal of an area light's emitting face, the plane it is mounted in. False for a point
+    // light, which has neither.
+    public bool GetAreaLightNormal(uint lightIndex, out float3 normal)
+    {
+        LightObject light = Bindless.GetGpuscene().Lights[lightIndex];
+        normal = normalize(light.normal_area.xyz);
+        return light.lightType == LightTypeArea;
+    }
+
     // BSDF-aware finite/delta-light sample. Diffuse stays albedo-demodulated while
     // specular is complete radiance; lightPdf is the discrete light-selection probability.
     // Entry point for callers that just selected this light and therefore already hold its

@@ -309,6 +309,10 @@ public struct ALIGN_16 UniformBufferObject
     public float4 CascadeDepthRange;
 
     public uint64_t GroundMarkAtlas; // zero when the scene has no painted ground marks
+
+    // SoftwareModern traces the ranked LightObjects' shadows through the ambient-cube voxels.
+    // A uint, not a bool, for the reason CheckerboardSparseLighting gives.
+    public uint LightObjectVoxelShadow;
 };
 
 // reserved2's low bits are outline state; the upper UNORM16 stores 1 - main opacity.

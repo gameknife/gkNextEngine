@@ -44,6 +44,7 @@ std::unique_ptr<NextGameInstanceBase> CreateGameInstance(Vulkan::WindowConfig& c
                                                          Runtime::Config::Options& options, NextEngine* engine)
 {
     Modules::Scad::Register();
+    NextWandering::RegisterVehicleAoPass();
     if (!NextWandering::northSample) NextWandering::RegisterShotPlasmaPass();
     NextWandering::RegisterSnowfallPass();
     return std::make_unique<NextWanderingGameInstance>(config, options, engine);
@@ -422,6 +423,9 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                        "Render 8-wheel snow rooster-tail spray plumes behind active moving transporters");
     cvars.RegisterBool("nw.wheelTrackGeometry", true, &wheelTrackGeometry_, NextCVar::ECVarFlags::None,
                        "Render nearby snow and mud ridges over the world-space wheel marks");
+    cvars.RegisterFloat("nw.vehicleAo", 1.0f, &vehicleAoStrength_, NextCVar::ECVarFlags::None,
+                        "Scale analytical underbody ground occlusion for vehicles under SoftwareModern / raster (0=off)",
+                        nullptr, 0.0, 2.0);
     cvars.RegisterBool("nw.cinemaGrade", true, &cinemaGrade_, NextCVar::ECVarFlags::None,
                        "Apply stage-driven ASC CDL and split-toning film color grading");
     cvars.RegisterBool("nw.autoFocus", true, &autoFocus_, NextCVar::ECVarFlags::None,
@@ -1228,6 +1232,7 @@ void NextWanderingGameInstance::OnSceneLoaded()
     weatherHandoffSeconds_ = 0.0f;
     UpdateShotStageVisuals(previousShotTime_, 0.0f);
     UpdateSnowfall(previousShotTime_, 0.0f, true);
+    UpdateVehicleAo();
     haul_.UpdateVisuals(scene, GetEngine().GetPhysicsEngine(), true, true, true, 0.0f);
     runtimeLights_.Update(scene, levelIndex_, activeCamera_.Position, -1, true, false,
                           (lastStageMask_ & 1u) != 0u, previousShotTime_, shotClock_.DecorTime(),
@@ -1281,6 +1286,7 @@ void NextWanderingGameInstance::OnSceneUnloaded()
     wheelTracks_.Clear();
     shotPlasma_ = {};
     snowfall_ = {};
+    vehicleAo_.Clear();
     menuLive_ = false;
     sceneReady_ = false;
     CloseReview();
@@ -2902,6 +2908,110 @@ void NextWanderingGameInstance::UpdateMenuScene(float dt)
     activeCamera_.FocalDistance = glm::dot(cab - activeCamera_.Position, forward);
     activeCamera_.Aperture = 0.20f;
     suitPlayer_.PoseMenuDriver(t, dt, activeCamera_.Position, feet);
+    UpdateVehicleAo();
+}
+
+void NextWanderingGameInstance::UpdateVehicleAo()
+{
+    vehicleAo_.Strength = vehicleAoStrength_;
+    vehicleAo_.Occluders.clear();
+    if (vehicleAoStrength_ <= 0.001f || (!sceneReady_ && !menuLive_))
+    {
+        return;
+    }
+
+    const glm::vec3 camPos = (break_ == EBreak::Workshop) ? GarageCamera().Position : activeCamera_.Position;
+    constexpr float maxDistSq =
+        NextWandering::FVehicleAoState::kMaxCullDistance * NextWandering::FVehicleAoState::kMaxCullDistance;
+
+    auto isNodeVisible = [](const Assets::Node* node) -> bool
+    {
+        if (!node)
+        {
+            return false;
+        }
+        for (const Assets::Node* cur = node; cur != nullptr; cur = cur->GetParent())
+        {
+            if (const auto* render = cur->GetComponent<Runtime::RenderComponent>(); render && !render->GetVisible())
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    auto tryAdd = [&](NextWandering::EVehicleOccluderKind kind, const Assets::Node* anchor,
+                      float wheelbaseOverride = 0.0f)
+    {
+        if (!isNodeVisible(anchor))
+        {
+            return;
+        }
+        const glm::vec3 pos = anchor->WorldTranslation();
+        const glm::vec3 d = pos - camPos;
+        if (glm::dot(d, d) > maxDistSq)
+        {
+            return;
+        }
+        vehicleAo_.Occluders.push_back(
+            NextWandering::MakeVehicleOccluder(kind, pos, anchor->WorldRotation(), wheelbaseOverride));
+    };
+
+    for (const NextWandering::FTransporterNodeSet& rig : levelIndex_.Transporters)
+    {
+        const Assets::Node* anchor = rig.Chassis ? rig.Chassis.get() : rig.Root.get();
+        if (!anchor)
+        {
+            continue;
+        }
+        NextWandering::EVehicleOccluderKind kind = NextWandering::EVehicleOccluderKind::HeavyTransporter;
+        if ((rig.Chassis && rig.Chassis->GetName() == "we_scout_body") || rig.Wheels.size() == 4)
+        {
+            kind = NextWandering::EVehicleOccluderKind::Scout;
+        }
+        else if ((rig.Chassis && rig.Chassis->GetName() == "we_light_body") || rig.Wheels.size() == 6)
+        {
+            kind = NextWandering::EVehicleOccluderKind::LightTruck;
+        }
+        tryAdd(kind, anchor);
+    }
+
+    for (size_t i = 0; i < levelIndex_.Semi.size(); ++i)
+    {
+        const auto& semiRig = levelIndex_.Semi[i];
+        if (!semiRig.Root)
+        {
+            continue;
+        }
+        const auto kind = i == 0 ? NextWandering::EVehicleOccluderKind::SemiS04
+                                 : NextWandering::EVehicleOccluderKind::SemiS05;
+        tryAdd(kind, semiRig.Root.get());
+    }
+
+    for (size_t i = 0; i < motion_.VehicleCount(); ++i)
+    {
+        const auto& node = motion_.VehicleNode(i);
+        if (!node)
+        {
+            continue;
+        }
+        tryAdd(NextWandering::EVehicleOccluderKind::SceneVehicle, node.get(), motion_.VehicleWheelbase(i));
+    }
+
+    if (vehicleAo_.Occluders.size() > NextWandering::FVehicleAoState::kMaxOccluders)
+    {
+        std::nth_element(
+            vehicleAo_.Occluders.begin(),
+            vehicleAo_.Occluders.begin() + NextWandering::FVehicleAoState::kMaxOccluders,
+            vehicleAo_.Occluders.end(),
+            [camPos](const NextWandering::FVehicleOccluder& a, const NextWandering::FVehicleOccluder& b)
+            {
+                const glm::vec3 da = glm::vec3(a.BellyCenterAndRadius) - camPos;
+                const glm::vec3 db = glm::vec3(b.BellyCenterAndRadius) - camPos;
+                return glm::dot(da, da) < glm::dot(db, db);
+            });
+        vehicleAo_.Occluders.resize(NextWandering::FVehicleAoState::kMaxOccluders);
+    }
 }
 void NextWanderingGameInstance::OnTick(double deltaSeconds)
 {
@@ -2939,7 +3049,11 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     }
 
     if (break_ == EBreak::Workshop) SlideGarageCamera(static_cast<float>(deltaSeconds));
-    if (break_ != EBreak::None) return;
+    if (break_ != EBreak::None)
+    {
+        UpdateVehicleAo();
+        return;
+    }
     if (CanPause() && (GetEngine().GetOptions().AgentValidation ? testFocusLost_ : SDL_GetKeyboardFocus() == nullptr))
     {
         SetBreak(EBreak::Menu);
@@ -3386,6 +3500,10 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     {
         SCOPED_CPU_TIMER("nw snowfall");
         UpdateSnowfall(shotTime, dt, warped || shotCut || (!frozen && !playingShot));
+    }
+    {
+        SCOPED_CPU_TIMER("nw vehicle ao");
+        UpdateVehicleAo();
     }
     {
         SCOPED_CPU_TIMER("nw wheel tracks");

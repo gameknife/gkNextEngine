@@ -93,6 +93,13 @@ namespace NextWandering
         // Distance travelled by vehicle `index` (queries / tests).
         float VehicleTravel(size_t index) const;
         glm::vec3 VehiclePosition(size_t index) const;
+        FRoutePose VehiclePose(size_t index) const { return index < vehicles_.size() ? vehicles_[index].Pose : FRoutePose{}; }
+        float VehicleWheelbase(size_t index) const { return index < vehicles_.size() ? vehicles_[index].Wheelbase : 8.0f; }
+        const std::shared_ptr<Assets::Node>& VehicleNode(size_t index) const
+        {
+            static const std::shared_ptr<Assets::Node> kEmpty;
+            return index < vehicles_.size() ? vehicles_[index].Node : kEmpty;
+        }
 
     private:
         struct FPart

@@ -30,6 +30,7 @@
 #include "Application/Game/NextWandering/World/SceneMotion.hpp"
 #include "Application/Game/NextWandering/World/Snowfall.hpp"
 #include "Application/Game/NextWandering/World/Soundscape.hpp"
+#include "Application/Game/NextWandering/World/VehicleAo.hpp"
 #include "Application/Game/NextWandering/World/WheelTracks.hpp"
 
 #include <optional>
@@ -51,6 +52,7 @@ public:
     uint32_t GetFrameRateLimit() const override;
     const NextWandering::FShotPlasma& ShotPlasma() const { return shotPlasma_; }
     const NextWandering::FSnowfall& Snowfall() const { return snowfall_; }
+    const NextWandering::FVehicleAoState& VehicleAo() const { return vehicleAo_; }
 
     void BeforeSceneRebuild(std::vector<std::shared_ptr<Assets::Node>>& nodes, std::vector<Assets::Model>& models,
                             std::vector<Assets::FMaterial>& materials, std::vector<Assets::LightObject>& lights,
@@ -162,6 +164,7 @@ private:
     void RecoverSuitToGarage();
     void ResolveShotMusic();
     void UpdateSnowfall(float shotTime, float dt, bool resetMotion);
+    void UpdateVehicleAo();
     void UpdateShotMusic(bool playing);
     void PlayMechanism(std::string_view cue, float gain);
     void BeginHoist(float seconds);
@@ -516,6 +519,8 @@ private:
     bool snowEnabled_ = true;
     bool wheelSprayEnabled_ = true;
     bool wheelTrackGeometry_ = true;
+    float vehicleAoStrength_ = 1.0f;
+    NextWandering::FVehicleAoState vehicleAo_{};
     bool cinemaGrade_ = true;
     bool autoFocus_ = true;
     bool runtimeLightsEnabled_ = true;

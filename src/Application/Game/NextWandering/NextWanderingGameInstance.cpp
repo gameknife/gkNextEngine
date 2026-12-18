@@ -633,6 +633,24 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("motionVehicles", [this]() { return static_cast<int64_t>(motion_.VehicleCount()); });
     reg.Add("vehicle0Travel", [this]() { return static_cast<double>(motion_.VehicleTravel(0)); });
     reg.Add("liveRebuilds", [this]() { return static_cast<int64_t>(liveWatcher_.RebuildCount()); });
+    reg.Add("cabDoorOpen", [this]()
+    {
+        if (access_.truck < 0) return false;
+        const auto* rig = convoy_.GetTransporter(access_.truck);
+        if (!rig) return false;
+        const auto& door = rig->CabDoors[access_.side > 0 ? 1 : 0];
+        return door && std::abs(door->Rotation().w) < 0.99f;
+    });
+    reg.Add("footLookOffset", [this]()
+    {
+        return std::remainder(static_cast<double>(suitPlayer_.CameraYaw() - suitPlayer_.Yaw()) + 3.14159265, 6.2831853);
+    });
+    reg.Add("handBusy", [this]() { return hand_.action != EHandAction::Idle; });
+    reg.Add("nearBay", [this]()
+    {
+        float gap;
+        return mode_ == EMode::Foot && NearbyAccess(true, gap) >= 0;
+    });
     reg.Add("nearTransporter", [this]() { return nearTransporterIdx_ >= 0; });
     reg.Add("gearMode", [this]() -> std::string { return vehicle_.Drivetrain().GearCode(); });
     reg.Add("awd", [this]() { return vehicle_.Drivetrain().Awd; });
@@ -643,6 +661,8 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     reg.Add("bodyTilt", [this]() { return static_cast<double>(std::abs((vehicle_.BodyRotation() * glm::vec3(0,0,1)).y)); });
     reg.Add("diffLock", [this]() { return vehicle_.Drivetrain().DiffLock; });
     reg.Add("surface", [this]() -> std::string { return NextWandering::FSurfaceQuery::SurfaceCode(vehicle_.DominantSurface()); });
+    reg.Add("footSink", [this]() { return static_cast<double>(suitPlayer_.VisualSink()); });
+    reg.Add("footprints", [this]() { return static_cast<double>(wheelTracks_.FootprintCount()); });
     reg.Add("footGait", [this]() -> std::string { return NextWandering::FSuitPlayer::GaitName(suitPlayer_.Gait()); });
     reg.Add("footSpeed", [this]() { return static_cast<double>(suitPlayer_.Speed()); });
     reg.Add("cabAccess", [this]() -> std::string
@@ -1278,6 +1298,7 @@ void NextWanderingGameInstance::OnSceneUnloaded()
     filmCurtain_ = -1.0f;
     storyPrimed_ = false;
     briefOpen_ = false;
+    hand_ = {};
     carrying_ = -1;
     carryTruck_ = -1;
     haul_.ClearHeld();
@@ -1345,7 +1366,7 @@ void NextWanderingGameInstance::ClearInputState()
 
 bool NextWanderingGameInstance::WantsDriveMouseLook() const
 {
-    return sceneReady_ && mode_ == EMode::Drive && !startupSplash_ && break_ == EBreak::None &&
+    return sceneReady_ && (mode_ == EMode::Drive || mode_ == EMode::Foot) && !startupSplash_ && break_ == EBreak::None &&
            access_.truck < 0 && !winchPicker_ && !northDispatch_ && !showControls_ && !orbitalMap_.IsOpen() &&
            !orbitalMap_.IsVisible() && !review_.Open() && !prologue_.Active &&
            haul_.Reveal == EReveal::None && !DevTools::FUiDevPanels::Get().IsConsoleOpen();
@@ -1403,8 +1424,9 @@ void NextWanderingGameInstance::EnterFootRoam()
     {
         const NextWandering::FConvoyPose lead = convoy_.CurrentPose(spawnTruck);
         const glm::vec3 rigForward = lead.Rotation * glm::vec3(1.0f, 0.0f, 0.0f);
-        const glm::vec3 rigRight = lead.Rotation * glm::vec3(0.0f, 0.0f, 1.0f);
-        spawnPos = lead.Position - rigRight * 6.5f - rigForward * 2.5f;
+        auto step = haul_.Book().Setup(spawnTruck).CabStep();
+        step.z = -step.z - 0.55f;
+        spawnPos = lead.Position + lead.Rotation * step;
         spawnYaw = std::atan2(-rigForward.x, -rigForward.z);
     }
     else
@@ -1589,10 +1611,10 @@ void NextWanderingGameInstance::TryBoardNearestTransporter()
         return;
     }
     float dist = 0.0f;
-    const int idx = FindNearestTruck(suitPlayer_.Position(), 12.0f, dist);
+    const int idx = NearbyAccess(false, dist);
     if (idx < 0)
     {
-        PushToast("附近 12 m 内没有运载车");
+        PushToast("请走到驾驶室车门旁");
         return;
     }
     if (suitPlayer_.OnGround() || suitPlayer_.Jump() == NextWandering::EFootJump::None)
@@ -2408,6 +2430,20 @@ void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
         mode_ = EMode::FreeCam;
         return;
     }
+    if (mode_ == EMode::Foot && ActiveTruck() >= 0 && (siteId == "cab" || siteId == "bay"))
+    {
+        const auto setup = haul_.Book().Setup(ActiveTruck());
+        auto local = setup.CabStep();
+        local.z += 0.38f;
+        if (siteId == "bay") local = glm::vec3(setup.ParcelX() - 0.75f, 0, 0);
+        auto pos = vehicle_.RenderGroundPosition() + vehicle_.RenderBodyRotation() * local;
+        pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
+        const auto back = vehicle_.RenderBodyRotation() * glm::vec3(-1, 0, 0);
+        suitPlayer_.Despawn();
+        suitPlayer_.Spawn(GetEngine().GetPhysicsEngine(), pos, std::atan2(back.x, back.z));
+        cameraHandoff_.Cancel();
+        return;
+    }
     if ((siteId == "S04" || siteId == "S05") && haul_.Book().Semi() >= 0 && !haul_.Book().Towing(ActiveTruck()))
     {
         const int i = siteId == "S05";
@@ -2418,7 +2454,7 @@ void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
         return;
     }
     // "@x,y[,heading]": the truck to a map point (SCAD x east, y north; heading in degrees
-    // counter-clockwise from east), for scripted drives over a given stretch.
+    // counter-clockwise from east), for scripted drives and walks over a given stretch.
     if (!siteId.empty() && siteId[0] == '@')
     {
         float sx = 0.0f;
@@ -2426,13 +2462,19 @@ void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
         float heading = 0.0f;
         float roll = 0.f;
         const int read = std::sscanf(siteId.c_str() + 1, "%f,%f,%f,%f", &sx, &sy, &heading, &roll);
-        if (read < 2 || mode_ != EMode::Drive || !vehicle_.IsActive())
+        if (read < 2 || (mode_ != EMode::Foot && (mode_ != EMode::Drive || !vehicle_.IsActive())))
         {
-            SPDLOG_WARN("[NextWandering] nw.debugWarp '{}': needs '@x,y[,heading]' while driving", siteId);
+            SPDLOG_WARN("[NextWandering] nw.debugWarp '{}': needs '@x,y[,heading]' while driving or walking", siteId);
             return;
         }
         glm::vec3 pos(sx, 0.0f, -sy);
         pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, 0.0f);
+        if (mode_ == EMode::Foot)
+        {
+            suitPlayer_.Spawn(GetEngine().GetPhysicsEngine(), pos, glm::radians(heading - 90.0f));
+            cameraHandoff_.Cancel();
+            return;
+        }
         ReleaseWinch();
         vehicle_.Recover(GetEngine().GetPhysicsEngine(), pos,
                          glm::angleAxis(glm::radians(heading), glm::vec3(0.0f, 1.0f, 0.0f)) *
@@ -2473,6 +2515,8 @@ void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
     else if (mode_ == EMode::Foot)
     {
         glm::vec3 pos = site->Position - right * (site->Radius * 0.5f);
+        if (const auto* door = haul_.FootSiteAt(site->Position); door && door->Id == siteId)
+            pos = haul_.DoorPosition(*door) - fwd * 0.58f;
         pos.y = levelIndex_.SampleGroundHeight(pos.x, pos.z, pos.y);
         suitPlayer_.Despawn();
         suitPlayer_.Spawn(physics, pos, std::atan2(-fwd.x, -fwd.z));
@@ -3095,7 +3139,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         TickReview(dt);
         return;
     }
-    const bool warped = access_.truck < 0 && !NextWandering::northSample && hasPendingWarp_;
+    const bool warped = access_.truck < 0 && hand_.action == EHandAction::Idle && !NextWandering::northSample && hasPendingWarp_;
     if (warped)
     {
         hasPendingWarp_ = false;
@@ -3169,6 +3213,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
     }
     else if (mode_ == EMode::Foot)
     {
+        TickHandAction(dt);
         NextWandering::FFootInput footIn{};
         if (!orbitalMap_.IsOpen())
         {
@@ -3184,6 +3229,10 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         footWorld.Terrains = &levelIndex_.Terrains;
         footWorld.IceBridgeBodies = &levelIndex_.IceBridgeBodyIds;
         footWorld.DeckBodies = &levelIndex_.DeckBodyIds;
+        footWorld.StampBoot = [this](glm::vec2 ankle, glm::vec2 forward)
+        {
+            wheelTracks_.StampBoot(ankle, forward);
+        };
         footWorld.RayCast = [this](const glm::vec3& origin, const glm::vec3& direction, float maxDistance)
         {
             return CameraObstacle(origin, direction, maxDistance, -1);
@@ -3199,7 +3248,7 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         {
             RecoverSuitToGarage();
         }
-        nearTransporterIdx_ = FindNearestTruck(suitPlayer_.Position(), 12.0f, nearTransporterDist_);
+        nearTransporterIdx_ = NearbyAccess(false, nearTransporterDist_);
         desiredCam = suitPlayer_.BuildCameraSample();
 
         // The truck left behind keeps simulating, handbrake on, without burning fuel.
@@ -3367,7 +3416,23 @@ void NextWanderingGameInstance::OnTick(double deltaSeconds)
         }
 
         SCOPED_CPU_TIMER("nw vehicle camera");
-        desiredCam = vehicleCamera_.Update(dt, vehicle_, cameraShake_);
+        desiredCam = vehicleCamera_.Update(dt, vehicle_, cabSide_, cameraShake_);
+        if (!NextWandering::northSample)
+        {
+            if (vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab && !semiCamera_)
+            {
+                if (suitPlayer_.IsActive()) suitPlayer_.Despawn();
+            }
+            else
+            {
+                const auto setup = vehicle_.Setup();
+                if (const auto* seated = suitPlayer_.AccessClip(setup.Scout() ? "board_scout" : setup.Light() ? "board_light" : "board"))
+                {
+                    const auto seat = setup.CabSeat(cabSide_);
+                    suitPlayer_.PoseDriver(*seated, vehicle_.RenderGroundPosition(), vehicle_.RenderBodyRotation(), seat);
+                }
+            }
+        }
         SemiCamera(desiredCam);
     }
     else if (cameraRail_.HasKeys())
@@ -3743,7 +3808,7 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
     snap.LiveError = liveWatcher_.LastError();
     snap.DebugHud = debugHud_;
 
-    snap.NearTransporter = (mode_ == EMode::Foot && nearTransporterIdx_ >= 0);
+    snap.NearTransporter = (mode_ == EMode::Foot && nearTransporterIdx_ >= 0 && carrying_ < 0 && hand_.action == EHandAction::Idle);
     snap.NearTransporterDist = nearTransporterDist_;
     snap.NearBoundary = (mode_ == EMode::Foot && suitPlayer_.IsNearBoundary()) ||
                         (mode_ == EMode::Drive && truckNearBoundary_);
@@ -3999,7 +4064,7 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
         if (down && !repeat) BreakKey(key);
         return true;
     }
-    if (access_.truck >= 0) return true;
+    if (access_.truck >= 0 || hand_.action != EHandAction::Idle) return true;
     if (haul_.Reveal != EReveal::None)
     {
         if (down && !repeat && (key == SDLK_SPACE || key == SDLK_ESCAPE || key == SDLK_RETURN))
@@ -4328,9 +4393,8 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
     {
         if (key == SDLK_E)
         {
-            // Hands free for the ladder; the parcel never left its truck's bay.
-            if (nearTransporterIdx_ >= 0) PutCargoBack(true);
-            TryBoardNearestTransporter();
+            if (carrying_ >= 0) PushToast("先送货或到车尾放回货物");
+            else TryBoardNearestTransporter();
             return true;
         }
         if (key == SDLK_T && !NextWandering::northSample)
@@ -4570,7 +4634,7 @@ bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
     }
     const bool driveLook = WantsDriveMouseLook();
     if (driveLook && (xpos != 0 || ypos != 0)) padHints_ = false;
-    const bool dragLook = mode_ != EMode::Drive && rmbDown_;
+    const bool dragLook = mode_ == EMode::FreeCam && rmbDown_;
     if (!mapDrag && !driveLook && !dragLook)
     {
         return false;

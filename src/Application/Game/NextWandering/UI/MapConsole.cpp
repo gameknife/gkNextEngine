@@ -1352,7 +1352,7 @@ namespace NextWandering::Ui
                          Px(6.0f);
                     if (t.Hand && !t.Done)
                     {
-                        y += TextWrapped(dl, EFont::Body, ImVec2(x + Px(24.0f), y), Col::Amber, GamepadHints ? "手提件 · 车停路口，下车按 A 取货，抱到门口" : "手提件 · 车停路口，下车按 T 取货，抱到门口", w - Px(24.0f), a) + Px(4.0f);
+                        y += TextWrapped(dl, EFont::Body, ImVec2(x + Px(24.0f), y), Col::Amber, GamepadHints ? "手提件 · 车停路口，到车尾按 A 取货，抱到门口" : "手提件 · 车停路口，到车尾按 T 取货，抱到门口", w - Px(24.0f), a) + Px(4.0f);
                     }
                     if (!t.Done && !t.CargoDesc.empty() &&
                         std::find(described.begin(), described.end(), t.CargoName) == described.end())

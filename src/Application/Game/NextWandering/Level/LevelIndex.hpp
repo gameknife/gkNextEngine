@@ -35,6 +35,8 @@ namespace NextWandering
         bool ExplicitId = false;
         std::shared_ptr<Assets::Node> Root;
         std::shared_ptr<Assets::Node> Chassis;
+        std::array<std::shared_ptr<Assets::Node>, 2> CabDoors;
+        std::shared_ptr<Assets::Node> ParcelShutter;
         std::shared_ptr<Assets::Node> FlintCore;
         std::shared_ptr<Assets::Node> RescueMarker;
         std::shared_ptr<Assets::Node> BedFrame;

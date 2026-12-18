@@ -768,6 +768,44 @@ namespace NextWandering
         }
     }
 
+    glm::vec3 FHaulWorld::ParcelPosition(int instance) const
+    {
+        const int truck = book_.Instances()[instance].Truck;
+        const auto& hull = trucks_[truck].FlintCore;
+        int slot = 0;
+        for (const auto& item : book_.Bay(truck))
+        {
+            if (item.Instance == instance) break;
+            const auto* type = book_.CargoType(item.Type);
+            if (type && type->Hand) ++slot;
+        }
+        constexpr float lanes[] = {0.f, 0.62f, -0.62f};
+        return hull->WorldTranslation() + hull->WorldRotation() *
+               glm::vec3(book_.Setup(truck).ParcelX(), 0.95f, lanes[slot % 3]);
+    }
+
+    glm::vec3 FHaulWorld::DoorPosition(const FSiteMarker& site, int index) const
+    {
+        if (index < 0)
+        {
+            index = 0;
+            for (const auto& item : book_.Instances())
+                if (item.Where == ECargoLocation::Delivered && item.Site == site.Id)
+                    index = std::max(index, item.DropIndex + 1);
+        }
+        auto pos = site.Position + site.Rotation * ScadOffset(site.Radius * 0.62f - (index / 3) * 0.62f,
+                                                              (index % 3 - 1) * 0.62f);
+        for (const auto* terrain : terrains_)
+        {
+            if (terrain && terrain->HasData() && terrain->ContainsWorld(pos.x, pos.z))
+            {
+                pos.y = terrain->SampleHeight(pos.x, pos.z);
+                break;
+            }
+        }
+        return pos;
+    }
+
     void FHaulWorld::PlaceCargo(FCargoBinding& binding, bool film)
     {
         (void)film;
@@ -790,12 +828,15 @@ namespace NextWandering
             {
                 break;
             }
+            if (FootSite(inst.Site))
+            {
+                SetWorldPose(node, DoorPosition(*site, inst.DropIndex), site->Rotation);
+                break;
+            }
             const int col = inst.DropIndex % 3;
             const int row = inst.DropIndex / 3;
-            // A door's parcels sit on its step, side by side; a truck site's pallets in rows of three.
             glm::vec3 pos = site->Position + site->Rotation *
-                (FootSite(inst.Site) ? ScadOffset(site->Radius * 0.62f - row * 0.62f, (col - 1) * 0.62f)
-                                     : ScadOffset(site->Radius * 0.55f + row * 3.4f, (col - 1) * 3.6f));
+                ScadOffset(site->Radius * 0.55f + row * 3.4f, (col - 1) * 3.6f);
             for (const Runtime::TerrainComponent* terrain : terrains_)
             {
                 if (terrain && terrain->HasData() && terrain->ContainsWorld(pos.x, pos.z))
@@ -817,6 +858,13 @@ namespace NextWandering
             const std::shared_ptr<Assets::Node>& hull = trailer ? semiRoot_[inst.Truck - book_.Semi()] : trucks_[static_cast<size_t>(inst.Truck)].FlintCore;
             if (!hull)
             {
+                break;
+            }
+            const auto* type = book_.CargoType(inst.Type);
+            if (!trailer && type && type->Hand)
+            {
+                SetWorldPose(node, ParcelPosition(binding.Instance),
+                             hull->WorldRotation() * glm::angleAxis(glm::radians(90.f), glm::vec3(0, 1, 0)));
                 break;
             }
             // Slot of this prop: walk the bay in load order.
@@ -1004,15 +1052,14 @@ namespace NextWandering
             const auto& node = binding.Node.Node;
             const bool held = binding.Instance == held_ && inst.Where == ECargoLocation::Truck;
             const bool handed = binding.WasHeld != held; // lifted off the bed, or put back on it
-            if (binding.Placed && (binding.Previous != inst.Where || handed) && !film && !forceVisibility && deltaSeconds > 0.f)
+            if (handed) binding.Progress = 1.f; // hand IK owns the entire transfer
+            else if (binding.Placed && binding.Previous != inst.Where && !film && !forceVisibility && deltaSeconds > 0.f)
             {
                 binding.Start = node->WorldTranslation();
                 binding.Facing = node->WorldRotation();
                 binding.Progress = 0.f;
-                // Arms, not a crane: a short low swing in or out of the hands.
-                const bool byHand = handed || binding.WasHeld || FootSite(inst.Site);
-                binding.Duration = byHand ? 0.45f : (book_.Expedition() && work_.Sling && inst.Type == "girder" ? 2.35f : 1.25f);
-                binding.Lift = byHand ? 0.25f : 3.6f;
+                binding.Duration = book_.Expedition() && work_.Sling && inst.Type == "girder" ? 2.35f : 1.25f;
+                binding.Lift = 3.6f;
             }
             binding.WasHeld = held;
             binding.Previous = inst.Where;

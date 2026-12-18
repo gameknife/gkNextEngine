@@ -1,0 +1,55 @@
+{
+  "name": "nextwandering-snow",
+  "target": "NextWandering",
+  "defaults": {
+    "waitFrames": 2,
+    "stepTimeoutMs": 20000
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "tags": [
+    "gameplay"
+  ],
+  "steps": [
+    {"type": "wait-until", "query": "game.mode", "op": "eq", "value": "menu", "timeoutMs": 120000, "fatal": true},
+    {"type": "key", "code": "RETURN"},
+    {"type": "wait-until", "query": "game.mode", "op": "eq", "value": "drive", "timeoutMs": 120000, "fatal": true},
+    {"type": "wait-frames", "n": 140},
+    {"type": "key", "code": "e"},
+    {"type": "wait-until", "query": "game.mode", "op": "eq", "value": "foot", "timeoutMs": 7500, "fatal": true},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "@434,-140,0"},
+    {"type": "wait-ms", "ms": 900},
+    {"type": "mouse-move", "relative": true, "to": {"px": [0, 157]}},
+    {"type": "assert", "query": "game.footSurface", "op": "eq", "value": "deep_snow"},
+    {"type": "assert", "query": "game.footSink", "op": "gt", "value": 0.16},
+    {"type": "assert", "query": "game.footSink", "op": "lt", "value": 0.19},
+    {"type": "key", "code": "LSHIFT", "action": "down"},
+    {"type": "key", "code": "d", "action": "down"},
+    {"type": "wait-ms", "ms": 2800},
+    {"type": "assert", "query": "game.footGait", "op": "eq", "value": "walk"},
+    {"type": "assert", "query": "game.footSpeed", "op": "lt", "value": 1.15},
+    {"type": "assert", "query": "game.footSpeed", "op": "gt", "value": 0.8},
+    {"type": "assert", "query": "game.footprints", "op": "ge", "value": 5},
+    {"type": "screenshot", "out": "screenshots/deep", "ui": false},
+    {"type": "key", "code": "d", "action": "up"},
+    {"type": "key", "code": "LSHIFT", "action": "up"},
+    {"type": "cvar", "name": "nw.debugWarp", "set": "@310,80,0"},
+    {"type": "wait-ms", "ms": 900},
+    {"type": "mouse-move", "relative": true, "to": {"px": [0, 157]}},
+    {"type": "assert", "query": "game.footSurface", "op": "eq", "value": "shallow_snow"},
+    {"type": "assert", "query": "game.footSink", "op": "gt", "value": 0.065},
+    {"type": "assert", "query": "game.footSink", "op": "lt", "value": 0.09},
+    {"type": "key", "code": "LSHIFT", "action": "down"},
+    {"type": "key", "code": "d", "action": "down"},
+    {"type": "wait-ms", "ms": 2800},
+    {"type": "assert", "query": "game.footGait", "op": "eq", "value": "walk"},
+    {"type": "assert", "query": "game.footSpeed", "op": "lt", "value": 1.4},
+    {"type": "assert", "query": "game.footSpeed", "op": "gt", "value": 1.15},
+    {"type": "assert", "query": "game.footprints", "op": "ge", "value": 10},
+    {"type": "screenshot", "out": "screenshots/shallow", "ui": false},
+    {"type": "key", "code": "d", "action": "up"},
+    {"type": "key", "code": "LSHIFT", "action": "up"}
+  ]
+}

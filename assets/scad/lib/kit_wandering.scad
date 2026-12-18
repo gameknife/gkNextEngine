@@ -764,6 +764,7 @@ module we_truck_wheel(r = 0.98, w = 0.72, side = 1, n = 14, fn = 16)
 
 module we_part_flint_core(collision = "none", code = "CN171-11")
 {
+    we_parcel_bay(-5.95);
     // 共用承载板和两侧系固轨，围板与散料独立显隐。
     gk_flatten()
     {
@@ -899,14 +900,6 @@ module we_cn_polar_cab(code = "CN171-11")
     for (sy = [-1, 1])
     {
         // 密封压条、前铰链和上下锁耳。侧窗后段加外置防冰栅。
-        we_m_hose()
-        {
-            for (z = [2.64, 3.56])
-                translate([3.62, sy * 1.595, z]) we_boxc([1.55, 0.068, 0.062]);
-            for (x = [2.94, 4.31])
-                translate([x, sy * 1.597, 3.1]) we_boxc([0.056, 0.066, 0.94]);
-            translate([3.7, sy * 1.735, 2.33]) gk_round_box([0.94, 0.035, 0.33], r = 0.015, segs = 2);
-        }
         we_m_metal([0.16, 0.18, 0.19])
         {
             for (z = [2.14, 2.49])
@@ -922,12 +915,8 @@ module we_cn_polar_cab(code = "CN171-11")
         we_m_chrome()
             for (z = [2.14, 2.49], x = [4.25, 4.41])
                 translate([x, sy * 1.76, z]) rotate([90, 0, 0]) cylinder(r = 0.019, h = 0.026, center = true, $fn = 6);
-        we_m_paint([0.90, 0.87, 0.72])
-            translate([3.7, sy * 1.751, 2.33]) rotate([90, 0, sy > 0 ? 180 : 0])
-                linear_extrude(height = 0.008) text(code, size = 0.154, halign = "center", valign = "center", $fn = 8);
         we_m_paint([0.77, 0.16, 0.034])
         {
-            translate([3.62, sy * 1.733, 2.09]) we_boxc([1.29, 0.014, 0.082]);
             translate([4.82, sy * 1.728, 2.21]) we_boxc([0.65, 0.014, 0.082]);
             translate([4.8, sy * 2.06, 3.2]) we_boxc([0.028, 0.27, 0.085]);
         }
@@ -1002,7 +991,12 @@ module we_cn_cab()
     we_m_plate(we_ARMOR(), s = 2.4, rows = 2, cols = 2, chip = 0.06, frost = 0.07, seed = 1)
     {
         // 驾驶室主体下段（腰线以下装甲壳）
-        translate([3.25, 0, 2.02]) gk_round_box([4.20, 3.36, 1.20], r = 0.07, segs = 2);
+        difference()
+            {
+                translate([3.25, 0, 2.02]) gk_round_box([4.20, 3.36, 1.20], r = 0.07, segs = 2);
+                translate([3.06,0,2.34]) we_boxc([2.77,3.08,0.74]);
+                translate([3.62,0,2.34]) we_boxc([1.36,3.65,0.74]);
+            }
         // 驾驶室后围墙 + 顶棚 + 防雪额檐
         translate([1.42, 0, 3.16]) gk_round_box([0.46, 3.18, 1.12], r = 0.05, segs = 2);
         translate([2.98, 0, 3.68]) gk_round_box([3.58, 3.20, 0.22], r = 0.06, segs = 2);
@@ -1021,8 +1015,6 @@ module we_cn_cab()
         translate([0.85, 0, 3.74]) gk_round_box([0.36, 3.18, 0.26], r = 0.03, segs = 2);
         for (sy = [-1, 1])
         {
-            // 车门外挂装甲板（腰线以上、轮眉以上，比车壳高出 4 cm）
-            translate([3.62, sy * 1.70, 2.30]) gk_round_box([1.36, 0.06, 0.56], r = 0.02, segs = 1);
             // 后段侧面附加装甲（两块错开，留出缝）
             translate([1.98, sy * 1.70, 2.36]) gk_round_box([0.92, 0.07, 0.44], r = 0.02, segs = 1);
             translate([4.82, sy * 1.70, 2.36]) gk_round_box([0.70, 0.05, 0.40], r = 0.02, segs = 1);
@@ -1075,16 +1067,6 @@ module we_cn_cab()
             translate([-2.6, sy * 1.6, 1.95]) scale([1.8, 0.26, 0.05]) sphere(r = 1, $fn = 10);
         }
     }
-    // 前风挡与侧窗玻璃（薄片，C 键驾驶室视角透过它看雪原）
-    we_m_cabglass()
-    {
-        translate([4.47, 0, 3.12]) rotate([0, 12, 0]) we_boxc([0.03, 2.90, 1.04]);
-        for (sy = [-1, 1])
-        {
-            translate([3.64, sy * 1.56, 3.12]) we_boxc([1.52, 0.03, 0.92]);
-            translate([2.20, sy * 1.56, 3.12]) we_boxc([1.12, 0.03, 0.92]);
-        }
-    }
     // 两支雨刮（贴在风挡外侧）
     we_m_hose([0.02, 0.02, 0.022])
         for (sy = [-0.75, 0.55])
@@ -1119,9 +1101,6 @@ module we_cn_cab()
             translate([2.62, sy * 1.72, 2.05]) we_boxc([0.05, 0.08, 0.05]);
             translate([2.62, sy * 1.72, 3.25]) we_boxc([0.05, 0.08, 0.05]);
         }
-    we_m_chrome()
-        for (sy = [-1, 1])
-            translate([3.05, sy * 1.75, 2.44]) we_boxc([0.22, 0.03, 0.045]);
     // 车顶：空调机组、行李护栏、两根鞭状天线、旋转警示灯底座
     we_m_plate([0.30, 0.29, 0.26], s = 1.0, rows = 2, cols = 2, chip = 0.05, frost = 0.2, seed = 51)
     {
@@ -1444,34 +1423,72 @@ module we_cn_ends()
 }
 
 // 车厢内：座椅、操控台屏幕（C 键驾驶室第一人称视角）
-module we_cn_interior()
+// Dual-control polar cab, metres relative to the seat centre on the footwell floor.
+module we_polar_interior(seat, dash, roof)
 {
-    // 标志性球形方向盘 + 操控立柱 + 仪表台
-    we_m_steel(we_STEELD(), s = 1.0)
+    we_m_metal([0.14,0.17,0.19])
     {
-        translate([4.02, 0.0, 2.52]) we_boxc([0.78, 2.75, 0.36]);
-        translate([3.72, 0.55, 2.68]) rotate([0, -25, 0]) cylinder(r = 0.07, h = 0.38, center = true, $fn = 8);
+        translate([dash,0,0.57]) gk_round_box([0.33,seat*2+0.69,0.31],r=0.04,segs=2);
+        translate([0.26,0,0.24]) gk_round_box([1.13,0.33,0.45],r=0.045,segs=2);
+        translate([0.72,0,0.67]) rotate([0,-18,0]) we_boxc([0.22,0.39,0.48]);
+        translate([0,0,roof-0.06]) we_boxc([0.52,0.31,0.075]);
     }
-    we_m_paint([0.44, 0.48, 0.54])
-        translate([3.68, 0.55, 2.94]) sphere(r = 0.20, $fn = 14);
-    we_m_emit(we_FLINT_GLW(), e = 12.0)
-        translate([3.68, 0.55, 2.94]) rotate([90, 0, 0]) cylinder(r = 0.206, h = 0.035, center = true, $fn = 14);
-    we_m_emit(we_LAMP_WARM(), e = 9.0)
+    we_m_emit([1,0.77,0.49],e=4) translate([0,0,roof-0.105]) we_boxc([0.38,0.19,0.024]);
+    // Recessed navigation display, luminous scale and physical switches.
+    translate([0.72,0,0.67]) rotate([0,-18,0])
     {
-        translate([4.12, 0.55, 2.76]) we_boxc([0.08, 0.72, 0.14]);
-        translate([4.12, -0.48, 2.76]) we_boxc([0.08, 0.85, 0.14]);
+        we_m_hose() translate([-0.113,0,0.055]) we_boxc([0.028,0.35,0.27]);
+        we_m_emit([0.08,0.46,0.59],e=2) translate([-0.13,0,0.055]) we_boxc([0.01,0.31,0.22]);
+        we_m_emit([0.52,0.96,1],e=3)
+            for (i=[-2:2]) translate([-0.14,i*0.049,0.043]) we_boxc([0.011,0.014,0.09+i*0.018]);
+        for (i=[-2:2]) we_m_paint(i==0 ? we_HAZARD() : [0.32,0.34,0.35])
+            translate([-0.136,i*0.065,-0.16]) we_boxc([0.059,0.04,0.076]);
     }
-    // 两块倾斜的蓝绿操控屏（中控台）
-    we_m_emit([0.30, 0.75, 0.85], e = 5.0)
-        for (sy = [-0.05, -0.95])
-            translate([3.86, sy, 2.78]) rotate([0, -35, 0]) we_boxc([0.02, 0.34, 0.20]);
-    // 驾驶 / 副驾座椅（镜头在座椅前方，椅背不挡视线）
-    gk_material([0.06, 0.065, 0.07], roughness = 1.0, sheen = 0.35)
-        for (sy = [0.55, -0.75])
+    we_m_chrome() we_link([0.22,0,0.46],[0.17,0,0.66],0.019,8);
+    we_m_hose() translate([0.17,0,0.66]) sphere(r=0.05,$fn=12);
+    for (s=[-1,1]) translate([0,s*seat,0])
+    {
+        we_m_metal([0.19,0.22,0.24])
         {
-            translate([2.40, sy, 2.78]) gk_round_box([0.50, 0.52, 0.12], r = 0.04, segs = 2);
-            translate([2.08, sy, 3.06]) rotate([0, -10, 0]) gk_round_box([0.12, 0.50, 0.62], r = 0.04, segs = 2);
+            for (y=[-0.19,0.19]) translate([0,y,0.14]) we_boxc([0.59,0.063,0.28]);
+            for (y=[-0.10,0.10]) translate([-0.38,y,0.96]) cylinder(r=0.019,h=0.23,$fn=8);
+            we_link([dash,0,0.55],[0.5,0,0.86],0.046,10);
+            for (y=[-0.105,0.105]) translate([0.59,y,0.12]) rotate([0,-28,0]) we_boxc([0.035,0.11,0.16]);
         }
+        gk_material([0.075,0.095,0.115],roughness=0.93,sheen=0.32)
+        {
+            translate([0,0,0.33]) gk_round_box([0.56,0.53,0.14],r=0.055,segs=2);
+            translate([-0.34,0,0.69]) rotate([0,-9,0]) gk_round_box([0.14,0.56,0.76],r=0.06,segs=2);
+            translate([-0.4,0,1.19]) gk_round_box([0.16,0.38,0.22],r=0.05,segs=2);
+            for (y=[-0.26,0.26]) translate([-0.24,y,0.68]) rotate([0,-9,0])
+                gk_round_box([0.19,0.093,0.57],r=0.035,segs=2);
+        }
+        we_m_paint([0.81,0.24,0.042])
+        {
+            for (y=[-0.16,0.16]) translate([-0.246,y,0.73]) rotate([0,-9,0]) we_boxc([0.03,0.05,0.67]);
+            translate([0,-s*0.28,0.42]) we_boxc([0.09,0.07,0.10]);
+        }
+        // Instrument binnacle and three-spoke steering wheel.
+        we_m_hose() translate([dash-0.08,0,0.76]) gk_round_box([0.26,0.55,0.22],r=0.045,segs=2);
+        for (y=[-0.12,0.12])
+        {
+            we_m_emit([0.24,0.81,0.85],e=3) translate([dash-0.22,y,0.76]) rotate([0,90,0]) cylinder(r=0.081,h=0.018,$fn=18);
+            we_m_hose() translate([dash-0.23,y,0.76]) rotate([0,90,0]) cylinder(r=0.069,h=0.015,$fn=18);
+            we_m_emit(we_HAZARD(),e=3) translate([dash-0.234,y,0.78]) rotate([36,0,0]) we_boxc([0.009,0.009,0.068]);
+        }
+        translate([0.50,0,0.86]) rotate([0,-24,0])
+        {
+            we_m_hose()
+            {
+                for (a=[0:15:345]) we_link([0,0.216*cos(a),0.216*sin(a)],
+                    [0,0.216*cos(a+15),0.216*sin(a+15)],0.023,8);
+                rotate([0,90,0]) cylinder(r=0.079,h=0.092,center=true,$fn=12);
+            }
+            we_m_metal([0.37,0.40,0.43]) for (a=[0,180,270])
+                rotate([a,0,0]) translate([0,0.135,0]) we_boxc([0.036,0.15,0.041]);
+            we_m_paint(we_HAZARD()) translate([0,0,0.217]) we_boxc([0.047,0.045,0.047]);
+        }
+    }
 }
 
 // 灯：前大灯（加灯框与护网）、圆形雾灯、车顶灯排、警示灯、尾灯组合、侧示廓灯
@@ -1535,8 +1552,104 @@ module we_cn_lights(power = 56)
             translate([0.85, sy, 3.90]) we_boxc([0.12, 0.20, 0.07]);
 }
 
+// Hinged assemblies use chassis coordinates. CabAccess rotates each around its front pins.
+module we_cab_left(model, code, collision = "none") { gk_flatten() we_door_panel(model, code, 1); }
+module we_cab_right(model, code, collision = "none") { gk_flatten() we_door_panel(model, code, -1); }
+module we_door_panel(model, code, sy)
+{
+    // Padded door card, recessed pull and release lever on the inside.
+    x = model == "scout" ? 0.27 : model == "light" ? 4.44 : 3.62;
+    y = model == "scout" ? 0.95 : model == "light" ? 1.43 : 1.63;
+    z = model == "scout" ? 1.28 : model == "light" ? 2.18 : 2.31;
+    we_m_hose() translate([x,sy*y,z]) gk_round_box([1.18,0.064,0.47],r=0.025,segs=2);
+    we_m_metal([0.29,0.31,0.33])
+    {
+        for (dx=[-0.28,0.06]) translate([x+dx,sy*(y-0.07),z]) we_boxc([0.042,0.14,0.04]);
+        we_link([x-0.28,sy*(y-0.14),z],[x+0.06,sy*(y-0.14),z],0.023,8);
+    }
+    we_m_paint(we_HAZARD()) translate([x+0.30,sy*(y-0.04),z+0.13]) we_boxc([0.15,0.034,0.032]);
+    if (model == "scout")
+    {
+        we_m_plate([0.8,0.32,0.08]) translate([0.27,sy*1.02,1.265]) we_boxc([1.32,0.12,0.65]);
+        we_m_hose()
+        {
+            for (x=[-0.37,0.91]) translate([x,sy*1.02,2]) we_boxc([0.045,0.07,0.86]);
+            for (z=[1.62,2.40]) translate([0.27,sy*1.02,z]) we_boxc([1.32,0.07,0.05]);
+        }
+        we_m_hose()
+            translate([0.23,sy*1.091,1.175]) gk_round_box([1.06,0.056,0.32],r=0.024,segs=2);
+        we_m_paint([0.95,0.88,0.69])
+            translate([0.23,sy*1.116,1.175]) rotate([90,0,sy>0 ? 180 : 0])
+                linear_extrude(height=0.014) text("SC-04",size=0.184,halign="center",valign="center",$fn=8);
+        we_m_hose() translate([-0.14,sy*1.09,1.41]) we_boxc([0.29,0.06,0.07]);
+    }
+    else if (model == "light")
+    {
+        scale([1.33,1.27,1.31])
+        {
+            we_m_plate(we_TANKER()) translate([3.35,sy*1.20,1.66]) we_boxc([1.14,0.10,0.58]);
+            we_m_metal([0.11,0.115,0.12])
+            translate([3.35, sy * 1.26, 2.3]) difference()
+            {
+                we_boxc([1.14, 0.06, 0.69]);
+                we_boxc([1.0, 0.2, 0.55]);
+            }
+            we_m_hose() translate([2.95,sy*1.29,1.75]) we_boxc([0.21,0.065,0.055]);
+        }
+        we_m_paint([0.87,0.87,0.77]) translate([4.44,sy*1.62,2.37]) we_boxc([1.45,0.06,0.14]);
+    }
+    else
+    {
+        we_m_plate(we_ARMOR())
+            // 车门外挂装甲板（腰线以上、轮眉以上，比车壳高出 4 cm）
+            translate([3.62, sy * 1.70, 2.30]) gk_round_box([1.36, 0.06, 0.56], r = 0.02, segs = 1);
+        we_m_hose()
+        {
+            for (z = [2.64, 3.56])
+                translate([3.62, sy * 1.595, z]) we_boxc([1.55, 0.068, 0.062]);
+            for (x = [2.94, 4.31])
+                translate([x, sy * 1.597, 3.1]) we_boxc([0.056, 0.066, 0.94]);
+            translate([3.7, sy * 1.735, 2.33]) gk_round_box([0.94, 0.035, 0.33], r = 0.015, segs = 2);
+        }
+        we_m_paint([0.90, 0.87, 0.72])
+            translate([3.7, sy * 1.751, 2.33]) rotate([90, 0, sy > 0 ? 180 : 0])
+                linear_extrude(height = 0.008) text(code, size = 0.154, halign = "center", valign = "center", $fn = 8);
+        we_m_paint([0.77,0.16,0.034])
+            translate([3.62, sy * 1.733, 2.09]) we_boxc([1.29, 0.014, 0.082]);
+        we_m_hose() translate([3.08,sy*1.76,2.45]) we_boxc([0.22,0.07,0.06]);
+    }
+}
+
+// Rear parcel compartment. A sliding shutter clears the operator and the tow point.
+module we_parcel_bay(x)
+{
+    gk_flatten() translate([x,0,0])
+    {
+        we_m_metal([0.14,0.18,0.20])
+        {
+            for (z=[0.91,1.62]) translate([0,0,z]) we_boxc([0.70,2.04,0.08]);
+            for (y=[-0.98,0.98]) translate([0,y,1.26]) we_boxc([0.70,0.08,0.68]);
+            translate([0.31,0,1.26]) we_boxc([0.08,1.92,0.68]);
+        }
+        we_m_hazard(0.21) translate([-0.36,0,0.91]) we_boxc([0.025,1.88,0.08]);
+    }
+    we_parcel_shutter(x);
+}
+module we_parcel_shutter(x, collision = "none")
+{
+    gk_flatten()
+    {
+        we_m_plate([0.28,0.33,0.34]) translate([x-0.33,0,1.26]) we_boxc([0.05,1.88,0.63]);
+        we_m_metal([0.09,0.11,0.12])
+            for (z=[1.02:0.12:1.51]) translate([x-0.36,0,z]) we_boxc([0.024,1.86,0.022]);
+        we_m_paint(we_HAZARD()) translate([x-0.40,0,1.11]) we_boxc([0.08,0.39,0.06]);
+    }
+}
+
 module we_part_chassis(collision = "none", code = "CN171-11", lamps = 56)
 {
+    we_cab_left("heavy", code);
+    we_cab_right("heavy", code);
     gk_flatten()
     {
         we_cn_frame();
@@ -1544,7 +1657,7 @@ module we_part_chassis(collision = "none", code = "CN171-11", lamps = 56)
         we_cn_polar_cab(code);
         we_cn_recovery();
         we_cn_ends();
-        we_cn_interior();
+        translate([3.04,0,1.97]) we_polar_interior(0.81,1.06,1.60);
         we_cn_lights(lamps);
 
         // 局部 +X 向外。双耳板夹住竖销，侧挂点支座回接车架。
@@ -1668,8 +1781,25 @@ module we_rescue_marker(collision = "none")
 
 module we_light_body(collision = "none", winch = true)
 {
+    we_cab_left("light", "LT-06");
+    we_cab_right("light", "LT-06");
     gk_flatten()
     {
+        translate([4.01,0,1.72]) we_polar_interior(0.81,1.07,1.74);
+        for (s=[-1,1])
+        {
+            we_m_metal([0.13,0.16,0.18])
+            {
+                for (x=[3.18,3.62]) translate([x,s*1.88,1.1]) we_boxc([0.055,0.07,1.32]);
+                for (z=[0.52,0.96,1.40,1.72]) translate([3.40,s*1.90,z-0.025]) we_boxc([0.47,0.32,0.05]);
+            }
+            we_m_paint(we_HAZARD())
+            {
+                for (z=[0.52,0.96,1.40,1.72]) translate([3.40,s*2.065,z-0.025]) we_boxc([0.42,0.018,0.045]);
+                we_link([3.26,s*1.81,1.75],[3.26,s*1.81,3.04],0.029,8);
+                for (z=[1.75,3.04]) we_link([3.26,s*1.81,z],[3.26,s*1.52,z],0.029,8);
+            }
+        }
         scale([1.33,1.27,1.31])
         {
             we_tk_chassis();
@@ -1689,7 +1819,6 @@ module we_light_body(collision = "none", winch = true)
                 translate([5.56,s*0.63,2.68]) rotate([s*18,0,0]) we_boxc([0.06,0.93,0.046]);
             }
             we_m_emit([1,0.9,0.78],6) translate([5.6,s*1.16,1.94]) we_boxc([0.04,0.48,0.26]);
-            we_m_paint([0.87,0.87,0.77]) translate([4.31,s*1.6,2.37]) we_boxc([1.73,0.06,0.14]);
         }
     }
 }
@@ -1766,9 +1895,8 @@ module we_scout_cab_trim()
         for (z=[2.015,2.425]) translate([-1.424,0,z]) we_boxc([0.058,1.76,0.065]);
         for (s=[-1,1])
         {
-            for (z=[1.63,2.416]) translate([-0.15,s*1.039,z]) we_boxc([2.41,0.057,0.062]);
+            for (z=[1.63,2.416]) translate([-0.89,s*1.039,z]) we_boxc([0.88,0.057,0.062]);
             translate([0.93,s*1.08,1.19]) we_boxc([0.03,0.035,0.72]);
-            translate([0.23,s*1.091,1.175]) gk_round_box([1.06,0.056,0.32],r=0.024,segs=2);
         }
     }
     we_m_metal([0.25,0.29,0.30])
@@ -1789,9 +1917,6 @@ module we_scout_cab_trim()
     }
     for (s=[-1,1])
     {
-        we_m_paint([0.95,0.88,0.69])
-            translate([0.23,s*1.116,1.175]) rotate([90,0,s>0 ? 180 : 0])
-                linear_extrude(height=0.014) text("SC-04",size=0.184,halign="center",valign="center",$fn=8);
         we_m_hazard(0.24) translate([-0.70,s*1.08,1.21]) we_boxc([0.39,0.032,0.13]);
         we_m_chrome() for (z=[1.02,1.42],x=[0.824,0.972])
             translate([x,s*1.134,z]) rotate([90,0,0]) cylinder(r=0.017,h=0.026,center=true,$fn=6);
@@ -1843,10 +1968,19 @@ module we_scout_recovery()
 
 module we_scout_body(collision = "none")
 {
+    we_cab_left("scout", "SC-04");
+    we_cab_right("scout", "SC-04");
     gk_flatten()
     {
         we_scout_cab_trim();
+        translate([-0.005,0,0.96]) we_polar_interior(0.55,0.86,1.49);
         we_scout_recovery();
+        we_m_paint(we_HAZARD())
+            for (s=[-1,1])
+            {
+                translate([-0.28,s*1.29,0.39]) we_boxc([0.49,0.19,0.06]);
+                for (x=[-0.48,-0.08]) translate([x,s*1.26,0.55]) we_boxc([0.041,0.05,0.32]);
+            }
         we_m_metal([0.095,0.12,0.15])
         {
             for (s=[-1,1])
@@ -1862,6 +1996,8 @@ module we_scout_body(collision = "none")
             difference()
             {
                 translate([0,0,1.12]) gk_round_box([5.19,2.15,0.94],r=0.1,segs=3);
+                translate([-0.14,0,1.32]) we_boxc([2.36,1.93,0.72]);
+                translate([0.27,0,1.32]) we_boxc([1.32,2.35,0.72]);
                 for (x=[-1.76,1.76],s=[-1,1]) translate([x,s*1.06,0.58]) rotate([90,0,0]) cylinder(r=0.73,h=0.8,center=true,$fn=20);
             }
             translate([-0.14,0,2.54]) gk_round_box([2.69,2.18,0.19],r=0.075,segs=3);
@@ -1880,7 +2016,6 @@ module we_scout_body(collision = "none")
                 translate([2.8,s*0.84,0.78]) we_boxc([0.14,0.26,0.16]);
             }
         }
-        we_m_glass() translate([-0.15,0,2.01]) gk_round_box([2.51,2.04,0.89],r=0.1,segs=3);
         we_m_hose()
         {
             translate([2.6,0,1.24]) we_boxc([0.09,1.96,0.52]);
@@ -1888,7 +2023,6 @@ module we_scout_body(collision = "none")
             for (s=[-1,1])
             {
                 translate([0.8,s*1.17,1.84]) we_boxc([0.16,0.38,0.23]);
-                translate([-0.21,s*1.09,1.41]) we_boxc([0.29,0.06,0.07]);
                 for (x=[-1.76,1.76]) translate([x,s*1.13,1.36]) we_boxc([1.5,0.41,0.13]);
                 translate([-0.41,s*1.09,1.12]) we_boxc([0.035,0.04,0.84]);
             }
@@ -1903,6 +2037,7 @@ module we_scout_body(collision = "none")
 }
 module we_scout_box(collision = "none")
 {
+    we_parcel_bay(-2.96);
     // Keep the load plane at 1.98 m (HaulWorld). Straps sit above the lid, clear of its ribs.
     gk_flatten()
     {
@@ -2053,6 +2188,9 @@ module we_tk_cab()
         difference()
         {
             translate([2.95, 0, 1.98]) gk_round_box([2.25, 2.48, 1.62], r = 0.08, segs = 2);
+            translate([2.96,0,1.98]) we_boxc([2.02,2.26,1.334]);
+            translate([3.35,0,1.98]) we_boxc([1.14,2.72,1.334]);
+            translate([4.03,0,2.28]) we_boxc([0.42,2.02,0.66]);
             for (sy = [-1, 1])
                 translate([2.85, sy * 1.22, 0.68]) rotate([90, 0, 0]) cylinder(r = 0.76, h = 0.7, center = true, $fn = 18);
         }
@@ -2064,12 +2202,6 @@ module we_tk_cab()
                 cylinder(r = 0.76, h = 0.7, center = true, $fn = 18);
                 translate([0, -0.4, 0]) cube([2, 1.32, 1], center = true);
             }
-    we_m_glass()
-    {
-        translate([4.09, 0, 2.28]) we_boxc([0.06, 2.02, 0.66]);
-        for (sy = [-1, 1])
-            translate([3.35, sy * 1.25, 2.3]) we_boxc([1.0, 0.04, 0.55]);
-    }
     we_m_metal([0.11, 0.115, 0.12], r = 0.5)
     {
         translate([4.1, 0, 2.28]) difference()
@@ -2081,11 +2213,6 @@ module we_tk_cab()
         translate([4.12, 0, 2.83]) rotate([0, -10, 0]) we_boxc([0.36, 2.3, 0.05]);
         for (sy = [-1, 1])
         {
-            translate([3.35, sy * 1.26, 2.3]) difference()
-            {
-                we_boxc([1.14, 0.06, 0.69]);
-                we_boxc([1.0, 0.2, 0.55]);
-            }
             translate([4.14, sy * 0.5, 1.98]) rotate([0, 0, sy * 4]) we_boxc([0.03, 0.8, 0.03]);
             we_link([3.95, sy * 1.22, 2.55], [4.15, sy * 1.55, 2.6], 0.025, 6);
             translate([4.15, sy * 1.58, 2.4]) we_boxc([0.07, 0.2, 0.42]);
@@ -2102,7 +2229,6 @@ module we_tk_cab()
         {
             translate([4.09, sy * 0.92, 1.5]) we_boxc([0.04, 0.34, 0.24]);
             translate([2.1, sy * 0.35, 2.86]) rotate([0, 90, 0]) cylinder(r1 = 0.05, r2 = 0.09, h = 0.45, $fn = 8);
-            translate([3.0, sy * 1.26, 1.95]) we_boxc([0.22, 0.05, 0.05]);
             translate([3.92, sy * 1.27, 1.2]) cylinder(r = 0.022, h = 0.8, $fn = 6);
         }
     }

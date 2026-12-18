@@ -254,6 +254,8 @@ namespace NextWandering
         const FSiteMarker* FootSiteAt(const glm::vec3& groundPos) const;
 
         // The prop the suit carries follows its hands instead of its truck slot (-1 = none).
+        glm::vec3 ParcelPosition(int instance) const;
+        glm::vec3 DoorPosition(const FSiteMarker& site, int index = -1) const;
         void SetHeld(int instance, const glm::vec3& position, const glm::quat& rotation);
         void ClearHeld() { held_ = -1; }
         int Held() const { return held_; }

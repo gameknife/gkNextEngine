@@ -134,7 +134,9 @@ private:
         glm::vec3 viewOffset{0};
         float ladderX = 0;
         float ladderZ = 0;
-        float sillHeight = 0;
+        float launchHeight = 0;
+        float landingY = 0;
+        float flightSeconds = 0;
         const Assets::FRigClip* climb = nullptr;
         const Assets::FRigClip* approach = nullptr;
     };
@@ -185,6 +187,7 @@ private:
     // Haul play: the truck the player drove last stays physical (handbrake on) while they walk;
     // switching trucks parks the old one where it stands.
     int ActiveTruck() const { return vehicle_.IsActive() ? vehicle_.TransporterIndex() : -1; }
+    int NearbyAccess(bool rear, float& distance) const;
     int FindNearestTruck(const glm::vec3& worldPos, float maxDistance, float& outDistance) const;
     bool BoardTruck(int index);
     void ParkActiveTruck();
@@ -320,7 +323,21 @@ private:
     void EndPrologue();
     void TickHandCarry();
     void HandAction();
-    void PutCargoBack(bool quiet);
+    void TickHandAction(float dt);
+    void DeliverParcel(const std::string& site);
+    enum class EHandAction { Idle, Pickup, Return, Deliver };
+    struct FHandAction
+    {
+        EHandAction action = EHandAction::Idle;
+        int truck = -1;
+        int item = -1;
+        std::string site;
+        glm::vec3 target{0};
+        glm::vec3 stance{0};
+        float wait = 0.f;
+        float elapsed = 0.f;
+        bool transferred = false;
+    } hand_;
     void FillFootPrompt(NextWandering::FHudSnapshot& snap) const;
     struct FPrologue
     {

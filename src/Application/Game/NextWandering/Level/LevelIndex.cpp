@@ -36,6 +36,9 @@ namespace NextWandering
             {
                 out.FlintCore = node;
             }
+            else if (name == "we_cab_left") out.CabDoors[0] = node;
+            else if (name == "we_cab_right") out.CabDoors[1] = node;
+            else if (name == "we_parcel_shutter") out.ParcelShutter = node;
             else if (name == "we_rescue_marker") out.RescueMarker = node;
             else if (name == "we_weather_snow") out.Weathering[0] = node;
             else if (name == "we_weather_dirt") out.Weathering[1] = node;

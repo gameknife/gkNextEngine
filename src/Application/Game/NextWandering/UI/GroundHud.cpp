@@ -888,7 +888,17 @@ namespace NextWandering::Ui
         const float aBoard = anim.Fade("ground.boardPrompt", s.NearTransporter);
         if (aBoard > 0.0f && s.NearTransporter)
         {
-            DrawPrompt(dl, vp, fmt::format("{} · {:.0f} M", s.TruckCode, s.NearTransporterDist), "E", "登车驾驶", true, "", aBoard);
+            DrawPrompt(dl, vp, fmt::format("{} · 车门 {:.1f} m", s.TruckCode, s.NearTransporterDist), "E", "登车驾驶", true, "", aBoard);
+        }
+        if (s.FootTarget)
+        {
+            ImVec2 center;
+            if (Project(*s.FootTarget + glm::vec3(0, 0.08f, 0), viewProj, vp, center))
+            {
+                dl->AddCircle(center, Px(9.f), Col::Plate, 24, Px(4.f));
+                dl->AddCircle(center, Px(9.f), Col::Amber, 24, Px(2.f));
+                dl->AddCircleFilled(center, Px(2.5f), Col::Amber);
+            }
         }
         const bool footPrompt = !driving && !s.FootAction.empty();
         const float aFoot = anim.Fade("ground.footPrompt", footPrompt);

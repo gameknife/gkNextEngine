@@ -18,6 +18,7 @@ namespace NextWandering
 
         // Lays an authored trail into the marks and berms, as if a truck had driven it earlier.
         void LayTrail(const FTrailPath& trail);
+        void StampBoot(glm::vec2 ankle, glm::vec2 forward);
         void Record(const FTransporterVehicle& vehicle, float wheelWidth, float wheelRadius);
         void UpdateVisuals(glm::vec3 cameraPosition, bool showGeometry);
 
@@ -31,6 +32,7 @@ namespace NextWandering
         float SnowLoad() const { return snowLoad_; }
         size_t TileCount() const { return atlas_ ? atlas_->TileCount() : 0; }
         size_t VisibleRidges() const { return visibleRidges_; }
+        size_t FootprintCount() const { return footprintCount_; }
         size_t StrokeCount() const { return strokeCount_; }
         size_t ReusedStrokeCount() const { return reusedStrokeCount_; }
         size_t CutRidgeCount() const { return cutRidgeCount_; }
@@ -159,6 +161,7 @@ namespace NextWandering
         uint64_t nextRidge_ = 1;
         uint64_t ridgeSignature_ = 0;
         uint64_t ridgeRevision_ = 1;
+        size_t footprintCount_ = 0;
         size_t strokeCount_ = 0;
         size_t reusedStrokeCount_ = 0;
         size_t cutRidgeCount_ = 0;

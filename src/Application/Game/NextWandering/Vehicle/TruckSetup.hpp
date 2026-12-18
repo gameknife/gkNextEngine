@@ -73,6 +73,18 @@ namespace NextWandering
 
         bool Scout() const { return Chassis == EChassis::Scout; }
         bool Light() const { return Chassis == EChassis::Light; }
+        // Ground-space anchors in the vehicle frame (+X forward, +Z right).
+        glm::vec3 CabStep() const
+        {
+            return Scout() ? glm::vec3(-0.28f, 0, 1.51f) : Light() ? glm::vec3(3.40f, 0, 2.14f)
+                                                                : glm::vec3(2.70f, 0, 2.32f);
+        }
+        glm::vec3 CabSeat(float side) const
+        {
+            return Scout() ? glm::vec3(-0.005f, 0.96f, side * 0.55f)
+                           : glm::vec3(Light() ? 4.01f : 3.04f, Light() ? 1.72f : 1.97f, side * 0.81f);
+        }
+        float ParcelX() const { return Scout() ? -2.96f : -5.95f; }
         bool Service() const { return Module != EModule::None; }
         bool Repair() const { return Module == EModule::Repair; }
         glm::vec3 EmptyCenter(glm::vec3 heavy) const

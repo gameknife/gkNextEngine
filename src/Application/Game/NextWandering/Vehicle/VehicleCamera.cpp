@@ -80,7 +80,7 @@ namespace NextWandering
         camera.Aperture = std::min(0.12f, 0.002f * depthProduct / extent);
     }
 
-    FCameraSample FVehicleCamera::Update(float deltaSeconds, const FTransporterVehicle& vehicle, float shakeScale)
+    FCameraSample FVehicleCamera::Update(float deltaSeconds, const FTransporterVehicle& vehicle, float side, float shakeScale)
     {
         const float dt = std::clamp(deltaSeconds, 1.0e-4f, 0.08f);
         const glm::vec3 bodyPos = vehicle.RenderBodyPosition();
@@ -122,14 +122,10 @@ namespace NextWandering
             const float idlePitch = glm::radians(0.045f) * s * std::sin(cabClock_ * 6.2831853f * 13.5f);
             const float idleRoll = glm::radians(0.035f) * s * std::sin(cabClock_ * 6.2831853f * 9.8f + 1.4f);
 
-            // Driver seat inside the open-glazed CN171-11 cab looking directly over the glowing
-            // spherical steering wheel (SCAD [3.68, 0.55, 2.94] -> engine [+3.68, 2.94-1.45, -0.55]).
-            // The two sealed utility cabs use an exterior windscreen camera.
-            const auto setup = vehicle.Setup();
-            const float eyeX = setup.Scout() ? 1.24f : setup.Light() ? 5.65f : 2.55f;
-            const float eyeY = setup.Scout() ? 2.18f : setup.Light() ? 3.09f : 3.22f;
-            const glm::vec3 eyeLocal(eyeX, eyeY - FTransporterVehicle::kChassisOriginHeight + headBobY_, -0.55f);
-            const glm::vec3 lookLocal(18.0f, eyeY - 0.57f - FTransporterVehicle::kChassisOriginHeight, -0.35f);
+            const auto seat = vehicle.Setup().CabSeat(side);
+            const float eyeY = seat.y + 1.19f - FTransporterVehicle::kChassisOriginHeight + headBobY_;
+            const glm::vec3 eyeLocal(seat.x - 0.115f, eyeY, seat.z * 0.94f);
+            const glm::vec3 lookLocal(seat.x + 12.f, eyeY - 2.36f, seat.z - side * 1.45f);
             const glm::vec3 eye = bodyPos + bodyRot * eyeLocal;
             const glm::vec3 target = bodyPos + bodyRot * lookLocal;
             const glm::vec3 up = bodyRot * glm::vec3(0.0f, 1.0f, 0.0f);
@@ -141,7 +137,7 @@ namespace NextWandering
             FCameraSample out{};
             out.Position = eye;
             out.Rotation = glm::normalize(baseRot * headRot);
-            out.FovDeg = 68.0f;
+            out.FovDeg = 76.0f;
             out.FocalDistance = 18.0f;
             out.Aperture = 0.0f;
             return out;

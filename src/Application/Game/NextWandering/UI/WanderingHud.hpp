@@ -10,6 +10,7 @@
 #include "Application/Game/NextWandering/World/SurfaceQuery.hpp"
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -73,6 +74,7 @@ namespace NextWandering
         bool ShowControls = false;          // Esc key reference
         bool ControlsGamepadTab = false;    // manual tab in Controls overlay (false = KB/M, true = Gamepad)
         // Hand cargo on foot: take it off the truck, walk it to a door (empty Key = information only).
+        std::optional<glm::vec3> FootTarget;
         std::string FootWhere;
         std::string FootKey;
         std::string FootAction;

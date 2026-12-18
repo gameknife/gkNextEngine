@@ -44,6 +44,7 @@ namespace NextWandering
         const std::vector<Runtime::TerrainComponent*>* Terrains = nullptr;
         const std::unordered_set<uint32_t>* IceBridgeBodies = nullptr;
         const std::unordered_set<uint32_t>* DeckBodies = nullptr;
+        std::function<void(glm::vec2 ankle, glm::vec2 forward)> StampBoot;
         // Distance to the first scene hit along a ray. The suit itself is not ray-cast visible.
         std::function<std::optional<float>(const glm::vec3& origin, const glm::vec3& direction, float maxDistance)>
             RayCast;
@@ -89,7 +90,15 @@ namespace NextWandering
         void Despawn();
         const Assets::FRigClip* AccessClip(const char* name) const;
         void BeginAccess();
-        void PoseAccess(const Assets::FRigClip& clip, float phase, glm::vec3 position, float yaw, float dt, float railSide);
+        struct FCabGrip
+        {
+            glm::vec3 target{0};
+            float weight = 0;
+        };
+        using FCabGrips = std::array<FCabGrip, 2>;
+        void PoseAccess(const Assets::FRigClip& clip, float phase, glm::vec3 position, float yaw, float dt,
+                        const FCabGrips& grips, float torsoYaw = 0.f);
+        void PoseDriver(const Assets::FRigClip& clip, glm::vec3 base, glm::quat rotation, glm::vec3 seat);
 
         void AddLookDelta(float deltaX, float deltaY);
         void AdjustZoom(float wheelDelta);
@@ -104,11 +113,21 @@ namespace NextWandering
 
         // Something held in both arms at the chest: no sprint or jump, a slower stride, arms locked on the
         // load. CarryPose is where the load's base sits (bottom centre, +X across the chest).
+        void ReachParcel(glm::vec3 target, glm::vec3 stance, float reach, float crouch)
+        {
+            reaching_ = true;
+            parcelTarget_ = target;
+            stance_ = stance;
+            reach_ = reach;
+            crouch_ = crouch;
+        }
+        void EndReach() { reaching_ = false; reach_ = crouch_ = 0.f; }
         void SetCarry(bool carrying) { carry_ = carrying; }
         bool Carrying() const { return carry_; }
         glm::vec3 CarryPosition() const;
         glm::quat CarryRotation() const;
         glm::vec3 Position() const { return position_; }
+        float CameraYaw() const { return cameraYaw_; }
         float Yaw() const { return bodyYaw_; }
         bool IsNearBoundary() const { return nearBoundary_; }
 
@@ -117,6 +136,7 @@ namespace NextWandering
         EFootJump Jump() const { return jumpPhase_; }
         float Speed() const { return glm::length(glm::vec2(velocity_.x, velocity_.z)); }
         bool OnGround() const { return onGround_; }
+        float VisualSink() const { return visualSink_; }
         ESurfaceType Surface() const { return surface_; }
         float CameraArm() const { return cameraArm_; }
         const std::string& AnimName() const { return animName_; }
@@ -128,7 +148,7 @@ namespace NextWandering
         void UpdateMovement(float dt, const FFootInput& input, const FFootWorld& world);
         void UpdateBodyYaw(float dt);
         void UpdateAnimation(float dt);
-        void UpdateProcedural(float dt);
+        void UpdateProcedural(float dt, const FFootWorld& world);
         void UpdateCamera(float dt, const FFootWorld& world);
         void PlaceVisual();
         void ApplySuitColor();
@@ -189,6 +209,11 @@ namespace NextWandering
             int32_t hand = -1;
         };
         std::array<FArmBones, 2> arms_{}; // left, right
+        bool reaching_ = false;
+        glm::vec3 parcelTarget_{0};
+        glm::vec3 stance_{0};
+        float reach_ = 0.f;
+        float crouch_ = 0.f;
         bool carry_ = false;
         float carryBlend_ = 0.0f;
         std::vector<glm::mat4> transforms_;
@@ -208,6 +233,8 @@ namespace NextWandering
         EFootGait gait_ = EFootGait::Idle;
         bool onGround_ = true;
         ESurfaceType surface_ = ESurfaceType::ShallowSnow;
+        std::array<bool, 2> bootPlanted_{};
+        float snowLift_ = 0.0f;
         float visualSink_ = 0.0f;
         EFootJump jumpPhase_ = EFootJump::None;
         bool movingLanding_ = false;

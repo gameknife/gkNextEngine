@@ -392,6 +392,7 @@ namespace NextWandering
         snowLoad_ = 0.f;
         recorded_ = false;
         nextRidge_ = 1;
+        footprintCount_ = 0;
         strokeCount_ = 0;
         reusedStrokeCount_ = 0;
         cutRidgeCount_ = 0;
@@ -582,6 +583,22 @@ namespace NextWandering
         ++trailCount_;
         ++pass_;
         passDistance_ = 0.0f;
+    }
+
+    void FWheelTracks::StampBoot(glm::vec2 ankle, glm::vec2 forward)
+    {
+        const FReceiver* receiver = ReceiverAt(ankle);
+        if (!atlas_ || !receiver) return;
+        const auto surface = FSurfaceQuery::SampleTerrain(*receiver->Terrain, ankle.x, ankle.y);
+        const bool deep = surface == ESurfaceType::DeepSnow;
+        if (!deep && surface != ESurfaceType::ShallowSnow) return;
+
+        // Separate heel and forefoot stamps, never connect consecutive steps like a wheel rut.
+        const float strength = deep ? 1.0f : 0.79f;
+        constexpr auto snow = Assets::FGroundMarkAtlas::EKind::Snow;
+        atlas_->Stamp(receiver->Layer, ankle, ankle, 0.18f, strength, snow);
+        atlas_->Stamp(receiver->Layer, ankle + forward * 0.13f, ankle + forward * 0.21f, 0.20f, strength, snow);
+        ++footprintCount_;
     }
 
     void FWheelTracks::Record(const FTransporterVehicle& vehicle, float wheelWidth, float wheelRadius)

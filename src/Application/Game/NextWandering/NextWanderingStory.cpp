@@ -4,6 +4,7 @@
 #include "Application/Game/NextWandering/Shot/CameraShake.hpp"
 #include "Engine/Rendering/VulkanBaseRenderer.hpp"
 #include "Engine/Runtime/Engine.hpp"
+#include "Engine/Assets/Core/Node.hpp"
 #include "Engine/Runtime/Subsystems/NextAudio.hpp"
 #include "Engine/Utilities/FileHelper.hpp"
 
@@ -519,80 +520,157 @@ void NextWanderingGameInstance::TickHandCarry()
     haul_.SetHeld(carrying_, suitPlayer_.CarryPosition(), suitPlayer_.CarryRotation());
 }
 
-void NextWanderingGameInstance::PutCargoBack(bool quiet)
+void NextWanderingGameInstance::DeliverParcel(const std::string& site)
 {
-    if (carrying_ < 0) return;
-    const std::string name = haul_.Book().CargoName(haul_.Book().Instances()[static_cast<size_t>(carrying_)].Type);
+    auto& book = haul_.Book();
+    const int truck = carryTruck_;
+    const int previous = book.Tracked();
+    const bool wasComplete = book.ShiftComplete();
+    const NextWandering::FHaulResult res = book.HandDeliver(truck, carrying_, site);
+    if (!res.Ok)
+    {
+        hud_.Notify(NextWandering::Ui::ENoticeKind::Warning, res.Message);
+        return;
+    }
     carrying_ = -1;
     carryTruck_ = -1;
     haul_.ClearHeld();
     suitPlayer_.SetCarry(false);
-    if (!quiet) PushToast(name + " 放回车上");
+    if (workLive_)
+    {
+        saveDirty_ = true;
+        if (!wasComplete && book.ShiftComplete()) Checkpoint();
+    }
+    SyncCargoLoad();
+    if (driveAudio_)
+    {
+        if (auto* audio = GetEngine().GetAudio()) audio->PlaySfx("assets/sounds/nextwandering/received.wav", 0.55f);
+    }
+    AnnounceHaul(res, truck, previous, wasComplete);
 }
 
 void NextWanderingGameInstance::HandAction()
 {
-    auto& book = haul_.Book();
-    const glm::vec3 pos = suitPlayer_.Position();
-    if (carrying_ >= 0)
+    if (!suitPlayer_.OnGround() || hand_.action != EHandAction::Idle) return;
+    const auto& book = haul_.Book();
+    const auto pos = suitPlayer_.Position();
+    float gap;
+    const int rear = NearbyAccess(true, gap);
+    FHandAction a;
+    a.truck = carrying_ >= 0 ? carryTruck_ : rear;
+    a.item = carrying_ >= 0 ? carrying_ : rear >= 0 ? book.HandItem(rear) : -1;
+    const auto* door = haul_.FootSiteAt(pos);
+    if (carrying_ >= 0 && door && book.HandTarget(carryTruck_, carrying_) == door->Id)
     {
-        const std::string target = book.HandTarget(carryTruck_, carrying_);
-        const NextWandering::FSiteMarker* door = haul_.FootSiteAt(pos);
-        if (door && door->Id == target)
+        a.action = EHandAction::Deliver;
+        a.site = door->Id;
+        a.target = haul_.DoorPosition(*door);
+        const auto dir = (pos - a.target) * glm::vec3(1, 0, 1);
+        if (glm::length(dir) > 1.45f)
         {
-            const int truck = carryTruck_;
-            const int previous = book.Tracked();
-            const bool wasComplete = book.ShiftComplete();
-            const NextWandering::FHaulResult res = book.HandDeliver(truck, carrying_, door->Id);
-            if (!res.Ok)
-            {
-                hud_.Notify(NextWandering::Ui::ENoticeKind::Warning, res.Message);
-                return;
-            }
-            carrying_ = -1;
-            carryTruck_ = -1;
+            PushToast("走近门前放货点");
+            return;
+        }
+        a.stance = a.target + (glm::length(dir) > 0.1f ? glm::normalize(dir) : door->Rotation * glm::vec3(-1,0,0)) * 0.52f;
+    }
+    else
+    {
+        if (rear < 0 || rear != a.truck || a.item < 0)
+        {
+            if (carrying_ >= 0)
+                PushToast("送到" + book.SiteName(book.HandTarget(carryTruck_, carrying_)) + "或走到原车尾部放回");
+            else PushToast(rear >= 0 ? "车上没有要步行送的货" : "请走到车尾货斗旁取货");
+            return;
+        }
+        const auto* rig = convoy_.GetTransporter(rear);
+        if (!rig || !rig->FlintCore || !rig->ParcelShutter)
+        {
+            PushToast("无法打开车尾货舱");
+            return;
+        }
+        a.action = carrying_ >= 0 ? EHandAction::Return : EHandAction::Pickup;
+        a.target = haul_.ParcelPosition(a.item);
+        a.stance = a.target + rig->FlintCore->WorldRotation() * glm::vec3(-0.72f, 0, 0);
+    }
+    ClearInputState();
+    hand_ = a;
+}
+
+void NextWanderingGameInstance::TickHandAction(float dt)
+{
+    auto& a = hand_;
+    if (a.action == EHandAction::Idle) return;
+    const bool delivery = a.action == EHandAction::Deliver;
+    const bool pickup = a.action == EHandAction::Pickup;
+    const auto* rig = convoy_.GetTransporter(a.truck);
+    const auto outward = a.stance - a.target;
+    // Stand clear of the shutter with a box in hand, then lean in as it opens.
+    const auto clear = delivery ? a.stance : a.stance + outward * 0.52f;
+    const auto start = pickup ? a.stance : clear;
+    const auto delta = (start - suitPlayer_.Position()) * glm::vec3(1, 0, 1);
+    // Use normal character collision for the last step. An obstructed stance cancels before contact.
+    if (a.elapsed == 0.f && glm::length(delta) > 0.12f)
+    {
+        a.wait += dt;
+        if (a.wait > 1.65f)
+        {
+            suitPlayer_.EndReach();
+            a = {};
+            PushToast("请靠近放货点再试");
+            return;
+        }
+        suitPlayer_.ReachParcel(a.target, start, 0.f, 0.f);
+        return;
+    }
+    constexpr float contact = 0.84f;
+    constexpr float end = 1.65f;
+    a.elapsed = std::min(end, a.elapsed + dt);
+    if (!delivery)
+    {
+        const float open = glm::smoothstep(0.f, 0.36f, a.elapsed) * glm::smoothstep(0.f, 0.36f, end - a.elapsed);
+        rig->ParcelShutter->SetTranslation(glm::vec3(0, open * 0.73f, 0));
+    }
+    const float reach = glm::smoothstep(0.30f, contact, a.elapsed) *
+                        (1.f - glm::smoothstep(contact, 1.36f, a.elapsed));
+    const auto stance = pickup ? glm::mix(a.stance, clear, glm::smoothstep(contact, 1.22f, a.elapsed))
+                               : glm::mix(start, a.stance, glm::smoothstep(0.22f, 0.60f, a.elapsed));
+    suitPlayer_.ReachParcel(a.target, stance, reach, delivery ? reach : 0.f);
+    if (!a.transferred && a.elapsed >= contact)
+    {
+        a.transferred = true;
+        if (delivery) DeliverParcel(a.site);
+        else if (pickup)
+        {
+            carrying_ = a.item;
+            carryTruck_ = a.truck;
+            suitPlayer_.SetCarry(true);
+            const auto& book = haul_.Book();
+            const auto& type = book.Instances()[a.item].Type;
+            const auto* def = book.CargoType(type);
+            hud_.Notify(NextWandering::Ui::ENoticeKind::Info,
+                        "抱起 " + book.CargoName(type) + " · 送到" + book.SiteName(book.HandTarget(a.truck, a.item)),
+                        def ? def->Desc : std::string{}, 7.f);
+        }
+        else
+        {
+            carrying_ = carryTruck_ = -1;
             haul_.ClearHeld();
             suitPlayer_.SetCarry(false);
-            if (workLive_)
-            {
-                saveDirty_ = true;
-                if (!wasComplete && book.ShiftComplete()) Checkpoint();
-            }
-            SyncCargoLoad();
-            if (driveAudio_)
-            {
-                if (auto* audio = GetEngine().GetAudio()) audio->PlaySfx("assets/sounds/nextwandering/received.wav", 0.55f);
-            }
-            AnnounceHaul(res, truck, previous, wasComplete);
-            return;
+            PushToast("已放回货斗");
         }
-        if (nearTransporterIdx_ == carryTruck_)
-        {
-            PutCargoBack(false);
-            return;
-        }
-        PushToast(door ? "不是这扇门 · 送到" + book.SiteName(target) : "抱着货 · 走到" + book.SiteName(target) + "门口再按 T");
-        return;
     }
-    const int truck = nearTransporterIdx_;
-    const int item = truck >= 0 ? book.HandItem(truck) : -1;
-    if (item < 0)
+    if (a.elapsed >= end)
     {
-        PushToast(truck >= 0 ? "车上没有要步行送的货" : "走到停着的车旁边取货");
-        return;
+        suitPlayer_.EndReach();
+        a = {};
     }
-    carrying_ = item;
-    carryTruck_ = truck;
-    suitPlayer_.SetCarry(true);
-    const auto& type = book.Instances()[static_cast<size_t>(item)].Type;
-    const NextWandering::FCargoTypeDef* def = book.CargoType(type);
-    hud_.Notify(NextWandering::Ui::ENoticeKind::Info, "抱起 " + book.CargoName(type) + " · 送到" + book.SiteName(book.HandTarget(truck, item)),
-                def ? def->Desc : std::string{}, 7.0f);
 }
 
 void NextWanderingGameInstance::FillFootPrompt(NextWandering::FHudSnapshot& snap) const
 {
-    if (mode_ != EMode::Foot || !sceneReady_) return;
+    if (mode_ != EMode::Foot || !sceneReady_ || hand_.action != EHandAction::Idle || access_.truck >= 0) return;
+    float gap;
+    const int rear = NearbyAccess(true, gap);
     const auto& book = haul_.Book();
     const glm::vec3 pos = suitPlayer_.Position();
     if (carrying_ >= 0)
@@ -600,15 +678,24 @@ void NextWanderingGameInstance::FillFootPrompt(NextWandering::FHudSnapshot& snap
         const std::string& type = book.Instances()[static_cast<size_t>(carrying_)].Type;
         const std::string name = book.CargoName(type);
         const std::string target = book.HandTarget(carryTruck_, carrying_);
+        if (const auto* site = haul_.FindSite(target))
+            snap.FootTarget = haul_.DoorPosition(*site);
         const NextWandering::FSiteMarker* door = haul_.FootSiteAt(pos);
         if (door && door->Id == target)
         {
             snap.FootWhere = book.SiteName(target);
             snap.FootKey = "T";
-            snap.FootAction = "放下" + name + "，敲门";
+            const auto delta = (haul_.DoorPosition(*door) - pos) * glm::vec3(1, 0, 1);
+            if (glm::length(delta) > 1.45f)
+            {
+                snap.FootKey.clear();
+                snap.FootAction = "走近门前放货点";
+                return;
+            }
+            snap.FootAction = "放下" + name;
             snap.FootReady = true;
         }
-        else if (nearTransporterIdx_ == carryTruck_)
+        else if (rear == carryTruck_)
         {
             snap.FootWhere = "抱着 " + name;
             snap.FootKey = "T";
@@ -624,17 +711,22 @@ void NextWanderingGameInstance::FillFootPrompt(NextWandering::FHudSnapshot& snap
         }
         return;
     }
-    if (nearTransporterIdx_ >= 0)
+    if (ActiveTruck() >= 0)
     {
-        const int item = book.HandItem(nearTransporterIdx_);
+        const int item = book.HandItem(ActiveTruck());
+        if (item >= 0) snap.FootTarget = haul_.ParcelPosition(item);
+    }
+    if (rear >= 0)
+    {
+        const int item = book.HandItem(rear);
         if (item >= 0)
         {
             const std::string& type = book.Instances()[static_cast<size_t>(item)].Type;
-            snap.FootWhere = fmt::format("{} · 车上的手提件", TruckCode(nearTransporterIdx_));
+            snap.FootWhere = fmt::format("{} · 车尾货斗", TruckCode(rear));
             snap.FootKey = "T";
             snap.FootAction = "抱起" + book.CargoName(type);
             snap.FootReady = true;
-            snap.FootNote = "送到" + book.SiteName(book.HandTarget(nearTransporterIdx_, item));
+            snap.FootNote = "送到" + book.SiteName(book.HandTarget(rear, item));
         }
     }
 }

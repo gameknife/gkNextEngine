@@ -704,26 +704,50 @@ function we_ladder_key(l, r, lead, descending) =
            we_arm(87 - 21 * lead, 6, 44 - 10 * lead, 1),
            we_arm(87 + 21 * lead, 6, 44 + 10 * lead, -1));
 
+// Exit keys are relative to the launch tread. CabAccess moves this origin
+// along the airborne arc so both boots stay planted during the landing.
 function we_ladder_clip(steps, descending) =
-    let(n = len(steps), floor = steps[n-1],
-        keys = concat([[0, we_idle_key(0)],
-                       [0.28, we_ladder_key(0, 0, 1, descending)]],
+    let(n = len(steps), launch = descending ? steps[n-3] : 0, floor = steps[n-1] - launch,
+        sill = 0.28 + n * 0.38, transfer = sill + 0.40,
+        climb = concat([[0, we_idle_key(0)], [0.28, we_ladder_key(0, 0, 1, false)]],
             [for (i = [1 : n-1])
                 let(a = steps[i], b = steps[i-1], left = i % 2 == 1)
-                [0.28 + i * 0.38, we_ladder_key(left ? a : b, left ? b : a, left ? 1 : -1, descending)]],
-            [[0.28 + n * 0.38, we_key([0, 0, floor - 0.19], [8, 0, 0], [13, 0, 0],
-                [0.12, -0.16, 0, 0, floor], [-0.12, -0.12, 0, 0, floor],
+                [0.28 + i * 0.38, we_ladder_key(left ? a : b, left ? b : a, left ? 1 : -1, false)]]),
+        cab = [[sill, we_key([0, 0, floor - 0.25], [8, 0, 0], [13, 0, 0],
+                [0.12, -0.16, 0, 0, floor], [-0.12, -0.12, 0, 0, descending ? steps[n-2]-launch : floor],
                 we_arm(56, 8, 58, 1), we_arm(74, 9, 44, -1))],
-             [0.76 + n * 0.38, we_key([0, -0.05, floor - 0.32], [12, 0, 0], [17, 0, 0],
-                [0.12, -0.30, 0, 0, floor], [-0.12, -0.06, 0, 0, floor],
-                we_arm(25, 9, 52, 1), we_arm(30, 10, 56, -1))]]),
-        end = keys[len(keys)-1][0])
-    we_body_clip(descending ? [for (j = [0 : len(keys)-1])
-        let(k = keys[len(keys)-1-j]) [end - k[0], k[1]]] : keys, false);
+             [transfer, we_key([0, -0.045, floor - 0.32], [11, 0, 0], [20, 0, 0],
+                [0.12, -0.16, 0, 0, floor], [-0.12, -0.12, 0, 0, floor],
+                we_arm(37, 16, 67, 1), we_arm(39, 16, 64, -1))],
+             [transfer + 0.36, we_key([0, -0.07, floor - 0.37], [12, 0, 0], [24, 0, 0],
+                [0.13, -0.35, 0, 8, floor+0.09], [-0.13, -0.10, 0, 4, floor],
+                we_arm(40, 9, 52, 1), we_arm(37, 10, 56, -1))],
+             [transfer + 0.74, we_key([0, 0, floor - 0.47], [7, 0, 0], [14, 0, 0],
+                [0.14, -0.48, 0, -6, floor], [-0.14, -0.34, 0, 4, floor+0.10],
+                we_arm(36, 11, 55, 1), we_arm(41, 11, 50, -1))],
+             [transfer + 1.02, we_key([0, 0, floor - 0.45], [0, 0, 0], [3, 0, 0],
+                [0.14, -0.49, 0, -6, floor], [-0.14, -0.46, 0, -6, floor],
+                we_arm(35, 9, 62, 1), we_arm(35, 9, 62, -1))]],
+        end = cab[len(cab)-1][0],
+        // Step down under the closing door, push off, tuck and absorb contact.
+        hop = [[1.66, we_ladder_key(0, steps[n-2]-launch, -1, true)],
+               [1.80, we_key([0,0,-0.04], [4,0,0], [7,0,0],
+                   [0.12,-0.14,0,12,0], [-0.12,-0.09,0,10,0.23],
+                   we_arm(40,25,34,1), we_arm(46,21,35,-1))],
+               [2.10, we_key([0,0,-0.07], [3,0,0], [5,0,0],
+                   [0.14,-0.09,6,15,0.10], [-0.14,0.06,-6,14,0.15],
+                   we_arm(8,35,28,1), we_arm(12,32,30,-1))],
+               [2.46, we_key([0,0,-0.05], [4,0,0], [6,0,0], STAND_L, STAND_R,
+                   we_arm(-4,24,20,1), we_arm(6,26,26,-1))],
+               [2.60, we_key([0,0.055,-0.24], [9,0,0], [17,0,0], STAND_L, STAND_R,
+                   we_arm(21,20,40,1), we_arm(16,18,41,-1))],
+               [2.84, we_idle_key(0)]])
+    we_body_clip(descending ? concat([for (j = [0 : len(cab)-1])
+        let(k = cab[len(cab)-1-j]) [end - k[0], k[1]]], hop) : concat(climb, cab), false);
 
 CN_STEPS = [0, 0.62, 0.98, 1.34, 1.70, 1.97];
 LT_STEPS = [0, 0.52, 0.96, 1.40, 1.72];
-SCOUT_STEPS = [0, 0.73, 0.96];
+SCOUT_STEPS = [0, 0.42, 0.73, 0.96];
 anim_board = we_ladder_clip(CN_STEPS, false);
 anim_exit = we_ladder_clip(CN_STEPS, true);
 anim_board_light = we_ladder_clip(LT_STEPS, false);

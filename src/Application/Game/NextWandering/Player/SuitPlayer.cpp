@@ -102,6 +102,11 @@ namespace NextWandering
             float Sink = 0.0f; // how far the boots sink, metres
         };
 
+        bool IsSnow(ESurfaceType surface)
+        {
+            return surface == ESurfaceType::ShallowSnow || surface == ESurfaceType::DeepSnow;
+        }
+
         FSurfaceFeel SurfaceFeel(ESurfaceType surface)
         {
             switch (surface)
@@ -111,9 +116,9 @@ namespace NextWandering
             case ESurfaceType::Gravel: return {0.91f, 0.86f, 0.85f, 0.01f};
             case ESurfaceType::BareIce: return {0.96f, 0.48f, 0.34f, 0.0f};
             case ESurfaceType::BlackIce: return {0.95f, 0.30f, 0.18f, 0.0f};
-            case ESurfaceType::DeepSnow: return {0.72f, 0.70f, 1.20f, 0.08f};
+            case ESurfaceType::DeepSnow: return {0.72f, 0.70f, 1.20f, 0.18f};
             case ESurfaceType::ShallowSnow:
-            default: return {0.92f, 0.90f, 1.0f, 0.03f};
+            default: return {0.92f, 0.90f, 1.0f, 0.075f};
             }
         }
 
@@ -575,6 +580,8 @@ namespace NextWandering
         moveIntent_ = glm::vec3(0.0f);
         gait_ = EFootGait::Idle;
         onGround_ = true;
+        bootPlanted_ = {};
+        snowLift_ = 0.0f;
         visualSink_ = 0.0f;
         jumpPhase_ = EFootJump::None;
         movingLanding_ = false;
@@ -624,6 +631,7 @@ namespace NextWandering
         controller_.Destroy();
         active_ = false;
         nearBoundary_ = false;
+        EndReach();
         carry_ = false;
         carryBlend_ = 0.0f;
         PlaceVisual();
@@ -683,39 +691,58 @@ namespace NextWandering
         // Scripted contact points take over from the capsule until both feet are clear.
         controller_.Destroy();
         active_ = true;
+        bootPlanted_ = {};
+        snowLift_ = 0.0f;
         visualSink_ = 0.0f;
         velocity_ = glm::vec3(0);
         dynamics_.Reset();
     }
 
-    void FSuitPlayer::PoseAccess(const Assets::FRigClip& clip, float phase, glm::vec3 position, float yaw, float dt, float railSide)
+    void FSuitPlayer::PoseAccess(const Assets::FRigClip& clip, float phase, glm::vec3 position, float yaw, float dt, const FCabGrips& grips, float torsoYaw)
     {
         position_ = position;
         bodyYaw_ = yaw;
         animName_ = clip.name;
-        const float fade = clip.name.starts_with("exit") ? 0.0f : 0.10f;
+        const float fade = clip.name.starts_with("exit") || phase >= 1.f ? 0.0f : 0.10f;
         animator_.SetManualBlend(baseLayer_, {{&clip, 1.0f}}, phase, fade);
         animator_.Evaluate(dt);
         auto& pose = animator_.MutablePose();
         NextGameplay::ComputeRigComponentTransforms(rigAsset_, pose, transforms_);
+        // Twist above the pelvis before solving the gloves, leaving both boots on the rungs.
+        if (torsoBone_ >= 0 && torsoYaw != 0.f)
+            NextGameplay::RotateRigBoneInComponentSpace(rigAsset_, pose, transforms_, torsoBone_,
+                                                         glm::angleAxis(torsoYaw, kAxisY), 1.f);
         dynamics_.Update(rigAsset_, pose, transforms_, dt, yaw, glm::vec3(0));
-        if (railSide != 0.0f)
+        for (size_t i = 0; i < grips.size(); ++i)
         {
-            // CN171: keep the inside glove on the yellow vertical grab rail.
-            // The other hand remains free to transfer between the rungs.
-            const int upper = rigAsset_.FindBone(railSide < 0 ? "bone_upperarm_r" : "bone_upperarm_l");
-            const int elbow = rigAsset_.FindBone(railSide < 0 ? "bone_forearm_r" : "bone_forearm_l");
-            const int hand = rigAsset_.FindBone(railSide < 0 ? "bone_hand_r" : "bone_hand_l");
-            const glm::vec3 shoulder = NextGameplay::RigBonePosition(transforms_, upper);
-            const float height = glm::clamp(shoulder.y + 0.21f, 2.08f, 3.21f);
-            const float t = clip.name == "board" ? phase : 1.0f - phase;
-            const float grip = glm::smoothstep(1.58f, 1.90f, shoulder.y) * (1.0f - glm::smoothstep(0.78f, 0.87f, t));
-            const glm::vec3 wrist(railSide * 0.11f, height, 0.46f);
-            NextGameplay::SolveRigTwoBoneIK(rigAsset_, pose, transforms_, upper, elbow, hand, wrist,
-                                            shoulder + glm::vec3(railSide * 0.42f, -0.65f, 0.0f), grip);
+            const auto& arm = arms_[i];
+            if (grips[i].weight <= 0 || arm.upper < 0 || arm.lower < 0 || arm.hand < 0) continue;
+            const auto shoulder = NextGameplay::RigBonePosition(transforms_, arm.upper);
+            const auto target = glm::angleAxis(-yaw, kAxisY) * (grips[i].target - position);
+            const auto pole = shoulder + glm::vec3(i == 0 ? 0.40f : -0.40f, -0.48f, -0.16f);
+            NextGameplay::SolveRigTwoBoneIK(rigAsset_, pose, transforms_, arm.upper, arm.lower, arm.hand,
+                                            target, pole, grips[i].weight);
         }
         PlaceVisual();
         animator_.Apply();
+    }
+
+    void FSuitPlayer::PoseDriver(const Assets::FRigClip& clip, glm::vec3 base, glm::quat rotation, glm::vec3 seat)
+    {
+        // The pose stays fixed relative to the dashboard. Only move the root with the suspension.
+        if (!active_ || animName_ != clip.name)
+        {
+            active_ = true;
+            visualSink_ = 0.f;
+            FCabGrips wheel{};
+            for (size_t i = 0; i < wheel.size(); ++i)
+                wheel[i] = {glm::vec3(0.50f, seat.y + 0.86f, i == 0 ? -0.216f : 0.216f), 1.f};
+            PoseAccess(clip, 1.f, glm::vec3(0), glm::radians(90.f), 0.016f, wheel);
+        }
+        seat.y = 0;
+        worldNode_->Translation() = base + rotation * seat;
+        worldNode_->Rotation() = rotation * glm::angleAxis(glm::radians(90.f), kAxisY);
+        worldNode_->RecalcTransform(true);
     }
 
     void FSuitPlayer::AddLookDelta(float deltaX, float deltaY)
@@ -745,7 +772,7 @@ namespace NextWandering
         {
             UpdateAnimation(dt);
             animator_.Evaluate(dt);
-            UpdateProcedural(dt);
+            UpdateProcedural(dt, world);
         }
         PlaceVisual();
         if (animated)
@@ -776,8 +803,9 @@ namespace NextWandering
     glm::vec3 FSuitPlayer::CarryPosition() const
     {
         // Base of the load: in front of the chest, just under where the gloves grip its sides.
-        return position_ - glm::vec3(0.0f, visualSink_, 0.0f) +
+        const auto chest = position_ - glm::vec3(0.0f, visualSink_, 0.0f) +
                glm::angleAxis(bodyYaw_, kAxisY) * glm::vec3(0.0f, kCarryBaseHeight, kCarryReach);
+        return glm::mix(chest, parcelTarget_, reach_);
     }
 
     glm::quat FSuitPlayer::CarryRotation() const
@@ -804,11 +832,23 @@ namespace NextWandering
                 world.IceBridgeBodies ? *world.IceBridgeBodies : kNoBodies, world.DeckBodies);
         }
         const FSurfaceFeel feel = SurfaceFeel(surface_);
+        if (IsSnow(surface_))
+        {
+            input.Walk = true;
+            input.Sprint = false;
+        }
 
         // Camera-relative intent. yaw = 0 looks toward -Z.
         const glm::vec3 camForward(-std::sin(cameraYaw_), 0.0f, -std::cos(cameraYaw_));
         const glm::vec3 camRight(std::cos(cameraYaw_), 0.0f, -std::sin(cameraYaw_));
         glm::vec3 moveDir = camForward * input.Forward + camRight * input.Right;
+        if (reaching_)
+        {
+            moveDir = (stance_ - position_) * glm::vec3(1, 0, 1);
+            if (glm::length(moveDir) < 0.045f) moveDir = glm::vec3(0);
+            input.Walk = true;
+            input.Jump = false;
+        }
         const float moveLen = glm::length(moveDir);
         moveIntent_ = moveLen > 1.0e-3f ? moveDir / moveLen : glm::vec3(0.0f);
         const bool moving = moveLen > 1.0e-3f;
@@ -823,7 +863,8 @@ namespace NextWandering
         {
             gait_ = EFootGait::Idle;
         }
-        const float speed = gaitSpeed * feel.Speed * (carry_ ? kCarrySpeedScale : 1.0f);
+        float speed = gaitSpeed * feel.Speed * (carry_ ? kCarrySpeedScale : 1.0f);
+        if (reaching_) speed = std::min(speed, moveLen * 8.f);
         const glm::vec3 targetVelocity = moveIntent_ * speed;
 
         const bool wasOnGround = onGround_;
@@ -972,6 +1013,12 @@ namespace NextWandering
 
     void FSuitPlayer::UpdateBodyYaw(float dt)
     {
+        if (reaching_)
+        {
+            const auto dir = parcelTarget_ - position_;
+            bodyYaw_ += WrapAngle(std::atan2(dir.x, dir.z) - bodyYaw_) * Smoothing(dt, 0.075f);
+            return;
+        }
         if (glm::length(moveIntent_) < 0.5f)
         {
             return;
@@ -1034,7 +1081,12 @@ namespace NextWandering
         const float directionSum = std::max(right + left + forward + backward, 1.0e-3f);
         const std::array<float, 4> direction = {forward / directionSum, backward / directionSum, left / directionSum,
                                                 right / directionSum};
-        const std::array<float, 4> gaitWeights = SpeedWeights(speed, kWalkSpeed, kJogSpeed, kSprintSpeed);
+        // Split snow drag between cadence and stride length. Keep the planted foot
+        // moving backwards at ground speed, including when carrying a load.
+        const float tempo = surface_ == ESurfaceType::DeepSnow ? 0.82f :
+                            surface_ == ESurfaceType::ShallowSnow ? 0.94f : 1.0f;
+        const float blendSpeed = IsSnow(surface_) ? std::min(speed / tempo, kWalkSpeed) : speed;
+        const std::array<float, 4> gaitWeights = SpeedWeights(blendSpeed, kWalkSpeed, kJogSpeed, kSprintSpeed);
 
         std::vector<NextGameplay::FRigClipBlendSample> samples;
         samples.reserve(locomotionClips_.size());
@@ -1071,14 +1123,14 @@ namespace NextWandering
         float playRate = 1.0f;
         if (dominant && dominant->clip->duration > 0.0f && cadenceWeight > 1.0e-3f)
         {
-            playRate = cadence / cadenceWeight * overspeed * dominant->clip->duration;
+            playRate = tempo * cadence / cadenceWeight * overspeed * dominant->clip->duration;
         }
         animator_.SetLoopBlend(baseLayer_, std::move(samples), "locomotion", playRate,
                                movingLanding_ ? kJumpFadeSeconds : kLocomotionFadeSeconds);
         nameOf();
     }
 
-    void FSuitPlayer::UpdateProcedural(float dt)
+    void FSuitPlayer::UpdateProcedural(float dt, const FFootWorld& world)
     {
         const Assets::FRigDefinition& asset = rigAsset_;
         NextGameplay::FRigPose& pose = animator_.MutablePose();
@@ -1108,21 +1160,45 @@ namespace NextWandering
         // Resume the stride on contact. Absorb the load through the knees while
         // keeping both boots at the blended gait's positions and pitches.
         float compression = 0.0f;
-        if (movingLanding_ && valid(pelvisBone_))
+        const bool inSnow = onGround_ && IsSnow(surface_);
+        const bool striding = inSnow && (jumpPhase_ == EFootJump::None || movingLanding_);
+        const float effort = striding ? glm::smoothstep(0.04f, 0.68f, glm::length(planar)) : 0.0f;
+        const float lift = surface_ == ESurfaceType::DeepSnow ? 0.25f : 0.13f;
+        snowLift_ += (lift * effort - snowLift_) * Smoothing(dt, 0.09f);
+        if (!onGround_) snowLift_ = 0.0f;
+        if (!inSnow) bootPlanted_ = {};
+        if ((movingLanding_ || crouch_ > 0.f || inSnow || snowLift_ > 0.001f) && valid(pelvisBone_))
         {
             constexpr float peak = 0.095f;
             compression = glm::smoothstep(0.0f, peak, jumpElapsed_) *
                           (1.0f - glm::smoothstep(peak, kMovingLandingSeconds, jumpElapsed_));
-            const glm::vec3 drop = kAxisY * (0.085f * compression);
+            if (!movingLanding_) compression = 0.f;
+            const glm::vec3 drop = kAxisY * (0.085f * compression + 0.49f * crouch_);
             const glm::vec3 pelvis = NextGameplay::RigBonePosition(transforms_, pelvisBone_);
             NextGameplay::SetRigBoneComponentPosition(asset, pose, transforms_, pelvisBone_, pelvis - drop);
-            for (const FLegBones& leg : legs_)
+            // we_suit GAIT_WALK plants left at phase 0, right at 0.5, for 64% of a cycle.
+            const float phase = animator_.NormalizedTime(baseLayer_);
+            for (size_t i = 0; i < legs_.size(); ++i)
             {
+                const FLegBones& leg = legs_[i];
                 if (!valid(leg.thigh) || !valid(leg.calf) || !valid(leg.foot))
                 {
                     continue;
                 }
-                const glm::vec3 ankle = NextGameplay::RigBonePosition(transforms_, leg.foot) + drop;
+                glm::vec3 ankle = NextGameplay::RigBonePosition(transforms_, leg.foot) + drop;
+                const float step = glm::fract(phase + 0.5f * static_cast<float>(i));
+                const float swing = glm::clamp((step - 0.64f) / 0.36f, 0.0f, 1.0f);
+                const float arc = std::sin(kPi * swing);
+                ankle.y += snowLift_ * arc * arc;
+
+                const bool planted = inSnow && (effort == 0.0f || step < 0.64f);
+                if (planted && !bootPlanted_[i] && world.StampBoot)
+                {
+                    const glm::vec3 foot = position_ + glm::angleAxis(bodyYaw_, kAxisY) * ankle;
+                    world.StampBoot({foot.x, foot.z}, {bodyForward.x, bodyForward.z});
+                }
+                bootPlanted_[i] = planted;
+                if (drop.y == 0.0f && snowLift_ * arc < 0.001f) continue;
                 const glm::quat pitch = NextGameplay::RigBoneRotation(transforms_, leg.foot);
                 const glm::vec3 pole = NextGameplay::RigBonePosition(transforms_, leg.calf) + kAxisZ;
                 NextGameplay::SolveRigTwoBoneIK(asset, pose, transforms_, leg.thigh, leg.calf, leg.foot, ankle, pole);
@@ -1131,7 +1207,7 @@ namespace NextWandering
         }
 
         const glm::quat lean = glm::angleAxis(glm::radians(lean_.x), kAxisZ) *
-                               glm::angleAxis(glm::radians(lean_.y + 7.0f * compression), kAxisX);
+                               glm::angleAxis(glm::radians(lean_.y + 34.0f * snowLift_ + 7.0f * compression + 46.f * crouch_), kAxisX);
         if (valid(torsoBone_))
         {
             NextGameplay::RotateRigBoneInComponentSpace(asset, pose, transforms_, torsoBone_, lean);
@@ -1143,7 +1219,7 @@ namespace NextWandering
 
         // Carry: both gloves on the sides of the load, elbows out and down. Fades in and out so picking
         // up and putting down read as a motion, not a snap.
-        carryBlend_ += ((carry_ ? 1.0f : 0.0f) - carryBlend_) * Smoothing(dt, 0.12f);
+        carryBlend_ += ((carry_ || reach_ > 0.f ? 1.0f : 0.0f) - carryBlend_) * Smoothing(dt, 0.12f);
         if (carryBlend_ > 0.01f)
         {
             for (int side = 0; side < 2; ++side)
@@ -1155,7 +1231,8 @@ namespace NextWandering
                 }
                 const float x = side == 0 ? 1.0f : -1.0f; // component +X is the suit's left
                 const glm::vec3 shoulder = NextGameplay::RigBonePosition(transforms_, arm.upper);
-                const glm::vec3 grip(x * kCarryGripHalfWidth, kCarryBaseHeight + kCarryGripHeight, kCarryReach);
+                const auto load = glm::inverse(CarryRotation()) * (CarryPosition() - position_ + kAxisY * visualSink_);
+                const auto grip = load + glm::vec3(x * kCarryGripHalfWidth, kCarryGripHeight, 0);
                 const glm::vec3 pole = shoulder + glm::vec3(x * 0.45f, -0.55f, -0.2f);
                 NextGameplay::SolveRigTwoBoneIK(asset, pose, transforms_, arm.upper, arm.lower, arm.hand, grip, pole,
                                                 carryBlend_);

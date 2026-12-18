@@ -16,7 +16,7 @@ namespace NextWandering
         enum class EViewMode : uint8_t
         {
             OrbitWheelWatch = 0, // SnowRunner signature off-center low wheel-watching chase camera
-            InCab = 1,           // Interior view behind the spherical steering wheel & dashboard
+            InCab = 1,           // Driver eye point inside the cab
         };
 
         void Reset(const FTransporterVehicle& vehicle);
@@ -29,7 +29,7 @@ namespace NextWandering
         void AddOrbitDelta(float deltaX, float deltaY);
         void AdjustZoom(float wheelDelta);
 
-        FCameraSample Update(float deltaSeconds, const FTransporterVehicle& vehicle, float shakeScale = 1.0f);
+        FCameraSample Update(float deltaSeconds, const FTransporterVehicle& vehicle, float side, float shakeScale = 1.0f);
 
     private:
         EViewMode mode_ = EViewMode::OrbitWheelWatch;

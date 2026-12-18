@@ -141,6 +141,18 @@ public:
     const NextRig* GetRig() const { return services_.rig.get(); }
     Utilities::Package::FPackageFileSystem& GetPakSystem() { return *services_.packageFileSystem; }
 
+    // Per-frame CPU timing breakdown (milliseconds, wall-clock work excluding frame pacing wait)
+    struct FFrameTimingBreakdown
+    {
+        float frameMs = 0.0f;      // Full wall-clock frame period (rawDeltaSeconds * 1000)
+        float cpuTotalMs = 0.0f;   // Main-thread CPU work excluding frame pacing / minimized sleep
+        float gameTickMs = 0.0f;   // gameInstance_->OnTick + script runtime + main tasks
+        float sceneTickMs = 0.0f;  // Scene::Tick + EndUpdateNodes/StartUpdateNodes + rig
+        float physicsMs = 0.0f;    // Main-thread physics collect + kick + sync
+        float drawFrameMs = 0.0f;  // renderer_->DrawFrame() (command record, submit, UI, present)
+        float uiBuildMs = 0.0f;    // uiHost_->BuildFrame() inside OnRendererAfterSubmit
+    };
+
     // Frame state
     double GetTime() const { return frameState_.time; }
     double GetDeltaSeconds() const { return frameState_.deltaSeconds; }
@@ -148,6 +160,7 @@ public:
     float GetFrameRate() const { return frameState_.frameRate; }
     uint32_t GetFrameRateLimit() const;
     uint32_t GetTotalFrames() const { return frameState_.totalFrames; }
+    const FFrameTimingBreakdown& GetFrameTimingBreakdown() const { return frameState_.timing; }
     NextRenderer::EApplicationStatus GetEngineStatus() const { return status_; }
 
     // Window and pointer state
@@ -395,6 +408,8 @@ private:
         double smoothedDeltaSeconds = 0.0;
         float frameRate = 0.0f;
         double lastFrameTime = 0.0;
+        FFrameTimingBreakdown timing{};
+        float lastUiBuildMs = 0.0f;
     };
 
     // The initial loading frame must be presented before a cold pipeline compile can block the

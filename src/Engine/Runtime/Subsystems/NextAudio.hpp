@@ -34,4 +34,6 @@ public:
     virtual void StopMusic() = 0;
     virtual void SetMusicVolume(float volume) = 0;
     virtual const std::string& GetCurrentMusicPath() const = 0;
+    virtual uint64_t GetCachedAudioMemoryBytes() const { return 0; }
+    virtual uint32_t GetLoadedSoundCount() const { return 0; }
 };

@@ -165,6 +165,13 @@ namespace
     {
         const std::vector<Assets::Vertex>& vertices = model.CPUVertices();
         const std::vector<uint32_t>& indices = model.CPUIndices();
+        if (vertices.empty() && indices.empty() && model.GetGeometryHash() != 0)
+        {
+            stream.Add(static_cast<uint64_t>(model.NumberOfVertices()));
+            stream.Add(static_cast<uint64_t>(model.NumberOfIndices()));
+            stream.Add(model.GetGeometryHash());
+            return;
+        }
         stream.Add(static_cast<uint64_t>(vertices.size()));
         stream.Add(static_cast<uint64_t>(indices.size()));
         stream.AddBytes(indices.data(), indices.size() * sizeof(uint32_t));

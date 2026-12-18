@@ -33,6 +33,19 @@ namespace Assets
         float cpuPreparationMs = 0.0f;
     };
 
+    struct FSceneCpuMemoryStats
+    {
+        uint64_t modelCpuGeometryBytes = 0;  // Retained CPU vertices/indices/LODs/skinning in models_
+        uint64_t terrainGridBytes = 0;       // TerrainComponent heightfield / biome / water grids
+        uint64_t nodeProxyBytes = 0;         // nodeProxies + nodeProxiesBackup + work items
+        uint64_t sceneGraphBytes = 0;        // Nodes, maps, component buckets, lights, offsets, materials, tracks
+        uint64_t groundMarkBytes = 0;        // FGroundMarkAtlas CPU tile pages
+        uint32_t retainedCpuModelCount = 0;  // Models still holding CPU vertex/index buffers
+        uint32_t terrainCount = 0;
+        uint32_t groundMarkTileCount = 0;
+        uint32_t cachedMeshShapeCount = 0;
+    };
+
     class Scene final
     {
     public:
@@ -304,6 +317,7 @@ namespace Assets
 
         Assets::CPU::FCPUAccelerationStructure& GetCPUAccelerationStructure() { return *cpuAccelerationStructure_; }
         const Assets::CPU::FCPUAccelerationStructure& GetCPUAccelerationStructure() const { return *cpuAccelerationStructure_; }
+        FSceneCpuMemoryStats GetCpuMemoryStats() const;
         glm::vec3 GetSceneAABBMin() const { return sceneAABBMin_; }
         glm::vec3 GetSceneAABBMax() const { return sceneAABBMax_; }
 

@@ -197,6 +197,7 @@ public:
 
     virtual FNextPhysicsBody* GetBody(NextBodyID bodyID) = 0;
     virtual FNextPhysicsBodyStats GetBodyStats() const = 0;
+    virtual uint64_t GetAllocatedMemoryBytes() const { return 0; }
     virtual FNextPhysicsDebugState GetBodyDebugState(NextBodyID bodyID) const = 0;
     virtual glm::vec4 GetBodyDebugColor(NextBodyID bodyID) const = 0;
     virtual void RemoveBody(NextBodyID bodyID) = 0;

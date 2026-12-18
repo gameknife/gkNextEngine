@@ -2971,22 +2971,23 @@ function we_rock_faces(n) = concat(
 
 module we_prop_boulder(seed = 1, winch = true)
 {
-    // 粗犷覆雪冻岩（多块错落叠加，可做天然绞盘锚点）
-    sx = we_rndr(seed + 1, 2.8, 4.4);
-    sy = we_rndr(seed + 2, 2.4, 3.8);
-    sz = we_rndr(seed + 3, 2.0, 3.2);
+    // 粗犷覆雪冻岩（多块错落叠加，可做天然绞盘锚点）；量化为 6 种原型供场景实例化复用 Mesh 与物理碰撞体。
+    q = abs(round(seed)) % 6 + 1;
+    sx = we_rndr(q + 1, 2.8, 4.4);
+    sy = we_rndr(q + 2, 2.4, 3.8);
+    sz = we_rndr(q + 3, 2.0, 3.2);
     gk_flatten()
     {
         we_m_frost(we_ROCK(), s = 2.4)
         {
-            translate([0, 0, sz * 0.42]) rotate([8, -11, we_rnd(seed + 4, 180)])
-                scale([sx, sy, sz]) polyhedron(we_rock_points(seed, 15), we_rock_faces(15));
+            translate([0, 0, sz * 0.42]) rotate([8, -11, we_rnd(q + 4, 180)])
+                scale([sx, sy, sz]) polyhedron(we_rock_points(q, 15), we_rock_faces(15));
             translate([sx * 0.32, -sy * 0.22, sz * 0.28]) rotate([-12, 16, 45])
-                scale([sx * 0.65, sy * 0.65, sz * 0.65]) polyhedron(we_rock_points(seed + 67, 11), we_rock_faces(11));
+                scale([sx * 0.65, sy * 0.65, sz * 0.65]) polyhedron(we_rock_points(q + 67, 11), we_rock_faces(11));
             for (i = [0 : 3])
-                rotate([0, 0, i * 91 + seed]) translate([sx * 0.46, 0, 0.12])
-                    scale([0.86, 0.62, we_rndr(seed + i, 0.48, 1.15)])
-                        polyhedron(we_rock_points(seed + i, 7), we_rock_faces(7));
+                rotate([0, 0, i * 91 + q]) translate([sx * 0.46, 0, 0.12])
+                    scale([0.86, 0.62, we_rndr(q + i, 0.48, 1.15)])
+                        polyhedron(we_rock_points(q + i, 7), we_rock_faces(7));
         }
         // 岩顶风积雪帽
         we_m_snow(we_SNOW(), s = 2.0)
@@ -4549,6 +4550,7 @@ module we_sky_station_wheel(anim_spin = 5, anim_phase = 0, anim_axis = "z", coll
 module we_veh_ore_hauler(seed = 1, loaded = true, anim_route = [], anim_speed = 6.0, anim_phase = 0, anim_base = 9.0,
                          anim_ground = "")
 {
+    q = abs(round(seed)) % 4 + 1;
     rolling = len(anim_route) >= 6;
     if (rolling)
         for (ax = [5.6, 2.9, -2.4, -4.4, -6.4])
@@ -4557,10 +4559,10 @@ module we_veh_ore_hauler(seed = 1, loaded = true, anim_route = [], anim_speed = 
     {
         we_hl_frame();
         we_hl_bed();
-        we_hl_cab(we_rnd(seed, 2) == 0 ? we_ARMOR() : [0.24, 0.26, 0.29]);
+        we_hl_cab(we_rnd(q, 2) == 0 ? we_ARMOR() : [0.24, 0.26, 0.29]);
         we_hl_lights();
         if (loaded)
-            we_hl_load(seed);
+            we_hl_load(q);
         if (!rolling)
             for (ax = [5.6, 2.9, -2.4, -4.4, -6.4])
                 translate([ax, 0, 0.98]) we_hl_wheelset();
@@ -5576,18 +5578,19 @@ module we_power_span(a, b, sag = 3.2, collision = "none")
 // 雪原散布件（W6-3）：标准 20ft 极地集装箱、撬装保温营房、带滚筋油桶托盘、带斜撑防雪栅、雪檐。全部底面 z = 0，局部 +X 为长边
 module we_prop_container(seed = 1, stack = 1, winch = true)
 {
+    q = abs(round(seed)) % 6 + 1;
     cols = [[0.44, 0.19, 0.11], [0.16, 0.25, 0.38], [0.36, 0.39, 0.42], [0.54, 0.40, 0.10], [0.20, 0.29, 0.21]];
     gk_flatten()
     {
         for (k = [0 : stack - 1])
         {
-            c = cols[we_rnd(seed * 3 + k, len(cols))];
+            c = cols[we_rnd(q * 3 + k, len(cols))];
             dz = k * 2.6;
-            yaw = k == 0 ? 0 : we_rndr(seed * 5 + k, -9, 9);
+            yaw = k == 0 ? 0 : we_rndr(q * 5 + k, -9, 9);
             translate([0, 0, dz]) rotate([0, 0, yaw])
             {
                 // 瓦楞侧板主体 + 顶部边框纵梁 + 压筋波纹
-                we_m_plate(c, s = 2.0, rows = 2, cols = 4, chip = 0.08, frost = 0.06, seed = (seed + k) % 4)
+                we_m_plate(c, s = 2.0, rows = 2, cols = 4, chip = 0.08, frost = 0.06, seed = (q + k) % 4)
                 {
                     translate([0, 0, 1.30]) we_boxc([6.02, 2.40, 2.54]);
                     // 侧面高频瓦楞立筋 + 顶面横向压筋
@@ -5631,8 +5634,9 @@ module we_prop_container(seed = 1, stack = 1, winch = true)
 
 module we_prop_hut(seed = 1, winch = true)
 {
-    lit = we_rnd(seed * 7, 3) != 0;
-    body_c = we_rnd(seed, 2) == 0 ? [0.50, 0.27, 0.12] : [0.27, 0.32, 0.37];
+    q = abs(round(seed)) % 4 + 1;
+    lit = we_rnd(q * 7, 3) != 0;
+    body_c = we_rnd(q, 2) == 0 ? [0.50, 0.27, 0.12] : [0.27, 0.32, 0.37];
     gk_flatten()
     {
         // 重载钢撬装雪橇底座（两根工字撬梁 + 翘头 + 牵引拖环 + 横梁）
@@ -5651,7 +5655,7 @@ module we_prop_hut(seed = 1, winch = true)
             for (x = [-2.5, -1.7]) translate([x, 2.22, 0.65]) we_boxc([0.12, 0.56, 0.55]);
         }
         // 保温装甲营房壳体（圆角错缝板 + 竖向接缝压条 + 护角钢柱）
-        we_m_plate(body_c, s = 2.0, rows = 2, cols = 3, chip = 0.06, frost = 0.05, seed = seed % 3)
+        we_m_plate(body_c, s = 2.0, rows = 2, cols = 3, chip = 0.06, frost = 0.05, seed = q % 3)
         {
             translate([0, 0, 1.66]) gk_round_box([6.2, 4.0, 2.74], r = 0.08, segs = 2);
             // 屋顶设备箱
@@ -5676,7 +5680,7 @@ module we_prop_hut(seed = 1, winch = true)
             translate([2.2, -1.4, 5.4]) we_boxc([0.06, 0.95, 0.05]);
         }
         // 取暖炉烟囱（回火钢 + 隔热箍 + 防雨伞帽）
-        we_m_heat(1.0, seed = seed % 2)
+        we_m_heat(1.0, seed = q % 2)
         {
             translate([-2.0, 1.0, 3.05]) cylinder(r = 0.14, h = 1.95, $fn = 10);
             translate([-2.0, 1.0, 5.05]) cylinder(r1 = 0.28, r2 = 0.06, h = 0.24, $fn = 10);
@@ -5689,7 +5693,7 @@ module we_prop_hut(seed = 1, winch = true)
             translate([3.20, 0.54, 1.35]) we_boxc([0.08, 0.06, 0.24]);
         }
         // 双坡钢顶板 + 厚积雪帽 + 背风雪堆
-        we_m_plate([0.22, 0.24, 0.27], s = 2.0, rows = 1, cols = 2, chip = 0.06, frost = 0.18, seed = seed % 3)
+        we_m_plate([0.22, 0.24, 0.27], s = 2.0, rows = 1, cols = 2, chip = 0.06, frost = 0.18, seed = q % 3)
             hull()
             {
                 translate([0, 0, 3.02]) we_boxc([6.75, 4.55, 0.12]);
@@ -5722,6 +5726,7 @@ module we_prop_hut(seed = 1, winch = true)
 
 module we_prop_barrels(seed = 1, collision = "none")
 {
+    q = abs(round(seed)) % 4 + 1;
     cols = [[0.48, 0.12, 0.10], [0.16, 0.28, 0.44], [0.54, 0.44, 0.09], [0.28, 0.31, 0.30]];
     gk_flatten()
     {
@@ -5734,16 +5739,16 @@ module we_prop_barrels(seed = 1, collision = "none")
                 translate([x, 0, 0.135]) we_boxc([0.28, 2.4, 0.035]);
         }
         // 带双滚筋、顶卷边与注油口塞的 200L 极地油桶
-        for (k = [0 : 4 + we_rnd(seed, 3)])
+        for (k = [0 : 4 + we_rnd(q, 3)])
         {
-            down = we_rnd(seed * 11 + k, 5) == 0;
-            px = we_rndr(seed * 13 + k, -1.35, 1.35);
-            py = we_rndr(seed * 17 + k, -1.35, 1.35);
-            bc = cols[we_rnd(seed * 19 + k, len(cols))];
+            down = we_rnd(q * 11 + k, 5) == 0;
+            px = we_rndr(q * 13 + k, -1.35, 1.35);
+            py = we_rndr(q * 17 + k, -1.35, 1.35);
+            bc = cols[we_rnd(q * 19 + k, len(cols))];
             translate(down ? [px + 0.9, py, 0.31] : [px, py, 0.15])
-                rotate(down ? [90, 0, we_rndr(seed + k, 0, 180)] : [0, 0, 0])
+                rotate(down ? [90, 0, we_rndr(q + k, 0, 180)] : [0, 0, 0])
                 {
-                    we_m_plate(bc, s = 0.9, rows = 1, cols = 2, chip = 0.12, frost = 0.04, seed = (seed + k) % 3)
+                    we_m_plate(bc, s = 0.9, rows = 1, cols = 2, chip = 0.12, frost = 0.04, seed = (q + k) % 3)
                     {
                         cylinder(r = 0.295, h = 0.88, center = down, $fn = 12);
                         for (rz = down ? [-0.18, 0.18] : [0.28, 0.60])
@@ -5763,6 +5768,7 @@ module we_prop_barrels(seed = 1, collision = "none")
 // 防雪栅：钢靴混凝土墩 + 倾斜立柱 + 后斜支撑腿 + 四道带纹木栅板，背风侧堆雪
 module we_prop_snow_fence(length = 18, seed = 1, collision = "none")
 {
+    q = abs(round(seed)) % 3 + 1;
     gk_flatten()
     {
         we_m_grime([0.16, 0.17, 0.18], s = 1.2)
@@ -5775,9 +5781,9 @@ module we_prop_snow_fence(length = 18, seed = 1, collision = "none")
         we_m_wood([0.34, 0.26, 0.18], s = 1.1)
         {
             for (x = [-length / 2 : 2.5 : length / 2])
-                translate([x, 0, 0]) rotate([0, we_rndr(seed + x, -5, 5), 0]) translate([0, 0, 1.15]) we_boxc([0.14, 0.14, 2.35]);
+                translate([x, 0, 0]) rotate([0, we_rndr(q + x, -5, 5), 0]) translate([0, 0, 1.15]) we_boxc([0.14, 0.14, 2.35]);
             for (z = [0.65, 1.10, 1.55, 2.00])
-                translate([0, -0.09, z]) rotate([we_rndr(seed * 3 + z * 10, -2, 2), 0, 0]) we_boxc([length, 0.06, 0.26]);
+                translate([0, -0.09, z]) rotate([we_rndr(q * 3 + z * 10, -2, 2), 0, 0]) we_boxc([length, 0.06, 0.26]);
         }
         we_m_snow(we_SNOW(), s = 2.0)
             translate([0, -1.6, 0]) scale([length * 0.55, 2.4, 1.05]) sphere(r = 1.0, $fn = 12);
@@ -5803,13 +5809,14 @@ module we_prop_drift(seed = 1, collision = "none")
 // 冻土维修库。顶部采光槽分段封雪，保温卷帘外另设人员气闸。
 module we_bldg_shed(seed = 1)
 {
-    w = we_rndr(seed + 1, 18, 24);
-    d = we_rndr(seed + 2, 11, 15);
-    h = we_rndr(seed + 3, 7, 10);
-    n = 3 + we_rnd(seed+5,3);
+    q = abs(round(seed)) % 6 + 1;
+    w = we_rndr(q + 1, 18, 24);
+    d = we_rndr(q + 2, 11, 15);
+    h = we_rndr(q + 3, 7, 10);
+    n = 3 + we_rnd(q+5,3);
     bay = w/n;
-    c = we_service_color(seed);
-    side = we_rnd(seed+3,2) == 0 ? 1 : -1;
+    c = we_service_color(q);
+    side = we_rnd(q+3,2) == 0 ? 1 : -1;
     gk_flatten()
     {
         we_m_conc(we_CONCD(), s=4) translate([0,0,-0.1]) we_slab([w+0.32,d+0.32,1.32]);
@@ -5822,7 +5829,7 @@ module we_bldg_shed(seed = 1)
                 translate([-bay/2,0,0.08]) we_boxc([0.10,d+0.44,0.19]);
                 translate([bay/2-0.1,0,0.87]) we_boxc([0.12,d+0.44,1.76]);
             }
-            translate([bay/2-0.03,0,1.04]) rotate([0,0,90]) we_shift_windows(d*0.87,5,seed+k,0.92);
+            translate([bay/2-0.03,0,1.04]) rotate([0,0,90]) we_shift_windows(d*0.87,5,q+k,0.92);
             rotate([0,-atan(1.57/bay),0])
                 translate([-0.33,0,1.05]) we_m_snow() we_boxc([bay*0.89,d+0.18,0.19]);
         }
@@ -5835,12 +5842,12 @@ module we_bldg_shed(seed = 1)
             }
             for (i = [0:n-1]) translate([-w/2+bay*(i+0.5),-0.06,0])
             {
-                translate([0,0,h*0.70]) we_shift_windows(bay-0.78,2,seed+i+a,1.24);
+                translate([0,0,h*0.70]) we_shift_windows(bay-0.78,2,q+i+a,1.24);
                 if (i == 0) we_airlock(c);
                 else if (i == n-1)
                 {
                     translate([0,-0.08,2.1]) we_air_intake(bay*0.67,1.62);
-                    translate([0,-0.08,h-0.63]) we_service_id(str("M-",10+we_rnd(seed,86)),3,0.91,c);
+                    translate([0,-0.08,h-0.63]) we_service_id(str("M-",10+we_rnd(q,86)),3,0.91,c);
                 }
                 else if (i == 1 || side > 0)
                     we_m_metal(we_STEELD(),r=0.58)
@@ -5853,7 +5860,7 @@ module we_bldg_shed(seed = 1)
             we_m_grime() translate([0,-0.18,h*0.36]) we_boxc([d*0.57,0.40,h*0.72]);
             for (j = [0:9])
                 translate([0,-0.40,(j+0.5)*h*0.069])
-                    if (j == 6) we_shift_windows(d*0.49,4,seed,0.36);
+                    if (j == 6) we_shift_windows(d*0.49,4,q,0.36);
                     else we_m_cladding(j == 1 ? c : [0.26,0.29,0.31]) we_boxc([d*0.52,0.14,h*0.065]);
             we_m_cladding(c) translate([0,-0.58,h*0.76]) we_boxc([d*0.63,1.34,0.48]);
             we_m_snow() translate([0,-0.58,h*0.76+0.32]) we_boxc([d*0.60,1.29,0.20]);
@@ -5875,7 +5882,8 @@ module we_bldg_shed(seed = 1)
 // 储罐组：现浇防火堤 + 2-4 座错缝板立式储罐（加强环梁、顶护栏、护笼直梯、法兰管汇与阀门、带笼航空灯）
 module we_bldg_tank_cluster(seed = 1)
 {
-    n = 2 + we_rnd(seed, 3);
+    q = abs(round(seed)) % 6 + 1;
+    n = 2 + we_rnd(q, 3);
     gk_flatten()
     {
         // 现浇混凝土防火围堤（4 道墙拼框，替代 difference）
@@ -5886,17 +5894,17 @@ module we_bldg_tank_cluster(seed = 1)
         }
         for (k = [0 : n - 1])
         {
-            r = we_rndr(seed * 5 + k, 2.4, 3.0);
-            h = we_rndr(seed * 7 + k, 8, 15);
+            r = we_rndr(q * 5 + k, 2.4, 3.0);
+            h = we_rndr(q * 7 + k, 8, 15);
             x = (k - (n - 1) / 2) * 6.4;
             y = (k % 2) * 1.6 - 0.8;
             tc = k % 2 == 0 ? [0.54, 0.57, 0.60] : [0.38, 0.42, 0.47];
-            we_m_plate(tc, s = 2.8, rows = 3, cols = 4, chip = 0.06, frost = 0.02, seed = (seed + k) % 4)
+            we_m_plate(tc, s = 2.8, rows = 3, cols = 4, chip = 0.06, frost = 0.02, seed = (q + k) % 4)
             {
                 translate([x, y, 0.2]) cylinder(r = r, h = h, $fn = 16);
                 translate([x, y, h + 0.2]) cylinder(r1 = r + 0.08, r2 = 0.55, h = 1.05, $fn = 16);
             }
-            translate([x,y,0.2]) we_tank_service(r,h,we_service_color(seed),str("T",10+we_rnd(seed,70)+k));
+            translate([x,y,0.2]) we_tank_service(r,h,we_service_color(q),str("T",10+we_rnd(q,70)+k));
             // 抗风加强环梁 + 顶部防坠护栏环 + 护笼与竖立柱
             we_m_grime([0.17, 0.18, 0.20], s = 1.4)
             {
@@ -5916,7 +5924,7 @@ module we_bldg_tank_cluster(seed = 1)
             translate([x, y, h + 1.25]) we_beacon_lamp(r = 0.18, c = we_LAMP_RED(), e = 18.0);
         }
         // 前排主管线（保温管箍 + 支架）
-        we_m_plate([0.34, 0.37, 0.41], s = 2.0, rows = 1, cols = 4, chip = 0.06, frost = 0.02, seed = seed % 3)
+        we_m_plate([0.34, 0.37, 0.41], s = 2.0, rows = 1, cols = 4, chip = 0.06, frost = 0.02, seed = q % 3)
             translate([0, -5.6, 3.2]) rotate([0, 90, 0]) cylinder(r = 0.45, h = n * 6.4 + 2.0, center = true, $fn = 10);
         we_m_grime([0.15, 0.16, 0.18], s = 1.2)
             for (x = [-n * 3.2 : 6.4 : n * 3.2])
@@ -5994,12 +6002,13 @@ module we_bldg_cooling_tower(h = 24, r = 9.5)
 // 变电站：混凝土平台 + 格构门型构架 + 散热片主变压器（带顶油枕与高压套管）+ 围栏与带罩入口灯
 module we_bldg_substation(seed = 1)
 {
+    q = abs(round(seed)) % 4 + 1;
     gk_flatten()
     {
         we_m_conc(we_CONC(), s = 3.0)
             translate([0, 0, 0.15]) we_boxc([22, 15, 0.34]);
         // 三排门型钢构架（带横梁斜撑）+ 四周钢护栏网柱
-        we_m_plate([0.19, 0.21, 0.24], s = 2.4, rows = 2, cols = 2, chip = 0.08, frost = 0.12, seed = seed % 3)
+        we_m_plate([0.19, 0.21, 0.24], s = 2.4, rows = 2, cols = 2, chip = 0.08, frost = 0.12, seed = q % 3)
         {
             for (x = [-8, 0, 8])
             {
@@ -6028,7 +6037,7 @@ module we_bldg_substation(seed = 1)
         // 两台大型主变压器（圆角油箱 + 密集散热翅片组 + 顶部圆柱储油枕 + 高压瓷套管）
         for (x = [-4, 4])
         {
-            we_m_plate([0.24, 0.30, 0.25], s = 1.8, rows = 2, cols = 2, chip = 0.07, frost = 0.08, seed = (seed + abs(x)) % 3)
+            we_m_plate([0.24, 0.30, 0.25], s = 1.8, rows = 2, cols = 2, chip = 0.07, frost = 0.08, seed = (q + abs(x)) % 3)
             {
                 translate([x, 0, 1.75]) gk_round_box([3.2, 4.4, 3.1], r = 0.08, segs = 1);
                 // 顶部横向储油枕（带两端封头）
@@ -6046,7 +6055,7 @@ module we_bldg_substation(seed = 1)
                     we_link([x+i,3*i,7.4],[x+i,3*i,9.55],0.058,6);
                 }
             }
-            translate([x,-2.86,1.91]) we_service_id(x<0 ? "A" : "B",1.2,1.1,we_service_color(seed));
+            translate([x,-2.86,1.91]) we_service_id(x<0 ? "A" : "B",1.2,1.1,we_service_color(q));
             we_m_snow(we_SNOW(), s = 1.2)
                 translate([x, 0, 3.35]) we_boxc([2.9, 4.0, 0.16]);
         }
@@ -6063,13 +6072,14 @@ module we_bldg_substation(seed = 1)
 // 多层工房：独立供热楼梯间、夜班值守层、冬封窗与设备平台。
 module we_bldg_workshop(seed = 1)
 {
-    w = we_rndr(seed + 1, 12, 18);
-    d = we_rndr(seed + 2, 9, 13);
-    fl = 3 + we_rnd(seed, 4);
+    q = abs(round(seed)) % 6 + 1;
+    w = we_rndr(q + 1, 12, 18);
+    d = we_rndr(q + 2, 9, 13);
+    fl = 3 + we_rnd(q, 4);
     h = fl * 3.6;
-    c = we_service_color(seed);
-    wing = we_rnd(seed + 8, 2) == 0 ? -1 : 1;
-    role = seed % 3; // radio watch, exchanger plant, crew quarters
+    c = we_service_color(q);
+    wing = we_rnd(q + 8, 2) == 0 ? -1 : 1;
+    role = q % 3; // radio watch, exchanger plant, crew quarters
     gk_flatten()
     {
         we_m_conc(we_CONCD(), s = 5.6) translate([0,0,-0.3]) we_slab([w+0.25,d+0.25,3.8]);
@@ -6096,12 +6106,12 @@ module we_bldg_workshop(seed = 1)
                     {
                         // Cantilevered control room with a broad observation visor.
                         we_m_cladding(c) we_boxc([w*0.71,2.5,3.45]);
-                        translate([0,-1.30,0]) we_shift_windows(w*0.67,6,seed+f,1.92);
+                        translate([0,-1.30,0]) we_shift_windows(w*0.67,6,q+f,1.92);
                         we_m_snow() translate([0,-0.68,1.83]) we_boxc([w*0.73,2.25,0.26]);
                         we_m_grime() for (i=[-1,0,1])
                             we_link([i*w*0.28,0,-3.21],[i*w*0.28,-1.16,-1.68],0.146,4);
                     }
-                    else we_shift_windows(w*0.63, floor(w/2.6), seed+f+side, occupied = f == 1 || (f+seed)%3 != 0);
+                    else we_shift_windows(w*0.63, floor(w/2.6), q+f+side, occupied = f == 1 || (f+q)%3 != 0);
             if (role == 1)
             {
                 for (i=[-1,1]) translate([wing*w*0.34+i*0.50,-0.69,0]) we_heat_pair(h+0.28,c);
@@ -6124,7 +6134,7 @@ module we_bldg_workshop(seed = 1)
             translate([-wing*w*0.295,0,0]) we_airlock(c);
             translate([0.09*wing*w,-0.20,1.9]) we_air_intake(w*0.30,1.48);
             if (side == 0)
-                translate([role==1 ? wing*w*0.09 : -wing*w*0.29,-0.31,role==1 ? 3.08 : 4.13]) we_service_id(str(role==0 ? "R-" : role==1 ? "X-" : "H-", 10+we_rnd(seed,86)),3.8,1.0,c);
+                translate([role==1 ? wing*w*0.09 : -wing*w*0.29,-0.31,role==1 ? 3.08 : 4.13]) we_service_id(str(role==0 ? "R-" : role==1 ? "X-" : "H-", 10+we_rnd(q,86)),3.8,1.0,c);
         }
         if (role == 0) translate([-w*0.19,0,h+2.4])
         {
@@ -6145,8 +6155,8 @@ module we_bldg_workshop(seed = 1)
             we_m_cladding(we_STEELD()) we_slab([3.15,4.2,h+2.5]);
             for (f = [0:fl-1])
             {
-                translate([0,-2.16,f*3.6+2.4]) we_shift_windows(2.32,2,seed+f,0.81);
-                translate([1.58,0,f*3.6+1.8]) rotate([0,0,90]) we_shift_windows(3,2,seed+f+31,1.75);
+                translate([0,-2.16,f*3.6+2.4]) we_shift_windows(2.32,2,q+f,0.81);
+                translate([1.58,0,f*3.6+1.8]) rotate([0,0,90]) we_shift_windows(3,2,q+f+31,1.75);
             }
             we_m_cladding(c) translate([0,0,h+1.35]) we_boxc([3.31,4.36,2.30]);
             translate([0,-2.22,h+1.36]) we_air_intake(2.55,1.38);
@@ -6165,7 +6175,7 @@ module we_bldg_workshop(seed = 1)
             translate([0,-1.71,1.1]) we_air_intake(4.3,1.45);
             we_m_snow() translate([0,0,2.1]) we_slab([4.9,3.5,0.18]);
         }
-        for (i = [0:we_rnd(seed,2)+1])
+        for (i = [0:we_rnd(q,2)+1])
             translate([w*0.22,i*2-2,h])
             {
                 we_m_metal(r=0.45) cylinder(r=0.67,h=2.1,$fn=12);
@@ -6378,9 +6388,10 @@ module we_bldg_dome_habitat(r = 14)
 // 北侧工业区厂房单元（坑北缘到发动机基座之间）：现浇混凝土基座 + 瓦楞/错缝钢主厂房 + 壁柱 + 带环储罐 + 回火烟囱 + 管廊
 module we_bldg_plant(seed = 1)
 {
-    w = we_rndr(seed + 1, 26, 44);
-    d = we_rndr(seed + 2, 18, 30);
-    h = we_rndr(seed + 3, 12, 26);
+    q = abs(round(seed)) % 4 + 1;
+    w = we_rndr(q + 1, 26, 44);
+    d = we_rndr(q + 2, 18, 30);
+    h = we_rndr(q + 3, 12, 26);
     gk_flatten()
     {
         we_m_conc(we_CONC(), s = 4.2)
@@ -6417,7 +6428,7 @@ module we_bldg_plant(seed = 1)
             }
         }
         // 高温排烟囱（回火耐热钢 + 警示箍环 + 顶带笼红灯）
-        we_m_heat(4.0, seed = seed % 3)
+        we_m_heat(4.0, seed = q % 3)
             translate([-w * 0.32, d * 0.25, h]) cylinder(r1 = 1.85, r2 = 1.32, h = h * 1.1, $fn = 12);
         we_m_paint([0.55, 0.18, 0.10])
             translate([-w * 0.32, d * 0.25, h * 1.85]) cylinder(r = 1.52, h = 1.6, $fn = 12);
@@ -6427,7 +6438,7 @@ module we_bldg_plant(seed = 1)
             for (k = [0 : 1])
                 translate([w * 0.5 + 9 + k * 13, d * 0.1, h * 0.9]) cylinder(r = 5.55, h = 0.48, $fn = 14);
         }
-        c = we_service_color(seed);
+        c = we_service_color(q);
         for (a=[0,180]) rotate([0,0,a]) translate([0,-d/2,0])
         {
             for (i=[0:3])
@@ -6435,7 +6446,7 @@ module we_bldg_plant(seed = 1)
                 x = (i-1.5)*w*0.225;
                 translate([x,-0.08,h+1.21]) we_air_intake(w*0.18,1.95,7);
                 for (z=[h-2.35:-5.2:5.6])
-                    translate([x,-0.09,z]) we_shift_windows(w*0.225-1.47,3,seed+i*7+round(z)+a,2.05);
+                    translate([x,-0.09,z]) we_shift_windows(w*0.225-1.47,3,q+i*7+round(z)+a,2.05);
                 if (i==1) translate([x,0,0]) we_airlock(c);
                 else translate([x,-0.13,2.34]) we_air_intake(w*0.16,2.7,9);
             }
@@ -6445,7 +6456,7 @@ module we_bldg_plant(seed = 1)
         for (i=[-1,1]) translate([i*w/2,0,0]) rotate([0,0,i*90])
         {
             translate([d*0.23,-0.41,0]) we_access_ladder(h+2.52);
-            translate([-d*0.12,-0.21,h-2.8]) we_service_id(str("P-",10+we_rnd(seed,85)),6.42,3.32,c);
+            translate([-d*0.12,-0.21,h-2.8]) we_service_id(str("P-",10+we_rnd(q,85)),6.42,3.32,c);
             for (k=[-1,0,1]) translate([k*d*0.16-d*0.12,-0.12,h*0.41]) we_air_intake(d*0.14,h*0.41,13);
         }
         for (k=[0,1])
@@ -6468,69 +6479,79 @@ module we_bldg_plant(seed = 1)
 
 // 发动机基座巨构城（一个扇区；局部原点 = 发动机中心）：环带上层层叠叠的工业巨块，
 //   越靠塔身越高，朝外立面带成排冷白/暖橙窗光与红色航空灯（参考帧 t≈21-24 s 的"钢铁城市"）。
-module we_mega_engine_city(a0 = -150, a1 = -30, r0 = 470, r1 = 760, seed = 1, collision = "none")
+//   按 3 档高度 × 4 套变体 = 12 套原型实例化，避免 4 片扇区各自打平出巨型独立网格。
+module we_mega_city_block_proto(tier = 0, var = 0, collision = "none")
 {
+    bw = 30;
+    bd = 26;
+    hh = tier == 0 ? 24 : tier == 1 ? 64 : 130;
+    sd = tier * 97 + var * 31 + 11;
+    ox = we_rndr(sd + 4, -4.5, 4.5);
+    oy = we_rndr(sd + 5, -2.5, 2.5);
+    hu = hh * we_rndr(sd + 6, 0.16, 0.36);
     gk_flatten()
     {
-        for (ri = [0 : 7])
+        // 立面印花：楼板带 + 窗格（深色光滑玻璃），色调逐变体略有不同
+        we_m_facade(var % 3 == 0 ? [0.25, 0.26, 0.27] : [0.19, 0.21, 0.24], s = 12,
+                    floors = 3, bays = 4, seed = var)
         {
-            rr = r0 + (r1 - r0) * (ri + 0.5) / 8;
-            n = floor((a1 - a0) * 3.14159 / 180 * rr / 46);
-            for (k = [0 : max(0, n - 1)])
+            we_slab([bw, bd, hh]);
+            translate([ox, oy, hh]) we_slab([bw * 0.55, bd * 0.6, hu]);
+        }
+        we_m_snow(we_SNOW(), s = 10.0)
+        {
+            translate([0, 0, hh]) we_boxc([bw * 0.98, bd * 0.98, 0.8]);
+            translate([ox, oy, hh + hu]) we_boxc([bw * 0.54, bd * 0.59, 0.5]);
+        }
+        // 屋顶设备：风冷机组箱、排风竖管、卧式储罐（避开退台塔楼，挤在屋面四角）
+        we_m_plate([0.24, 0.25, 0.27], s = 4, rows = 2, cols = 2, chip = 0.05, frost = 0.3, seed = var)
+            for (c = [0 : 2])
             {
-                sd = seed * 7919 + ri * 613 + k * 37;
-                a = a0 + (a1 - a0) * (k + we_rndr(sd, 0.15, 0.85)) / max(1, n);
-                u = 1 - (rr - r0) / (r1 - r0);
-                hh = (18 + 150 * u * u) * we_rndr(sd + 1, 0.55, 1.15);
-                bw = we_rndr(sd + 2, 22, 40);
-                bd = we_rndr(sd + 3, 18, 34);
-                ox = we_rndr(sd + 4, -5, 5);
-                oy = we_rndr(sd + 5, -3, 3);
-                hu = hh * we_rndr(sd + 6, 0.15, 0.4);
-                rotate([0, 0, a]) translate([rr, 0, -6]) rotate([0, 0, 90])
-                {
-                    // 立面印花：楼板带 + 窗格（深色光滑玻璃），色调逐栋略有不同
-                    we_m_facade(we_rnd(sd + 11, 3) == 0 ? [0.25, 0.26, 0.27] : [0.19, 0.21, 0.24], s = 12,
-                                floors = 3, bays = 4, seed = we_rnd(sd + 12, 4))
-                    {
-                        we_slab([bw, bd, hh]);
-                        translate([ox, oy, hh]) we_slab([bw * 0.55, bd * 0.6, hu]);
-                    }
-                    we_m_snow(we_SNOW(), s = 10.0)
-                    {
-                        translate([0, 0, hh]) we_boxc([bw * 0.98, bd * 0.98, 0.8]);
-                        translate([ox, oy, hh + hu]) we_boxc([bw * 0.54, bd * 0.59, 0.5]);
-                    }
-                    // 屋顶设备：风冷机组箱、排风竖管、卧式储罐（避开退台塔楼，挤在屋面四角）
-                    we_m_plate([0.24, 0.25, 0.27], s = 4, rows = 2, cols = 2, chip = 0.05, frost = 0.3, seed = we_rnd(sd + 13, 5))
-                        for (c = [0 : 2])
-                        {
-                            cx = (we_rnd(sd + 20 + c, 2) * 2 - 1) * bw * 0.33;
-                            cy = (c % 2 == 0 ? -1 : 1) * bd * 0.30;
-                            translate([cx, cy, hh]) we_slab([we_rndr(sd + 23 + c, 3, 6.5), we_rndr(sd + 26 + c, 2.5, 5), we_rndr(sd + 29 + c, 1.4, 3.2)]);
-                        }
-                    if (we_rnd(sd + 14, 100) < 60)
-                        we_m_heat(6, seed = we_rnd(sd + 15, 3))
-                            translate([-ox * 0.4 + bw * 0.12, -bd * 0.12, hh]) cylinder(r = we_rndr(sd + 16, 0.8, 1.6), h = we_rndr(sd + 17, 5, 12), $fn = 10);
-                    if (we_rnd(sd + 18, 100) < 30)
-                        we_m_plate([0.30, 0.31, 0.32], s = 5, rows = 1, cols = 2, chip = 0.04, frost = 0.3, seed = 7)
-                            translate([bw * 0.25, bd * 0.08, hh + 2.4]) rotate([0, 90, 0]) cylinder(r = 2.0, h = bw * 0.3, center = true, $fn = 12);
-                    if (we_rnd(sd + 7, 100) < 55)
-                        we_m_grime([0.13, 0.14, 0.15], s = 6.0)
-                            translate([0, -bd * 0.5 - 3, hh * 0.6]) rotate([0, 90, 0])
-                                cylinder(r = 2.2, h = bw + 18, center = true, $fn = 8);
-                    if (hh > 12)
-                    we_m_emit(we_rnd(sd + 8, 100) < 70 ? [0.80, 0.90, 1.0] : we_LAMP_WARM(), e = 8.0)
-                    {
-                        for (z = [6 : 9 : hh - 4])
-                            if (we_rnd(sd + z, 100) < 70)
-                                translate([0, bd * 0.5 + 0.1, z]) we_boxc([bw * we_rndr(sd + z + 1, 0.35, 0.85), 0.25, 1.1]);
-                    }
-                    if (hh > 60)
-                        we_m_emit(we_LAMP_RED(), e = 28.0)
-                            translate([ox, oy, hh + hu + 1.2]) sphere(r = 1.2, $fn = 6);
-                }
+                cx = (we_rnd(sd + 20 + c, 2) * 2 - 1) * bw * 0.33;
+                cy = (c % 2 == 0 ? -1 : 1) * bd * 0.30;
+                translate([cx, cy, hh]) we_slab([we_rndr(sd + 23 + c, 3, 6.5), we_rndr(sd + 26 + c, 2.5, 5), we_rndr(sd + 29 + c, 1.4, 3.2)]);
             }
+        if (var != 2)
+            we_m_heat(6, seed = var % 3)
+                translate([-ox * 0.4 + bw * 0.12, -bd * 0.12, hh]) cylinder(r = we_rndr(sd + 16, 0.8, 1.6), h = we_rndr(sd + 17, 5, 12), $fn = 10);
+        if (var % 2 == 0)
+            we_m_plate([0.30, 0.31, 0.32], s = 5, rows = 1, cols = 2, chip = 0.04, frost = 0.3, seed = 7)
+                translate([bw * 0.25, bd * 0.08, hh + 2.4]) rotate([0, 90, 0]) cylinder(r = 2.0, h = bw * 0.3, center = true, $fn = 12);
+        if (var < 2)
+            we_m_grime([0.13, 0.14, 0.15], s = 6.0)
+                translate([0, -bd * 0.5 - 3, hh * 0.6]) rotate([0, 90, 0])
+                    cylinder(r = 2.2, h = bw + 18, center = true, $fn = 8);
+        we_m_emit(var == 3 ? we_LAMP_WARM() : [0.80, 0.90, 1.0], e = 8.0)
+        {
+            for (z = [6 : 9 : hh - 4])
+                if (we_rnd(sd + z, 100) < 70)
+                    translate([0, bd * 0.5 + 0.1, z]) we_boxc([bw * we_rndr(sd + z + 1, 0.35, 0.85), 0.25, 1.1]);
+        }
+        if (tier >= 1)
+            we_m_emit(we_LAMP_RED(), e = 28.0)
+                translate([ox, oy, hh + hu + 1.2]) sphere(r = 1.2, $fn = 6);
+    }
+}
+
+module we_mega_engine_city(a0 = -150, a1 = -30, r0 = 470, r1 = 760, seed = 1, collision = "none")
+{
+    for (ri = [0 : 7])
+    {
+        rr = r0 + (r1 - r0) * (ri + 0.5) / 8;
+        n = floor((a1 - a0) * 3.14159 / 180 * rr / 46);
+        for (k = [0 : max(0, n - 1)])
+        {
+            sd = seed * 7919 + ri * 613 + k * 37;
+            a = a0 + (a1 - a0) * (k + we_rndr(sd, 0.15, 0.85)) / max(1, n);
+            u = 1 - (rr - r0) / (r1 - r0);
+            hh = (18 + 150 * u * u) * we_rndr(sd + 1, 0.55, 1.15);
+            bw = we_rndr(sd + 2, 22, 40);
+            bd = we_rndr(sd + 3, 18, 34);
+            tier = hh < 42 ? 0 : hh < 95 ? 1 : 2;
+            base_h = tier == 0 ? 24 : tier == 1 ? 64 : 130;
+            rotate([0, 0, a]) translate([rr, 0, -6]) rotate([0, 0, 90])
+                scale([bw / 30, bd / 26, hh / base_h])
+                    we_mega_city_block_proto(tier = tier, var = we_rnd(sd + 12, 4), collision = collision);
         }
     }
 }

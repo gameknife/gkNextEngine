@@ -312,12 +312,46 @@ namespace Assets
         vertexCount = uint32_t(vertices_.size());
     }
 
+    void Model::FreeBaseGeometryMemory()
+    {
+        if (geometryHash_ == 0 && (!vertices_.empty() || !indices_.empty()))
+        {
+            XXH64_state_t* state = XXH64_createState();
+            if (state != nullptr)
+            {
+                XXH64_reset(state, 0);
+                const uint64_t vCount = static_cast<uint64_t>(vertices_.size());
+                const uint64_t iCount = static_cast<uint64_t>(indices_.size());
+                XXH64_update(state, &vCount, sizeof(vCount));
+                XXH64_update(state, &iCount, sizeof(iCount));
+                if (!indices_.empty())
+                {
+                    XXH64_update(state, indices_.data(), indices_.size() * sizeof(uint32_t));
+                }
+                for (const Vertex& v : vertices_)
+                {
+                    const glm::vec3 pos(v.Position);
+                    XXH64_update(state, &pos, sizeof(pos));
+                }
+                geometryHash_ = XXH64_digest(state);
+                if (geometryHash_ == 0)
+                {
+                    geometryHash_ = 1;
+                }
+                XXH64_freeState(state);
+            }
+        }
+        std::vector<Vertex>().swap(vertices_);
+        std::vector<uint32_t>().swap(indices_);
+        std::vector<glm::vec4>().swap(weights_);
+        std::vector<glm::uvec4>().swap(joints_);
+    }
+
     void Model::FreeMemory()
     {
-        vertices_ = std::vector<Vertex>();
-        indices_ = std::vector<uint32_t>();
-        lodIndices_ = std::vector<std::vector<uint32_t>>();
-        lodErrors_ = std::vector<float>();
+        FreeBaseGeometryMemory();
+        std::vector<std::vector<uint32_t>>().swap(lodIndices_);
+        std::vector<float>().swap(lodErrors_);
     }
 
     Model::Model(const std::string& name, std::vector<Vertex>&& vertices, std::vector<uint32_t>&& indices, bool needGenTSpace) :

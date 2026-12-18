@@ -197,15 +197,134 @@ namespace Assets
                    model.CPUIndices() == indices;
         }
 
+        struct RawBucketFingerprint
+        {
+            uint64_t hash1 = 0;
+            uint64_t hash2 = 0;
+            size_t totalVerts = 0;
+            uint32_t bucketCount = 0;
+
+            bool operator==(const RawBucketFingerprint& other) const = default;
+        };
+
+        struct RawBucketFingerprintHash
+        {
+            size_t operator()(const RawBucketFingerprint& fp) const noexcept
+            {
+                return static_cast<size_t>(fp.hash1 ^ (fp.hash2 * 0x9E3779B97F4A7C15ULL));
+            }
+        };
+
+        struct SharedBucketCacheKey
+        {
+            const std::vector<Scad::SceneMeshBucket>* owner = nullptr;
+            uint8_t kind = 0;
+            size_t startBucket = 0;
+
+            bool operator==(const SharedBucketCacheKey& other) const = default;
+        };
+
+        struct SharedBucketCacheKeyHash
+        {
+            size_t operator()(const SharedBucketCacheKey& k) const noexcept
+            {
+                const size_t h1 = std::hash<const void*>{}(k.owner);
+                const size_t h2 = std::hash<size_t>{}((k.startBucket << 4u) | k.kind);
+                return h1 ^ (h2 * 0x9E3779B97F4A7C15ULL);
+            }
+        };
+
+        struct SharedBucketCacheEntry
+        {
+            uint32_t modelIdx = 0;
+            std::array<uint32_t, 16> materials{};
+        };
+
         struct ScadBuildCache
         {
             std::vector<FProceduralTextureRef>* materialTextures = nullptr;
             std::unordered_map<uint64_t, uint32_t> materialByProperties;
             std::unordered_map<ScadMeshFingerprint, std::vector<uint32_t>, ScadMeshFingerprintHash> modelByMesh;
+            std::unordered_map<RawBucketFingerprint, uint32_t, RawBucketFingerprintHash> modelByRawBuckets;
+            std::unordered_map<SharedBucketCacheKey, SharedBucketCacheEntry, SharedBucketCacheKeyHash> modelBySharedBuckets;
             // Scene-eval instanceId -> engine node + accumulated engine-space
             // world transform (for the TerrainComponent hookup).
             std::unordered_map<uint64_t, std::pair<std::shared_ptr<Node>, glm::dmat4>> nodeByInstanceId;
         };
+
+        bool BucketEligibleForRawCache(const Scad::SceneMeshBucket& bucket)
+        {
+            return bucket.material.biomeBlend <= 0.0f &&
+                   bucket.roadUvs.empty() &&
+                   bucket.terrainFaces.empty() &&
+                   !bucket.material.cylindricalProjection &&
+                   !bucket.material.roadSnow;
+        }
+
+        RawBucketFingerprint FingerprintRawBuckets(const std::vector<const Scad::SceneMeshBucket*>& buckets,
+                                                   double scale, float smoothAngleDegrees)
+        {
+            RawBucketFingerprint fp{};
+            fp.bucketCount = static_cast<uint32_t>(buckets.size());
+            XXH64_state_t* s1 = XXH64_createState();
+            XXH64_state_t* s2 = XXH64_createState();
+            if (!s1 || !s2)
+            {
+                if (s1) XXH64_freeState(s1);
+                if (s2) XXH64_freeState(s2);
+                return fp;
+            }
+            XXH64_reset(s1, 0x9E3779B97F4A7C15ULL);
+            XXH64_reset(s2, 0xBF58476D1CE4E5B9ULL);
+            auto feed = [&](const void* data, size_t bytes)
+            {
+                XXH64_update(s1, data, bytes);
+                XXH64_update(s2, data, bytes);
+            };
+            feed(&scale, sizeof(scale));
+            feed(&smoothAngleDegrees, sizeof(smoothAngleDegrees));
+            const size_t count = buckets.size();
+            feed(&count, sizeof(count));
+            for (const Scad::SceneMeshBucket* b : buckets)
+            {
+                const size_t triVerts = b->tris.size();
+                fp.totalVerts += triVerts;
+                feed(&triVerts, sizeof(triVerts));
+                if (!b->tris.empty())
+                {
+                    feed(b->tris.data(), b->tris.size() * sizeof(glm::dvec3));
+                }
+                const size_t normCount = b->normals.size();
+                feed(&normCount, sizeof(normCount));
+                if (!b->normals.empty())
+                {
+                    feed(b->normals.data(), b->normals.size() * sizeof(glm::dvec3));
+                }
+                const size_t spanCount = b->normalSpans.size();
+                feed(&spanCount, sizeof(spanCount));
+                for (const Scad::ScadNormalSpan& sp : b->normalSpans)
+                {
+                    feed(&sp.firstTri, sizeof(sp.firstTri));
+                    feed(&sp.triCount, sizeof(sp.triCount));
+                    feed(&sp.shading, sizeof(sp.shading));
+                }
+                const uint32_t flags =
+                    (b->faceted ? 1u : 0u) |
+                    (b->terrainDecal ? 2u : 0u) |
+                    (b->terrainWater ? 4u : 0u) |
+                    (b->material.texture != nullptr ? 8u : 0u) |
+                    (b->materialName == "terrain_moraine" ? 16u : 0u) |
+                    (b->materialName == "terrain_snow_crust" ? 32u : 0u);
+                feed(&flags, sizeof(flags));
+                const float texScale = b->material.texture ? b->material.texture->scale : 0.0f;
+                feed(&texScale, sizeof(texScale));
+            }
+            fp.hash1 = XXH64_digest(s1);
+            fp.hash2 = XXH64_digest(s2);
+            XXH64_freeState(s1);
+            XXH64_freeState(s2);
+            return fp;
+        }
 
         uint32_t GetOrCreateScadMaterial(
             const glm::vec4& color,
@@ -389,7 +508,7 @@ namespace Assets
 
         bool AttachSceneMeshesToNode(
             const std::string& baseName,
-            const std::vector<Scad::SceneMeshBucket>& meshBuckets,
+            const std::vector<const Scad::SceneMeshBucket*>& meshBuckets,
             size_t startBucket,
             size_t maxBucketCount,
             double scale,
@@ -399,7 +518,9 @@ namespace Assets
             std::vector<Model>& models,
             std::vector<FMaterial>& materials,
             ScadBuildCache& cache,
-            const FRoadBed* bed = nullptr)
+            const FRoadBed* bed = nullptr,
+            const std::vector<Scad::SceneMeshBucket>* sharedOwner = nullptr,
+            uint8_t sharedKind = 0)
         {
             const size_t endBucket = std::min(meshBuckets.size(), startBucket + maxBucketCount);
             if (startBucket >= endBucket)
@@ -407,12 +528,81 @@ namespace Assets
                 return false;
             }
 
+            const auto bedOffset = static_cast<uint32_t>(endBucket - startBucket);
+            const bool hasBed = bed && !bed->Faces.empty() && bedOffset + bed->Slots <= 16;
+
+            // O(1) fast path for evaluator-cached shared prototypes: skips both hashing and material lookup.
+            if (sharedOwner != nullptr && !hasBed)
+            {
+                const SharedBucketCacheKey sharedKey{sharedOwner, sharedKind, startBucket};
+                if (auto found = cache.modelBySharedBuckets.find(sharedKey);
+                    found != cache.modelBySharedBuckets.end() && found->second.modelIdx < models.size())
+                {
+                    auto renderComp = std::make_shared<Runtime::RenderComponent>();
+                    renderComp->SetModelId(found->second.modelIdx);
+                    renderComp->SetVisible(true);
+                    renderComp->SetRayCastVisible(rayCastVisible);
+                    renderComp->SetMaterials(found->second.materials);
+                    node->AddComponent(renderComp);
+                    return true;
+                }
+            }
+
             std::vector<Vertex> vertices;
             std::vector<uint32_t> indices;
             std::array<uint32_t, 16> nodeMaterials = {0};
-            const auto bedOffset = static_cast<uint32_t>(endBucket - startBucket);
-            const bool hasBed = bed && !bed->Faces.empty() && bedOffset + bed->Slots <= nodeMaterials.size();
             if (hasBed) std::copy_n(bed->Materials.begin(), bed->Slots, nodeMaterials.begin() + bedOffset);
+
+            // Fast prototype instancing cache: skip normal smoothing, UV projection and vertex AO
+            // when an identical raw bucket sequence has already been assembled into a Model.
+            bool rawCacheEligible = !hasBed;
+            std::vector<const Scad::SceneMeshBucket*> nonEmptyBuckets;
+            nonEmptyBuckets.reserve(endBucket - startBucket);
+            for (size_t bucketIndex = startBucket; bucketIndex < endBucket; ++bucketIndex)
+            {
+                const Scad::SceneMeshBucket& bucket = *meshBuckets[bucketIndex];
+                if (bucket.tris.size() / 3 == 0)
+                {
+                    continue;
+                }
+                nonEmptyBuckets.push_back(&bucket);
+                if (rawCacheEligible && !BucketEligibleForRawCache(bucket))
+                {
+                    rawCacheEligible = false;
+                }
+            }
+            if (nonEmptyBuckets.empty())
+            {
+                return false;
+            }
+            RawBucketFingerprint rawCacheKey{};
+            if (rawCacheEligible)
+            {
+                rawCacheKey = FingerprintRawBuckets(nonEmptyBuckets, scale, smoothAngleDegrees);
+                auto rawFound = cache.modelByRawBuckets.find(rawCacheKey);
+                if (rawFound != cache.modelByRawBuckets.end() && rawFound->second < models.size())
+                {
+                    uint32_t slot = 0;
+                    for (const Scad::SceneMeshBucket* b : nonEmptyBuckets)
+                    {
+                        nodeMaterials[slot++] = GetOrCreateScadMaterial(
+                            b->color, b->material, b->materialName, materials, cache);
+                    }
+                    if (sharedOwner != nullptr)
+                    {
+                        cache.modelBySharedBuckets.emplace(
+                            SharedBucketCacheKey{sharedOwner, sharedKind, startBucket},
+                            SharedBucketCacheEntry{rawFound->second, nodeMaterials});
+                    }
+                    auto renderComp = std::make_shared<Runtime::RenderComponent>();
+                    renderComp->SetModelId(rawFound->second);
+                    renderComp->SetVisible(true);
+                    renderComp->SetRayCastVisible(rayCastVisible);
+                    renderComp->SetMaterials(nodeMaterials);
+                    node->AddComponent(renderComp);
+                    return true;
+                }
+            }
             std::array<int, 16> layers;
             layers.fill(-1);
             int snowSlot = -1;
@@ -420,7 +610,7 @@ namespace Assets
 
             for (size_t bucketIndex = startBucket; bucketIndex < endBucket; ++bucketIndex)
             {
-                const Scad::SceneMeshBucket& bucket = meshBuckets[bucketIndex];
+                const Scad::SceneMeshBucket& bucket = *meshBuckets[bucketIndex];
                 const size_t triCount = bucket.tris.size() / 3;
                 if (triCount == 0)
                 {
@@ -556,6 +746,16 @@ namespace Assets
                 models.push_back(std::move(model));
                 cache.modelByMesh[fingerprint].push_back(modelIdx);
             }
+            if (rawCacheEligible)
+            {
+                cache.modelByRawBuckets[rawCacheKey] = modelIdx;
+                if (sharedOwner != nullptr)
+                {
+                    cache.modelBySharedBuckets.emplace(
+                        SharedBucketCacheKey{sharedOwner, sharedKind, startBucket},
+                        SharedBucketCacheEntry{modelIdx, nodeMaterials});
+                }
+            }
 
             auto renderComp = std::make_shared<Runtime::RenderComponent>();
             renderComp->SetModelId(modelIdx);
@@ -567,7 +767,7 @@ namespace Assets
         }
 
         void BuildScadSceneNodeRecursive(
-            const Scad::SceneNode& sceneNode,
+            Scad::SceneNode& sceneNode,
             const std::shared_ptr<Node>& parent,
             const glm::dmat4& parentWorld,
             double scale,
@@ -614,6 +814,7 @@ namespace Assets
 
             if (!sceneNode.meshes.empty())
             {
+                const std::vector<Scad::SceneMeshBucket>* sharedOwner = sceneNode.meshes.SharedKey();
                 // Terrain water surfaces get their own child node: translucent,
                 // and invisible to raycasts so NavGrid/picking hit the river bed
                 // (or a bridge deck) instead of the water plane.
@@ -623,10 +824,10 @@ namespace Assets
                 // Window glass (gk_material(..., shadow = false)) likewise: it is
                 // drawn and collided with, but casts no shadow and stays out of the
                 // ray-traced scene and the GI bake, so daylight reaches the room.
-                std::vector<Scad::SceneMeshBucket> solidBuckets;
-                std::vector<Scad::SceneMeshBucket> waterBuckets;
-                std::vector<Scad::SceneMeshBucket> decalBuckets;
-                std::vector<Scad::SceneMeshBucket> glassBuckets;
+                std::vector<const Scad::SceneMeshBucket*> solidBuckets;
+                std::vector<const Scad::SceneMeshBucket*> waterBuckets;
+                std::vector<const Scad::SceneMeshBucket*> decalBuckets;
+                std::vector<const Scad::SceneMeshBucket*> glassBuckets;
                 solidBuckets.reserve(sceneNode.meshes.size());
                 for (const Scad::SceneMeshBucket& bucket : sceneNode.meshes)
                 {
@@ -634,7 +835,7 @@ namespace Assets
                      : bucket.terrainDecal ? decalBuckets
                      : !bucket.material.castShadows ? glassBuckets
                                                     : solidBuckets)
-                        .push_back(bucket);
+                        .push_back(&bucket);
                 }
 
                 constexpr size_t kMaxMaterialsPerNode = 16;
@@ -651,7 +852,10 @@ namespace Assets
                         node,
                         models,
                         materials,
-                        cache);
+                        cache,
+                        nullptr,
+                        sharedOwner,
+                        0);
                 }
                 else
                 {
@@ -676,7 +880,10 @@ namespace Assets
                             chunkNode,
                             models,
                             materials,
-                            cache);
+                            cache,
+                            nullptr,
+                            sharedOwner,
+                            0);
                     }
                 }
 
@@ -685,7 +892,7 @@ namespace Assets
                     FRoadBed bed;
                     if (solidBuckets.size() + decalBuckets.size() <= kMaxMaterialsPerNode &&
                         std::any_of(decalBuckets.begin(), decalBuckets.end(),
-                            [](const auto& bucket) { return !bucket.terrainFaces.empty(); }))
+                            [](const Scad::SceneMeshBucket* bucket) { return !bucket->terrainFaces.empty(); }))
                     {
                         const auto* render = node->GetComponent<Runtime::RenderComponent>();
                         if (render)
@@ -694,15 +901,15 @@ namespace Assets
                             bed.Materials = render->GetMaterials();
                             bed.Slots = solidBuckets.size();
                             size_t first = 0;
-                            for (const auto& bucket : solidBuckets)
+                            for (const Scad::SceneMeshBucket* bucket : solidBuckets)
                             {
-                                for (size_t i = 0; i < bucket.terrainFaces.size(); ++i)
+                                for (size_t i = 0; i < bucket->terrainFaces.size(); ++i)
                                 {
-                                    const size_t id = bucket.terrainFaces[i];
+                                    const size_t id = bucket->terrainFaces[i];
                                     if (id >= bed.Faces.size()) bed.Faces.resize(id + 1);
                                     bed.Faces[id] = &land.at(first + i * 3);
                                 }
-                                first += bucket.tris.size();
+                                first += bucket->tris.size();
                             }
                         }
                     }
@@ -726,7 +933,9 @@ namespace Assets
                         models,
                         materials,
                         cache,
-                        &bed);
+                        &bed,
+                        sharedOwner,
+                        1);
                 }
 
                 for (size_t start = 0; start < glassBuckets.size(); start += kMaxMaterialsPerNode)
@@ -750,7 +959,10 @@ namespace Assets
                             glassNode,
                             models,
                             materials,
-                            cache))
+                            cache,
+                            nullptr,
+                            sharedOwner,
+                            2))
                     {
                         if (auto render = glassNode->GetComponent<Runtime::RenderComponent>())
                         {
@@ -782,11 +994,18 @@ namespace Assets
                         waterNode,
                         models,
                         materials,
-                        cache);
+                        cache,
+                        nullptr,
+                        sharedOwner,
+                        3);
                 }
+
+                // Release raw evaluator triangles as each node is assembled so they do not
+                // stay resident alongside the newly constructed Assets::Model array.
+                sceneNode.meshes.Reset();
             }
 
-            for (const Scad::SceneNode& child : sceneNode.children)
+            for (Scad::SceneNode& child : sceneNode.children)
             {
                 BuildScadSceneNodeRecursive(child, node, nodeWorld, scale, smoothAngleDegrees, collisionEnabled, nodes, models,
                                             materials, cache);
@@ -1129,6 +1348,10 @@ namespace Assets
         Scad::SceneEvalResult result;
         std::string evalErr;
         Scad::ScadEvaluator::EvaluateScene(program.mainTopLevel, program.modules, program.functions, options, result, evalErr);
+        // AST and top-level variable snapshots are not needed for scene assembly; release
+        // them before allocating Models so their memory does not overlap peak build usage.
+        program = {};
+        result.topLevelVariables.clear();
         const auto buildStarted = std::chrono::steady_clock::now();
 
         if (result.roots.empty())
@@ -1142,7 +1365,7 @@ namespace Assets
         ScadBuildCache buildCache;
         buildCache.materialTextures = materialTextures;
         size_t rootCount = 0;
-        for (const Scad::SceneNode& root : result.roots)
+        for (Scad::SceneNode& root : result.roots)
         {
             BuildScadSceneNodeRecursive(root, nullptr, glm::dmat4(1.0), scale, options.smoothAngleDegrees, true, nodes, models,
                                         materials, buildCache);
@@ -1154,6 +1377,10 @@ namespace Assets
 
         // ---- Camera markers -> cameras[] + path animation tracks ----
         BuildScadCameras(result.roots, buildCache, nodes, cameraInit, tracks);
+
+        // Free remaining scene-eval metadata trees before camera/bounds finalization.
+        std::vector<Scad::SceneNode>().swap(result.roots);
+        std::vector<Scad::SceneTerrain>().swap(result.terrains);
 
         // ---- Camera + environment ----
         cameraInit.HasSky = true;

@@ -14,6 +14,7 @@
 #include "Application/Game/NextWandering/Shot/OrbitalMap.hpp"
 #include "Application/Game/NextWandering/Shot/ShotClock.hpp"
 #include "Application/Game/NextWandering/Shot/ShiftReview.hpp"
+#include "Application/Game/NextWandering/UI/DevPerfPanel.hpp"
 #include "Application/Game/NextWandering/UI/QualityPanel.hpp"
 #include "Application/Game/NextWandering/UI/WanderingHud.hpp"
 #include "Application/Game/NextWandering/Vehicle/DriveMix.hpp"
@@ -436,6 +437,8 @@ private:
     NextWandering::FSceneMotion motion_;
     NextWandering::FWanderingHud hud_;
     NextWandering::FQualityPanel qualityPanel_;
+    NextWandering::FDevPerfPanel devPerfPanel_;
+    void DrawDevPerfPanel();
     NextWandering::FShiftReview review_;
     NextWandering::FCameraSample reviewReturnCamera_;
     bool resumePhysics_ = false;
@@ -545,6 +548,8 @@ private:
     bool lock24fps_ = true;
     bool infiniteFuel_ = false;
     bool debugHud_ = false;
+    bool devPanelEnabled_ = true;
+    bool devPanelExpanded_ = false;
     float letterboxAlpha_ = 1.0f;
     glm::vec3 prevCamForward_{0.0f, 0.0f, -1.0f};
     bool hasPrevCamForward_ = false;

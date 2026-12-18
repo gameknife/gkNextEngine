@@ -103,13 +103,40 @@ namespace Assets::Scad
                 static const std::unordered_map<std::string, Value> kEmpty;
                 return frames_.empty() ? kEmpty : frames_.back();
             }
+            size_t Depth() const { return frames_.size(); }
+            void PushOuterReadWatch(size_t localFrameIndex) const
+            {
+                outerReadWatchers_.emplace_back(localFrameIndex, false);
+            }
+            bool PopOuterReadWatch() const
+            {
+                const bool tainted = !outerReadWatchers_.empty() && outerReadWatchers_.back().second;
+                if (!outerReadWatchers_.empty())
+                {
+                    outerReadWatchers_.pop_back();
+                }
+                return tainted;
+            }
             const Value* Get(const std::string& name) const
             {
-                for (auto it = frames_.rbegin(); it != frames_.rend(); ++it)
+                for (size_t idx = frames_.size(); idx-- > 0;)
                 {
-                    auto found = it->find(name);
-                    if (found != it->end())
+                    auto found = frames_[idx].find(name);
+                    if (found != frames_[idx].end())
+                    {
+                        if (idx > 0 && !outerReadWatchers_.empty() &&
+                            name != "$fn" && name != "$fa" && name != "$fs" && name != "$t" && name != "$gk_detail")
+                        {
+                            for (auto& watcher : outerReadWatchers_)
+                            {
+                                if (idx < watcher.first)
+                                {
+                                    watcher.second = true;
+                                }
+                            }
+                        }
                         return &found->second;
+                    }
                 }
                 return nullptr;
             }
@@ -121,6 +148,7 @@ namespace Assets::Scad
 
         private:
             std::vector<std::unordered_map<std::string, Value>> frames_;
+            mutable std::vector<std::pair<size_t, bool>> outerReadWatchers_;
         };
 
         class Evaluator
@@ -155,6 +183,7 @@ namespace Assets::Scad
                     if (s->kind == StmtKind::Assign)
                     {
                         ctx_.Set(s->name, EvalExpr(s->value));
+                        ++globalEpoch_;
                     }
                     else if (s->kind == StmtKind::Instance)
                     {
@@ -191,6 +220,7 @@ namespace Assets::Scad
                     if (s->kind == StmtKind::Assign)
                     {
                         ctx_.Set(s->name, EvalExpr(s->value));
+                        ++globalEpoch_;
                     }
                     else if (s->kind == StmtKind::Instance)
                     {
@@ -422,8 +452,149 @@ namespace Assets::Scad
                 glm::dvec4 callColor = glm::dvec4(0.78, 0.78, 0.78, 1.0);
                 bool hasCallColor = false;
                 std::map<uint64_t, SceneMeshBucket> meshes;
+                std::shared_ptr<const std::vector<SceneMeshBucket>> sharedMeshes;
                 std::vector<std::unique_ptr<SceneNodeBuild>> children;
             };
+            struct CachedModuleMeshes
+            {
+                std::shared_ptr<const std::vector<SceneMeshBucket>> meshes;
+                size_t triangleCount = 0;
+            };
+            std::unordered_map<std::string, CachedModuleMeshes> moduleMeshCache_;
+            uint64_t globalEpoch_ = 0;
+
+            bool HasInnerLocalDefinitions() const
+            {
+                for (size_t i = 1; i < localModules_.size(); ++i)
+                {
+                    if (!localModules_[i].empty())
+                    {
+                        return true;
+                    }
+                }
+                for (size_t i = 1; i < localFunctions_.size(); ++i)
+                {
+                    if (!localFunctions_[i].empty())
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            static bool AppendValueToKey(const Value& v, std::string& out, int depth = 0)
+            {
+                if (depth > 2)
+                {
+                    return false;
+                }
+                auto appendBytes = [&out](const void* data, size_t size)
+                {
+                    out.append(static_cast<const char*>(data), size);
+                };
+                const uint8_t tag = static_cast<uint8_t>(v.type);
+                appendBytes(&tag, sizeof(tag));
+                switch (v.type)
+                {
+                case Value::Type::Undef:
+                    return true;
+                case Value::Type::Number:
+                {
+                    // Normalize -0.0 to +0.0 so numerically equal parameters share keys.
+                    const double n = (v.num == 0.0) ? 0.0 : v.num;
+                    appendBytes(&n, sizeof(n));
+                    return true;
+                }
+                case Value::Type::Bool:
+                {
+                    const uint8_t b = v.boolean ? 1u : 0u;
+                    appendBytes(&b, sizeof(b));
+                    return true;
+                }
+                case Value::Type::Str:
+                {
+                    if (v.str.size() > 128)
+                    {
+                        return false;
+                    }
+                    const uint32_t len = static_cast<uint32_t>(v.str.size());
+                    appendBytes(&len, sizeof(len));
+                    out.append(v.str);
+                    return true;
+                }
+                case Value::Type::Vec:
+                {
+                    if (v.vec.size() > 16)
+                    {
+                        return false;
+                    }
+                    const uint32_t len = static_cast<uint32_t>(v.vec.size());
+                    appendBytes(&len, sizeof(len));
+                    for (const Value& elem : v.vec)
+                    {
+                        if (!AppendValueToKey(elem, out, depth + 1))
+                        {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+                case Value::Type::Range:
+                {
+                    appendBytes(&v.rangeBegin, sizeof(v.rangeBegin));
+                    appendBytes(&v.rangeStep, sizeof(v.rangeStep));
+                    appendBytes(&v.rangeEnd, sizeof(v.rangeEnd));
+                    return true;
+                }
+                }
+                return false;
+            }
+
+            bool BuildModuleCacheKey(const Stmt& def, const std::vector<std::pair<std::string, Value>>& params,
+                                     const glm::dvec4& color, bool hasColor, std::string& outKey) const
+            {
+                outKey.clear();
+                outKey.reserve(128);
+                auto appendBytes = [&outKey](const void* data, size_t size)
+                {
+                    outKey.append(static_cast<const char*>(data), size);
+                };
+                const uintptr_t defAddr = reinterpret_cast<uintptr_t>(&def);
+                appendBytes(&defAddr, sizeof(defAddr));
+                appendBytes(&globalEpoch_, sizeof(globalEpoch_));
+
+                const double fn = ctx_.GetNumber("$fn", 0.0);
+                const double fa = ctx_.GetNumber("$fa", 12.0);
+                const double fs = ctx_.GetNumber("$fs", 2.0);
+                const double tv = ctx_.GetNumber("$t", 0.0);
+                const double gkDetail = ctx_.GetNumber("$gk_detail", 1.0);
+                appendBytes(&fn, sizeof(fn));
+                appendBytes(&fa, sizeof(fa));
+                appendBytes(&fs, sizeof(fs));
+                appendBytes(&tv, sizeof(tv));
+                appendBytes(&gkDetail, sizeof(gkDetail));
+
+                const uint8_t hc = hasColor ? 1u : 0u;
+                appendBytes(&hc, sizeof(hc));
+                if (hasColor)
+                {
+                    appendBytes(&color, sizeof(color));
+                }
+
+                const uint32_t paramCount = static_cast<uint32_t>(params.size());
+                appendBytes(&paramCount, sizeof(paramCount));
+                for (const auto& [name, val] : params)
+                {
+                    const uint32_t nameLen = static_cast<uint32_t>(name.size());
+                    appendBytes(&nameLen, sizeof(nameLen));
+                    outKey.append(name);
+                    if (!AppendValueToKey(val, outKey))
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
             std::vector<std::unique_ptr<SceneNodeBuild>> sceneRoots_;
             std::vector<SceneNodeBuild*> sceneOwnerStack_;
             SceneNodeBuild* currentTopLevelFallbackRoot_ = nullptr;
@@ -616,27 +787,37 @@ namespace Assets::Scad
                 }
             }
 
-            SceneNode FinalizeSceneNode(const SceneNodeBuild& build) const
+            SceneNode FinalizeSceneNode(SceneNodeBuild& build) const
             {
                 SceneNode node;
-                node.name = build.name;
+                node.name = std::move(build.name);
                 node.instanceId = build.instanceId;
                 node.localTransform = build.localTransform;
                 node.sourceLine = build.sourceLine;
                 node.sourceOffset = build.sourceOffset;
-                node.parameters = build.parameters;
+                node.parameters = std::move(build.parameters);
                 node.callColor = build.callColor;
                 node.hasCallColor = build.hasCallColor;
-                node.meshes.reserve(build.meshes.size());
-                for (const auto& entry : build.meshes)
+                if (build.sharedMeshes)
                 {
-                    node.meshes.push_back(entry.second);
+                    node.meshes = SharedMeshBucketList(std::move(build.sharedMeshes));
+                }
+                else
+                {
+                    node.meshes.reserve(build.meshes.size());
+                    for (auto& entry : build.meshes)
+                    {
+                        node.meshes.push_back(std::move(entry.second));
+                    }
+                    build.meshes.clear();
                 }
                 node.children.reserve(build.children.size());
-                for (const auto& child : build.children)
+                for (auto& child : build.children)
                 {
                     node.children.push_back(FinalizeSceneNode(*child));
+                    child.reset();
                 }
+                build.children.clear();
                 return node;
             }
 
@@ -649,10 +830,12 @@ namespace Assets::Scad
 
                 sceneResult_->roots.clear();
                 sceneResult_->roots.reserve(sceneRoots_.size() + parallelRoots_.size());
-                for (const auto& root : sceneRoots_)
+                for (auto& root : sceneRoots_)
                 {
                     sceneResult_->roots.push_back(FinalizeSceneNode(*root));
+                    root.reset();
                 }
+                sceneRoots_.clear();
                 // Workers finalise their own subtrees; they are appended in
                 // statement order (see RunTopLevelInstancesParallel).
                 for (SceneNode& root : parallelRoots_)
@@ -704,6 +887,10 @@ namespace Assets::Scad
                     if (s->kind == StmtKind::Assign)
                     {
                         ctx_.Set(s->name, EvalExpr(s->value));
+                        if (ctx_.Depth() <= 1)
+                        {
+                            ++globalEpoch_;
+                        }
                     }
                     else if (s->kind == StmtKind::Instance)
                     {
@@ -1446,10 +1633,41 @@ namespace Assets::Scad
                 if (createSceneNode)
                 {
                     SceneNodeBuild* node = CreateSceneNode(def, call, xform, color, hasColor);
-                    sceneOwnerStack_.push_back(node);
-                    // Scene modules evaluate their geometry in a fresh local frame.
                     const bool rebaseProjection = !materialPropertiesStack_.empty() &&
                                                   materialPropertiesStack_.back().cylindricalProjection;
+
+                    std::string cacheKey;
+                    const bool canCache =
+                        call.children.empty() && !rebaseProjection &&
+                        materialPropertiesStack_.empty() && materialNameStack_.empty() &&
+                        creaseStack_.empty() && aoStack_.empty() &&
+                        !HasInnerLocalDefinitions() &&
+                        BuildModuleCacheKey(def, node->parameters, color, hasColor, cacheKey);
+
+                    if (canCache)
+                    {
+                        if (auto found = moduleMeshCache_.find(cacheKey); found != moduleMeshCache_.end())
+                        {
+                            node->sharedMeshes = found->second.meshes;
+                            AddTriangleCount(found->second.triangleCount);
+                            childrenStack_.pop_back();
+                            moduleCallStack_.pop_back();
+                            ctx_.Pop();
+                            --depth_;
+                            return g;
+                        }
+                    }
+
+                    const size_t terrainsBefore = sceneResult_ ? sceneResult_->terrains.size() : 0;
+                    const int warningsBefore = sceneResult_ ? sceneResult_->warningCount : 0;
+                    const size_t trisBefore = sceneResult_ ? sceneResult_->triangleCount : 0;
+                    if (canCache)
+                    {
+                        ctx_.PushOuterReadWatch(ctx_.Depth() - 1);
+                    }
+
+                    sceneOwnerStack_.push_back(node);
+                    // Scene modules evaluate their geometry in a fresh local frame.
                     if (rebaseProjection)
                     {
                         ScadMaterialProperties material = materialPropertiesStack_.back();
@@ -1464,6 +1682,28 @@ namespace Assets::Scad
                     EmitSceneGeometry(g);
                     sceneOwnerStack_.pop_back();
                     g.clear();
+
+                    const bool outerLocalRead = canCache ? ctx_.PopOuterReadWatch() : true;
+                    if (canCache && !outerLocalRead && node->children.empty() && !node->meshes.empty())
+                    {
+                        const size_t terrainsAfter = sceneResult_ ? sceneResult_->terrains.size() : 0;
+                        const int warningsAfter = sceneResult_ ? sceneResult_->warningCount : 0;
+                        const size_t trisAfter = sceneResult_ ? sceneResult_->triangleCount : 0;
+                        if (terrainsAfter == terrainsBefore && warningsAfter == warningsBefore)
+                        {
+                            auto shared = std::make_shared<std::vector<SceneMeshBucket>>();
+                            shared->reserve(node->meshes.size());
+                            for (auto& entry : node->meshes)
+                            {
+                                shared->push_back(std::move(entry.second));
+                            }
+                            node->meshes.clear();
+                            node->sharedMeshes = shared;
+                            moduleMeshCache_.emplace(
+                                std::move(cacheKey),
+                                CachedModuleMeshes{std::move(shared), trisAfter >= trisBefore ? (trisAfter - trisBefore) : 0});
+                        }
+                    }
                 }
                 else
                 {

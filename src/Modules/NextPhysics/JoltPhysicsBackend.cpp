@@ -35,8 +35,12 @@
 
 // STL includes
 #include <iostream>
+#include <atomic>
 #include <cstdarg>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
 #include <thread>
 #include <glm/ext.hpp>
 
@@ -78,6 +82,101 @@ struct FJoltPhysicsBackend::FVehicleData
 
 namespace
 {
+    std::atomic<uint64_t> gJoltAllocatedBytes{0};
+
+#ifndef JPH_DISABLE_CUSTOM_ALLOCATOR
+    struct FJoltAllocHeader
+    {
+        void* raw = nullptr;
+        size_t size = 0;
+    };
+
+    void* JoltTrackedAlignedAllocate(size_t inSize, size_t inAlignment)
+    {
+        size_t align = std::max<size_t>(inAlignment, 16u);
+        if ((align & (align - 1u)) != 0u)
+        {
+            size_t pow2 = 16u;
+            while (pow2 < align)
+            {
+                pow2 <<= 1u;
+            }
+            align = pow2;
+        }
+        const size_t allocBytes = std::max<size_t>(inSize, 1u) + align + sizeof(FJoltAllocHeader);
+        void* raw = std::malloc(allocBytes);
+        if (raw == nullptr)
+        {
+            return nullptr;
+        }
+        const uintptr_t base = reinterpret_cast<uintptr_t>(raw) + sizeof(FJoltAllocHeader);
+        const uintptr_t aligned = (base + align - 1u) & ~(align - 1u);
+        void* userPtr = reinterpret_cast<void*>(aligned);
+        FJoltAllocHeader header{raw, inSize};
+        std::memcpy(reinterpret_cast<char*>(userPtr) - sizeof(FJoltAllocHeader), &header, sizeof(FJoltAllocHeader));
+        gJoltAllocatedBytes.fetch_add(static_cast<uint64_t>(inSize), std::memory_order_relaxed);
+        return userPtr;
+    }
+
+    void JoltTrackedFree(void* inBlock)
+    {
+        if (inBlock == nullptr)
+        {
+            return;
+        }
+        FJoltAllocHeader header{};
+        std::memcpy(&header, reinterpret_cast<const char*>(inBlock) - sizeof(FJoltAllocHeader), sizeof(FJoltAllocHeader));
+        gJoltAllocatedBytes.fetch_sub(static_cast<uint64_t>(header.size), std::memory_order_relaxed);
+        std::free(header.raw);
+    }
+
+    void* JoltTrackedAllocate(size_t inSize)
+    {
+        return JoltTrackedAlignedAllocate(inSize, 16u);
+    }
+
+    void* JoltTrackedReallocate(void* inBlock, size_t inOldSize, size_t inNewSize)
+    {
+        (void)inOldSize;
+        if (inBlock == nullptr)
+        {
+            return JoltTrackedAlignedAllocate(inNewSize, 16u);
+        }
+        if (inNewSize == 0u)
+        {
+            JoltTrackedFree(inBlock);
+            return nullptr;
+        }
+        FJoltAllocHeader oldHeader{};
+        std::memcpy(&oldHeader, reinterpret_cast<const char*>(inBlock) - sizeof(FJoltAllocHeader), sizeof(FJoltAllocHeader));
+        void* newBlock = JoltTrackedAlignedAllocate(inNewSize, 16u);
+        if (newBlock == nullptr)
+        {
+            return nullptr;
+        }
+        const size_t copyBytes = std::min(oldHeader.size, inNewSize);
+        if (copyBytes > 0u)
+        {
+            std::memcpy(newBlock, inBlock, copyBytes);
+        }
+        JoltTrackedFree(inBlock);
+        return newBlock;
+    }
+
+    void InstallTrackedJoltAllocatorOnce()
+    {
+        static std::once_flag once;
+        std::call_once(once, []()
+        {
+            JPH::Allocate = &JoltTrackedAllocate;
+            JPH::Reallocate = &JoltTrackedReallocate;
+            JPH::Free = &JoltTrackedFree;
+            JPH::AlignedAllocate = &JoltTrackedAlignedAllocate;
+            JPH::AlignedFree = &JoltTrackedFree;
+        });
+    }
+#endif
+
     BodyID ToJoltBodyID(NextBodyID bodyId)
     {
         return BodyID(bodyId.Value());
@@ -115,7 +214,12 @@ namespace
     public:
         explicit FJoltMeshShape(MeshShapeSettings* settings) : settings_(settings) {}
 
-        RefConst<MeshShapeSettings> settings_;
+        // Release MeshShapeSettings (which keeps the raw VertexList + IndexedTriangleList)
+        // immediately once Jolt produces the compact cooked MeshShape.
+        mutable std::mutex mutex_;
+        mutable Ref<MeshShapeSettings> settings_;
+        mutable ShapeRefC cookedShape_;
+        mutable bool cookAttempted_ = false;
     };
 
     constexpr uint kMaxBodies = 65536;
@@ -561,9 +665,13 @@ FJoltPhysicsBackend::~FJoltPhysicsBackend()
 
 void FJoltPhysicsBackend::Start()
 {
-    // Register allocation hook. In this example we'll just let Jolt use malloc / free but you can override these if you want (see Memory.h).
-    // This needs to be done before any other Jolt function is called.
+    // Install tracked allocator once so Jolt heap usage (TempAllocator, MeshShapes, Bodies, BroadPhase)
+    // is measured accurately without allocator mismatch across restarts.
+#ifndef JPH_DISABLE_CUSTOM_ALLOCATOR
+    InstallTrackedJoltAllocatorOnce();
+#else
     RegisterDefaultAllocator();
+#endif
 
     // Install trace and assert callbacks
     Trace = TraceImpl;
@@ -860,6 +968,17 @@ FNextPhysicsBodyStats FJoltPhysicsBackend::GetBodyStats() const
     return stats;
 }
 
+uint64_t FJoltPhysicsBackend::GetAllocatedMemoryBytes() const
+{
+    uint64_t bytes = gJoltAllocatedBytes.load(std::memory_order_relaxed);
+    bytes += static_cast<uint64_t>(bodies_.size()) * (sizeof(NextBodyID) + sizeof(FNextPhysicsBody) + 24u);
+    bytes += static_cast<uint64_t>(dynamicBodyIds_.capacity()) * sizeof(NextBodyID);
+    bytes += static_cast<uint64_t>(pendingDynamicBodyIds_.capacity()) * sizeof(NextBodyID);
+    bytes += static_cast<uint64_t>(pendingUpdate_.bodies.capacity()) * sizeof(FPendingBodyState);
+    bytes += static_cast<uint64_t>(vehicles_.size()) * (sizeof(NextVehicleID) + sizeof(FVehicleData) + 24u);
+    return bytes;
+}
+
 void FJoltPhysicsBackend::Stop()
 {
     CompleteTick();
@@ -955,29 +1074,39 @@ NextBodyID FJoltPhysicsBackend::CreateMeshBody(const NextMeshShapeHandle& meshSh
     BodyInterface &bodyInterface = context_->physicsSystem.GetBodyInterface();
     BodyID bodyId(-1);
     const auto joltMeshShape = std::dynamic_pointer_cast<const FJoltMeshShape>(meshShape);
-    if (!joltMeshShape || !joltMeshShape->settings_)
+    if (!joltMeshShape)
     {
         return {};
     }
-    const RefConst<MeshShapeSettings>& meshShapeSettings = joltMeshShape->settings_;
 
     // Cooking can drop every triangle (e.g. centimeter-scale meshes fall below Jolt's
     // degenerate-triangle threshold). Feeding such settings to CreateAndAddBody trips a
-    // fatal assert, so validate here and skip the physics body instead. Jolt caches the cooked
-    // shape on the settings, so this is free when the caller already cooked off the load path.
+    // fatal assert, so validate here and skip the physics body instead.
     if (!CookMeshShape(meshShape))
     {
         return {};
     }
 
+    ShapeRefC cookedShape;
+    {
+        std::lock_guard<std::mutex> lock(joltMeshShape->mutex_);
+        cookedShape = joltMeshShape->cookedShape_;
+    }
+    if (!cookedShape)
+    {
+        return {};
+    }
+
     const float epsilon = 0.001f;
-    bool isUniformScale = (glm::abs(scale.x - 1.0f) < epsilon && 
-                          glm::abs(scale.y - 1.0f) < epsilon && 
+    bool isUniformScale = (glm::abs(scale.x - 1.0f) < epsilon &&
+                          glm::abs(scale.y - 1.0f) < epsilon &&
                           glm::abs(scale.z - 1.0f) < epsilon);
 
-    BodyCreationSettings bodyCreation = isUniformScale ? BodyCreationSettings(meshShapeSettings,
-    Vec3(position.x, position.y, position.z),Quat(rotation.x, rotation.y, rotation.z, rotation.w),
-    ToJoltMotionType(motionType), layer): BodyCreationSettings(new ScaledShapeSettings(meshShapeSettings, Vec3(scale.x, scale.y, scale.z)),
+    ShapeRefC bodyShape = isUniformScale
+        ? cookedShape
+        : ShapeRefC(new ScaledShape(cookedShape.GetPtr(), Vec3(scale.x, scale.y, scale.z)));
+
+    BodyCreationSettings bodyCreation(bodyShape,
         Vec3(position.x, position.y, position.z), Quat(rotation.x, rotation.y, rotation.z, rotation.w),
         ToJoltMotionType(motionType), layer);
 
@@ -1048,20 +1177,33 @@ NextMeshShapeHandle FJoltPhysicsBackend::CreateMeshShape(Assets::Model& model)
 bool FJoltPhysicsBackend::CookMeshShape(const NextMeshShapeHandle& meshShape)
 {
     const auto joltMeshShape = std::dynamic_pointer_cast<const FJoltMeshShape>(meshShape);
-    if (!joltMeshShape || !joltMeshShape->settings_)
+    if (!joltMeshShape)
     {
         return false;
     }
 
-    // Create() builds the triangle tree on first call and returns the cached result afterwards.
-    // It touches nothing but the settings object, so cooking distinct shapes in parallel is safe.
-    if (const Shape::ShapeResult cooked = joltMeshShape->settings_->Create(); cooked.HasError())
+    std::lock_guard<std::mutex> lock(joltMeshShape->mutex_);
+    if (joltMeshShape->cookedShape_)
+    {
+        return true;
+    }
+    if (joltMeshShape->cookAttempted_ || !joltMeshShape->settings_)
+    {
+        return false;
+    }
+
+    joltMeshShape->cookAttempted_ = true;
+    const Shape::ShapeResult cooked = joltMeshShape->settings_->Create();
+    // Drop MeshShapeSettings immediately so raw vertex/triangle copies are freed.
+    joltMeshShape->settings_ = nullptr;
+    if (cooked.HasError())
     {
         SPDLOG_WARN("[Physics] mesh shape cooking failed ({}); skipping collision body",
                     cooked.GetError().c_str());
         return false;
     }
-    return true;
+    joltMeshShape->cookedShape_ = cooked.Get();
+    return joltMeshShape->cookedShape_ != nullptr;
 }
 
 void FJoltPhysicsBackend::AddForceToBody(NextBodyID bodyID, const glm::vec3& force)

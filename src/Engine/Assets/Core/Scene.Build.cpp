@@ -382,17 +382,39 @@ namespace Assets
             shapeCookTasks.reserve(models_.size());
             // Ground is never optional: a 256-cell terrain alone has ~131k triangles,
             // and dropping its collision drops the player through the world.
+            // Only cook Jolt MeshShapes for models actually referenced by a raycast-visible
+            // static/kinematic node; non-colliding foliage/rubble/sky models skip cooking completely.
             std::vector<bool> terrainModels(models_.size(), false);
+            std::vector<bool> modelNeedsCollision(models_.size(), false);
             for (auto* render : Components<Runtime::RenderComponent>())
             {
                 const Node* owner = render->GetOwner();
-                if (owner && owner->GetComponent<Runtime::TerrainComponent>() && render->GetModelId() < models_.size())
+                const uint32_t modelId = render->GetModelId();
+                if (!owner || modelId >= models_.size())
                 {
-                    terrainModels[render->GetModelId()] = true;
+                    continue;
                 }
+                if (owner->GetComponent<Runtime::TerrainComponent>())
+                {
+                    terrainModels[modelId] = true;
+                }
+                if (!render->GetRayCastVisible())
+                {
+                    continue;
+                }
+                const auto* phys = owner->GetComponent<Runtime::PhysicsComponent>();
+                if (phys && phys->GetMobility() == Node::ENodeMobility::Dynamic)
+                {
+                    continue;
+                }
+                modelNeedsCollision[modelId] = true;
             }
             for (size_t modelIndex = 0; modelIndex < models_.size(); ++modelIndex)
             {
+                if (!modelNeedsCollision[modelIndex])
+                {
+                    continue;
+                }
                 const Model& model = models_[modelIndex];
                 if (model.NumberOfIndices() == 0)
                 {
@@ -497,35 +519,8 @@ namespace Assets
             // physicsEngine->CreatePlaneBody(sceneAABBMax_, glm::vec3(0,0,-1), NextMotionType::Static);
         }
 
-        // Rebuild the universe mesh buffer; this data is relatively static.
-        std::vector<GPUVertex> vertices;
-        std::vector<uint32_t> indices;
-        std::vector<glm::vec4> allWeights;
-        std::vector<glm::uvec4> allJoints;
-        std::vector<uint32_t> reorders;
-        std::vector<uint32_t> primitiveIndices;
-
-        // Size everything from the model tables first: a multi-million vertex scene otherwise
-        // spends most of this loop copying these arrays into successively larger allocations.
-        {
-            size_t totalVertices = 0;
-            size_t totalIndices = 0;
-            for (const auto& model : models_)
-            {
-                totalVertices += model.CPUVertices().size();
-                totalIndices += model.CPUIndices().size();
-            }
-            vertices.reserve(totalVertices);
-            indices.reserve(totalIndices);
-            allWeights.reserve(totalVertices);
-            allJoints.reserve(totalVertices);
-            reorders.reserve(totalVertices + totalIndices / 3);
-            primitiveIndices.reserve(totalIndices);
-        }
-
-        // Discrete LODs are built here rather than in the Model constructor: skin weights are
-        // attached to a model after construction, and BuildLods has to see them to opt out.
-        // Levels only ever append index data, so they cost nothing until a cull pass selects one.
+        // Discrete LODs are built before reserving the combined GPU staging vectors so LOD
+        // generation does not overlap with hundreds of megabytes of empty staging allocations.
         {
             const auto lodBuildStart = Clock::now();
             for (auto& model : models_)
@@ -537,10 +532,51 @@ namespace Assets
                         models_.size());
         }
 
+        // Rebuild the universe mesh buffer; this data is relatively static.
+        std::vector<GPUVertex> vertices;
+        std::vector<uint32_t> indices;
+        std::vector<glm::vec4> allWeights;
+        std::vector<glm::uvec4> allJoints;
+        std::vector<uint32_t> reorders;
+        std::vector<uint32_t> primitiveIndices;
+        bool hasSkinnedModels = !Components<Runtime::SkinnedMeshComponent>().empty();
+
+        // Size everything from the model tables first: a multi-million vertex scene otherwise
+        // spends most of this loop copying these arrays into successively larger allocations.
+        {
+            size_t totalVertices = 0;
+            size_t totalIndices = 0;
+            size_t totalLodIndices = 0;
+            for (const auto& model : models_)
+            {
+                totalVertices += model.CPUVertices().size();
+                totalIndices += model.CPUIndices().size();
+                if (!model.CPUWeights().empty())
+                {
+                    hasSkinnedModels = true;
+                }
+                for (const auto& lod : model.CPULodIndices())
+                {
+                    totalLodIndices += lod.size();
+                }
+            }
+            vertices.reserve(totalVertices);
+            indices.reserve(totalIndices);
+            if (hasSkinnedModels)
+            {
+                allWeights.reserve(totalVertices);
+                allJoints.reserve(totalVertices);
+            }
+            reorders.reserve(totalVertices + totalIndices / 3);
+            primitiveIndices.reserve(totalIndices + totalLodIndices);
+        }
+
         offsets_.clear();
         offsets_.reserve(models_.size());
         modelSectionRanges_.clear();
         modelSectionRanges_.reserve(models_.size());
+        std::vector<uint32_t> reorder;
+        std::vector<uint32_t> provoke;
         for (auto& model : models_)
         {
             const auto firstSection = static_cast<uint32_t>(offsets_.size());
@@ -552,23 +588,25 @@ namespace Assets
                 vertices.push_back(MakeVertex(vertex));
             }
 
-            const auto& weights = model.CPUWeights();
-            const auto& joints = model.CPUJoints();
-            if (!weights.empty() && weights.size() == model.CPUVertices().size())
+            const size_t localVertexCount = model.CPUVertices().size();
+            if (hasSkinnedModels)
             {
-                allWeights.insert(allWeights.end(), weights.begin(), weights.end());
-                allJoints.insert(allJoints.end(), joints.begin(), joints.end());
-            }
-            else
-            {
-                allWeights.resize(allWeights.size() + model.CPUVertices().size(), glm::vec4(0));
-                allJoints.resize(allJoints.size() + model.CPUVertices().size(), glm::uvec4(0));
+                const auto& weights = model.CPUWeights();
+                const auto& joints = model.CPUJoints();
+                if (!weights.empty() && weights.size() == localVertexCount)
+                {
+                    allWeights.insert(allWeights.end(), weights.begin(), weights.end());
+                    allJoints.insert(allJoints.end(), joints.begin(), joints.end());
+                }
+                else
+                {
+                    allWeights.resize(allWeights.size() + localVertexCount, glm::vec4(0));
+                    allJoints.resize(allJoints.size() + localVertexCount, glm::uvec4(0));
+                }
             }
 
-            const size_t localVertexCount = model.CPUVertices().size();
             const std::span<const uint32_t> localIndices = model.CPUIndices();
             constexpr size_t maxIndicesPerSection = kMaxTrianglesPerSection * 3;
-            std::vector<uint32_t> reorder;
 
             // Each render proxy has its own R16_UINT triangle ID range.
             for (size_t start = 0; start < localIndices.size(); start += maxIndicesPerSection)
@@ -584,7 +622,7 @@ namespace Assets
                                     vec4(model.GetLocalAABBMin(), 1), vec4(model.GetLocalAABBMax(), 1), 0, 0,
                                     localReorderOffset, 1});
 
-                std::vector<uint32_t> provoke(sectionIndices.size());
+                provoke.resize(sectionIndices.size());
                 reorder.resize(localVertexCount + sectionIndices.size() / 3);
                 const size_t reorderCount = meshopt_generateProvokingIndexBuffer(
                     provoke.data(), reorder.data(), sectionIndices.data(), sectionIndices.size(), localVertexCount);
@@ -606,7 +644,16 @@ namespace Assets
             const auto sectionCount = static_cast<uint32_t>(offsets_.size()) - firstSection;
             modelSectionRanges_.push_back({firstSection, sectionCount});
             model.SetSectionCount(sectionCount);
+
+            // Release each model's base CPU geometry as soon as it is packed into the staging arrays
+            // so peak memory does not hold both full CPU models and full GPU staging vectors at once.
+            if (!GOption->KeepCPUMeshData)
+            {
+                model.FreeBaseGeometryMemory();
+            }
         }
+        std::vector<uint32_t>().swap(reorder);
+        std::vector<uint32_t>().swap(provoke);
 
         // LOD index data is appended only after every section's LOD0 is in place. `indices` and
         // `primitiveIndices` are parallel arrays addressed by one ModelData::indexOffset, and only
@@ -669,18 +716,37 @@ namespace Assets
         int flags = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
         int rtxFlags = supportRayTracing ? VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR : 0;
 
+        // Record counts before releasing each CPU staging vector right after GPU upload.
+        indicesCount_ = static_cast<uint32_t>(indices.size());
+        vertexCount_ = static_cast<uint32_t>(vertices.size());
+
+        if (!hasSkinnedModels)
+        {
+            allWeights = {glm::vec4(0.0f)};
+            allJoints = {glm::uvec4(0u)};
+        }
+
         const auto gpuResourceBuildStart = Clock::now();
-        // this buffer now, no support extended
+        // Release each CPU staging vector immediately after its device upload completes so
+        // Vulkan upload staging buffers never overlap with already-uploaded CPU arrays.
         Vulkan::BufferUtil::CreateDeviceBuffer(commandPool, "Vertices",
                                                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | rtxFlags | flags, vertices,
                                                vertexBuffer_, vertexBufferMemory_);
+        std::vector<GPUVertex>().swap(vertices);
+
         Vulkan::BufferUtil::CreateDeviceBuffer(commandPool, "Indices", VK_BUFFER_USAGE_INDEX_BUFFER_BIT | flags,
                                                indices, indexBuffer_, indexBufferMemory_);
+        std::vector<uint32_t>().swap(indices);
+
         Vulkan::BufferUtil::CreateDeviceBuffer(commandPool, "Reorder", flags, reorders, reorderBuffer_,
                                                reorderBufferMemory_);
+        std::vector<uint32_t>().swap(reorders);
+
         Vulkan::BufferUtil::CreateDeviceBuffer(commandPool, "PrimAddress",
                                                VK_BUFFER_USAGE_INDEX_BUFFER_BIT | rtxFlags | flags, primitiveIndices,
                                                primAddressBuffer_, primAddressBufferMemory_);
+        std::vector<uint32_t>().swap(primitiveIndices);
+
         Vulkan::BufferUtil::CreateDeviceBuffer(commandPool, "Offsets", flags, offsets_, offsetBuffer_,
                                                offsetBufferMemory_);
         Vulkan::BufferUtil::CreateDeviceBufferLocal(
@@ -698,11 +764,17 @@ namespace Assets
         UpdateLights();
         Vulkan::BufferUtil::CreateDeviceBuffer(commandPool, "SkinWeights", flags, allWeights, skinWeightBuffer_,
                                                skinWeightBufferMemory_);
+        std::vector<glm::vec4>().swap(allWeights);
+
         Vulkan::BufferUtil::CreateDeviceBuffer(commandPool, "SkinJoints", flags, allJoints, skinJointBuffer_,
                                                skinJointBufferMemory_);
+        std::vector<glm::uvec4>().swap(allJoints);
+
         Vulkan::BufferUtil::CreateDeviceBufferLocal(
             commandPool, "SkinnedVertices", flags | rtxFlags, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-            std::max<size_t>(sizeof(GPUVertex), vertices.size() * sizeof(GPUVertex)),
+            hasSkinnedModels
+                ? std::max<size_t>(sizeof(GPUVertex), static_cast<size_t>(vertexCount_) * sizeof(GPUVertex))
+                : sizeof(GPUVertex),
             skinnedVertexBuffer_, skinnedVertexBufferMemory_);
         EnsureJointMatrixCapacity();
         skinUpdateRequests_.clear();
@@ -717,10 +789,6 @@ namespace Assets
                 }
             }
         }
-
-        // Auxiliary scene data.
-        indicesCount_ = static_cast<uint32_t>(indices.size());
-        vertexCount_ = static_cast<uint32_t>(vertices.size());
 
         // The GPU-driven primitive buffers contain expanded triangles per instance, not just
         // the unique model geometry stored in the index buffer. Sizing them from indicesCount_

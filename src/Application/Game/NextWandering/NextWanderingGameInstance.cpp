@@ -444,6 +444,19 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
                        "Disable diesel consumption while driving the 8x8 transporter");
     cvars.RegisterBool("nw.debugHud", false, &debugHud_, NextCVar::ECVarFlags::None,
                        "Show the development overlay (mode, beat, shot time) over the player UI");
+    const bool defaultDevPanel = !GetEngine().GetOptions().AgentValidation;
+    devPanelEnabled_ = defaultDevPanel;
+    devPerfPanel_.SetVisible(defaultDevPanel);
+    cvars.RegisterBool("nw.devPanel", defaultDevPanel, &devPanelEnabled_, NextCVar::ECVarFlags::None,
+                       "Show the always-on top developer performance & memory telemetry bar",
+                       [this]() { devPerfPanel_.SetVisible(devPanelEnabled_); });
+    cvars.RegisterBool("nw.devPanelExpanded", false, &devPanelExpanded_, NextCVar::ECVarFlags::None,
+                       "Expand the detailed performance & categorized memory breakdown drawer (F5)",
+                       [this]()
+                       {
+                           devPerfPanel_.SetExpanded(devPanelExpanded_);
+                           UpdateDriveMouseMode();
+                       });
     cvars.RegisterBool("nw.music", true, &musicEnabled_, NextCVar::ECVarFlags::None,
                        "Background music while driving and on story beats (soundscape.json)");
     cvars.RegisterBool("nw.ambience", true, &ambienceEnabled_, NextCVar::ECVarFlags::None,
@@ -502,6 +515,11 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
 void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQueryRegistry& reg)
 {
     reg.Add("mode", [this]() -> std::string { return ModeName(); });
+    reg.Add("devPanelVisible", [this]() { return devPerfPanel_.IsVisible(); });
+    reg.Add("devPanelExpanded", [this]() { return devPerfPanel_.IsExpanded(); });
+    reg.Add("processPrivateMB", [this]() { return static_cast<double>(devPerfPanel_.LastProcessPrivateBytes()) / (1024.0 * 1024.0); });
+    reg.Add("processWorkingSetMB", [this]() { return static_cast<double>(devPerfPanel_.LastProcessWorkingSetBytes()) / (1024.0 * 1024.0); });
+    reg.Add("trackedRamMB", [this]() { return static_cast<double>(devPerfPanel_.LastTrackedRamBytes()) / (1024.0 * 1024.0); });
     reg.Add("take", [this]() -> std::string
     {
         return (loadingTake_ || sceneReady_) ? config_.TakeId() : std::string{};
@@ -952,7 +970,9 @@ void NextWanderingGameInstance::OnInit()
     }
 #endif
 
-    GOption->KeepCPUMeshData = true;
+    // Release CPU vertex/index copies after Scene::RebuildMeshBuffer uploads GPU buffers and
+    // builds CPU BVH + Jolt collision shapes (saves ~1.9 GB on large SCAD levels).
+    GOption->KeepCPUMeshData = false;
     {
         const std::string audioPak = Utilities::FileHelper::GetPlatformFilePath("assets/paks/nextwandering-audio.pak");
         std::error_code ec;
@@ -1372,7 +1392,8 @@ bool NextWanderingGameInstance::WantsDriveMouseLook() const
     return sceneReady_ && (mode_ == EMode::Drive || mode_ == EMode::Foot) && !startupSplash_ && break_ == EBreak::None &&
            access_.truck < 0 && !winchPicker_ && !northDispatch_ && !showControls_ && !orbitalMap_.IsOpen() &&
            !orbitalMap_.IsVisible() && !review_.Open() && !prologue_.Active &&
-           haul_.Reveal == EReveal::None && !DevTools::FUiDevPanels::Get().IsConsoleOpen();
+           haul_.Reveal == EReveal::None && !DevTools::FUiDevPanels::Get().IsConsoleOpen() &&
+           !devPerfPanel_.IsExpanded();
 }
 
 void NextWanderingGameInstance::UpdateDriveMouseMode()
@@ -3713,6 +3734,39 @@ bool NextWanderingGameInstance::OverrideRenderCamera(Assets::Camera& outRenderCa
     return true;
 }
 
+void NextWanderingGameInstance::DrawDevPerfPanel()
+{
+    if (!devPerfPanel_.IsVisible())
+    {
+        return;
+    }
+    NextWandering::FGameMemorySummary summary{};
+    summary.wheelTrackStrokes = static_cast<uint32_t>(wheelTracks_.StrokeCount());
+    summary.wheelTrackRidges = static_cast<uint32_t>(wheelTracks_.RidgeCount());
+    summary.voiceEntryCount = static_cast<uint32_t>(voManifest_.size());
+    summary.modeName = ModeName();
+    summary.takeId = config_.TakeId();
+
+    uint64_t bytes = sizeof(*this);
+    bytes += static_cast<uint64_t>(wheelTracks_.StrokeCount()) * 128u;
+    bytes += static_cast<uint64_t>(wheelTracks_.RidgeCount()) * 160u;
+    bytes += static_cast<uint64_t>(voManifest_.size()) * (sizeof(std::string) + sizeof(FVoiceEntry) + 64u);
+    bytes += static_cast<uint64_t>(orbitLayers_.capacity()) * sizeof(std::pair<std::shared_ptr<Assets::Node>, glm::vec3>);
+    bytes += static_cast<uint64_t>(garagePoses_.capacity()) * sizeof(FDisplayPose);
+    bytes += static_cast<uint64_t>(garagePresets_.capacity()) * sizeof(FGaragePreset);
+    bytes += static_cast<uint64_t>(truckFuel_.capacity()) * sizeof(float);
+    bytes += static_cast<uint64_t>(heard_.size()) * 64u;
+    summary.estimatedBytes = bytes;
+
+    const bool wasExpanded = devPerfPanel_.IsExpanded();
+    devPerfPanel_.Draw(GetEngine(), summary);
+    devPanelExpanded_ = devPerfPanel_.IsExpanded();
+    if (devPanelExpanded_ != wasExpanded)
+    {
+        UpdateDriveMouseMode();
+    }
+}
+
 Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::FUiFrameContext&)
 {
     UpdateDriveMouseMode();
@@ -3732,23 +3786,34 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
             if (qualityPanel_.Draw(GetEngine(), "返回设置")) SetBreak(EBreak::Settings);
         }
         else DrawBreak();
+        DrawDevPerfPanel();
         return {Runtime::EUiDeveloperLayer::None};
     }
     const bool hideRoamCursor = sceneReady_ && !orbitalMap_.IsVisible() && !winchPicker_ && !northDispatch_ &&
                                 !review_.Open() && !DevTools::FUiDevPanels::Get().IsConsoleOpen() &&
+                                !devPerfPanel_.IsExpanded() &&
                                 (mode_ == EMode::Foot || prologue_.Active);
     if (driveMouseLook_ || hideRoamCursor)
         ImGui::SetMouseCursor(ImGuiMouseCursor_None);
-    if (access_.truck >= 0) return {Runtime::EUiDeveloperLayer::None};
+    if (access_.truck >= 0)
+    {
+        DrawDevPerfPanel();
+        return {Runtime::EUiDeveloperLayer::None};
+    }
     // The HUD uses foreground draw lists, which otherwise cover the console input line.
     if (!NextWandering::northSample && DevTools::FUiDevPanels::Get().IsConsoleOpen())
     {
         ClearInputState();
+        DrawDevPerfPanel();
         return {Runtime::EUiDeveloperLayer::Console};
     }
     if (!sceneReady_)
     {
-        if (NextWandering::northSample) return {Runtime::EUiDeveloperLayer::None};
+        if (NextWandering::northSample)
+        {
+            DrawDevPerfPanel();
+            return {Runtime::EUiDeveloperLayer::None};
+        }
         const auto* vp = ImGui::GetMainViewport();
         auto* bg = ImGui::GetBackgroundDrawList();
         if (loadingTake_)
@@ -3780,6 +3845,7 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
                 LoadTake(menu.SelectedTake, {}, false);
             }
         }
+        DrawDevPerfPanel();
         return {Runtime::EUiDeveloperLayer::Console};
     }
 
@@ -3929,6 +3995,7 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
     const bool radioActive = !winchPicker_ && !northDispatch_ && !review_.Open() &&
                              (snap.Prologue || (!orbitalMap_.IsVisible() && showHud_));
     UpdateRadioAudio(radioActive);
+    DrawDevPerfPanel();
     return {NextWandering::northSample ? Runtime::EUiDeveloperLayer::None : Runtime::EUiDeveloperLayer::Console};
 }
 
@@ -4062,6 +4129,22 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
     const bool down = event.type == SDL_EVENT_KEY_DOWN;
     const bool repeat = event.key.repeat != 0;
     const SDL_Keycode key = event.key.key;
+    if (down && !repeat && key == SDLK_F5 && devPerfPanel_.IsVisible())
+    {
+        devPerfPanel_.ToggleExpanded();
+        devPanelExpanded_ = devPerfPanel_.IsExpanded();
+        if (devPanelExpanded_)
+        {
+            ClearInputState();
+        }
+        return true;
+    }
+    if (down && !repeat && key == SDLK_ESCAPE && devPerfPanel_.IsExpanded())
+    {
+        devPerfPanel_.SetExpanded(false);
+        devPanelExpanded_ = false;
+        return true;
+    }
     if (break_ != EBreak::None)
     {
         if (down && !repeat) BreakKey(key);
@@ -4574,6 +4657,7 @@ bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat
 bool NextWanderingGameInstance::OnMouseButton(SDL_Event& event)
 {
     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) padHints_ = false;
+    if (devPerfPanel_.WantsPointer()) return true;
     if (startupSplash_) return true;
     if (winchPicker_ || northDispatch_) return true;
     if (access_.truck >= 0 && break_ == EBreak::None) return true;
@@ -4685,6 +4769,7 @@ bool NextWanderingGameInstance::OnCursorPosition(double xpos, double ypos)
 bool NextWanderingGameInstance::OnScroll(double /*xoffset*/, double yoffset)
 {
     padHints_ = false;
+    if (devPerfPanel_.WantsPointer()) return true;
     return HandleZoom(yoffset);
 }
 

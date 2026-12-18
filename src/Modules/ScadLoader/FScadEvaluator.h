@@ -179,6 +179,89 @@ namespace Assets::Scad
                                    // dedicated node, no raycast visibility)
     };
 
+    // Shared-or-owned list of SceneMeshBucket. Preserves standard vector-like
+    // read API (begin/end/size/empty/operator[]) while allowing repeated
+    // prototype module calls to share one read-only bucket vector across
+    // thousands of SceneNode instances with zero triangle copies.
+    class SharedMeshBucketList
+    {
+    public:
+        using value_type = SceneMeshBucket;
+        using const_iterator = std::vector<SceneMeshBucket>::const_iterator;
+
+        SharedMeshBucketList() = default;
+        explicit SharedMeshBucketList(std::shared_ptr<const std::vector<SceneMeshBucket>> shared)
+            : shared_(std::move(shared))
+        {
+        }
+
+        bool empty() const
+        {
+            return shared_ ? shared_->empty() : owned_.empty();
+        }
+        size_t size() const
+        {
+            return shared_ ? shared_->size() : owned_.size();
+        }
+        const SceneMeshBucket& operator[](size_t i) const
+        {
+            return shared_ ? (*shared_)[i] : owned_[i];
+        }
+        const SceneMeshBucket& front() const
+        {
+            return shared_ ? shared_->front() : owned_.front();
+        }
+        const SceneMeshBucket& back() const
+        {
+            return shared_ ? shared_->back() : owned_.back();
+        }
+        const_iterator begin() const
+        {
+            return shared_ ? shared_->begin() : owned_.begin();
+        }
+        const_iterator end() const
+        {
+            return shared_ ? shared_->end() : owned_.end();
+        }
+        const std::vector<SceneMeshBucket>* SharedKey() const
+        {
+            return shared_.get();
+        }
+        void reserve(size_t n)
+        {
+            EnsureOwned();
+            owned_.reserve(n);
+        }
+        void push_back(const SceneMeshBucket& b)
+        {
+            EnsureOwned();
+            owned_.push_back(b);
+        }
+        void push_back(SceneMeshBucket&& b)
+        {
+            EnsureOwned();
+            owned_.push_back(std::move(b));
+        }
+        void Reset()
+        {
+            shared_.reset();
+            std::vector<SceneMeshBucket>().swap(owned_);
+        }
+
+    private:
+        void EnsureOwned()
+        {
+            if (shared_)
+            {
+                owned_ = *shared_;
+                shared_.reset();
+            }
+        }
+
+        std::shared_ptr<const std::vector<SceneMeshBucket>> shared_;
+        std::vector<SceneMeshBucket> owned_;
+    };
+
     struct SceneNode
     {
         std::string name;
@@ -189,7 +272,7 @@ namespace Assets::Scad
         std::vector<std::pair<std::string, Value>> parameters;
         glm::dvec4 callColor = glm::dvec4(0.78, 0.78, 0.78, 1.0);
         bool hasCallColor = false;
-        std::vector<SceneMeshBucket> meshes;
+        SharedMeshBucketList meshes;
         std::vector<SceneNode> children;
     };
 

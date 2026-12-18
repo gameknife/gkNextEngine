@@ -933,14 +933,29 @@ bool NextEngine::Tick(bool forcingDelta)
 
         TickHotReload();
         
-        
+        using FTimingClock = std::chrono::steady_clock;
+        const auto ElapsedMs = [](FTimingClock::time_point start, FTimingClock::time_point end) -> float
+        {
+            return static_cast<float>(std::chrono::duration<double, std::milli>(end - start).count());
+        };
+        const auto cpuWorkStart = FTimingClock::now();
+        float sceneTickMs = 0.0f;
+        float physicsMs = 0.0f;
+        float gameTickMs = 0.0f;
+        float drawFrameMs = 0.0f;
+        frameState_.lastUiBuildMs = 0.0f;
         
         // 这里是一帧tick的开始，这里开始scene nodes可能会被操纵，在这里要把所有nodes的线程更新完成并准备好提交GPU
-        if (scene_) scene_->EndUpdateNodes();
+        {
+            const auto t0 = FTimingClock::now();
+            if (scene_) scene_->EndUpdateNodes();
+            sceneTickMs += ElapsedMs(t0, FTimingClock::now());
+        }
 
         if (services_.physics)
         {
             SCOPED_CPU_TIMER("physics collect");
+            const auto t0 = FTimingClock::now();
             if (forcingDelta)
             {
                 services_.physics->CompleteTick();
@@ -950,67 +965,74 @@ bool NextEngine::Tick(bool forcingDelta)
             {
                 scene_->SyncPhysics();
             }
+            physicsMs += ElapsedMs(t0, FTimingClock::now());
         }
 
         // Scene Update
         if (scene_)
         {
             SCOPED_CPU_TIMER("scene tick");
+            const auto t0 = FTimingClock::now();
             scene_->Tick(static_cast<float>(frameState_.deltaSeconds));
-        }
-
-        if (scriptRuntime_)
-        {
-            SCOPED_CPU_TIMER("script runtime");
-            scriptRuntime_->Tick(frameState_.deltaSeconds);
-        }
-
-        // tick
-        if (status_ == NextRenderer::EApplicationStatus::Running)
-        {
-            SCOPED_CPU_TIMER("game tick");
-            gameInstance_->OnTick(frameState_.deltaSeconds);
+            sceneTickMs += ElapsedMs(t0, FTimingClock::now());
         }
 
         {
-            SCOPED_CPU_TIMER("ticked tasks");
-            for (auto it = taskQueues_.ticked.begin(); it != taskQueues_.ticked.end();)
+            const auto t0 = FTimingClock::now();
+            if (scriptRuntime_)
             {
-                if ((*it)(frameState_.deltaSeconds))
-                {
-                    it = taskQueues_.ticked.erase(it);
-                }
-                else
-                {
-                    ++it;
-                }
+                SCOPED_CPU_TIMER("script runtime");
+                scriptRuntime_->Tick(frameState_.deltaSeconds);
             }
-        }
 
-        {
-            SCOPED_CPU_TIMER("delayed tasks");
-            for (auto it = taskQueues_.delayed.begin(); it != taskQueues_.delayed.end();)
+            // tick
+            if (status_ == NextRenderer::EApplicationStatus::Running)
             {
-                if (frameState_.time > it->triggerTime)
-                {
-                    // update the next trigger time
-                    it->triggerTime = frameState_.time + it->loopTime;
+                SCOPED_CPU_TIMER("game tick");
+                gameInstance_->OnTick(frameState_.deltaSeconds);
+            }
 
-                    // execute
-                    if (it->task())
+            {
+                SCOPED_CPU_TIMER("ticked tasks");
+                for (auto it = taskQueues_.ticked.begin(); it != taskQueues_.ticked.end();)
+                {
+                    if ((*it)(frameState_.deltaSeconds))
                     {
-                        it = taskQueues_.delayed.erase(it);
+                        it = taskQueues_.ticked.erase(it);
                     }
                     else
                     {
                         ++it;
                     }
                 }
-                else
+            }
+
+            {
+                SCOPED_CPU_TIMER("delayed tasks");
+                for (auto it = taskQueues_.delayed.begin(); it != taskQueues_.delayed.end();)
                 {
-                    ++it;
+                    if (frameState_.time > it->triggerTime)
+                    {
+                        // update the next trigger time
+                        it->triggerTime = frameState_.time + it->loopTime;
+
+                        // execute
+                        if (it->task())
+                        {
+                            it = taskQueues_.delayed.erase(it);
+                        }
+                        else
+                        {
+                            ++it;
+                        }
+                    }
+                    else
+                    {
+                        ++it;
+                    }
                 }
             }
+            gameTickMs += ElapsedMs(t0, FTimingClock::now());
         }
 
         // Before StartUpdateNodes: an animator writes bone TRS and refreshes its subtree, so it
@@ -1018,18 +1040,26 @@ bool NextEngine::Tick(bool forcingDelta)
         if (services_.rig)
         {
             SCOPED_CPU_TIMER("rig animation");
+            const auto t0 = FTimingClock::now();
             services_.rig->Tick(static_cast<float>(frameState_.deltaSeconds));
+            sceneTickMs += ElapsedMs(t0, FTimingClock::now());
         }
 
         if (config_.userSettings.TickPhysics && services_.physics)
         {
             SCOPED_CPU_TIMER("physics kick");
+            const auto t0 = FTimingClock::now();
             if (services_.physics->TryCompleteTick() && scene_) scene_->SyncPhysics();
             services_.physics->KickTick(frameState_.deltaSeconds);
+            physicsMs += ElapsedMs(t0, FTimingClock::now());
         }
 
         // 到这里，这一帧的nodes操作已经结束，这里可以发起Scene Nodes的多线程更新
-        if (scene_) scene_->StartUpdateNodes();
+        {
+            const auto t0 = FTimingClock::now();
+            if (scene_) scene_->StartUpdateNodes();
+            sceneTickMs += ElapsedMs(t0, FTimingClock::now());
+        }
         
         if (options_->Dedicated)
         {
@@ -1041,12 +1071,22 @@ bool NextEngine::Tick(bool forcingDelta)
         else
         {
             SCOPED_CPU_TIMER("draw frame");
+            const auto t0 = FTimingClock::now();
             if (ShouldCaptureScreenShotThisFrame())
             {
                 renderer_->RequestScreenShotCapture();
             }
             renderer_->DrawFrame();
+            drawFrameMs = ElapsedMs(t0, FTimingClock::now());
         }
+        const auto cpuWorkEnd = FTimingClock::now();
+        frameState_.timing.frameMs = static_cast<float>(frameState_.rawDeltaSeconds * 1000.0);
+        frameState_.timing.cpuTotalMs = ElapsedMs(cpuWorkStart, cpuWorkEnd);
+        frameState_.timing.gameTickMs = gameTickMs;
+        frameState_.timing.sceneTickMs = sceneTickMs;
+        frameState_.timing.physicsMs = physicsMs;
+        frameState_.timing.drawFrameMs = drawFrameMs;
+        frameState_.timing.uiBuildMs = frameState_.lastUiBuildMs;
         frameState_.totalFrames = options_->Dedicated ? dedicatedTicks_ : renderer_->FrameCount();
         if (options_->ExitAfterFrames > 0 && frameState_.totalFrames >= options_->ExitAfterFrames)
         {
@@ -1745,7 +1785,10 @@ void NextEngine::OnRendererAfterSubmit()
         ? Runtime::EUiDeveloperLayer::None
         : Runtime::EUiDeveloperLayer::All;
 
+    const auto uiBuildStart = std::chrono::steady_clock::now();
     uiHost_->BuildFrame(*this, uiContext, stats);
+    frameState_.lastUiBuildMs = static_cast<float>(
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - uiBuildStart).count());
     if (renderer_ && renderer_->PipelineWarmupProgress().active)
     {
         pipelineWarmupUiPresented_ = true;

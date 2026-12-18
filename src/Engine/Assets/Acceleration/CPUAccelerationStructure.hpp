@@ -287,6 +287,33 @@ struct FProbeBakeProgress
     uint32_t totalVoxelGroups = 0;
 };
 
+struct FCPUMemoryStats
+{
+    uint64_t blasNodesBytes = 0;
+    uint64_t blasTrianglesBytes = 0;
+    uint64_t blasExtInfoBytes = 0;
+    uint64_t tlasBytes = 0;
+    uint64_t voxelBytes = 0;
+    uint64_t distanceSeedBytes = 0;
+    uint64_t brickTableBytes = 0;
+    uint64_t brickCacheBytes = 0;
+    uint64_t captureBytes = 0;
+    uint32_t blasCount = 0;
+    uint32_t tlasInstanceCount = 0;
+    uint32_t cascadeCount = 0;
+    uint32_t cachedBrickCount = 0;
+
+    uint64_t TotalBvhBytes() const
+    {
+        return blasNodesBytes + blasTrianglesBytes + blasExtInfoBytes + tlasBytes;
+    }
+
+    uint64_t TotalGiBytes() const
+    {
+        return voxelBytes + distanceSeedBytes + brickTableBytes + brickCacheBytes + captureBytes;
+    }
+};
+
 class FCPUAccelerationStructure
 {
 public:
@@ -328,6 +355,7 @@ public:
     void ResetAmbientBakePasses();
     FAmbientBakeQueueStats GetAmbientBakeQueueStats() const;
     FAmbientScrollStats GetAmbientScrollStats() const;
+    FCPUMemoryStats GetMemoryStats() const;
 
     // The grid the current voxel/cube data was produced with. False until the bakers exist, which is
     // the case for scenes created without CPU acceleration.

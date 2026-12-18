@@ -293,4 +293,17 @@ namespace Modules::Audio
         const auto sound = soundMaps_.find(soundName);
         return sound != soundMaps_.end() && ma_sound_is_playing(sound->second.get());
     }
+
+    uint64_t FMiniaudioBackend::GetCachedAudioMemoryBytes() const
+    {
+        uint64_t bytes = 0;
+        for (const auto& [name, buffer] : soundDataMaps_)
+        {
+            bytes += static_cast<uint64_t>(name.capacity());
+            bytes += static_cast<uint64_t>(buffer.capacity());
+        }
+        bytes += static_cast<uint64_t>(soundMaps_.size()) * (sizeof(ma_sound) + 48u);
+        bytes += static_cast<uint64_t>(soundDecoderMaps_.size()) * (sizeof(ma_decoder) + 48u);
+        return bytes;
+    }
 }

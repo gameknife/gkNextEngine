@@ -42,6 +42,7 @@ namespace Modules::Physics
                              const glm::vec3& angularVelocity) override;
         FNextPhysicsBody* GetBody(NextBodyID bodyID) override;
         FNextPhysicsBodyStats GetBodyStats() const override;
+        uint64_t GetAllocatedMemoryBytes() const override;
         FNextPhysicsDebugState GetBodyDebugState(NextBodyID bodyID) const override;
         glm::vec4 GetBodyDebugColor(NextBodyID bodyID) const override;
         void RemoveBody(NextBodyID bodyID) override;

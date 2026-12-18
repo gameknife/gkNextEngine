@@ -39,6 +39,14 @@ namespace Assets
         bool Hdr = false;
     };
 
+    struct FTexturePoolCpuMemoryStats
+    {
+        uint64_t cpuSourceBytes = 0;
+        uint64_t poolMetadataBytes = 0;
+        uint32_t cpuSourceCount = 0;
+        uint32_t loadedTextureCount = 0;
+    };
+
     struct FHDRTexturePayload;
 
     struct FDecodedLdrTexture
@@ -194,6 +202,7 @@ namespace Assets
                                            ETextureLifetime lifetime = ETextureLifetime::ETL_Transient);
         
         uint32_t TotalTextures() const {return static_cast<uint32_t>(textureImages_.size());}
+        FTexturePoolCpuMemoryStats GetCpuMemoryStats() const;
         // A worker finishing decode/upload is insufficient: the graphics layout transition and
         // HDR updates must also have completed on the main thread before a capture can use it.
         uint32_t PendingTextureLoads() const { return pendingTextureLoads_.load(std::memory_order_acquire); }

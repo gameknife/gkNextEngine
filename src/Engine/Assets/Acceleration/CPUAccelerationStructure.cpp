@@ -1701,6 +1701,110 @@ FAmbientBakeQueueStats FCPUAccelerationStructure::GetAmbientBakeQueueStats() con
     return cpuBrickTable.QueueStats(publishPasses);
 }
 
+FCPUMemoryStats FCPUAccelerationStructure::GetMemoryStats() const
+{
+    FCPUMemoryStats stats{};
+
+    const auto measureBvh = [](const tinybvh::BVH& bvh) -> uint64_t
+    {
+        uint64_t bytes = 0;
+        if (bvh.bvhNode != nullptr)
+        {
+            bytes += static_cast<uint64_t>(bvh.allocatedNodes) * sizeof(tinybvh::BVH::BVHNode);
+        }
+        if (bvh.primIdx != nullptr)
+        {
+            bytes += static_cast<uint64_t>(std::max(bvh.idxCount, bvh.triCount)) * sizeof(uint32_t);
+        }
+        return bytes;
+    };
+
+    const auto measureSnapshot = [&measureBvh](const FCPUTLASSnapshot* snap) -> uint64_t
+    {
+        if (snap == nullptr)
+        {
+            return 0;
+        }
+        uint64_t bytes = sizeof(FCPUTLASSnapshot);
+        bytes += static_cast<uint64_t>(snap->instances.capacity()) * sizeof(tinybvh::BLASInstance);
+        bytes += static_cast<uint64_t>(snap->contexts.capacity()) * sizeof(FCPUTLASInstanceInfo);
+        bytes += measureBvh(snap->tlas);
+        if (snap->bakeOnly != nullptr)
+        {
+            bytes += sizeof(FCPUTLASSnapshot);
+            bytes += static_cast<uint64_t>(snap->bakeOnly->instances.capacity()) * sizeof(tinybvh::BLASInstance);
+            bytes += static_cast<uint64_t>(snap->bakeOnly->contexts.capacity()) * sizeof(FCPUTLASInstanceInfo);
+            bytes += measureBvh(snap->bakeOnly->tlas);
+        }
+        return bytes;
+    };
+
+    const SnapshotPtr snapshot = AcquireSnapshot();
+    const std::shared_ptr<const FCPUBLASSet> blasSet = snapshot && snapshot->blasSet ? snapshot->blasSet : blasSet_;
+    if (blasSet != nullptr)
+    {
+        stats.blasCount = static_cast<uint32_t>(blasSet->contexts.size());
+        stats.blasNodesBytes += static_cast<uint64_t>(blasSet->list.capacity()) * sizeof(tinybvh::BVHBase*);
+        stats.blasNodesBytes += static_cast<uint64_t>(blasSet->contexts.capacity()) * sizeof(FCPUBLASContext);
+        for (const FCPUBLASContext& ctx : blasSet->contexts)
+        {
+            stats.blasNodesBytes += measureBvh(ctx.bvh);
+            stats.blasTrianglesBytes += static_cast<uint64_t>(ctx.triangles.capacity()) * sizeof(tinybvh::bvhvec4);
+            stats.blasExtInfoBytes += static_cast<uint64_t>(ctx.extinfos.capacity()) * sizeof(FCPUBLASVertInfo);
+        }
+    }
+
+    if (snapshot != nullptr)
+    {
+        stats.tlasInstanceCount = static_cast<uint32_t>(snapshot->instances.size());
+        stats.tlasBytes += measureSnapshot(snapshot.get());
+        if (snapshot->materialTable != nullptr)
+        {
+            stats.tlasBytes += static_cast<uint64_t>(snapshot->materialTable->entries.capacity()) * sizeof(FCPUMaterialView);
+        }
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(buildMutex_);
+        if (latestBuildInput_ != nullptr)
+        {
+            stats.tlasBytes += static_cast<uint64_t>(latestBuildInput_->instances.capacity()) * sizeof(tinybvh::BLASInstance);
+            stats.tlasBytes += static_cast<uint64_t>(latestBuildInput_->contexts.capacity()) * sizeof(FCPUTLASInstanceInfo);
+        }
+        if (completedBuildResult_ != nullptr && completedBuildResult_->snapshot != nullptr &&
+            completedBuildResult_->snapshot.get() != snapshot.get())
+        {
+            stats.tlasBytes += measureSnapshot(completedBuildResult_->snapshot.get());
+        }
+    }
+
+    stats.cascadeCount = static_cast<uint32_t>(cascadeBakers.size());
+    for (const FCPUProbeBaker& baker : cascadeBakers)
+    {
+        stats.voxelBytes += static_cast<uint64_t>(baker.voxels.capacity()) * sizeof(Assets::VoxelData);
+        stats.distanceSeedBytes += static_cast<uint64_t>(baker.distanceToSolidSeeds.capacity()) * sizeof(uint8_t);
+    }
+
+    stats.brickTableBytes += static_cast<uint64_t>(cpuBrickTable.brickTable.capacity()) * sizeof(uint32_t);
+    stats.brickTableBytes += static_cast<uint64_t>(cpuBrickTable.bakePasses.capacity()) * sizeof(uint8_t);
+    stats.brickTableBytes += static_cast<uint64_t>(cpuBrickTable.slotsToClear.capacity()) * sizeof(uint32_t);
+
+    const FAmbientBrickCacheStats cacheStats = ambientBrickCache_.Stats();
+    stats.brickCacheBytes = cacheStats.bytes;
+    stats.cachedBrickCount = cacheStats.entries;
+
+    stats.captureBytes += static_cast<uint64_t>(ambientCaptureList_.capacity()) * sizeof(FAmbientBrickCapture);
+    if (ambientCaptureData_ != nullptr)
+    {
+        for (const auto& brick : *ambientCaptureData_)
+        {
+            stats.captureBytes += static_cast<uint64_t>(brick.capacity()) * sizeof(AmbientCube);
+        }
+    }
+
+    return stats;
+}
+
 bool FCPUAccelerationStructure::ConsumeNavRelevantDirtyBounds(glm::vec3& outWorldMin, glm::vec3& outWorldMax)
 {
     if (!hasNavRelevantDirtyBounds_)

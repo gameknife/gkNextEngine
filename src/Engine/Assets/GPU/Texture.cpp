@@ -194,6 +194,37 @@ namespace Assets
         return &textureCpuSources_[textureIdx];
     }
 
+    FTexturePoolCpuMemoryStats GlobalTexturePool::GetCpuMemoryStats() const
+    {
+        FTexturePoolCpuMemoryStats stats{};
+        stats.poolMetadataBytes += static_cast<uint64_t>(textureImages_.capacity()) * sizeof(std::unique_ptr<TextureImage>);
+        stats.poolMetadataBytes += static_cast<uint64_t>(textureCpuSources_.capacity()) * sizeof(FTextureCpuSource);
+        stats.poolMetadataBytes += static_cast<uint64_t>(hdrSphericalHarmonics_.capacity()) * sizeof(SphericalHarmonics);
+        stats.poolMetadataBytes += static_cast<uint64_t>(hdrTextureResidency_.capacity()) * sizeof(FHDRTextureResidencyState);
+        stats.poolMetadataBytes += static_cast<uint64_t>(textureNameMap_.size()) * (sizeof(std::string) + sizeof(FTextureBindingGroup) + 32u);
+
+        for (const auto& img : textureImages_)
+        {
+            if (img)
+            {
+                ++stats.loadedTextureCount;
+                stats.poolMetadataBytes += 256u; // TextureImage + Vulkan wrappers
+            }
+        }
+        for (const FTextureCpuSource& src : textureCpuSources_)
+        {
+            const uint64_t bytes = static_cast<uint64_t>(src.Bytes.capacity()) +
+                                   static_cast<uint64_t>(src.TextureName.capacity()) +
+                                   static_cast<uint64_t>(src.Mime.capacity());
+            stats.cpuSourceBytes += bytes;
+            if (!src.Bytes.empty())
+            {
+                ++stats.cpuSourceCount;
+            }
+        }
+        return stats;
+    }
+
     GlobalTexturePool::GlobalTexturePool(const Vulkan::Device& device, Vulkan::CommandPool& commandPool,
                                          Vulkan::CommandPool& commandPoolMt, const FBindlessProfile& profile,
                                          const bool supportsBCTextures) :

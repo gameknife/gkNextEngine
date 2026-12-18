@@ -25,6 +25,7 @@
 #include "Engine/Assets/Data/RigAsset.hpp"
 #include "Engine/Assets/GPU/GroundMarkAtlas.hpp"
 #include "Engine/Runtime/Components/TerrainComponent.hpp"
+#include "Engine/Runtime/Platform/ProcessMemory.hpp"
 #include "Engine/Runtime/Scene/SceneBuilder.hpp"
 #include "Engine/Utilities/FileHelper.hpp"
 #include "Gameplay/Rig/RigLayeredAnimator.h"
@@ -2889,4 +2890,22 @@ TEST_CASE("NextWandering music director paces calm tracks and answers story beat
     RunSoundscape(scape, out, in, 5.0f);
     CHECK(out.Left.empty());
     CHECK(scape.AudibleBeds() == 0);
+}
+
+TEST_CASE("Process memory query and ground mark CPU memory stats report positive values", "[Unit][NextWandering]")
+{
+    const NextRenderer::FProcessMemoryStats proc = NextRenderer::QueryProcessMemoryStats();
+    CHECK(proc.valid);
+    CHECK(proc.workingSetBytes > 0);
+    CHECK(proc.peakWorkingSetBytes >= proc.workingSetBytes);
+    CHECK(proc.privateBytes > 0);
+
+    Assets::FGroundMarkAtlas atlas;
+    const uint64_t baseBytes = atlas.GetCpuMemoryBytes();
+    CHECK(baseBytes > 0);
+    atlas.Stamp(1, {0.0f, 0.0f}, {2.0f, 0.0f}, 0.6f, 0.8f, Assets::FGroundMarkAtlas::EKind::Snow);
+    const uint64_t stampedBytes = atlas.GetCpuMemoryBytes();
+    CHECK(stampedBytes > baseBytes);
+    atlas.Clear();
+    CHECK(atlas.GetCpuMemoryBytes() < stampedBytes);
 }

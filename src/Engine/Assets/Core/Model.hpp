@@ -294,6 +294,7 @@ namespace Assets
 
         uint32_t NumberOfVertices() const { return vertexCount; }
         uint32_t NumberOfIndices() const { return indiceCount; }
+        uint64_t GetGeometryHash() const { return geometryHash_; }
         uint32_t MaterialSlotCount() const { return materialSlotCount; }
         uint32_t SectionCount() const { return sectionCount; }
         void SetSectionCount(uint32_t count) { sectionCount = count; }
@@ -304,6 +305,7 @@ namespace Assets
         // Small procedural pose libraries must retain their topology/root anchors.
         void SetGenerateLods(bool enabled) { generateLods_ = enabled; }
 
+        void FreeBaseGeometryMemory();
         void FreeMemory();
 
         // Public factory for external mesh loaders (modules) that build models
@@ -335,6 +337,7 @@ namespace Assets
 
         uint32_t vertexCount;
         uint32_t indiceCount;
+        uint64_t geometryHash_ = 0;
         uint32_t materialSlotCount = 0;
 
         uint32_t sectionCount;

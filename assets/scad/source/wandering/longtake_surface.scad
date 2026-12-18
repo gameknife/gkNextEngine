@@ -486,16 +486,28 @@ module nw_rock_pose(p)
             scale([s, s * we_rndr(seed + 3, 0.55, 0.95), s * we_rndr(seed + 4, 0.4, 0.8)])
                 children();
 }
-module nw_rubble_field(pts, cap = 0.55, collision = "none")
+module nw_chip_proto(var = 0, snow = false, collision = "none")
 {
     gk_flatten()
     {
         we_m_frost([0.13, 0.14, 0.16], s = 2.0)
-            for (p = pts) nw_rock_pose(p) polyhedron(NW_CHIPS[p[4] % 12], NW_CHIP_FACES);
-        we_m_snow(we_SNOW(), s = 3.0)
-            for (p = pts) if (we_rndf(p[4] + 5) < cap)
-                nw_rock_pose(p) translate([0.04, 0, 0.39]) scale([0.75, 0.8, 0.36])
-                    polyhedron(NW_CHIPS[p[4] % 12], NW_CHIP_FACES);
+            polyhedron(NW_CHIPS[var], NW_CHIP_FACES);
+        if (snow)
+            we_m_snow(we_SNOW(), s = 3.0)
+                translate([0.04, 0, 0.39]) scale([0.75, 0.8, 0.36])
+                    polyhedron(NW_CHIPS[var], NW_CHIP_FACES);
+    }
+}
+module nw_rubble_field(pts, cap = 0.55, collision = "none")
+{
+    for (p = pts)
+    {
+        s = p[3];
+        seed = p[4];
+        translate([p[0], p[1], p[2] + s * 0.1])
+            rotate([we_rndr(seed, -20, 20), we_rndr(seed + 1, -20, 20), we_rnd(seed + 2, 360)])
+                scale([s, s * we_rndr(seed + 3, 0.55, 0.95), s * we_rndr(seed + 4, 0.4, 0.8)])
+                    nw_chip_proto(var = seed % 8, snow = we_rndf(seed + 5) < cap);
     }
 }
 
@@ -515,7 +527,7 @@ for (k = [0 : 2])
 YARD_HAULERS = [[-95, -270, 1], [-70, -270, 2], [35, -269, 3], [62, -269, 4], [-58, -257, 9], [-18, -258, 10],
                 [12, -256, 11], [40, -250, 12]];
 for (p = YARD_HAULERS)
-    ter_place(TERR, p[0], p[1]) rotate([0, 0, p[0] > 0 ? 180 : 0]) we_veh_ore_hauler(seed = p[2]);
+    ter_place(TERR, p[0], p[1]) rotate([0, 0, p[0] > 0 ? 180 : 0]) we_veh_ore_hauler(seed = p[2] % 4);
 // 南侧照明与绞盘锚点位于通道外。
 for (mx = [-100, -60, -20, 20, 60, 100])
     ter_place(TERR, mx, -326) we_prop_light_mast();
@@ -549,7 +561,8 @@ YARD_PYLONS = [for (j = [1 : 5]) for (i = [0 : 8])
     if (!nw_yard_reserved(x, y, 1.5*h + 2) && !nw_near_stacker(x, y))
         [x, y, h, i * 9 + j, gk_terrain_height(TERR, x, y)]];
 for (p = YARD_PYLONS)
-    translate([p[0], p[1], p[4]]) nw_yard_pylon(h = p[2], seed = p[3]);
+    translate([p[0], p[1], p[4]]) rotate([0, 0, we_rnd(p[3] * 7, 360)])
+        scale([p[2] / 30, p[2] / 30, p[2] / 30]) nw_yard_pylon(h = 30, seed = p[3] % 4 + 1);
 // 紧贴镜头路线两侧的两座高桅塔（拉索都朝外）：t≈5-8 s 镜头倒飞拉高时从画面两侧近距离掠过
 ter_place(TERR, 30, -242) nw_yard_pylon(h = 34, seed = 61, away = 0);
 ter_place(TERR, -36, -246) nw_yard_pylon(h = 32, seed = 62, away = 180);
@@ -600,7 +613,7 @@ ter_place(TERR, 122, -222) we_prop_crane(h = 50, jib = 38, yaw = 160, swing = 22
 ter_place(TERR, 20, -252) we_bldg_belt_gallery(length = 42, pitch = 24, legs = 12, flow = -2.5);
 ter_place(TERR, 20, -214) nw_transfer_tower(h = 22);
 translate([20, -75, PIT_FLOOR]) rotate([0, 0, 180]) we_bldg_belt_gallery(length = 150, pitch = 26, legs = 40);
-ter_place(TERR, -103, -187) nw_transfer_tower(h = 20);
+ter_place(TERR, -103, -187) scale([1, 1, 20 / 22]) nw_transfer_tower(h = 22);
 translate([-55, -55, PIT_FLOOR]) rotate([0, 0, 160]) we_bldg_belt_gallery(length = 150, pitch = 26, legs = 40);
 
 // 坑口南缘信号灯与探照灯
@@ -639,7 +652,9 @@ PIT_RUBBLE = [for (k = [0 : 189])
          r = PIT_R0 + (b - 1) * (PIT_R1 - PIT_R0) / PIT_N + 4.5 + we_rndr(k * 3 + 2, 0.15, 0.85) * ((PIT_R1 - PIT_R0) / PIT_N - 4.5))
         [r * cos(a), r * sin(a), pit_top(r + 0.01), we_rndr(k * 5 + 1, 2.5, 6.5), we_rndr(k * 5 + 2, 1.2, 3.6)]];
 for (p = PIT_RUBBLE) if (nw_sb_clear(p[0], p[1]))
-    translate([p[0], p[1], p[2] - 0.3]) we_prop_ore_heap(r = p[3], h = p[4], seed = 60 + round(p[3] * 7));
+    translate([p[0], p[1], p[2] - 0.3])
+        scale([p[3] / 4.5, p[3] / 4.5, p[4] / 2.4])
+            we_prop_ore_heap(r = 4.5, h = 2.4, seed = round(p[3] * 7) % 6 + 1);
 // 坑底与台阶满地的碎石（参考 t≈12-18 s 镜头贴着坑底倒飞，脚下是连成片的覆雪碎石）：坑底全铺，台阶只铺镜头
 // 看得到的南侧（下坑时回望）与北侧（爬坡时脚下），避开穹顶、坑底矿卡与三条斜坡传送带的落脚
 PIT_FLOOR_ROCKS = [for (k = [0 : 3399])
@@ -708,7 +723,7 @@ for (x = [-6, 32, 58])
 ter_place(TERR, 32, 430) nw_process_hall();
 
 for (p = [[-120, 262, 1], [-70, 292, 2], [-150, 395, 3], [-160, 440, 4], [120, 265, 6], [140, 410, 7], [96, 300, 8]])
-    ter_place(TERR, p[0], p[1]) we_bldg_plant(seed = p[2]);
+    ter_place(TERR, p[0], p[1]) we_bldg_plant(seed = p[2] % 4);
 ter_place(TERR, -160, 320) nw_pipe_rack(length = 140);
 ter_place(TERR, 80, 322) nw_pipe_rack(length = 96);
 // 沿北坑口的东西向地面管线（t≈19.5-20.5 s 镜头越过头部厂房后，它们横在画面下部、矿坑在其后）
@@ -721,7 +736,7 @@ for (p = [[-40, 292, 340, 7, false, 1], [-58, 314, 316, 5, true, 2], [-80, 320, 
           [-104, 340, 290, 6, false, 4], [112, 330, 250, 6, false, 5]])
     ter_place(TERR, p[0], p[1]) nw_pipe_run(length = p[2], n = p[3], big = p[4], seed = p[5], origin = [p[0], p[1]]);
 for (p = [[-142, 486, 9], [-12, 520, 10], [-144, 590, 11], [8, 600, 12], [70, 520, 13]])
-    ter_place(TERR, p[0], p[1]) we_bldg_plant(seed = p[2]);
+    ter_place(TERR, p[0], p[1]) we_bldg_plant(seed = p[2] % 4);
 
 // 工业带加密（参考 t≈19-24 s 镜头倒飞拉高时脚下连成片的厂区）：在现有厂房、管廊、传送带走廊、西线、仓库、
 // 中继坪与铁路专用线之外，按 27 × 28 m 街区网格排车间、储罐组、冷却塔、变电站、工房与集装箱堆
@@ -747,14 +762,19 @@ IND_BLOCKS = [for (j = [0 : 14]) for (i = [0 : 16])
 for (b = IND_BLOCKS)
     ter_place(TERR, b[0], b[1]) rotate([0, 0, b[3]])
     {
-        if (b[2] < 26) we_bldg_shed(seed = b[4]);
-        else if (b[2] < 46) we_bldg_tank_cluster(seed = b[4]);
-        else if (b[2] < 54) we_bldg_cooling_tower(h = 20 + we_rnd(b[4], 7), r = 8.5 + we_rnd(b[4] * 3, 3) * 0.5);
-        else if (b[2] < 64) we_bldg_substation(seed = b[4]);
-        else if (b[2] < 88) we_bldg_workshop(seed = b[4]);
+        if (b[2] < 26) we_bldg_shed(seed = b[4] % 6);
+        else if (b[2] < 46) we_bldg_tank_cluster(seed = b[4] % 6);
+        else if (b[2] < 54)
+        {
+            ct_r = 8.5 + we_rnd(b[4] * 3, 3) * 0.5;
+            ct_h = 20 + we_rnd(b[4], 7);
+            scale([ct_r / 9.5, ct_r / 9.5, ct_h / 24]) we_bldg_cooling_tower(h = 24, r = 9.5);
+        }
+        else if (b[2] < 64) we_bldg_substation(seed = b[4] % 4);
+        else if (b[2] < 88) we_bldg_workshop(seed = b[4] % 6);
         else if (b[2] < 96)
             for (c = [0 : 2 + we_rnd(b[4], 3)])
-                translate([(c % 2) * 7.0 - 3.5, floor(c / 2) * 3.2 - 3.2, 0]) we_prop_container(seed = b[4] * 7 + c, stack = 1 + we_rnd(b[4] + c, 2));
+                translate([(c % 2) * 7.0 - 3.5, floor(c / 2) * 3.2 - 3.2, 0]) we_prop_container(seed = (b[4] * 7 + c) % 6, stack = 1 + we_rnd(b[4] + c, 2));
     }
 // 西线穿过厂区的一段两侧围墙（留出厂门缺口；架空传送带从墙头 22 m 上方跨过）
 for (sd = [-13, 13], x0 = [-16 : 40 : 100])
@@ -952,15 +972,16 @@ module nw_power_span(a, ta, b, tb, sag = 3.2, collision = "none")
 // 半埋的旧居民楼：雪面以上露出 2-5 层，带混凝土角柱、挑出阳台窗台、屋顶女儿墙与楼梯间、折断钢筋（破损楼）、经典旧时代鱼骨电视天线
 module nw_buried_block(seed = 1, winch = true)
 {
-    w = we_rndr(seed, 18, 26);
-    d = we_rndr(seed + 1, 10, 12.5);
-    hh = (2 + we_rnd(seed + 2, 4)) * 3.0;
-    broken = we_rnd(seed + 3, 3) == 0;
+    q = abs(round(seed)) % 3 + 1;
+    w = we_rndr(q, 18, 26);
+    d = we_rndr(q + 1, 10, 12.5);
+    hh = (2 + we_rnd(q + 2, 4)) * 3.0;
+    broken = we_rnd(q + 3, 3) == 0;
     dh = min(hh * 0.6, 4.5);
     gk_flatten()
     {
-        we_m_facade(we_rnd(seed + 4, 2) == 0 ? [0.30, 0.27, 0.24] : [0.24, 0.26, 0.29], s = 12, floors = 4, bays = 4,
-                    seed = we_rnd(seed + 5, 4))
+        we_m_facade(we_rnd(q + 4, 2) == 0 ? [0.30, 0.27, 0.24] : [0.24, 0.26, 0.29], s = 12, floors = 4, bays = 4,
+                    seed = we_rnd(q + 5, 4))
             translate([0, 0, -3]) difference()
             {
                 we_slab([w, d, hh + 3]);
@@ -1013,8 +1034,8 @@ module nw_buried_block(seed = 1, winch = true)
                 translate([w * 0.25, -d * 0.15, hh + 0.6]) cylinder(r = 0.85, h = 1.6, $fn = 10);
             if (broken)
                 for (k = [0 : 4])
-                    translate([w * 0.15 + k * 0.7, we_rndr(seed + k, -d * 0.35, d * 0.35), hh - 0.8])
-                        rotate([we_rndr(seed + k, -20, 20), 48 + k * 5, 0]) cylinder(r = 0.045, h = 2.0, $fn = 4);
+                    translate([w * 0.15 + k * 0.7, we_rndr(q + k, -d * 0.35, d * 0.35), hh - 0.8])
+                        rotate([we_rndr(q + k, -20, 20), 48 + k * 5, 0]) cylinder(r = 0.045, h = 2.0, $fn = 4);
         }
     }
 }
@@ -1138,23 +1159,27 @@ module nw_bell_lamp_lit()
 }
 
 // 旧路灯：冻歪的铸铁带座灯柱 + 弧形鹅颈灯臂 + 眼镜蛇头灯壳与雪帽（灯早已熄灭）
-module nw_street_lamp(seed = 1, collision = "none")
+module nw_street_lamp_proto(collision = "none")
 {
     gk_flatten()
-        rotate([we_rndr(seed, -9, 9), we_rndr(seed + 1, -6, 6), 0])
+    {
+        we_m_grime([0.16, 0.17, 0.19], s = 1.2)
         {
-            we_m_grime([0.16, 0.17, 0.19], s = 1.2)
-            {
-                translate([0, 0, -1.0]) cylinder(r1 = 0.26, r2 = 0.18, h = 1.65, $fn = 8);
-                translate([0, 0, 0.60]) cylinder(r1 = 0.13, r2 = 0.075, h = 5.4, $fn = 8);
-                gk_sweep([[0, 0, 5.85], [0.35, 0, 6.28], [0.85, 0, 6.42], [1.32, 0, 6.36]], 0.048, fn = 6, cap = "flat");
-                translate([1.45, 0, 6.34]) gk_round_box([0.78, 0.34, 0.20], r = 0.04, segs = 1);
-            }
-            we_m_glass()
-                translate([1.48, 0, 6.23]) we_boxc([0.56, 0.24, 0.05]);
-            we_m_snow(we_SNOW(), s = 1.0)
-                translate([1.45, 0, 6.47]) scale([0.36, 0.16, 0.06]) sphere(r = 1, $fn = 8);
+            translate([0, 0, -1.0]) cylinder(r1 = 0.26, r2 = 0.18, h = 1.65, $fn = 8);
+            translate([0, 0, 0.60]) cylinder(r1 = 0.13, r2 = 0.075, h = 5.4, $fn = 8);
+            gk_sweep([[0, 0, 5.85], [0.35, 0, 6.28], [0.85, 0, 6.42], [1.32, 0, 6.36]], 0.048, fn = 6, cap = "flat");
+            translate([1.45, 0, 6.34]) gk_round_box([0.78, 0.34, 0.20], r = 0.04, segs = 1);
         }
+        we_m_glass()
+            translate([1.48, 0, 6.23]) we_boxc([0.56, 0.24, 0.05]);
+        we_m_snow(we_SNOW(), s = 1.0)
+            translate([1.45, 0, 6.47]) scale([0.36, 0.16, 0.06]) sphere(r = 1, $fn = 8);
+    }
+}
+module nw_street_lamp(seed = 1, collision = "none")
+{
+    rotate([we_rndr(seed, -9, 9), we_rndr(seed + 1, -6, 6), 0])
+        nw_street_lamp_proto(collision = collision);
 }
 
 // 地下城 7 号口避难所（旧城仍有人值守的给养入口）：重装甲混凝土防爆掩体 + 斜挑防雪檐 + 带转轮锁闩与 "07" 编号的
@@ -1633,16 +1658,15 @@ NW_SPRAY_FACES = [for (k = [0 : 63])
     let (i = floor(k / 4), a = 4 * i, b = a + 1, c = a + 2, d = a + 3,
          f = [[a,b,c], [a,d,b], [a,c,d], [b,d,c]][k % 4])
     i % 2 == 0 ? f : [f[2], f[1], f[0]]];
-module nw_spruce_tiers(t, snow = false, roadside = false)
+module nw_spruce_tiers_proto(v, baseSeed, snow = false, roadside = false)
 {
-    v = t[4];
-    hh = nw_tree_h(t);
+    hh = [13.5, 10.5, 8.5, 6.0, 5.0][v];
     n = v == 0 ? 37 : v == 1 ? 31 : 24;
     if (v != 2 && v != 4)
         for (i = [0 : n - 1])
         {
             u = i / (n - 1);
-            seed = t[3] + i * 17;
+            seed = baseSeed + i * 17;
             rr = hh * (v == 3 ? 0.31 : 0.235) * (1 - 0.82 * u) * we_rndr(seed, 0.78, 1.12);
             if (!snow || we_rndf(seed + 2) < 0.72)
                 translate([0, 0, hh * (0.29 + 0.72 * u)])
@@ -1659,131 +1683,185 @@ module nw_spruce_tiers(t, snow = false, roadside = false)
     if (snow)
         translate([0, 0, 0.25]) scale([hh * 0.16, hh * 0.13, 0.48]) sphere(r = 1, $fn = 12);
 }
-module nw_spruce_trunk(t)
+module nw_spruce_trunk_proto(v, baseSeed)
 {
-    v = t[4];
-    hh = nw_tree_h(t);
+    hh = [13.5, 10.5, 8.5, 6.0, 5.0][v];
     cylinder(r1 = v == 3 ? 0.12 : 0.24, r2 = v == 4 ? 0.16 : 0.03, h = hh * 1.02, $fn = 10);
     if (v == 4)
         translate([0.6, 0, 0.5]) rotate([0, 84, 0]) cylinder(r1 = 0.16, r2 = 0.03, h = 8, $fn = 9);
     for (i = [0 : v == 2 ? 12 : 3])
         translate([0, 0, hh * (0.18 + 0.062 * i)])
-            rotate([0, we_rndr(t[3] + i, 68, 115), i * 137.5])
+            rotate([0, we_rndr(baseSeed + i, 68, 115), i * 137.5])
                 scale([1, 1, hh * (v == 2 ? 0.24 - 0.013 * i : 0.085)])
                 {
                     cylinder(r1 = 0.065, r2 = 0.012, h = 1, $fn = 5);
                     translate([0, 0, 0.54]) rotate([0, -68, 0]) cylinder(r1 = 0.037, r2 = 0.006, h = 0.4, $fn = 4);
                 }
 }
-module nw_forest(pts, roadside = false, collision = "none")
+// 单棵云杉原型：5 种树型 × 2~3 种变体复用同一批 Mesh，实例节点通过平移/旋转/缩放摆放
+module nw_spruce_proto(v = 0, var = 0, roadside = false, collision = "none")
 {
+    baseSeed = v * 97 + var * 31 + 7;
     gk_flatten()
     {
         gk_material([0.20, 0.17, 0.15], roughness = 0.9)
-            for (t = pts) translate([t[0], t[1], t[2]]) rotate([t[5], t[6], t[3]]) nw_spruce_trunk(t);
+            nw_spruce_trunk_proto(v, baseSeed);
         gk_material([0.14, 0.17, 0.16], roughness = 0.95)
-            for (t = pts) translate([t[0], t[1], t[2]]) rotate([t[5], t[6], t[3]]) nw_spruce_tiers(t, roadside = roadside);
+            nw_spruce_tiers_proto(v, baseSeed, false, roadside);
         we_m_snow(we_SNOW(), s = 2.0)
-            for (t = pts) translate([t[0], t[1], t[2]]) rotate([t[5], t[6], t[3]]) nw_spruce_tiers(t, true);
+            nw_spruce_tiers_proto(v, baseSeed, true, false);
     }
 }
-// 树干碰撞体（树冠不挡车，树干挡）：开车撞进林子会停在树干上
-module nw_forest_trunks(pts)
+module nw_forest(pts, roadside = false, collision = "none")
+{
+    for (t = pts)
+    {
+        k = nw_tree_k(t);
+        v = t[4];
+        var = abs(round(t[3])) % (v < 2 ? 3 : 2);
+        translate([t[0], t[1], t[2]]) rotate([t[5], t[6], t[3]]) scale([k, k, k])
+            nw_spruce_proto(v = v, var = var, roadside = roadside);
+    }
+}
+// 树干碰撞体原型（树冠不挡车，树干挡）：所有树干共享 2 个极简圆柱 Mesh 与物理碰撞体
+module nw_trunk_collider(thin = false)
 {
     gk_flatten()
         gk_material([0.20, 0.17, 0.15], roughness = 0.9)
-            for (t = pts) translate([t[0], t[1], t[2]]) rotate([t[5], t[6], t[3]]) cylinder(r1 = 0.3, r2 = t[4] == 3 ? 0.06 : 0.15, h = 3.2, $fn = 12);
+            cylinder(r1 = 0.3, r2 = thin ? 0.06 : 0.15, h = 3.2, $fn = 10);
+}
+module nw_forest_trunks(pts)
+{
+    for (t = pts)
+        translate([t[0], t[1], t[2]]) rotate([t[5], t[6], t[3]])
+            nw_trunk_collider(thin = (t[4] == 3));
 }
 
-// 枯柳丛：一簇细枝 + 小雪包
-module nw_brush(pts, collision = "none")
+// 枯柳丛原型：4 种变体复用同一批 Mesh
+module nw_brush_proto(var = 0, collision = "none")
 {
+    seed = var * 47 + 13;
     gk_flatten()
     {
         gk_material([0.26, 0.18, 0.14], roughness = 0.9)
-            for (p = pts) translate([p[0], p[1], p[2]])
-                for (k = [0 : 4 + we_rnd(p[4], 4)])
-                    rotate([we_rndr(p[4] + k, 8, 34), 0, p[3] + k * 71])
-                    {
-                        h = we_rndr(p[4] * 3 + k, 1.0, 2.6);
-                        cylinder(r1 = 0.05, r2 = 0.009, h = h, $fn = 6);
-                        for (j = [0 : 2])
-                            translate([0, 0, h * (0.32 + 0.19 * j)]) rotate([25, 0, j * 141])
-                                cylinder(r1 = 0.022, r2 = 0.004, h = h * (0.42 - 0.08 * j), $fn = 5);
-                    }
+            for (k = [0 : 4 + we_rnd(seed, 4)])
+                rotate([we_rndr(seed + k, 8, 34), 0, k * 71])
+                {
+                    h = we_rndr(seed * 3 + k, 1.0, 2.6);
+                    cylinder(r1 = 0.05, r2 = 0.009, h = h, $fn = 6);
+                    for (j = [0 : 2])
+                        translate([0, 0, h * (0.32 + 0.19 * j)]) rotate([25, 0, j * 141])
+                            cylinder(r1 = 0.022, r2 = 0.004, h = h * (0.42 - 0.08 * j), $fn = 5);
+                }
         we_m_snow(we_SNOW(), s = 2.0)
-            for (p = pts) translate([p[0], p[1], p[2] + 0.1]) rotate([0, 0, p[3]]) scale([1.6, 1.1, 0.5]) sphere(r = 1.0, $fn = 12);
+            translate([0, 0, 0.1]) scale([1.6, 1.1, 0.5]) sphere(r = 1.0, $fn = 12);
     }
 }
+module nw_brush(pts, collision = "none")
+{
+    for (p = pts)
+        translate([p[0], p[1], p[2]]) rotate([0, 0, p[3]])
+            nw_brush_proto(var = abs(round(p[4])) % 4);
+}
 
-// 冻岩露头：陡坡与丘脊上冻裂的岩块，约一半顶上压着雪
-module nw_crags(pts)
+// 冻岩露头原型：8 种岩形 × 雪帽/双石变体，千余块岩块共享极少量 Mesh 与 Jolt 碰撞体
+module nw_crag_proto(var = 0, snow = false, twin = false)
 {
     gk_flatten()
     {
         we_m_frost(we_ROCK(), s = 3.0)
-            for (p = pts) nw_rock_pose(p)
-            {
-                polyhedron(NW_CRAGS[p[4] % 16], NW_CRAG_FACES);
-                if (p[3] > 3)
-                    translate([0.4, 0.2, -0.1]) rotate([0, 12, 43]) scale([0.6, 0.65, 0.74])
-                        polyhedron(NW_CRAGS[(p[4] + 5) % 16], NW_CRAG_FACES);
-            }
-        we_m_snow(we_SNOW(), s = 3.0)
-            for (p = pts) if (we_rndf(p[4] + 7) < 0.5)
-                nw_rock_pose(p) translate([0.06, 0, 0.39]) scale([0.82, 0.76, 0.37])
-                    polyhedron(NW_CRAGS[p[4] % 16], NW_CRAG_FACES);
+        {
+            polyhedron(NW_CRAGS[var], NW_CRAG_FACES);
+            if (twin)
+                translate([0.4, 0.2, -0.1]) rotate([0, 12, 43]) scale([0.6, 0.65, 0.74])
+                    polyhedron(NW_CRAGS[(var + 5) % 16], NW_CRAG_FACES);
+        }
+        if (snow)
+            we_m_snow(we_SNOW(), s = 3.0)
+                translate([0.06, 0, 0.39]) scale([0.82, 0.76, 0.37])
+                    polyhedron(NW_CRAGS[var], NW_CRAG_FACES);
+    }
+}
+module nw_crags(pts)
+{
+    for (p = pts)
+    {
+        s = p[3];
+        seed = p[4];
+        translate([p[0], p[1], p[2] + s * 0.1])
+            rotate([we_rndr(seed, -20, 20), we_rndr(seed + 1, -20, 20), we_rnd(seed + 2, 360)])
+                scale([s, s * we_rndr(seed + 3, 0.55, 0.95), s * we_rndr(seed + 4, 0.4, 0.8)])
+                    nw_crag_proto(var = seed % 8, snow = we_rndf(seed + 7) < 0.5, twin = s > 3);
     }
 }
 
-// 风吹雪垄（一个节点）：同 we_prop_drift 的形状，长轴横着北北东来风
+// 风吹雪垄原型：1 个标准凸包网格通过节点缩放实例化复用
+module nw_drift_proto(collision = "none")
+{
+    gk_flatten()
+        we_m_snow(we_SNOW(), s = 3.0)
+            hull()
+            {
+                scale([8.0, 3.38, 0.65]) sphere(r = 1.0, $fn = 12);
+                translate([0, -1.17, 0.715]) scale([6.72, 0.65, 0.585]) sphere(r = 1.0, $fn = 10);
+            }
+}
 module nw_drifts(pts, collision = "none")
 {
-    gk_flatten()
-        we_m_snow(we_SNOW(), s = 3.0)
-            for (p = pts)
-            {
-                l = we_rndr(p[4] + 1, 10, 24);
-                h = we_rndr(p[4] + 2, 0.8, 1.9);
-                translate([p[0], p[1], p[2]]) rotate([0, 0, p[3]])
-                    hull()
-                    {
-                        scale([l * 0.5, h * 2.6, h * 0.5]) sphere(r = 1.0, $fn = 12);
-                        translate([0, -h * 0.9, h * 0.55]) scale([l * 0.42, h * 0.5, h * 0.45]) sphere(r = 1.0, $fn = 10);
-                    }
-            }
-}
-
-// 湖面压力脊：沿冰裂缝挤起来的斜冰板
-module nw_ice_plates(pts)
-{
-    gk_flatten()
+    for (p = pts)
     {
-        we_m_ice([0.36, 0.48, 0.58], s = 3.0)
-            for (p = pts)
-                translate([p[0], p[1], p[2]]) rotate([0, 0, p[3]]) rotate([p[5], 0, 0])
-                    we_boxc([p[4] * 1.6, p[4], 0.35]);
-        we_m_snow(we_SNOW(), s = 2.0)
-            for (p = pts)
-                translate([p[0], p[1], p[2]]) rotate([0, 0, p[3]]) translate([0, p[5] > 0 ? -p[4] * 0.45 : p[4] * 0.45, 0])
-                    scale([p[4] * 0.9, p[4] * 0.35, 0.35]) sphere(r = 1.0, $fn = 6);
+        l = we_rndr(p[4] + 1, 10, 24);
+        h = we_rndr(p[4] + 2, 0.8, 1.9);
+        translate([p[0], p[1], p[2]]) rotate([0, 0, p[3]]) scale([l / 16.0, h / 1.3, h / 1.3])
+            nw_drift_proto();
     }
 }
 
-// 冰塔：冰川舌部崩裂的冰块
-module nw_seracs(pts)
+// 湖面压力脊原型：共享单位冰板与雪脊 Mesh
+module nw_ice_plate_slab()
 {
+    gk_flatten()
+        we_m_ice([0.36, 0.48, 0.58], s = 3.0)
+            we_boxc([1.6, 1.0, 0.35]);
+}
+module nw_ice_plate_snow(collision = "none")
+{
+    gk_flatten()
+        we_m_snow(we_SNOW(), s = 2.0)
+            scale([0.9, 0.35, 0.35]) sphere(r = 1.0, $fn = 6);
+}
+module nw_ice_plates(pts)
+{
+    for (p = pts)
+    {
+        translate([p[0], p[1], p[2]]) rotate([0, 0, p[3]]) rotate([p[5], 0, 0]) scale([p[4], p[4], 1.0])
+            nw_ice_plate_slab();
+        translate([p[0], p[1], p[2]]) rotate([0, 0, p[3]]) translate([0, p[5] > 0 ? -p[4] * 0.45 : p[4] * 0.45, 0])
+            scale([p[4], p[4], 1.0]) nw_ice_plate_snow();
+    }
+}
+
+// 冰塔原型：4 种纵横比变体共享 Mesh 与碰撞体
+module nw_serac_proto(var = 0)
+{
+    seed = var * 23 + 5;
+    sy = we_rndr(seed + 2, 0.6, 0.9);
+    sz = we_rndr(seed + 3, 0.9, 1.5);
     gk_flatten()
     {
         we_m_ice([0.48, 0.62, 0.74], s = 4.0)
-            for (p = pts)
-                translate([p[0], p[1], p[2] + p[4] * 0.45]) rotate([we_rndr(p[5], -14, 14), we_rndr(p[5] + 1, -14, 14), p[3]])
-                    scale([p[4], p[4] * we_rndr(p[5] + 2, 0.6, 0.9), p[4] * we_rndr(p[5] + 3, 0.9, 1.5)]) cube(center = true);
+            translate([0, 0, 0.45]) rotate([we_rndr(seed, -14, 14), we_rndr(seed + 1, -14, 14), 0])
+                scale([1.0, sy, sz]) cube(center = true);
         we_m_snow(we_SNOW(), s = 3.0)
-            for (p = pts)
-                translate([p[0], p[1], p[2] + p[4] * (0.45 + 0.5 * we_rndr(p[5] + 3, 0.9, 1.5)) ]) rotate([0, 0, p[3]])
-                    scale([p[4] * 0.8, p[4] * 0.55, 0.4]) cube(center = true);
+            translate([0, 0, 0.45 + 0.5 * sz])
+                scale([0.8, 0.55, 0.4]) cube(center = true);
     }
+}
+module nw_seracs(pts)
+{
+    for (p = pts)
+        translate([p[0], p[1], p[2]]) rotate([0, 0, p[3]]) scale([p[4], p[4], p[4]])
+            nw_serac_proto(var = abs(round(p[5])) % 4);
 }
 
 // 地点摆件分发：kind 见 tools/nextwandering/n017_map.py 的 SITE_PROPS；亮灯 / 加油类摆件跟着该地点的合同状态
@@ -1949,9 +2027,7 @@ for (q = N017_LIGHTS) if (!nw_yard_reserved(q[0],q[1],2))
 for (roadside = [false, true])
 for (c = roadside ? N017_GROVES : N017_FOREST)
 {
-    batch = roadside ? 12 : 30;
-    // 分批控制单个网格在 65535 三角以内，树干碰撞仍按原空间块合并。
-    for (i = [0 : batch : len(c) - 1]) nw_forest(nw_slice(c, i, i + batch), roadside = roadside);
+    nw_forest(c, roadside = roadside);
     nw_forest_trunks(c);
 }
 for (c = N017_BRUSH)
@@ -1959,7 +2035,7 @@ for (c = N017_BRUSH)
 for (c = N017_CRAGS)
     nw_crags(c);
 for (b = N017_BOULDERS)
-    translate([b[0], b[1], b[2]]) rotate([0, 0, b[3]]) we_prop_boulder(seed = b[4]);
+    translate([b[0], b[1], b[2]]) rotate([0, 0, b[3]]) we_prop_boulder(seed = abs(round(b[4])) % 6);
 nw_drifts(N017_DRIFTS);
 nw_ice_plates(N017_ICE);
 nw_seracs(N017_SERACS);

@@ -1,24 +1,32 @@
 // N-017 shift dressing. Keep the central lane clear of geometry and collision.
-module nw_snow_lip(length, width, height, collision="none")
+module nw_snow_lip_proto(collision="none")
 {
     gk_flatten() we_m_snow(we_SNOW(), s=2.2)
         hull()
         {
-            translate([0,0,-height*0.4]) scale([length/2, width/2, height*1.08]) sphere(r=1, $fn=12);
-            translate([length*0.09, -width*0.16, height*0.62])
-                scale([length*0.34, width*0.16, height*0.38]) sphere(r=1, $fn=10);
+            translate([0,0,-0.4]) scale([0.5, 0.5, 1.08]) sphere(r=1, $fn=12);
+            translate([0.09, -0.16, 0.62])
+                scale([0.34, 0.16, 0.38]) sphere(r=1, $fn=10);
         }
 }
-
-module nw_snow_picket(lean, collision="none")
+module nw_snow_lip(length, width, height, collision="none")
 {
-    gk_flatten() rotate([lean,0,0])
+    scale([length, width, height]) nw_snow_lip_proto(collision=collision);
+}
+
+module nw_snow_picket_proto(collision="none")
+{
+    gk_flatten()
     {
         we_m_steel() translate([0,0,0.65]) cylinder(h=2.5,r=0.07,center=true,$fn=8);
         for (i=[0:2]) translate([0,0,1.32+i*0.26])
             we_m_paint([0.95,0.14,0.025]) we_boxc([0.19,0.19,0.14]);
         we_m_emit(we_LAMP_WARM(),e=3) translate([0,0,2]) we_boxc([0.14,0.14,0.15]);
     }
+}
+module nw_snow_picket(lean, collision="none")
+{
+    rotate([lean,0,0]) nw_snow_picket_proto(collision=collision);
 }
 
 // The old drivers backed out and tried a different line. These ruts never

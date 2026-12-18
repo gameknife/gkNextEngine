@@ -16,6 +16,7 @@
 #include "Engine/Runtime/Components/EnvironmentComponent.hpp"
 #include "Engine/Runtime/Components/SceneReferenceComponent.hpp"
 #include "Engine/Runtime/Components/SkinnedMeshComponent.hpp"
+#include "Engine/Runtime/Components/TerrainComponent.hpp"
 #include "Engine/Runtime/Engine.hpp"
 #include "Engine/Runtime/Utilities/NextEngineHelper.hpp"
 #include "Engine/Vulkan/CommandExecution.hpp"
@@ -1187,6 +1188,103 @@ namespace Assets
             requestOverrideModelView = false;
             outMatrix = overrideModelView;
         }
+    }
+
+    FSceneCpuMemoryStats Scene::GetCpuMemoryStats() const
+    {
+        FSceneCpuMemoryStats stats{};
+
+        stats.sceneGraphBytes += static_cast<uint64_t>(models_.capacity()) * sizeof(Model);
+        for (const Model& model : models_)
+        {
+            uint64_t modelCpuBytes = 0;
+            modelCpuBytes += static_cast<uint64_t>(model.CPUVertices().capacity()) * sizeof(Vertex);
+            modelCpuBytes += static_cast<uint64_t>(model.CPUIndices().capacity()) * sizeof(uint32_t);
+            modelCpuBytes += static_cast<uint64_t>(model.CPULodIndices().capacity()) * sizeof(std::vector<uint32_t>);
+            for (const auto& lod : model.CPULodIndices())
+            {
+                modelCpuBytes += static_cast<uint64_t>(lod.capacity()) * sizeof(uint32_t);
+            }
+            modelCpuBytes += static_cast<uint64_t>(model.CPULodErrors().capacity()) * sizeof(float);
+            modelCpuBytes += static_cast<uint64_t>(model.CPUWeights().capacity()) * sizeof(glm::vec4);
+            modelCpuBytes += static_cast<uint64_t>(model.CPUJoints().capacity()) * sizeof(glm::uvec4);
+            stats.modelCpuGeometryBytes += modelCpuBytes;
+            if (!model.CPUVertices().empty() || !model.CPUIndices().empty())
+            {
+                ++stats.retainedCpuModelCount;
+            }
+        }
+
+        std::unordered_set<const Runtime::TerrainComponent::FGridData*> seenTerrains;
+        for (const Runtime::TerrainComponent* terrain : Components<Runtime::TerrainComponent>())
+        {
+            if (terrain == nullptr || !terrain->HasData())
+            {
+                continue;
+            }
+            const auto& grid = terrain->GetGridData();
+            if (!seenTerrains.insert(grid.get()).second)
+            {
+                continue;
+            }
+            ++stats.terrainCount;
+            stats.terrainGridBytes += sizeof(Runtime::TerrainComponent::FGridData);
+            stats.terrainGridBytes += static_cast<uint64_t>(grid->verts.capacity()) * sizeof(glm::dvec3);
+            stats.terrainGridBytes += static_cast<uint64_t>(grid->diagFlip.capacity()) * sizeof(uint8_t);
+            stats.terrainGridBytes += static_cast<uint64_t>(grid->biome.capacity()) * sizeof(uint8_t);
+            stats.terrainGridBytes += static_cast<uint64_t>(grid->flags.capacity()) * sizeof(uint8_t);
+            stats.terrainGridBytes += static_cast<uint64_t>(grid->waterLevel.capacity()) * sizeof(double);
+            stats.terrainGridBytes += static_cast<uint64_t>(grid->palette.capacity());
+        }
+
+        stats.nodeProxyBytes += static_cast<uint64_t>(nodeProxies.capacity()) * sizeof(NodeProxy);
+        stats.nodeProxyBytes += static_cast<uint64_t>(nodeProxiesBackup.capacity()) * sizeof(NodeProxy);
+        stats.nodeProxyBytes += static_cast<uint64_t>(nodeProxyWorkItems_.capacity()) * sizeof(NodeProxyUpdateWorkItem);
+
+        stats.sceneGraphBytes += static_cast<uint64_t>(nodes_.capacity()) * sizeof(std::shared_ptr<Node>);
+        for (const auto& node : nodes_)
+        {
+            if (!node)
+            {
+                continue;
+            }
+            stats.sceneGraphBytes += sizeof(Node);
+            stats.sceneGraphBytes += static_cast<uint64_t>(node->GetName().capacity());
+            stats.sceneGraphBytes += static_cast<uint64_t>(node->GetMetadata().capacity());
+            stats.sceneGraphBytes += static_cast<uint64_t>(node->Children().size()) * (sizeof(std::shared_ptr<Node>) + 32u);
+        }
+        stats.sceneGraphBytes += static_cast<uint64_t>(nodeByInstanceId_.size()) * (sizeof(uint32_t) + sizeof(std::shared_ptr<Node>) + 24u);
+        stats.sceneGraphBytes += static_cast<uint64_t>(staticPhysicsBodies_.size()) * (sizeof(Node*) + sizeof(NextBodyID) + 24u);
+        stats.sceneGraphBytes += static_cast<uint64_t>(cachedMeshShapes_.capacity()) * sizeof(NextMeshShapeHandle);
+        stats.sceneGraphBytes += static_cast<uint64_t>(offsets_.capacity()) * sizeof(ModelData);
+        stats.sceneGraphBytes += static_cast<uint64_t>(modelSectionRanges_.capacity()) * sizeof(ModelSectionRange);
+        stats.sceneGraphBytes += static_cast<uint64_t>(materials_.capacity()) * sizeof(FMaterial);
+        stats.sceneGraphBytes += static_cast<uint64_t>(gpuMaterials_.capacity()) * sizeof(Material);
+        stats.sceneGraphBytes += static_cast<uint64_t>(lights_.capacity()) * sizeof(LightObject);
+        stats.sceneGraphBytes += static_cast<uint64_t>(lightHousings_.size()) * (sizeof(uint64_t) + sizeof(FLightHousing) + 24u);
+        stats.sceneGraphBytes += static_cast<uint64_t>(tracks_.capacity()) * sizeof(AnimationTrack);
+        for (const auto& [typeId, bucket] : componentBuckets_)
+        {
+            (void)typeId;
+            stats.sceneGraphBytes += static_cast<uint64_t>(bucket.components.capacity()) * sizeof(Component*);
+            stats.sceneGraphBytes += static_cast<uint64_t>(bucket.slotByOwner.size()) * (sizeof(Node*) + sizeof(size_t) + 24u);
+        }
+
+        if (groundMarks_)
+        {
+            stats.groundMarkBytes = groundMarks_->GetCpuMemoryBytes();
+            stats.groundMarkTileCount = static_cast<uint32_t>(groundMarks_->TileCount());
+        }
+
+        for (const auto& shape : cachedMeshShapes_)
+        {
+            if (shape)
+            {
+                ++stats.cachedMeshShapeCount;
+            }
+        }
+
+        return stats;
     }
 
 } // namespace Assets

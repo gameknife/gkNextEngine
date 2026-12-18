@@ -31,6 +31,8 @@ namespace Modules::Audio
         void StopMusic() override;
         void SetMusicVolume(float volume) override;
         const std::string& GetCurrentMusicPath() const override { return currentMusicPath_; }
+        uint64_t GetCachedAudioMemoryBytes() const override;
+        uint32_t GetLoadedSoundCount() const override { return static_cast<uint32_t>(soundMaps_.size()); }
 
     private:
         ma_sound* GetOrLoadSound(const std::string& soundName);

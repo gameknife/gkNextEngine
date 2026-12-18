@@ -27,6 +27,13 @@ namespace Assets
         void Stamp(uint32_t layer, glm::vec2 start, glm::vec2 end, float width, float strength, EKind kind);
         float Sample(uint32_t layer, glm::vec2 position) const;
         size_t TileCount() const { return tiles_.size(); }
+        uint64_t GetCpuMemoryBytes() const
+        {
+            return sizeof(pages_) +
+                   static_cast<uint64_t>(tiles_.size()) * sizeof(FTile) +
+                   static_cast<uint64_t>(tiles_.capacity()) * sizeof(std::unique_ptr<FTile>) +
+                   static_cast<uint64_t>(dirtyTiles_.capacity()) * sizeof(uint32_t);
+        }
         uint64_t Address() const;
 
         // Called after the graphics fence, before consumers read the camera UBO.

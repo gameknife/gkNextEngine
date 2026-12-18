@@ -40,8 +40,10 @@ struct PostProcessParams
     float4 ShadowTintHalation;     // xyz = ShadowTint, w = Halation
     float4 HighlightTintGrain;     // xyz = HighlightTint, w = FilmGrain
     float4 OpticsParams;           // x = ChromaticAberration, y = AnamorphicIntensity, z = AnamorphicWidth, w = AnamorphicHeight
-    uint4 FlagsAndCounts;          // x = TonemapOperator, y = FrameIndex, z = AnamorphicIndex, w = Flags
-    float4 AnamorphicTint;         // xyz = AnamorphicTint, w = reserved
+    uint4 FlagsAndCounts;          // x = TonemapOperator, y = FrameIndex, z = AnamorphicIndex, w = Flags (bit0=Grading, bit1=Dither)
+    float4 AnamorphicTint;         // xyz = AnamorphicTint, w = SharpenStrength
+    float4 LensDirtParams;         // x = LensDirtStrength, y = LensDirtIndex, z = LensDirtWidth, w = LensDirtHeight
+    float4 WideBloomParams;        // x = WideBloomIndex, y = WideBloomWidth, z = WideBloomHeight, w = reserved
 };
 
 uint PcgHash(uint v)
@@ -60,6 +62,33 @@ float Hash01(uint2 p, uint seed)
 float FilmNoiseTri(uint2 p, uint seed)
 {
     return Hash01(p, seed) + Hash01(p, seed ^ 0x9e3779b9u) - 1.0f;
+}
+
+// Variance-preserving smooth bilinear lattice noise. At integer coordinates (e.g. 720p native),
+// it reduces identically to FilmNoiseTri; at higher resolutions (1080p/1440p/4K) it preserves
+// the same angular grain size and RMS without square-block aliasing or bilinear variance loss.
+float FilmNoiseBilinear(float2 coord, uint seed)
+{
+    const float2 baseF = floor(coord);
+    const float2 f = coord - baseF;
+    const float2 s = f * f * (3.0f - 2.0f * f);
+    const uint2 i0 = uint2(max(baseF, float2(0.0f)));
+    const float n00 = FilmNoiseTri(i0, seed);
+    const float n10 = FilmNoiseTri(i0 + uint2(1u, 0u), seed);
+    const float n01 = FilmNoiseTri(i0 + uint2(0u, 1u), seed);
+    const float n11 = FilmNoiseTri(i0 + uint2(1u, 1u), seed);
+    const float val = lerp(lerp(n00, n10, s.x), lerp(n01, n11, s.x), s.y);
+    const float wx = (1.0f - s.x) * (1.0f - s.x) + s.x * s.x;
+    const float wy = (1.0f - s.y) * (1.0f - s.y) + s.y * s.y;
+    return val * rsqrt(max(wx * wy, 0.25f));
+}
+
+// High-frequency blue-noise-like screen-space hash (Jorge Jimenez IGN) for 8-bit SDR dithering.
+float InterleavedGradientNoise(float2 pixel, uint frameSeed)
+{
+    const float2 jittered = pixel + float2(float(frameSeed & 63u) * 5.588238f,
+                                           float((frameSeed >> 6u) & 63u) * 5.588238f);
+    return frac(52.9829189f * frac(dot(jittered, float2(0.06711056f, 0.00583715f))));
 }
 
 [[vk::push_constant]]
@@ -169,6 +198,8 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
         post.OpticsParams = float4(0.0f, 0.0f, 0.0f, 0.0f);
         post.FlagsAndCounts = uint4(0u, 0u, 0u, 0u);
         post.AnamorphicTint = float4(0.42f, 0.72f, 1.0f, 0.0f);
+        post.LensDirtParams = float4(0.0f, 0.0f, 0.0f, 0.0f);
+        post.WideBloomParams = float4(0.0f, 0.0f, 0.0f, 0.0f);
     }
 
     const uint2 sourceSize = uint2(pushConsts.InputWidth, pushConsts.InputHeight);
@@ -201,6 +232,48 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
     const float exposure = pushConsts.ExposureAddress != 0
         ? exp2(((float4*)pushConsts.ExposureAddress)[0].x) : 1.0f;
     float3 exposedColor = max(sourceColor.rgb, float3(0.0f)) * exposure;
+
+    // Anti-ringing perceptual luma RCAS sharpening before bloom and grain: restores upscaler
+    // mid-frequency detail without creating HDR halos, color fringes, or amplifying grain.
+    const float sharpenStrength = post.AnamorphicTint.w;
+    if (sharpenStrength > 1.0e-4f)
+    {
+        const float2 invOutput = 1.0f / float2(pushConsts.OutputWidth, pushConsts.OutputHeight);
+        const float3 bCol = max(SampleBilinear(sourceTex, sourceSize, saturate(uv + float2(0.0f, -invOutput.y))).rgb, float3(0.0f)) * exposure;
+        const float3 dCol = max(SampleBilinear(sourceTex, sourceSize, saturate(uv + float2(-invOutput.x, 0.0f))).rgb, float3(0.0f)) * exposure;
+        const float3 fCol = max(SampleBilinear(sourceTex, sourceSize, saturate(uv + float2(invOutput.x, 0.0f))).rgb, float3(0.0f)) * exposure;
+        const float3 hCol = max(SampleBilinear(sourceTex, sourceSize, saturate(uv + float2(0.0f, invOutput.y))).rgb, float3(0.0f)) * exposure;
+
+        const float3 lumaW = float3(0.2126f, 0.7152f, 0.0722f);
+        const float le = dot(exposedColor, lumaW);
+        const float lb = dot(bCol, lumaW);
+        const float ld = dot(dCol, lumaW);
+        const float lf = dot(fCol, lumaW);
+        const float lh = dot(hCol, lumaW);
+
+        const float pe = le / (1.0f + le);
+        const float pb = lb / (1.0f + lb);
+        const float pd = ld / (1.0f + ld);
+        const float pf = lf / (1.0f + lf);
+        const float ph = lh / (1.0f + lh);
+
+        const float mn4 = min(min(pb, pd), min(pf, ph));
+        const float mx4 = max(max(pb, pd), max(pf, ph));
+        const float mn = min(mn4, pe);
+        const float mx = max(mx4, pe);
+
+        const float hitMin = mn / max(4.0f * mx, 1.0e-5f);
+        const float hitMax = (1.0f - mx) / max(4.0f * (1.0f - mn), 1.0e-5f);
+        const float maxLobe = min(min(hitMin, hitMax), 0.1875f);
+        const float noiseGuard = smoothstep(0.008f, 0.035f, mx - mn);
+        const float lobe = -maxLobe * saturate(sharpenStrength) * noiseGuard;
+
+        const float sharpenedP = clamp((pe + lobe * (pb + pd + pf + ph)) / max(1.0f + 4.0f * lobe, 0.25f), 0.0f, 0.9999f);
+        const float sharpenedL = sharpenedP / max(1.0f - sharpenedP, 1.0e-4f);
+        const float gain = le > 1.0e-5f ? clamp(sharpenedL / le, 0.5f, 1.85f) : 1.0f;
+        exposedColor *= gain;
+    }
+
     const bool hasBloom = pushConsts.BloomIntensity > 0.0f &&
         pushConsts.BloomWidth > 0u && pushConsts.BloomHeight > 0u;
     float3 bloomColor = float3(0.0f);
@@ -210,6 +283,34 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
             Bindless.GetStorageTexture<float4>(int(pushConsts.BloomIndex)),
             uint2(pushConsts.BloomWidth, pushConsts.BloomHeight), uv).rgb, float3(0.0f));
         exposedColor += bloomColor * pushConsts.BloomIntensity;
+    }
+
+    // Procedural optical lens dirt / frost diffraction mask, driven primarily by wide-radius
+    // bloom mip (veiling glare across the front glass element) so bright headlights, light masts,
+    // sun limb and nozzle ignition illuminate distinct out-of-focus dust bokeh discs and frost.
+    const float lensDirtStrength = post.LensDirtParams.x;
+    const uint2 lensDirtSize = uint2(uint(post.LensDirtParams.z), uint(post.LensDirtParams.w));
+    if (lensDirtStrength > 1.0e-4f && hasBloom && lensDirtSize.x > 0u && lensDirtSize.y > 0u)
+    {
+        float3 dirtLight = bloomColor;
+        const uint2 wideBloomSize = uint2(uint(post.WideBloomParams.y), uint(post.WideBloomParams.z));
+        if (wideBloomSize.x > 0u && wideBloomSize.y > 0u)
+        {
+            const float3 wideBloom = max(SampleBilinear(
+                Bindless.GetStorageTexture<float4>(int(post.WideBloomParams.x)),
+                wideBloomSize, uv).rgb, float3(0.0f));
+            dirtLight = wideBloom * 0.80f + bloomColor * 0.20f;
+        }
+        const float dirtLightLuma = dot(dirtLight, float3(0.2126f, 0.7152f, 0.0722f));
+        const float dirtGate = smoothstep(0.004f, 0.055f, dirtLightLuma);
+        if (dirtGate > 1.0e-4f)
+        {
+            const float3 dirtSample = SampleBilinear(
+                Bindless.GetStorageTexture<float4>(int(post.LensDirtParams.y)),
+                lensDirtSize, uv).rgb;
+            const float3 compressedLight = dirtLight / (float3(1.0f) + dirtLight * 0.65f);
+            exposedColor += compressedLight * dirtSample * (lensDirtStrength * dirtGate * 2.4f);
+        }
     }
 
     // Anamorphic wide-screen horizontal lens streak.
@@ -261,22 +362,35 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
         post.FlagsAndCounts.x);
 
     // Luminance-envelope dual-frequency temporal film grain (zero in pure-black deep space).
+    // Anchor lattice size to 720p output height so 1080p/1440p/4K preserve the original
+    // silver-halide grain scale instead of shrinking into invisible sub-pixel static.
     const float grainStrength = post.HighlightTintGrain.w;
     if (grainStrength > 1.0e-4f)
     {
-        const float y = dot(saturate(displayColor), float3(0.2126f, 0.7152f, 0.0722f));
+        float y = dot(max(displayColor, float3(0.0f)), float3(0.2126f, 0.7152f, 0.0722f));
+        if (pushConsts.HDR != 0u && pushConsts.HDROutputMode == HDR_OUTPUT_MODE_EXTENDED_SRGB_LINEAR)
+        {
+            y = y / (1.0f + y);
+        }
+        else
+        {
+            y = saturate(y);
+        }
         const float blackGuard = smoothstep(0.015f, 0.06f, y);
         const float envelope = 4.0f * y * (1.0f - y) * blackGuard;
         if (envelope > 1.0e-4f)
         {
             const uint frameSeed = post.FlagsAndCounts.y;
-            const float fineLuma = FilmNoiseTri(outputPixel, frameSeed * 3u + 1u);
-            const float coarseLuma = FilmNoiseTri(outputPixel >> 1u, frameSeed * 3u + 2u);
+            const float grainPixelScale = max(float(pushConsts.OutputHeight) / 720.0f, 1.0f);
+            const float2 fineCoord = float2(outputPixel) / grainPixelScale;
+            const float2 coarseCoord = fineCoord * 0.5f;
+            const float fineLuma = FilmNoiseBilinear(fineCoord, frameSeed * 3u + 1u);
+            const float coarseLuma = FilmNoiseBilinear(coarseCoord, frameSeed * 3u + 2u);
             const float lumaGrain = fineLuma * 0.70f + coarseLuma * 0.30f;
             const float3 chromaGrain = float3(
-                FilmNoiseTri(outputPixel, frameSeed * 7u + 11u),
-                FilmNoiseTri(outputPixel, frameSeed * 7u + 23u),
-                FilmNoiseTri(outputPixel, frameSeed * 7u + 37u));
+                FilmNoiseBilinear(fineCoord, frameSeed * 7u + 11u),
+                FilmNoiseBilinear(fineCoord, frameSeed * 7u + 23u),
+                FilmNoiseBilinear(fineCoord, frameSeed * 7u + 37u));
             const float3 grain = lerp(float3(lumaGrain), chromaGrain, 0.15f);
             displayColor = max(displayColor + grain * (grainStrength * envelope), float3(0.0f));
             if (pushConsts.HDR == 0u)
@@ -284,6 +398,17 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
                 displayColor = saturate(displayColor);
             }
         }
+    }
+
+    // Triangular blue-noise-like dithering for 8-bit SDR output (eliminates fog/sky banding
+    // when film grain is off or subtle; preserves pure-black deep space strictly at zero).
+    if (pushConsts.HDR == 0u && (post.FlagsAndCounts.w & 2u) != 0u)
+    {
+        const float ditherMask = step(1.0e-4f, dot(displayColor, float3(1.0f)));
+        const float n = InterleavedGradientNoise(float2(outputPixel), post.FlagsAndCounts.y);
+        const float orig = n * 2.0f - 1.0f;
+        const float tri = sign(orig) * (1.0f - sqrt(max(1.0f - abs(orig), 0.0f)));
+        displayColor = saturate(displayColor + (tri / 255.0f) * ditherMask);
     }
 
     let output = Bindless.GetStorageTexture<float4>(

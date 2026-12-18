@@ -398,6 +398,9 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     cvars.SetDefaultFromString("r.post.halation", "0.06", &error);
     cvars.SetDefaultFromString("r.post.chromaticAberration", "0.45", &error);
     cvars.SetDefaultFromString("r.post.filmGrain", "0.028", &error);
+    cvars.SetDefaultFromString("r.post.sharpen", "0.35", &error);
+    cvars.SetDefaultFromString("r.post.lensDirt", "0.45", &error);
+    cvars.SetDefaultFromString("r.post.dither", "true", &error);
     cvars.SetDefaultFromString("r.dof.enable", "true", &error);
     cvars.SetDefaultFromString("r.dof.anamorphicSqueeze", "1.8", &error);
     cvars.SetDefaultFromString("r.motionBlur", "true", &error);

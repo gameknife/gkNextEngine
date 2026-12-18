@@ -342,6 +342,151 @@ namespace Vulkan
             assert(descriptor != RendererDescriptors.end());
             return descriptor != RendererDescriptors.end() ? *descriptor : RendererDescriptors.front();
         }
+
+        // Generates a deterministic procedural optical lens dirt & frost diffraction mask (RGBA8).
+        // Kept quiet in the optical center and gently concentrated toward outer frame edges so
+        // strong bloom sources (headlights, light masts, sun, ignition) reveal subtle bokeh specks
+        // and frost haze without muddying normal daytime/snow scenes.
+        std::vector<uint8_t> BuildProceduralLensDirtMask(uint32_t width, uint32_t height)
+        {
+            auto pcg = [](uint32_t& state) -> float
+            {
+                state = state * 747796405u + 2891336453u;
+                const uint32_t word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+                return static_cast<float>((word >> 22u) ^ word) * (1.0f / 4294967296.0f);
+            };
+            auto hash2 = [](int32_t x, int32_t y, uint32_t seed) -> float
+            {
+                uint32_t v = static_cast<uint32_t>(x) * 374761393u + static_cast<uint32_t>(y) * 668265263u + seed * 1442695041u;
+                v = (v ^ (v >> 13u)) * 1274126177u;
+                return static_cast<float>(v ^ (v >> 16u)) * (1.0f / 4294967296.0f);
+            };
+            auto valueNoise = [&](float x, float y, uint32_t seed) -> float
+            {
+                const int32_t x0 = static_cast<int32_t>(std::floor(x));
+                const int32_t y0 = static_cast<int32_t>(std::floor(y));
+                const float fx = x - static_cast<float>(x0);
+                const float fy = y - static_cast<float>(y0);
+                const float sx = fx * fx * (3.0f - 2.0f * fx);
+                const float sy = fy * fy * (3.0f - 2.0f * fy);
+                const float n00 = hash2(x0, y0, seed);
+                const float n10 = hash2(x0 + 1, y0, seed);
+                const float n01 = hash2(x0, y0 + 1, seed);
+                const float n11 = hash2(x0 + 1, y0 + 1, seed);
+                return glm::mix(glm::mix(n00, n10, sx), glm::mix(n01, n11, sx), sy);
+            };
+
+            const float aspect = static_cast<float>(width) / static_cast<float>(std::max(height, 1u));
+            std::vector<glm::vec3> accum(static_cast<size_t>(width) * height, glm::vec3(0.0f));
+
+            // Layer 1: Clean dark optical glass with subtle frost condensation near frame corners.
+            for (uint32_t y = 0; y < height; ++y)
+            {
+                const float v = (static_cast<float>(y) + 0.5f) / static_cast<float>(height);
+                for (uint32_t x = 0; x < width; ++x)
+                {
+                    const float u = (static_cast<float>(x) + 0.5f) / static_cast<float>(width);
+                    const float dx = (u - 0.5f) * 2.0f;
+                    const float dy = (v - 0.5f) * 2.0f;
+                    const float radial = std::sqrt(dx * dx + dy * dy);
+                    const float edgeHaze = glm::smoothstep(0.45f, 1.18f, radial);
+                    const float fbm =
+                        valueNoise(u * 4.5f * aspect, v * 4.5f, 17u) * 0.55f +
+                        valueNoise(u * 10.0f * aspect, v * 10.0f, 53u) * 0.30f +
+                        valueNoise(u * 22.0f * aspect, v * 22.0f, 97u) * 0.15f;
+                    const float haze = std::max(fbm - 0.44f, 0.0f) * (0.65f * edgeHaze);
+                    accum[static_cast<size_t>(y) * width + x] += glm::vec3(haze * 0.92f, haze * 0.98f, haze * 1.08f);
+                }
+            }
+
+            auto stampBokeh = [&](float cx, float cy, float radiusY, float intensity, float rimBoost, const glm::vec3& tint)
+            {
+                const float radiusX = radiusY / aspect;
+                const int32_t x0 = std::max(0, static_cast<int32_t>(std::floor((cx - radiusX * 1.25f) * width)));
+                const int32_t x1 = std::min(static_cast<int32_t>(width) - 1,
+                                            static_cast<int32_t>(std::ceil((cx + radiusX * 1.25f) * width)));
+                const int32_t y0 = std::max(0, static_cast<int32_t>(std::floor((cy - radiusY * 1.25f) * height)));
+                const int32_t y1 = std::min(static_cast<int32_t>(height) - 1,
+                                            static_cast<int32_t>(std::ceil((cy + radiusY * 1.25f) * height)));
+                for (int32_t py = y0; py <= y1; ++py)
+                {
+                    const float v = (static_cast<float>(py) + 0.5f) / static_cast<float>(height);
+                    const float ny = (v - cy) / std::max(radiusY, 1.0e-4f);
+                    for (int32_t px = x0; px <= x1; ++px)
+                    {
+                        const float u = (static_cast<float>(px) + 0.5f) / static_cast<float>(width);
+                        const float nx = (u - cx) / std::max(radiusX, 1.0e-4f);
+                        const float r = std::sqrt(nx * nx + ny * ny);
+                        if (r >= 1.25f)
+                        {
+                            continue;
+                        }
+                        // Crisp front-element out-of-focus aperture disc: flat translucent core + bright diffraction rim.
+                        const float body = 1.0f - glm::smoothstep(0.76f, 1.04f, r);
+                        const float rim = std::exp(-std::pow((r - 0.88f) / 0.12f, 2.0f)) * rimBoost;
+                        const float halo = std::exp(-r * r * 2.8f) * 0.16f;
+                        const float w = (body * 0.62f + rim + halo) * intensity;
+                        accum[static_cast<size_t>(py) * width + static_cast<size_t>(px)] += tint * w;
+                    }
+                }
+            };
+
+            uint32_t rng = 0x5A17C39Du;
+            // Layer 2a: Large soft bokeh dust/water-droplet discs (clearly readable cinema lens signature).
+            for (int i = 0; i < 28; ++i)
+            {
+                const float angle = pcg(rng) * 6.2831853f;
+                const float dist = 0.24f + std::pow(pcg(rng), 0.70f) * 0.78f;
+                const float cx = 0.5f + std::cos(angle) * dist * 0.52f;
+                const float cy = 0.5f + std::sin(angle) * dist * 0.52f;
+                const float radius = 0.032f + pcg(rng) * 0.044f;
+                const float intensity = 0.42f + pcg(rng) * 0.45f;
+                const float rimBoost = 0.55f + pcg(rng) * 0.65f;
+                const glm::vec3 tint(0.90f + pcg(rng) * 0.22f, 0.95f + pcg(rng) * 0.10f, 0.92f + pcg(rng) * 0.24f);
+                stampBokeh(cx, cy, radius, intensity, rimBoost, tint);
+            }
+
+            // Layer 2b: Medium out-of-focus front-element dust rings.
+            for (int i = 0; i < 78; ++i)
+            {
+                const float angle = pcg(rng) * 6.2831853f;
+                const float dist = 0.18f + std::pow(pcg(rng), 0.62f) * 0.84f;
+                const float cx = 0.5f + std::cos(angle) * dist * 0.52f;
+                const float cy = 0.5f + std::sin(angle) * dist * 0.52f;
+                const float centerQuiet = 0.35f + 0.65f * glm::smoothstep(0.18f, 0.58f, dist);
+                const float radius = 0.011f + std::pow(pcg(rng), 1.5f) * 0.026f;
+                const float intensity = (0.45f + pcg(rng) * 0.65f) * centerQuiet;
+                const float rimBoost = 0.45f + pcg(rng) * 0.65f;
+                const glm::vec3 tint(0.92f + pcg(rng) * 0.18f, 0.96f + pcg(rng) * 0.08f, 0.93f + pcg(rng) * 0.20f);
+                stampBokeh(cx, cy, radius, intensity, rimBoost, tint);
+            }
+
+            // Layer 3: Crisp micro frost crystals & fine dust pinpoints.
+            for (int i = 0; i < 240; ++i)
+            {
+                const float angle = pcg(rng) * 6.2831853f;
+                const float dist = 0.15f + std::pow(pcg(rng), 0.58f) * 0.88f;
+                const float cx = 0.5f + std::cos(angle) * dist * 0.53f;
+                const float cy = 0.5f + std::sin(angle) * dist * 0.53f;
+                const float centerQuiet = 0.30f + 0.70f * glm::smoothstep(0.16f, 0.60f, dist);
+                const float radius = 0.0032f + pcg(rng) * 0.0058f;
+                const float intensity = (0.55f + pcg(rng) * 0.85f) * centerQuiet;
+                const glm::vec3 tint(0.94f + pcg(rng) * 0.12f, 0.98f + pcg(rng) * 0.05f, 0.96f + pcg(rng) * 0.14f);
+                stampBokeh(cx, cy, radius, intensity, 0.25f, tint);
+            }
+
+            std::vector<uint8_t> rgba(static_cast<size_t>(width) * height * 4u, 255u);
+            for (size_t i = 0; i < accum.size(); ++i)
+            {
+                // Preserve crisp bokeh disc contrast while preventing harsh saturation on overlaps.
+                const glm::vec3 c = accum[i] / (glm::vec3(1.0f) + accum[i] * 0.45f);
+                rgba[i * 4u + 0u] = static_cast<uint8_t>(std::clamp(c.r, 0.0f, 1.0f) * 255.0f + 0.5f);
+                rgba[i * 4u + 1u] = static_cast<uint8_t>(std::clamp(c.g, 0.0f, 1.0f) * 255.0f + 0.5f);
+                rgba[i * 4u + 2u] = static_cast<uint8_t>(std::clamp(c.b, 0.0f, 1.0f) * 255.0f + 0.5f);
+                rgba[i * 4u + 3u] = 255u;
+            }
+            return rgba;
+        }
     }
 
     // Why the last ProbeBindlessProfile call chose the compatibility profile. Only SetPhysicalDevice
@@ -1570,13 +1715,16 @@ namespace Vulkan
         }
         lateToneMapping_.inputImage.reset();
         lateToneMapping_.outputImage.reset();
+        lateToneMapping_.lensDirtImage.reset();
+        lateToneMapping_.lensDirtWidth = 0;
+        lateToneMapping_.lensDirtHeight = 0;
         lateToneMapping_.postParamsBuffer.reset();
         lateToneMapping_.postParamsMemory.reset();
         lateToneMapping_.inputInitialized = false;
         lateToneMapping_.outputInitialized = false;
         {
             lateToneMapping_.postParamsBuffer = std::make_unique<Buffer>(
-                Device(), 128,
+                Device(), 160,
                 VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                     VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
             lateToneMapping_.postParamsMemory = std::make_unique<DeviceMemory>(
@@ -1605,6 +1753,61 @@ namespace Vulkan
                 false, "Late tone-mapping output");
             ctx_.globalTexturePool->BindStorageTexture(
                 Assets::Bindless::RT_TONEMAP_OUTPUT, lateToneMapping_.outputImage->GetImageView());
+
+            constexpr uint32_t kLensDirtWidth = 512;
+            constexpr uint32_t kLensDirtHeight = 288;
+            lateToneMapping_.lensDirtImage = std::make_unique<RenderImage>(
+                Device(), VkExtent2D{kLensDirtWidth, kLensDirtHeight}, VK_FORMAT_R8G8B8A8_UNORM,
+                VK_IMAGE_TILING_OPTIMAL,
+                VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                false, "Procedural lens dirt mask");
+            const std::vector<uint8_t> dirtPixels = BuildProceduralLensDirtMask(kLensDirtWidth, kLensDirtHeight);
+            const VkDeviceSize dirtSize = dirtPixels.size();
+            Buffer staging(Device(), dirtSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+            DeviceMemory stagingMemory = staging.AllocateMemory(
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            void* mapped = stagingMemory.Map(0, dirtSize);
+            std::memcpy(mapped, dirtPixels.data(), static_cast<size_t>(dirtSize));
+            stagingMemory.Unmap();
+
+            SingleTimeCommands::Submit(*ctx_.commandPool, [&](VkCommandBuffer cmd)
+            {
+                constexpr VkImageSubresourceRange dirtRange{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+                ImageMemoryBarrier::Insert(
+                    cmd,
+                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT,
+                    lateToneMapping_.lensDirtImage->GetImage().Handle(),
+                    dirtRange,
+                    0u,
+                    VK_ACCESS_TRANSFER_WRITE_BIT,
+                    VK_IMAGE_LAYOUT_UNDEFINED,
+                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+                VkBufferImageCopy region{};
+                region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                region.imageExtent = {kLensDirtWidth, kLensDirtHeight, 1};
+                vkCmdCopyBufferToImage(
+                    cmd,
+                    staging.Handle(),
+                    lateToneMapping_.lensDirtImage->GetImage().Handle(),
+                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    1,
+                    &region);
+                ImageMemoryBarrier::Insert(
+                    cmd,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT,
+                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                    lateToneMapping_.lensDirtImage->GetImage().Handle(),
+                    dirtRange,
+                    VK_ACCESS_TRANSFER_WRITE_BIT,
+                    VK_ACCESS_SHADER_READ_BIT,
+                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    VK_IMAGE_LAYOUT_GENERAL);
+            });
+            lateToneMapping_.lensDirtWidth = kLensDirtWidth;
+            lateToneMapping_.lensDirtHeight = kLensDirtHeight;
+            ctx_.globalTexturePool->BindStorageTexture(
+                Assets::Bindless::RT_LENS_DIRT, lateToneMapping_.lensDirtImage->GetImageView());
         }
 
         frameGeneration_.hudlessImages.clear();
@@ -2126,6 +2329,9 @@ namespace Vulkan
         temporalPostFilter_.pongInitialized = false;
         lateToneMapping_.inputImage.reset();
         lateToneMapping_.outputImage.reset();
+        lateToneMapping_.lensDirtImage.reset();
+        lateToneMapping_.lensDirtWidth = 0;
+        lateToneMapping_.lensDirtHeight = 0;
         lateToneMapping_.postParamsBuffer.reset();
         lateToneMapping_.postParamsMemory.reset();
         lateToneMapping_.inputInitialized = false;
@@ -3284,8 +3490,11 @@ namespace Vulkan
         }
 
         const float shutterMs = settings.MotionBlurShutterMs * exposureView->MotionBlurShutterScale();
+        const bool motionBlurSupported = HasAll(
+            GetRendererContract(logicRenderers_.current).outputs,
+            ERenderOutput::Depth | ERenderOutput::Motion);
         if (effectsAllowed && exposureView->IsPrimary() && exposureView->AllowsMotionBlur() &&
-            exposureView->State().hasTemporalHistory && logicRenderers_.current == ERT_PathTracing &&
+            exposureView->State().hasTemporalHistory && motionBlurSupported &&
             settings.MotionBlurEnable && shutterMs > 0.0f && settings.MotionBlurMaxPixels > 0.0f &&
             !frameSettings_.progressiveRendering && !frameSettings_.offlineProgressivePathTracing &&
             !GOption->ReferenceMode && deltaSeconds > 0.0f)
@@ -3358,8 +3567,10 @@ namespace Vulkan
             glm::vec4 opticsParams;
             glm::uvec4 flagsAndCounts;
             glm::vec4 anamorphicTint;
+            glm::vec4 lensDirtParams;
+            glm::vec4 wideBloomParams;
         };
-        static_assert(sizeof(FPostProcessParamsGpu) == 128);
+        static_assert(sizeof(FPostProcessParamsGpu) == 160);
 
         const auto activeScene = GetSceneShared();
         const Assets::ColorGradingSetting grading = (cinemaPostAllowed && activeScene != nullptr)
@@ -3373,8 +3584,44 @@ namespace Vulkan
             : 0.0f;
         const float effectiveHalation = cinemaPostAllowed ? std::max(0.0f, settings.PostHalation) : 0.0f;
         const float effectiveCA = cinemaPostAllowed ? std::max(0.0f, settings.PostChromaticAberration) : 0.0f;
-        const float effectiveGrain = cinemaPostAllowed ? std::max(0.0f, settings.PostFilmGrain) : 0.0f;
-        const uint32_t postFlags = (cinemaPostAllowed && grading.Enabled) ? 1u : 0u;
+        const float effectiveSharpen = cinemaPostAllowed ? std::clamp(settings.PostSharpen, 0.0f, 1.0f) : 0.0f;
+        const float effectiveLensDirt = (cinemaPostAllowed && lateToneMapping_.lensDirtImage != nullptr)
+            ? std::max(0.0f, settings.PostLensDirt * grading.VignetteScale)
+            : 0.0f;
+        // Compensate gently for temporal persistence washout when realtime frame rates exceed
+        // 24 fps cinema cadence, while keeping 24 fps long takes and deterministic validation
+        // captures at exact 1.0x.
+        float fpsGrainCompensation = 1.0f;
+        if (cinemaPostAllowed && settings.PostFilmGrain > 0.0f && exposureView->IsPrimary() &&
+            !GOption->AgentValidation && deltaSeconds > 0.0f)
+        {
+            const float clampedDt = std::clamp(deltaSeconds, 1.0f / 240.0f, 1.0f / 15.0f);
+            if (lateToneMapping_.smoothedGrainDeltaSeconds <= 0.0f)
+            {
+                lateToneMapping_.smoothedGrainDeltaSeconds = clampedDt;
+            }
+            else
+            {
+                const float blend = 1.0f - std::exp(-clampedDt / 0.25f);
+                lateToneMapping_.smoothedGrainDeltaSeconds +=
+                    (clampedDt - lateToneMapping_.smoothedGrainDeltaSeconds) * blend;
+            }
+            const float effectiveFps = 1.0f / std::max(lateToneMapping_.smoothedGrainDeltaSeconds, 1.0f / 240.0f);
+            if (effectiveFps > 24.0f)
+            {
+                fpsGrainCompensation = std::clamp(std::pow(effectiveFps / 24.0f, 0.28f), 1.0f, 1.40f);
+            }
+        }
+        const float effectiveGrain = cinemaPostAllowed
+            ? std::max(0.0f, settings.PostFilmGrain) * fpsGrainCompensation
+            : 0.0f;
+        const bool ditherAllowed = effectsAllowed &&
+            !frameSettings_.offlineProgressivePathTracing &&
+            !GOption->ReferenceMode &&
+            settings.PostDither;
+        const uint32_t postFlags =
+            ((cinemaPostAllowed && grading.Enabled) ? 1u : 0u) |
+            (ditherAllowed ? 2u : 0u);
 
         VkDeviceAddress postParamsAddress = 0;
         if (lateToneMapping_.postParamsBuffer != nullptr)
@@ -3391,7 +3638,17 @@ namespace Vulkan
                     static_cast<float>(bloomResult.anamorphicWidth),
                     static_cast<float>(bloomResult.anamorphicHeight)),
                 glm::uvec4(tonemapOperator, outputUbo.TotalFrames, bloomResult.anamorphicIndex, postFlags),
-                glm::vec4(0.42f, 0.72f, 1.0f, 0.0f),
+                glm::vec4(0.42f, 0.72f, 1.0f, effectiveSharpen),
+                glm::vec4(
+                    effectiveLensDirt,
+                    static_cast<float>(Assets::Bindless::RT_LENS_DIRT),
+                    static_cast<float>(lateToneMapping_.lensDirtWidth),
+                    static_cast<float>(lateToneMapping_.lensDirtHeight)),
+                glm::vec4(
+                    static_cast<float>(bloomResult.wideMipIndex),
+                    static_cast<float>(bloomResult.wideMipWidth),
+                    static_cast<float>(bloomResult.wideMipHeight),
+                    0.0f),
             };
             BufferMemoryBarrier::Insert(
                 commandBuffer,

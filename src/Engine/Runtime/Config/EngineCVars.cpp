@@ -174,10 +174,13 @@ namespace NextCVar
         GK_CVAR_FLOAT_RANGE("r.post.halation", settings, PostHalation, 0.0f, ECVarFlags::Archive, "Red-sensitive film halation strength around high-contrast highlights (0=off)", 0.0, 1.0);
         GK_CVAR_FLOAT_RANGE("r.post.chromaticAberration", settings, PostChromaticAberration, 0.0f, ECVarFlags::Archive, "Outer-ring radial chromatic aberration pixel scale (0=off)", 0.0, 4.0);
         GK_CVAR_FLOAT_RANGE("r.post.filmGrain", settings, PostFilmGrain, 0.0f, ECVarFlags::Archive, "Luminance-envelope temporal film grain intensity (0=off)", 0.0, 0.25);
+        GK_CVAR_FLOAT_RANGE("r.post.sharpen", settings, PostSharpen, 0.0f, ECVarFlags::Archive, "Anti-ringing adaptive sharpening (RCAS) strength before bloom and grain (0=off)", 0.0, 1.0);
+        GK_CVAR_FLOAT_RANGE("r.post.lensDirt", settings, PostLensDirt, 0.0f, ECVarFlags::Archive, "Procedural optical lens dirt and frost bloom diffraction mask intensity (0=off)", 0.0, 2.0);
+        GK_CVAR_BOOL("r.post.dither", settings, PostDither, false, ECVarFlags::Archive, "Enable triangular blue-noise dithering for 8-bit SDR output to eliminate banding");
         GK_CVAR_BOOL("r.dof.enable", settings, DepthOfFieldEnable, false, ECVarFlags::Archive, "Enable post-upscale anamorphic oval bokeh depth of field");
         GK_CVAR_FLOAT_RANGE("r.dof.anamorphicSqueeze", settings, DepthOfFieldAnamorphicSqueeze, 1.0f, ECVarFlags::Archive, "Anamorphic bokeh vertical squeeze ratio (1.0=circular, 1.8=anamorphic oval)", 0.5, 3.0);
         GK_CVAR_FLOAT_RANGE("r.dof.maxCoC", settings, DepthOfFieldMaxCoC, 14.0f, ECVarFlags::Archive, "Maximum depth of field blur radius in output pixels at 1080p", 2.0, 32.0);
-        GK_CVAR_BOOL("r.motionBlur", settings, MotionBlurEnable, false, ECVarFlags::Archive, "Enable motion blur in the realtime PathTracing main view");
+        GK_CVAR_BOOL("r.motionBlur", settings, MotionBlurEnable, false, ECVarFlags::Archive, "Enable post-upscale camera and object motion blur in the main view");
         GK_CVAR_FLOAT_RANGE("r.motionBlur.shutterMs", settings, MotionBlurShutterMs, 8.3f, ECVarFlags::Archive, "Motion blur shutter duration in milliseconds", 0.0, 50.0);
         GK_CVAR_FLOAT_RANGE("r.motionBlur.maxPixels", settings, MotionBlurMaxPixels, 24.0f, ECVarFlags::Archive, "Maximum motion blur span in output pixels at 1080p", 0.0, 128.0);
         GK_CVAR_BOOL("ui.showOverlay", settings, ShowOverlay, true, ECVarFlags::Archive, "Show overlay");

@@ -47,6 +47,9 @@ namespace Vulkan
         uint32_t width = 0;
         uint32_t height = 0;
         float intensity = 0.0f;
+        uint32_t wideMipIndex = 0;
+        uint32_t wideMipWidth = 0;
+        uint32_t wideMipHeight = 0;
         uint32_t anamorphicIndex = 0;
         uint32_t anamorphicWidth = 0;
         uint32_t anamorphicHeight = 0;

@@ -357,6 +357,10 @@ namespace Vulkan
         result.width = activeExtents[0].width;
         result.height = activeExtents[0].height;
         result.intensity = settings.BloomIntensity;
+        const uint32_t wideMip = std::min(3u, activeMips - 1u);
+        result.wideMipIndex = Assets::Bindless::RT_BLOOM_MIP_BASE + wideMip;
+        result.wideMipWidth = activeExtents[wideMip].width;
+        result.wideMipHeight = activeExtents[wideMip].height;
         return result;
     }
 }

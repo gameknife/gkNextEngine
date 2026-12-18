@@ -293,7 +293,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
   `nw.suitColor`（防寒服主色 `red` / `white`，默认 `red`，立即换色不重建场景）、
   `nw.music` / `nw.ambience`（背景音乐、环境音效开关）、`nw.musicVolume` / `nw.ambienceVolume`（0–2）。
 - **电影渲染管线默认 CVar（仅在 `NextWanderingGameInstance::ConfigureCVars` 开启，非 NextWandering 应用保持默认关闭/旧行为）**：
-  - 色彩与光学后期：`r.tonemap.operator = 1`（`0=GT`, `1=AgX`, `2=ACES`）、`r.post.vignette = 0.28`（线性 $\cos^4\theta$ 暗角，随 `OrbitalMap` 展开归零）、`r.post.halation = 0.06`（红敏层光晕）、`r.post.chromaticAberration = 0.45`（外圈切向微色散）、`r.post.filmGrain = 0.028`（暗部保护双频时域颗粒）、`r.bloom = true`、`r.bloom.anamorphicIntensity = 0.14`（3 级水平宽核变形拉丝眩光）；
+  - 色彩与光学后期：`r.tonemap.operator = 1`（`0=GT`, `1=AgX`, `2=ACES`）、`r.post.vignette = 0.28`（线性 $\cos^4\theta$ 暗角，随 `OrbitalMap` 展开归零）、`r.post.halation = 0.06`（红敏层光晕）、`r.post.chromaticAberration = 0.45`（外圈切向微色散）、`r.post.sharpen = 0.35`（防振铃感知亮度 RCAS 微锐化，位于 Bloom 与胶片颗粒之前）、`r.post.lensDirt = 0.45`（程序化光学镜头微尘/寒霜眩光遮罩，仅由高能 Bloom 点亮并随 `OrbitalMap` 展开归零）、`r.post.filmGrain = 0.028`（暗部保护双频时域颗粒，晶格尺度锚定 720p 并做方差保持双线性插值 + 实时高刷轻度补偿，保证 1080p/2K/4K 与高刷下质感与 24fps 长镜头一致）、`r.post.dither = true`（8-bit SDR 末端三角蓝噪点/IGN 抖动，消除雾气与天空色带，纯黑零抬升）、`r.bloom = true`、`r.bloom.anamorphicIntensity = 0.14`（3 级水平宽核变形拉丝眩光）；
   - 曝光、景深与体积雾：`r.exposure.auto = true`（`r.exposure.target = 0.18`，配合 `FAtmosphere::ComputeExposureDirector` 分段 EV 护栏，深空限制 `MaxEV <= 0.12`）、`r.dof.enable = true`（`r.dof.anamorphicSqueeze = 1.8`，Post-Upscale 半分辨率 CoC + 32-tap Vogel 椭圆散景）、`r.atmosphere.volumetricShadow = true`（16 步动态 PCG 抖动 4 级 CSM 体积阴影与地表 `0–8 m` 平流吹雪密度场；`PathTracing` 在高度雾 + 太阳 + 体积阴影激活时按需触发 `DispatchSunShadow`）；
   - 护栏契约：所有新增电影后期在 `GOption->ReferenceMode`、`offlineProgressivePathTracing`、`ShowHeatmap`、`GTAODebugMode != 0` 与 `Studio` 环境下自动旁路；不污染 `RT_SINGLE_DIFFUSE` / `RT_SINGLE_SPECULAR`；`Process.NextWanderingPlasma` 同步抬高 `RT_UPSCALER_REACTIVE` 保护地球 300 根细微发动机光针；`BSDF.slang` 中 `Material::Reserved2 < 0` 启用极地雪面冰青色包裹与近场微晶高光（`10–40 m` 衰减归零），正值暖肤色 SSS 保持兼容；`ConfigureEarthSurface` 运行时在内存中由 `nextwandering_earth.jpg` 派生平滑海洋/冰盖/陆地 MRA 粗糙度贴图并叠加球壳瑞利大气边缘层。
   - 另默认启用 `r.camera.farPlane = 2000000`。
@@ -306,7 +306,7 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
     顶部是平滑 0.5 s 的帧率、整帧 GPU 时间和实际渲染分辨率。预设 流畅 / 均衡 / 高 / 极致 一起改补采倍率、反弹、
     SHARC 更新比例和超分档位，都保持 1 spp。"高" 就是默认值，行驶时"流畅"约 12.6 ms。其余各行直接对应 cvar：
     渲染器（路径追踪 / 轻量路径追踪 / 软件追踪 / SoftModern / 光栅化，根据设备能力提供；离开完整路径追踪时 DLSS-RR 自动换为兼容超分，切回来再恢复）、
-    超分类型与档位、spp、补采、反弹、SHARC 更新比例、ReSTIR、体积光阴影、景深、运动模糊、泛光。
+    超分类型与档位、spp、补采、反弹、SHARC 更新比例、ReSTIR、体积光阴影、景深、运动模糊（所有输出深度与运动矢量的渲染器均可用，含轻量路径追踪、软件追踪、SoftModern 与光栅化）、泛光、镜头微尘（关 / 轻 / 标准 / 强，对应 `r.post.lensDirt`）、画面锐化（关 / 轻 / 标准 / 锐利，对应 `r.post.sharpen`）、胶片颗粒（关 / 轻 / 标准 / 强，对应 `r.post.filmGrain`）。
   - macOS 等设备的软件渲染预设同时调整几何细节、体积光阴影和超分档位。太阳阴影距离、间接光更新目标或环境遮蔽质量也可独立调整。
     软件追踪与 SoftModern 使用随相机移动的体素与 Ambient Cube 网格，首次从光栅化切入时按需构建，覆盖地面车库和独立检修库。
     使用 [软件画质脚本](../../assets/agentscripts/nextwandering-graphics-software.agentscript.json) 和 [车库间接光脚本](../../assets/agentscripts/nextwandering-garage-gi.agentscript.json) 验证。

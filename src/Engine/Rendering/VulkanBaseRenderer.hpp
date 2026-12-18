@@ -762,11 +762,15 @@ namespace Vulkan
         {
             std::unique_ptr<RenderImage> inputImage;
             std::unique_ptr<RenderImage> outputImage;
+            std::unique_ptr<RenderImage> lensDirtImage;
+            uint32_t lensDirtWidth = 0;
+            uint32_t lensDirtHeight = 0;
             // Backing memory must outlive the buffer bound to it.
             std::unique_ptr<DeviceMemory> postParamsMemory;
             std::unique_ptr<Buffer> postParamsBuffer;
             bool inputInitialized = false;
             bool outputInitialized = false;
+            float smoothedGrainDeltaSeconds = 0.0f;
         };
 
         DeviceCaps caps_;

@@ -151,6 +151,9 @@ struct UserSettings final
     float PostHalation = 0.0f;
     float PostChromaticAberration = 0.0f;
     float PostFilmGrain = 0.0f;
+    float PostSharpen = 0.0f;
+    float PostLensDirt = 0.0f;
+    bool PostDither = false;
     bool DepthOfFieldEnable = false;
     float DepthOfFieldAnamorphicSqueeze = 1.0f;
     float DepthOfFieldMaxCoC = 14.0f;

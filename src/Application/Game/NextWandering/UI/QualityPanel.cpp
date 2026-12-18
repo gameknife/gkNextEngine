@@ -252,9 +252,19 @@ namespace NextWandering
         rows.push_back({"体积光阴影", "r.atmosphere.volumetricShadow", onOff,
                         settings.AtmosphereVolumetricShadow ? 1.0 : 0.0, true, true});
         rows.push_back({"景深", "r.dof.enable", onOff, settings.DepthOfFieldEnable ? 1.0 : 0.0});
-        if (hardwareTracing)
-            rows.push_back({"运动模糊", "r.motionBlur", onOff, settings.MotionBlurEnable ? 1.0 : 0.0, pathTracing});
+        const bool motionBlurSupported = Vulkan::HasAll(
+            contract.outputs, Vulkan::ERenderOutput::Depth | Vulkan::ERenderOutput::Motion);
+        rows.push_back({"运动模糊", "r.motionBlur", onOff, settings.MotionBlurEnable ? 1.0 : 0.0, motionBlurSupported});
         rows.push_back({"泛光", "r.bloom", onOff, settings.BloomEnable ? 1.0 : 0.0});
+        rows.push_back({"镜头微尘", "r.post.lensDirt",
+                        {{0.0, "关"}, {0.25, "轻"}, {0.45, "标准"}, {0.80, "强"}},
+                        settings.PostLensDirt, settings.BloomEnable});
+        rows.push_back({"画面锐化", "r.post.sharpen",
+                        {{0.0, "关"}, {0.20, "轻"}, {0.35, "标准"}, {0.60, "锐利"}},
+                        settings.PostSharpen});
+        rows.push_back({"胶片颗粒", "r.post.filmGrain",
+                        {{0.0, "关"}, {0.016, "轻"}, {0.028, "标准"}, {0.052, "强"}},
+                        settings.PostFilmGrain});
 
         // Keep the controls close to the left edge and expose the rest of the live scene.
         const float u = std::min(vp->Size.x / 1920.0f, vp->Size.y / 1080.0f);
@@ -344,8 +354,8 @@ namespace NextWandering
             if (hover) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             y += (rowHeight + 2.0f) * u;
         }
-        Text(dl, EFont::Body, {left, y + 16.0f * u}, Col::Secondary, GamepadHints ? "十字键上下选择 · 左右调整 · A 下一档" : "方向键调整 · 左键下一档 · 右键上一档", 1.0f, false, fontScale);
-        const ImVec2 back(left, y + 58.0f * u);
+        Text(dl, EFont::Body, {left, y + 12.0f * u}, Col::Secondary, GamepadHints ? "十字键上下选择 · 左右调整 · A 下一档" : "方向键调整 · 左键下一档 · 右键上一档", 1.0f, false, fontScale);
+        const ImVec2 back(left, y + 44.0f * u);
         const bool backHover = ImGui::IsMouseHoveringRect({back.x - 16.0f * u, back.y}, {right, back.y + 52.0f * u}, false);
         MenuRow(dl, back, u, backLabel, backHover, 1.0f, {}, Col::Secondary, 26.0f);
         KeyHint(dl, {right - KeyHintWidth("Esc", "返回"), back.y + 10.0f * u}, "Esc", "返回", 1.0f, Col::Secondary);

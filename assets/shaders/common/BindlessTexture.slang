@@ -162,7 +162,8 @@ namespace Bindless
     public static const int RT_DOF_HALF_COC = RT_BLOOM_ANAMORPHIC_BASE + RT_BLOOM_ANAMORPHIC_COUNT;
     public static const int RT_DOF_NEAR_DILATE = RT_DOF_HALF_COC + 1;
     public static const int RT_DOF_OUTPUT = RT_DOF_NEAR_DILATE + 1;
-    public static const int RT_COUNT = RT_DOF_OUTPUT + 1;
+    public static const int RT_LENS_DIRT = RT_DOF_OUTPUT + 1;
+    public static const int RT_COUNT = RT_LENS_DIRT + 1;
 
     // --- Multi-viewport (RenderView) RT bank layout ---
     // Each RenderView owns a contiguous "bank" of screen-space RT slots so it can keep an

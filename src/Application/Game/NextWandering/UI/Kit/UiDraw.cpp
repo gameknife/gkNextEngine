@@ -1,5 +1,6 @@
 #include "Engine/Common/CoreMinimal.hpp"
 #include "Application/Game/NextWandering/UI/Kit/UiDraw.hpp"
+#include "Modules/NextUI/IconsGamepad.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -259,6 +260,168 @@ namespace NextWandering::Ui
         return std::max(0.0f, x - pos.x - Px(kCaptionTracking));
     }
 
+    namespace
+    {
+        // Authentic matte-grey controller button cap palette (Xbox-style dark charcoal body,
+        // subtle metallic grey bevel rim, hardware-accurate legend colors).
+        constexpr ImU32 kPadCapFill = IM_COL32(44, 49, 57, 250);
+        constexpr ImU32 kPadCapActive = IM_COL32(62, 69, 80, 252);
+        constexpr ImU32 kPadRing = IM_COL32(146, 156, 170, 236);
+        constexpr ImU32 kPadShadow = IM_COL32(6, 9, 14, 175);
+        constexpr ImU32 kPadNeutral = IM_COL32(234, 240, 246, 255);
+        constexpr ImU32 kPadGreen = IM_COL32(94, 214, 108, 255);   // A
+        constexpr ImU32 kPadRed = IM_COL32(242, 92, 84, 255);      // B
+        constexpr ImU32 kPadBlue = IM_COL32(78, 168, 255, 255);    // X
+        constexpr ImU32 kPadYellow = IM_COL32(248, 198, 52, 255);  // Y
+
+        struct FPadGlyphLayers
+        {
+            const char* Bg = nullptr;
+            const char* Ring = nullptr;
+            const char* Fg = nullptr;
+            ImU32 FgColour = kPadNeutral;
+        };
+
+        std::string_view TrimSpaces(std::string_view s)
+        {
+            while (!s.empty() && s.front() == ' ') s.remove_prefix(1);
+            while (!s.empty() && s.back() == ' ') s.remove_suffix(1);
+            return s;
+        }
+
+        FPadGlyphLayers ResolvePadGlyph(std::string_view token)
+        {
+            if (token == "A") return {ICON_GP_CIRCLE_BG, ICON_GP_CIRCLE_RING, ICON_GP_A_FG, kPadGreen};
+            if (token == "B") return {ICON_GP_CIRCLE_BG, ICON_GP_CIRCLE_RING, ICON_GP_B_FG, kPadRed};
+            if (token == "X") return {ICON_GP_CIRCLE_BG, ICON_GP_CIRCLE_RING, ICON_GP_X_FG, kPadBlue};
+            if (token == "Y") return {ICON_GP_CIRCLE_BG, ICON_GP_CIRCLE_RING, ICON_GP_Y_FG, kPadYellow};
+            if (token == "D-PAD" || token == "DPAD") return {ICON_GP_DPAD_BG, ICON_GP_DPAD_RING, ICON_GP_DPAD_FG, kPadNeutral};
+            if (token == "DPAD_UP" || token == "UP") return {ICON_GP_DPAD_BG, ICON_GP_DPAD_RING, ICON_GP_DPAD_UP_FG, kPadNeutral};
+            if (token == "DPAD_DOWN" || token == "DOWN") return {ICON_GP_DPAD_BG, ICON_GP_DPAD_RING, ICON_GP_DPAD_DOWN_FG, kPadNeutral};
+            if (token == "DPAD_LEFT" || token == "LEFT") return {ICON_GP_DPAD_BG, ICON_GP_DPAD_RING, ICON_GP_DPAD_LEFT_FG, kPadNeutral};
+            if (token == "DPAD_RIGHT" || token == "RIGHT") return {ICON_GP_DPAD_BG, ICON_GP_DPAD_RING, ICON_GP_DPAD_RIGHT_FG, kPadNeutral};
+            if (token == "DPAD_UD") return {ICON_GP_DPAD_BG, ICON_GP_DPAD_RING, ICON_GP_DPAD_UD_FG, kPadNeutral};
+            if (token == "DPAD_LR") return {ICON_GP_DPAD_BG, ICON_GP_DPAD_RING, ICON_GP_DPAD_LR_FG, kPadNeutral};
+            if (token == "LB") return {ICON_GP_LB_BG, ICON_GP_LB_RING, ICON_GP_LB_FG, kPadNeutral};
+            if (token == "RB") return {ICON_GP_RB_BG, ICON_GP_RB_RING, ICON_GP_RB_FG, kPadNeutral};
+            if (token == "LT") return {ICON_GP_LT_BG, ICON_GP_LT_RING, ICON_GP_LT_FG, kPadNeutral};
+            if (token == "RT") return {ICON_GP_RT_BG, ICON_GP_RT_RING, ICON_GP_RT_FG, kPadNeutral};
+            if (token == "LS") return {ICON_GP_STICK_BG, ICON_GP_STICK_RING, ICON_GP_LS_FG, kPadNeutral};
+            if (token == "RS") return {ICON_GP_STICK_BG, ICON_GP_STICK_RING, ICON_GP_RS_FG, kPadNeutral};
+            if (token == "L3") return {ICON_GP_STICK_BG, ICON_GP_STICK_CLICK_RING, ICON_GP_L3_FG, kPadNeutral};
+            if (token == "R3") return {ICON_GP_STICK_BG, ICON_GP_STICK_CLICK_RING, ICON_GP_R3_FG, kPadNeutral};
+            if (token == "VIEW") return {ICON_GP_SYS_BG, ICON_GP_SYS_RING, ICON_GP_VIEW_FG, kPadNeutral};
+            if (token == "START" || token == "MENU") return {ICON_GP_SYS_BG, ICON_GP_SYS_RING, ICON_GP_MENU_FG, kPadNeutral};
+            return {};
+        }
+
+        float PadFontSizeForHeight(float height)
+        {
+            // Circle cap spans 816/1000 of the glyph EM square, so 28/24 maps a 24px box cleanly.
+            return Px(height) * (28.0f / 24.0f);
+        }
+
+        float PadTokenWidth(std::string_view token, float height)
+        {
+            const float iconSize = PadFontSizeForHeight(height);
+            const FPadGlyphLayers layers = ResolvePadGlyph(token);
+            if (layers.Bg)
+            {
+                ImFont* font = Font(EFont::Gamepad);
+                return font->CalcTextSizeA(iconSize, FLT_MAX, 0.0f, layers.Bg).x;
+            }
+            const float textScale = 0.78f * (height / 24.0f);
+            return std::max(Px(height), Measure(EFont::Bold, token, textScale).x + Px(12.0f * (height / 24.0f)));
+        }
+
+        float DrawPadToken(ImDrawList* dl, ImVec2 pos, std::string_view token, float alpha, float height, bool active)
+        {
+            const float h = Px(height);
+            const float iconSize = PadFontSizeForHeight(height);
+            const FPadGlyphLayers layers = ResolvePadGlyph(token);
+            if (layers.Bg)
+            {
+                ImFont* font = Font(EFont::Gamepad);
+                const float w = font->CalcTextSizeA(iconSize, FLT_MAX, 0.0f, layers.Bg).x;
+                const ImVec2 gp(pos.x, pos.y + (h - iconSize) * 0.5f);
+                const float shadowOff = std::max(1.0f, Px(1.2f));
+                dl->AddText(font, iconSize, ImVec2(gp.x, gp.y + shadowOff), Alpha(kPadShadow, alpha), layers.Bg);
+                dl->AddText(font, iconSize, gp, Alpha(active ? kPadCapActive : kPadCapFill, alpha), layers.Bg);
+                if (layers.Ring)
+                {
+                    dl->AddText(font, iconSize, gp, Alpha(kPadRing, alpha), layers.Ring);
+                }
+                if (layers.Fg)
+                {
+                    dl->AddText(font, iconSize, gp, Alpha(layers.FgColour, alpha), layers.Fg);
+                }
+                return w;
+            }
+            // Fallback for any non-icon token: neutral matte charcoal pill with metallic border.
+            const float textScale = 0.78f * (height / 24.0f);
+            const ImVec2 ts = Measure(EFont::Bold, token, textScale);
+            const float w = std::max(h, ts.x + Px(12.0f * (height / 24.0f)));
+            const float r = h * 0.5f;
+            dl->AddRectFilled(ImVec2(pos.x, pos.y + Px(1.0f)), ImVec2(pos.x + w, pos.y + h + Px(1.0f)),
+                              Alpha(kPadShadow, alpha), r);
+            dl->AddRectFilled(pos, ImVec2(pos.x + w, pos.y + h), Alpha(active ? kPadCapActive : kPadCapFill, alpha), r);
+            dl->AddRect(pos, ImVec2(pos.x + w, pos.y + h), Alpha(kPadRing, alpha), r, 0, std::max(1.0f, Px(1.2f)));
+            Text(dl, EFont::Bold, ImVec2(pos.x + (w - ts.x) * 0.5f, pos.y + (h - ts.y) * 0.5f), kPadNeutral, token, alpha,
+                 false, textScale);
+            return w;
+        }
+    }
+
+    float PadPromptWidth(std::string_view spec, float height)
+    {
+        if (spec.empty()) return 0.0f;
+        const float sepScale = 0.80f * (height / 24.0f);
+        const float sepPad = Px(2.5f * (height / 24.0f));
+        float total = 0.0f;
+        size_t i = 0;
+        while (i < spec.size())
+        {
+            const size_t next = spec.find_first_of("+/", i);
+            const std::string_view token = TrimSpaces(next == spec.npos ? spec.substr(i) : spec.substr(i, next - i));
+            if (!token.empty())
+            {
+                total += PadTokenWidth(token, height);
+            }
+            if (next == spec.npos) break;
+            const std::string_view sep = spec.substr(next, 1);
+            total += sepPad + Measure(EFont::Bold, sep, sepScale).x + sepPad;
+            i = next + 1;
+        }
+        return total;
+    }
+
+    float PadPrompt(ImDrawList* dl, ImVec2 pos, std::string_view spec, float alpha, float height, bool active)
+    {
+        if (spec.empty() || alpha <= 0.0f) return 0.0f;
+        const float h = Px(height);
+        const float sepScale = 0.80f * (height / 24.0f);
+        const float sepPad = Px(2.5f * (height / 24.0f));
+        float x = pos.x;
+        size_t i = 0;
+        while (i < spec.size())
+        {
+            const size_t next = spec.find_first_of("+/", i);
+            const std::string_view token = TrimSpaces(next == spec.npos ? spec.substr(i) : spec.substr(i, next - i));
+            if (!token.empty())
+            {
+                x += DrawPadToken(dl, ImVec2(x, pos.y), token, alpha, height, active);
+            }
+            if (next == spec.npos) break;
+            const std::string_view sep = spec.substr(next, 1);
+            const ImVec2 ss = Measure(EFont::Bold, sep, sepScale);
+            x += sepPad;
+            Text(dl, EFont::Bold, ImVec2(x, pos.y + (h - ss.y) * 0.5f), Col::Secondary, sep, alpha, true, sepScale);
+            x += ss.x + sepPad;
+            i = next + 1;
+        }
+        return x - pos.x;
+    }
+
     // Explicit mappings override the common gameplay shortcuts.
     static std::string_view PadBadge(std::string_view key)
     {
@@ -268,14 +431,10 @@ namespace NextWandering::Ui
         if (key == "Esc" || key == "P") return "B";
         if (key == "E") return "Y";
         if (key == "C") return "X";
-        if (key == "J") return "L3";
-        if (key == "L") return "R3";
         if (key == "F") return "RB";
-        if (key == "G") return "LB+B";
+        if (key == "G") return "LB";
         if (key == "M") return "VIEW";
-        if (key == "Y") return "LB+Y";
-        if (key == "I") return "LB+X";
-        if (key == "U") return "LB+A";
+        if (key == "W") return "RT";
         return {};
     }
 
@@ -285,28 +444,20 @@ namespace NextWandering::Ui
     {
         if (!GamepadHints || line.empty()) return;
         static constexpr std::pair<std::string_view, std::string_view> hints[] = {
-            {"按 Esc", "按 START"}, {"按 P 解除", "按 B 解除"}, {"按 Enter 查看交班", "按 LB+R3 查看交班"},
+            {"按 Esc", "按 START"}, {"Esc 菜单", "START 菜单"}, {"Esc 救援", "START 菜单救援"},
+            {"按 P 解除", "按 B 解除"}, {"按 Enter 查看交班", "在暂停菜单查看交班"},
             {"按 Enter 接管", "按 A 接管"}, {"按 M", "按 VIEW"}, {"M 换车", "VIEW 换车"},
-            {"M 全图", "VIEW 全图"}, {"M 调度台", "VIEW 调度台"}, {"W 前进", "RT 前进"},
-            {"A / D 转向", "LS 转向"}, {"S 制动", "LT 制动"}, {"J 切换", "L3 切换"},
-            {"J 或 M", "L3 或 VIEW"}, {"E 下车", "Y 下车"}, {"按 T", "按 A"}, {"T 装件", "A 装件"},
-            {"按 U", "按 LB+A"}, {"K 改装", "LB+右 改装"}, {"按 K", "按 LB+右"},
-            {"按 O", "按 LB+左"}, {"O 支援", "LB+左 支援"}, {"O 补满", "LB+左 补满"},
-            {"Y 摘挂", "LB+Y 摘挂"}, {"Y 挂接", "LB+Y 挂接"}, {"I 视角", "LB+X 视角"},
-            {"I 对位", "LB+X 对位"}, {"F 绞收", "RB 绞收"}, {"G 脱钩", "LB+B 脱钩"},
-            {"R 就近", "LB+上 就近"}, {"按 Z", "按 LB+下"}, {"B 回库", "暂停菜单救援回库"},
-            {"按 Q", "按十字键左"}, {"Q 全驱", "十字键左 全驱"}, {"X 锁差速", "十字键右 锁差速"},
-            {"X 差速锁", "十字键右 差速锁"}, {"按 1 切低挡", "用十字键上下切低挡"},
-            {"按 1 换低速挡", "用十字键上下换低速挡"}, {"1 低挡", "低挡"},
-            {"9 选维修斗", "选择维修斗"}, {"9 安装维修斗", "安装维修斗"}
+            {"M 接管", "VIEW 接管"}, {"M 全图", "VIEW 全图"}, {"M 调度台", "VIEW 调度台"},
+            {"W 前进", "RT 前进"}, {"A / D 转向", "LS 转向"}, {"S 制动", "LT 制动"},
+            {"E 下车", "Y 下车"}, {"按 T", "按 A"}, {"T 装件", "A 装件"},
+            {"按 C", "按 X"}, {"C 切换视角", "X 切换视角"}, {"C 对位视角", "X 对位视角"},
+            {"F 绞收", "RB 绞收"}, {"G 脱钩", "LB 脱钩"},
+            {"按 Q", "按十字键左"}, {"Q 全驱", "十字键左 全驱"},
+            {"按 X 锁差速", "按十字键右 锁差速"}, {"X 锁差速", "十字键右 锁差速"}, {"X 差速锁", "十字键右 差速锁"},
+            {"按 1 切低挡", "用十字键上下切低挡"}, {"按 1 换低速挡", "用十字键上下换低速挡"}
         };
         for (const auto& [from, to] : hints)
             if (const auto pos = line.find(from); pos != line.npos) line.replace(pos, from.size(), to);
-    }
-
-    static float BadgeWidth(std::string_view key)
-    {
-        return std::max(Px(24), Measure(EFont::Bold, key, .79f).x + Px(12));
     }
 
     static float KeyboardWidth(std::string_view key)
@@ -317,7 +468,7 @@ namespace NextWandering::Ui
     float KeycapWidth(std::string_view key)
     {
         const auto badge = PadBadge(key);
-        if (!badge.empty()) return BadgeWidth(badge);
+        if (!badge.empty()) return PadPromptWidth(badge, 24.0f);
         if (key.starts_with("@") || GamepadHints) return 0.f;
         return KeyboardWidth(key.substr(0, key.find('@')));
     }
@@ -329,14 +480,7 @@ namespace NextWandering::Ui
         const auto badge = PadBadge(key);
         if (!badge.empty())
         {
-            const float bw = BadgeWidth(badge);
-            const ImVec2 p(pos.x + total - bw, pos.y);
-            const ImU32 color = badge == "A" ? IM_COL32(123,226,159,255) : badge == "B" ? IM_COL32(255,132,113,255)
-                                : badge == "X" ? IM_COL32(114,191,255,255) : badge == "Y" ? Col::Amber : Col::Nav;
-            dl->AddRectFilled(p, {p.x + bw, p.y + Px(24)}, Alpha(color, alpha), Px(12));
-            const auto size = Measure(EFont::Bold, badge, .79f);
-            Text(dl, EFont::Bold, {p.x + (bw - size.x) / 2, p.y + (Px(24) - size.y) / 2}, Col::Ink, badge, alpha, false, .79f);
-            return total;
+            return PadPrompt(dl, pos, badge, alpha, 24.0f, active);
         }
         key = key.substr(0, key.find('@'));
         const float w = KeyboardWidth(key);

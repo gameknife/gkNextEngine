@@ -41,6 +41,8 @@ namespace NextWandering
         std::string TrackContract;         // make this contract the tracked one
         bool Review = false;
         int DriveTruck = -1;               // board this truck and drop out of the map
+        std::optional<bool> ControlsGamepadTab;
+        bool CloseControls = false;
     };
 }
 

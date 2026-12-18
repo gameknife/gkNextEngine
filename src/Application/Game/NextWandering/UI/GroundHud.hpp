@@ -18,6 +18,7 @@ namespace NextWandering::Ui
     void DrawGroundHud(ImDrawList* dl, const ImGuiViewport* vp, const FHudSnapshot& s, const glm::mat4& viewProj,
                        FUiAnim& anim);
 
-    // Esc: full key reference for the current mode, over a dimmed screen.
-    void DrawControlsOverlay(ImDrawList* dl, const ImGuiViewport* vp, float alpha);
+    // Esc: full key reference over a dimmed screen, with a manual Keyboard / Gamepad tab bar.
+    void DrawControlsOverlay(ImDrawList* dl, const ImGuiViewport* vp, float alpha, bool& gamepadTab,
+                             bool* closeRequested = nullptr);
 }

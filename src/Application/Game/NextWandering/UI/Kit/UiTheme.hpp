@@ -43,6 +43,7 @@ namespace NextWandering::Ui
         Heading, // 30: panel titles, the contract banner
         Numeral, // 64: speed and other big numbers (Latin/digits)
         Caption, // 14: English codes and units (Latin, upper case, spaced)
+        Gamepad, // 28: custom gamepad hardware icon font (assets/fonts/gamepad-icons.ttf)
     };
 
     struct FFonts
@@ -52,6 +53,7 @@ namespace NextWandering::Ui
         ImFont* Heading = nullptr;
         ImFont* Numeral = nullptr;
         ImFont* Caption = nullptr;
+        ImFont* Gamepad = nullptr;
     };
 
     // Loads the five fonts into the ImGui atlas; call from OnInitUI after the base class.

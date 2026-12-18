@@ -23,6 +23,7 @@ void NextWanderingGameInstance::SetBreak(EBreak page)
     if (break_ == EBreak::Workshop) CloseGarage();
     if (break_ == EBreak::Graphics) qualityPanel_.SetOpen(GetEngine(), false);
     if (page == EBreak::Graphics) qualityPanel_.SetOpen(GetEngine(), true);
+    if (page == EBreak::Controls) controlsGamepadTab_ = padHints_;
     breakRow_ = -1;
     breakRows_.clear();
     rescueSemi_ = -1;
@@ -71,6 +72,15 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
         else qualityPanel_.OnKey(key);
         return;
     }
+    if (break_ == Page::Controls)
+    {
+        if (key == SDLK_ESCAPE || key == SDLK_BACKSPACE) SetBreak(Page::Menu);
+        else if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_A || key == SDLK_D || key == SDLK_TAB)
+            controlsGamepadTab_ = !controlsGamepadTab_;
+        else if (key == SDLK_1) controlsGamepadTab_ = false;
+        else if (key == SDLK_2) controlsGamepadTab_ = true;
+        return;
+    }
     if (break_ == Page::LoadError)
     {
         if (enter)
@@ -110,7 +120,28 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
     {
     case Page::Menu:
         if (enter || key == SDLK_1) SetBreak(Page::None);
+        else if (key == SDLK_M && (mode_ == EMode::Drive || mode_ == EMode::Foot))
+        {
+            SetBreak(Page::None);
+            mapConsole_.Tab = NextWandering::EMapTab::Contracts;
+            if (!orbitalMap_.IsOpen()) ToggleOrbitalMap();
+        }
         else if (key == SDLK_K && haul_.Book().BedSwapEnabled() && IsFleetTruck(HaulTruck())) OpenGarage();
+        else if (key == SDLK_Y && mode_ == EMode::Drive && haul_.Book().Towing(ActiveTruck()))
+        {
+            SetBreak(Page::None);
+            ToggleSemi();
+        }
+        else if (key == SDLK_U && CanReturnCargoHere())
+        {
+            SetBreak(Page::None);
+            HaulInteract(true);
+        }
+        else if (key == SDLK_R && haul_.Book().ShiftComplete())
+        {
+            SetBreak(Page::None);
+            OpenReview();
+        }
         else if (key == SDLK_2) SetBreak(Page::Controls);
         else if (key == SDLK_3) SetBreak(Page::Settings);
         else if (key == SDLK_4 && workLive_) SetBreak(Page::Areas);
@@ -140,7 +171,12 @@ void NextWanderingGameInstance::BreakKey(SDL_Keycode key)
         }
         break;
     case Page::Rescue:
-        if ((key == SDLK_6 || key == SDLK_7) && haul_.Book().Semi() >= 0)
+        if (key == SDLK_R && rescueSemi_ < 0)
+        {
+            SetBreak(Page::None);
+            RecoverUpright();
+        }
+        else if ((key == SDLK_6 || key == SDLK_7) && haul_.Book().Semi() >= 0)
         {
             const int i = key == SDLK_7;
             if (haul_.Book().Tow(i) < 0) rescueSemi_ = i;
@@ -264,22 +300,29 @@ void NextWanderingGameInstance::DrawBreak()
         break;
     case Page::Menu:
         heading("暂停");
-        // Numbers stay as shortcuts; the list itself reads like the title screen.
         row(SDLK_RETURN, "继续");
+        if (!NextWandering::northSample && (mode_ == EMode::Drive || mode_ == EMode::Foot))
+            row(SDLK_M, "合同与地图");
         if (haul_.Book().BedSwapEnabled() && IsFleetTruck(HaulTruck())) row(SDLK_K, "车库与改装");
+        if (mode_ == EMode::Drive && haul_.Book().Towing(ActiveTruck())) row(SDLK_Y, "摘挂半挂车");
+        if (CanReturnCargoHere()) row(SDLK_U, "退回当前货物");
+        if (haul_.Book().ShiftComplete()) row(SDLK_R, "查看交班记录");
+        if (mode_ == EMode::Drive) row(SDLK_5, "呼叫救援");
         row(SDLK_2, "操作说明");
         row(SDLK_3, "设置");
         if (workLive_) row(SDLK_4, "选择工区");
-        if (mode_ == EMode::Drive) row(SDLK_5, "呼叫救援");
         row(SDLK_6, workLive_ ? "保存并退出" : "退出");
         footnote = status();
         break;
     case Page::Controls:
-        DrawControlsOverlay(dl, vp, 1.f);
+    {
+        bool close = false;
+        DrawControlsOverlay(dl, vp, 1.f, controlsGamepadTab_, &close);
         breakRows_ = {SDLK_ESCAPE};
         breakRow_ = 0;
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) BreakKey(SDLK_ESCAPE);
+        if (close) BreakKey(SDLK_ESCAPE);
         return;
+    }
     case Page::Settings:
         heading("设置");
         row(SDLK_1, onOff("驾驶音效", driveAudio_));
@@ -307,13 +350,15 @@ void NextWanderingGameInstance::DrawBreak()
             row(SDLK_RETURN, "确认单挂救援");
             break;
         }
-        heading("救援回库？");
-        line(haul_.Book().Towing(ActiveTruck()) ? (GamepadHints ? "整组救援 · 半挂送回仓库。只救车头请先按 LB+Y 摘挂。" : "整组救援 · 半挂送回仓库。只救车头请先按 Y 摘挂。") : "救援将断开绞盘，把车辆拖回补给站。");
+        heading("呼叫救援");
+        line(haul_.Book().Towing(ActiveTruck())
+                 ? "整组拖回补给站（半挂送回仓库）。若只需救车头，请先在暂停菜单选择「摘挂半挂车」。"
+                 : "可尝试原地扶正，或断开绞盘将车辆拖回补给站。");
         if (haul_.Book().BayUsedSlots(ActiveTruck()) > 0)
-            line("车上实物退回原仓库，散装货清空。已交付的货物保留。");
-        line(GamepadHints ? "只需扶正车辆时，返回驾驶按 LB+上，货物不会丢失。" : "只需扶正车辆时，返回驾驶按 R，货物不会丢失。");
+            line("救援回库会将车上实物退回原仓库、散装货清空；原地扶正可保留货物。");
         y += 12.0f * u;
-        row(SDLK_RETURN, "确认救援");
+        row(SDLK_R, "原地扶正", "保留当前货物");
+        row(SDLK_RETURN, "确认救援回库");
         if (haul_.Book().Semi() >= 0)
         {
             if (haul_.Book().Tow(0) < 0) row(SDLK_6, "仅救援 S04 短挂…");

@@ -219,7 +219,6 @@ namespace NextWandering::Ui
         {
             y += TextWrapped(dl, r.Font, ImVec2(min.x + pad, y), r.Colour, r.Text, inner, alpha) + r.Gap;
         }
-        KeyHint(dl, ImVec2(min.x + pad, max.y - pad - Px(24.0f)), "L", "收起", alpha * 0.9f, Col::TextDim);
     }
 
     namespace

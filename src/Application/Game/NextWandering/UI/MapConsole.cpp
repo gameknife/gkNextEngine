@@ -1566,7 +1566,7 @@ namespace NextWandering::Ui
 
         static constexpr FKeyHintItem kMapKeys[] = {
             {"WASD@LS", "平移"}, {"右键@RS", "旋转"}, {"滚轮@LT/RT", "缩放"}, {"左右@LB/RB", "切页"},
-            {"上下@D-PAD", "选项"}, {"Enter", "确认"}, {"N@Y", "进度"}, {"F@L3", "定位"},
+            {"上下@DPAD_UD", "选项"}, {"Enter", "确认"}, {"N@Y", "进度"}, {"F@L3", "定位"},
             {"Backspace@R3", "收起"}, {"Esc", "返回"},
         };
         KeyStrip(fg, o.x + W * 0.5f, o.y + H - Px(52.0f), kMapKeys, std::clamp((a - 0.3f) / 0.7f, 0.0f, 1.0f), true);

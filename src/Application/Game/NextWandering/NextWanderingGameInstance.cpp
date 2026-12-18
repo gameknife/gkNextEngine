@@ -1340,7 +1340,7 @@ void NextWanderingGameInstance::ClearInputState()
 bool NextWanderingGameInstance::WantsDriveMouseLook() const
 {
     return sceneReady_ && mode_ == EMode::Drive && !startupSplash_ && break_ == EBreak::None &&
-           access_.truck < 0 && !winchPicker_ && !northDispatch_ && !orbitalMap_.IsOpen() &&
+           access_.truck < 0 && !winchPicker_ && !northDispatch_ && !showControls_ && !orbitalMap_.IsOpen() &&
            !orbitalMap_.IsVisible() && !review_.Open() && !prologue_.Active &&
            haul_.Reveal == EReveal::None && !DevTools::FUiDevPanels::Get().IsConsoleOpen();
 }
@@ -1718,7 +1718,7 @@ void NextWanderingGameInstance::AnnounceHaul(const NextWandering::FHaulResult& r
                 if (book.Expedition() && def.Id == "first_flint")
                 {
                     hud_.Notify(NextWandering::Ui::ENoticeKind::Handoff, "东谷重载救援 · 返回车库",
-                                "轻卡停入 02 车位，K 改装，9 选维修斗，确认后 T 装件", 12.f);
+                                "轻卡停入 02 车位，按 T 进入车库选维修斗，安装后按 T 装件", 12.f);
                     continue;
                 }
                 const int relay = RelayTruck();
@@ -1798,7 +1798,217 @@ void NextWanderingGameInstance::ServiceFleet()
         SyncCargoLoad();
         PushToast(setup.Repair() ? "维修零件已补满 · 100 件" : "油罐已补满 · 600 L");
     }
-    else PushToast("靠近需要支援的车辆至 16 米内 · 车库按 O 补给");
+    else PushToast("靠近需要支援的车辆至 16 米内 · 停稳按 T 补给");
+}
+
+bool NextWanderingGameInstance::HasSupportPartner(int* outPartner) const
+{
+    const int current = ActiveTruck();
+    if (current < 0) return false;
+    const bool stranded = NeedsSupport(current);
+    float nearest = 26.f;
+    int other = -1;
+    for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
+    {
+        if (i == current || !IsFleetTruck(i) || NeedsSupport(i) == stranded) continue;
+        const float distance = glm::distance(vehicle_.GroundPosition(), convoy_.CurrentPose(i).Position);
+        if (distance >= 10.f && distance <= nearest)
+        {
+            nearest = distance;
+            other = i;
+        }
+    }
+    if (outPartner) *outPartner = other;
+    return other >= 0;
+}
+
+bool NextWanderingGameInstance::CanServiceHere() const
+{
+    const auto& book = haul_.Book();
+    const int active = ActiveTruck();
+    if (active < 0 || !book.BedSwapEnabled()) return false;
+    const auto pos = vehicle_.GroundPosition();
+    const auto* site = haul_.SiteAt(pos);
+    const bool base = site && book.IsGarage(site->Id);
+    const auto setup = book.Setup(active);
+    if (base && setup.Service())
+    {
+        const int maxStock = setup.Repair() ? 100 : 600;
+        if (book.Stock(active) < maxStock) return true;
+    }
+    auto canTransfer = [&](int source, int target)
+    {
+        const auto sSetup = book.Setup(source);
+        if (!sSetup.Service() || book.Stock(source) <= 0) return false;
+        if (sSetup.Repair()) return book.Damage(target) > 0.5f;
+        const float fuel = target == active ? vehicle_.FuelLiters() : truckFuel_[target];
+        return fuel >= 0.f && (vehicle_.FuelCapacity() - fuel) >= 1.f;
+    };
+    for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
+    {
+        if (i == active || !IsFleetTruck(i)) continue;
+        if (glm::distance(convoy_.CurrentPose(i).Position, pos) <= 16.f &&
+            (canTransfer(active, i) || canTransfer(i, active)))
+        {
+            return true;
+        }
+    }
+    return canTransfer(active, active);
+}
+
+bool NextWanderingGameInstance::CanReturnCargoHere()
+{
+    if (mode_ != EMode::Drive || !vehicle_.IsActive() || !haul_.Book().BedSwapEnabled()) return false;
+    const int truck = ActiveTruck();
+    if (truck < 0 || std::abs(vehicle_.ForwardSpeedMs()) > kHaulMaxSpeedMs) return false;
+    const NextWandering::FSiteMarker* site = haul_.FreightSite(truck, vehicle_.GroundPosition());
+    if (!site) return false;
+    return haul_.Book().CanReturnAt(truck, site->Id);
+}
+
+NextWanderingGameInstance::EDriveContext NextWanderingGameInstance::EvaluateDriveContext(
+    std::string* outWhere, std::string* outAction, std::string* outNote, bool* outReady)
+{
+    if (outWhere) outWhere->clear();
+    if (outAction) outAction->clear();
+    if (outNote) outNote->clear();
+    if (outReady) *outReady = false;
+    if (mode_ != EMode::Drive || !vehicle_.IsActive()) return EDriveContext::None;
+    const int truck = ActiveTruck();
+    if (truck < 0) return EDriveContext::None;
+
+    const glm::vec3 pos = vehicle_.GroundPosition();
+    auto& book = haul_.Book();
+    // 1. Cargo load / unload at a freight site takes top priority.
+    if (const NextWandering::FSiteMarker* fsite = haul_.FreightSite(truck, pos))
+    {
+        const auto preview = book.Interact(truck, fsite->Id, true);
+        if (preview.Ok)
+        {
+            if (outWhere) *outWhere = book.SiteName(fsite->Id);
+            if (outAction) *outAction = preview.Message;
+            if (outReady) *outReady = std::abs(vehicle_.ForwardSpeedMs()) <= kHaulMaxSpeedMs;
+            return EDriveContext::Cargo;
+        }
+    }
+
+    // 2. Garage workshop entry when parked empty in bay.
+    if (book.BedSwapEnabled())
+    {
+        const auto* site = haul_.SiteAt(pos);
+        if (site && site->Id == book.GarageSite() && !semis_[focus_].Body && InGarageBay(truck) && book.Bay(truck).empty())
+        {
+            const bool stopped = std::abs(vehicle_.ForwardSpeedMs()) <= 0.5f;
+            if (outWhere) *outWhere = book.SiteName(site->Id);
+            if (outAction) *outAction = "车辆改装";
+            if (outNote && !stopped) *outNote = "先停稳";
+            if (outReady) *outReady = stopped;
+            return EDriveContext::Garage;
+        }
+    }
+
+    // 3. Semi-trailer hitch when equipped with fifth wheel and aligned.
+    if (book.Semi() >= 0 && book.Saddle(truck) && !book.Towing(truck) && HitchProblem().empty())
+    {
+        if (outWhere) *outWhere = focus_ ? "S05 长半挂" : "S04 半挂";
+        if (outAction) *outAction = "挂接半挂车";
+        if (outReady) *outReady = true;
+        return EDriveContext::HitchSemi;
+    }
+
+    // 4. Fleet tow rescue when near a stranded teammate (or stranded near a helper).
+    int partner = -1;
+    if (HasSupportPartner(&partner))
+    {
+        const bool stopped = vehicle_.SpeedKmh() <= 2.f;
+        if (outWhere) *outWhere = TruckCode(partner) + " · 车队救援";
+        if (outAction) *outAction = "接驳救援索";
+        if (outNote && !stopped) *outNote = "先停稳";
+        if (outReady) *outReady = stopped;
+        return EDriveContext::RigSupport;
+    }
+
+    // 5. Fleet field repair / refuel / garage service restock.
+    if (CanServiceHere())
+    {
+        const bool stopped = std::abs(vehicle_.ForwardSpeedMs()) <= 0.5f;
+        if (outWhere) *outWhere = "车队支援";
+        if (outAction) *outAction = "补给 / 维修";
+        if (outNote && !stopped) *outNote = "先停稳";
+        if (outReady) *outReady = stopped;
+        return EDriveContext::ServiceFleet;
+    }
+
+    // 6. Self-upright when overturned and no separate fleet rescue is required.
+    if (vehicle_.Overturned())
+    {
+        bool otherHealthy = false;
+        if (NeedsSupport(truck))
+        {
+            for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
+            {
+                if (i != truck && IsFleetTruck(i) && !NeedsSupport(i)) { otherHealthy = true; break; }
+            }
+        }
+        if (!otherHealthy)
+        {
+            if (outWhere) *outWhere = "车辆翻覆";
+            if (outAction) *outAction = "原地扶正";
+            if (outReady) *outReady = true;
+            return EDriveContext::Upright;
+        }
+    }
+
+    return EDriveContext::None;
+}
+
+void NextWanderingGameInstance::TryDriveContextInteract()
+{
+    switch (EvaluateDriveContext())
+    {
+    case EDriveContext::Cargo:        HaulInteract(false); break;
+    case EDriveContext::Garage:       OpenGarage(); break;
+    case EDriveContext::HitchSemi:    ToggleSemi(); break;
+    case EDriveContext::RigSupport:   RigSupport(); break;
+    case EDriveContext::ServiceFleet: ServiceFleet(); break;
+    case EDriveContext::Upright:      RecoverUpright(); break;
+    case EDriveContext::None:
+    default:
+        // If inside a freight site while moving too fast, still show the helpful stop hint.
+        if (const int truck = ActiveTruck(); truck >= 0)
+        {
+            if (haul_.FreightSite(truck, vehicle_.GroundPosition()))
+            {
+                HaulInteract(false);
+            }
+        }
+        break;
+    }
+}
+
+void NextWanderingGameInstance::CycleDriveCamera()
+{
+    const bool hasSaddle = haul_.Book().Saddle(ActiveTruck());
+    if (hasSaddle)
+    {
+        if (semiCamera_)
+        {
+            semiCamera_ = false;
+            cameraHandoff_.Cancel();
+            if (vehicleCamera_.ViewMode() != NextWandering::FVehicleCamera::EViewMode::OrbitWheelWatch)
+            {
+                vehicleCamera_.ToggleViewMode();
+            }
+            return;
+        }
+        if (vehicleCamera_.ViewMode() == NextWandering::FVehicleCamera::EViewMode::InCab)
+        {
+            semiCamera_ = true;
+            cameraHandoff_.Cancel();
+            return;
+        }
+    }
+    vehicleCamera_.ToggleViewMode();
 }
 
 void NextWanderingGameInstance::RecoverToGarage()
@@ -2093,8 +2303,8 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
     {
         if (winch_.HasSupport()) out.RouteHint = "车队救援 · 按住 F 绞收 · G 脱钩";
         else if (NeedsSupport(active))
-            out.RouteHint = fmt::format("{} · {} · B 回库", vehicle_.Overturned() ? "翻覆" : "深陷",
-                supportAvailable ? "M 换车靠近后按 Z 支援" : "F 绞收或 R 就近扶正");
+            out.RouteHint = fmt::format("{} · {}", vehicle_.Overturned() ? "翻覆" : "深陷",
+                supportAvailable ? "M 换车靠近后按 T 支援，或 Esc 救援回库" : "F 绞收，或 Esc 菜单呼叫救援");
         else if (std::abs((vehicle_.BodyRotation() * glm::vec3(0,0,1)).y) > 0.52f)
             out.RouteHint = "侧倾过大 · 缓收油门，避免急转";
         else if (haul_.Book().Expedition() && !vehicle_.Setup().Scout() &&
@@ -2104,7 +2314,7 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
         {
             const auto& drive = vehicle_.Drivetrain();
             if (!drive.Awd) out.RouteHint = "深雪 · 按 Q 开启全轮驱动";
-            else if (drive.Gear != NextWandering::EGearMode::Low) out.RouteHint = "积雪阻力大 · 按 1 换低速挡，缓踩油门";
+            else if (drive.Gear != NextWandering::EGearMode::Low) out.RouteHint = "积雪阻力大 · 切换低速挡，缓踩油门";
             else if (vehicle_.Setup().Repair() || slippingSeconds_ > 1.f || !vehicle_.Setup().Light())
                 out.RouteHint = "按 X 锁差速 · 让抓地的车轮带车脱困";
             else out.RouteHint = "低速挡 · 顺着旧车辙稳住油门";
@@ -2112,10 +2322,10 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
         else if (exitSnowSeconds_ > 0.f && haul_.Book().Expedition() &&
                  vehicle_.DominantSurface() == NextWandering::ESurfaceType::PackedRoad &&
                  vehicle_.Drivetrain().Gear == NextWandering::EGearMode::Low)
-            out.RouteHint = "已回硬路 · 按 2 恢复自动挡，自动解锁差速器";
+            out.RouteHint = "已回硬路 · 升至自动挡，自动解锁差速器";
         else if (vehicle_.RutDepth() > 0.25f)
-            out.RouteHint = !vehicle_.Drivetrain().Awd ? "车辙加深 · 收油 · Q 全驱 · 1 低挡 · X 差速锁"
-                : vehicle_.Drivetrain().Gear != NextWandering::EGearMode::Low ? "车辙加深 · 收油 · 1 低挡 · X 差速锁"
+            out.RouteHint = !vehicle_.Drivetrain().Awd ? "车辙加深 · 收油 · Q 全驱 · 切低挡 · X 差速锁"
+                : vehicle_.Drivetrain().Gear != NextWandering::EGearMode::Low ? "车辙加深 · 收油 · 切低挡 · X 差速锁"
                 : !vehicle_.Drivetrain().DiffLock ? "车辙加深 · X 锁差速 · 缓踩油门" : "车辙加深 · 试着倒出或按住 F 绞收";
         else
         {
@@ -2124,7 +2334,7 @@ void NextWanderingGameInstance::FillHaulHud(NextWandering::FHaulHud& out)
                 if (i == active || !IsFleetTruck(i) || !NeedsSupport(i)) continue;
                 const float distance = glm::distance(vehicle_.GroundPosition(), convoy_.CurrentPose(i).Position);
                 if (distance < 40.f)
-                    out.RouteHint = fmt::format("{} 待救援 · {:.0f} m · 相距 10–26 m 停稳按 Z", TruckCode(i), distance);
+                    out.RouteHint = fmt::format("{} 待救援 · {:.0f} m · 相距 10–26 m 停稳按 T", TruckCode(i), distance);
             }
         }
     }
@@ -3420,6 +3630,7 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
     snap.NearBoundary = (mode_ == EMode::Foot && suitPlayer_.IsNearBoundary()) ||
                         (mode_ == EMode::Drive && truckNearBoundary_);
     snap.ShowControls = showControls_;
+    snap.ControlsGamepadTab = controlsGamepadTab_;
     snap.CanPause = CanPause();
     FillFootPrompt(snap);
     snap.BriefOpen = briefOpen_ && !prologue_.Active;
@@ -3488,6 +3699,16 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
     {
         SCOPED_CPU_TIMER("nw fill haul hud");
         FillHaulHud(snap.Haul);
+        if (snap.Driving)
+        {
+            const auto ctx = EvaluateDriveContext(&snap.DriveContextWhere, &snap.DriveContextAction,
+                                                  &snap.DriveContextNote, &snap.DriveContextReady);
+            if (ctx == EDriveContext::Cargo || ctx == EDriveContext::Garage)
+            {
+                // Handled by the dedicated site/garage card in GroundHud.
+                snap.DriveContextAction.clear();
+            }
+        }
         if (padHints_)
         {
             NextWandering::Ui::AdaptGameplayHints(snap.Haul.RouteHint);
@@ -3527,6 +3748,15 @@ Runtime::FUiFrameResult NextWanderingGameInstance::RenderUiFrame(const Runtime::
 
 void NextWanderingGameInstance::ApplyHudActions(const NextWandering::FHudActions& actions)
 {
+    if (actions.ControlsGamepadTab)
+    {
+        controlsGamepadTab_ = *actions.ControlsGamepadTab;
+    }
+    if (actions.CloseControls)
+    {
+        showControls_ = false;
+        UpdateDriveMouseMode();
+    }
     const bool console = sceneReady_ && (mode_ == EMode::Foot || mode_ == EMode::Drive) && orbitalMap_.IsOpen();
     mapHover_ = console ? actions.Hover : std::string();
     if (!console)
@@ -3694,12 +3924,6 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
         }
         if (down && repeat && (key == SDLK_W || key == SDLK_S || key == SDLK_A || key == SDLK_D ||
                                key == SDLK_SPACE || key == SDLK_F)) return true;
-        if (down && !repeat && key == SDLK_B && mode_ == EMode::Drive && (semis_[focus_].Body || haul_.Book().BayUsedSlots(ActiveTruck()) > 0))
-        {
-            rescueFromMenu_ = false;
-            SetBreak(EBreak::Rescue);
-            return true;
-        }
     }
     if constexpr (NextWandering::northSample)
     {
@@ -3838,7 +4062,14 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
     }
     if (showControls_)
     {
-        if (down && !repeat && key == SDLK_ESCAPE) showControls_ = false;
+        if (down && !repeat)
+        {
+            if (key == SDLK_ESCAPE) showControls_ = false;
+            else if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_A || key == SDLK_D || key == SDLK_TAB)
+                controlsGamepadTab_ = !controlsGamepadTab_;
+            else if (key == SDLK_1) controlsGamepadTab_ = false;
+            else if (key == SDLK_2) controlsGamepadTab_ = true;
+        }
         return true;
     }
     if (down && !repeat && enter && !orbitalMap_.IsVisible() && !orbitalMap_.IsOpen() &&
@@ -3911,25 +4142,11 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
         return false;
     }
 
-    // Global HUD toggle
-    if (key == SDLK_H)
-    {
-        showHud_ = !showHud_;
-        return true;
-    }
-    // L: the tracked contract's page (its story and what the cargo is).
-    if (key == SDLK_L && (mode_ == EMode::Foot || mode_ == EMode::Drive) && haul_.Book().Tracked() >= 0 &&
-        !NextWandering::northSample)
-    {
-        briefOpen_ = !briefOpen_;
-        briefAuto_ = false;
-        briefAge_ = 0.0f;
-        return true;
-    }
     // Esc: key reference while on the ground (F1-F4 belong to the engine's debug panels).
     if (key == SDLK_ESCAPE && (mode_ == EMode::Foot || mode_ == EMode::Drive))
     {
         ClearInputState();
+        controlsGamepadTab_ = padHints_;
         showControls_ = true;
         return true;
     }
@@ -4003,11 +4220,6 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
             HandAction();
             return true;
         }
-        if (key == SDLK_J)
-        {
-            CycleTrackedContract();
-            return true;
-        }
         if (key == SDLK_M)
         {
             ToggleOrbitalMap();
@@ -4016,23 +4228,12 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
         return false;
     }
 
-    // Drive mode SnowRunner controls
+    // Drive mode core controls (special actions live in contextual T/A or Pause/Map menus)
     if (mode_ == EMode::Drive)
     {
         if (key == SDLK_E)
         {
             BeginCabAccess(ActiveTruck(), false);
-            return true;
-        }
-        if (key == SDLK_Y && haul_.Book().Semi() >= 0)
-        {
-            ToggleSemi();
-            return true;
-        }
-        if (key == SDLK_I && haul_.Book().Saddle(ActiveTruck()))
-        {
-            semiCamera_ = !semiCamera_;
-            cameraHandoff_.Cancel();
             return true;
         }
         if (key == SDLK_P)
@@ -4041,45 +4242,9 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
             PushToast(vehicle_.Drivetrain().Parked ? "已挂 P 挡 · 再按 P 解除驻车" : "已解除驻车");
             return true;
         }
-        if (key == SDLK_Z)
+        if (key == SDLK_T)
         {
-            RigSupport();
-            return true;
-        }
-        if (key == SDLK_O && haul_.Book().BedSwapEnabled())
-        {
-            ServiceFleet();
-            return true;
-        }
-        if (key == SDLK_K && haul_.Book().BedSwapEnabled())
-        {
-            const auto* site = haul_.SiteAt(vehicle_.GroundPosition());
-            if (!site || site->Id != haul_.Book().GarageSite())
-                PushToast("请前往" + haul_.Book().SiteName(haul_.Book().GarageSite()) + "改装");
-            else if (std::abs(vehicle_.ForwardSpeedMs()) > 0.5f) PushToast("请停稳再改装");
-            else if (semis_[focus_].Body) PushToast("请先按 Y 摘挂");
-            else if (!InGarageBay(ActiveTruck()))
-                PushToast(fmt::format("请驶入 {:02} 号车位 · 顺向或倒车均可", GarageLane(ActiveTruck()) + 1));
-            else if (!haul_.Book().Bay(ActiveTruck()).empty()) PushToast("先交货或回原站按 U 退货");
-            else
-            {
-                OpenGarage();
-            }
-            return true;
-        }
-        if (key == SDLK_T || (key == SDLK_U && haul_.Book().BedSwapEnabled()))
-        {
-            HaulInteract(key == SDLK_U);
-            return true;
-        }
-        if (key == SDLK_B)
-        {
-            RecoverToGarage();
-            return true;
-        }
-        if (key == SDLK_J)
-        {
-            CycleTrackedContract();
+            TryDriveContextInteract();
             return true;
         }
         if (key == SDLK_M)
@@ -4103,7 +4268,7 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
         }
         if (!NextWandering::northSample && key == SDLK_C)
         {
-            vehicleCamera_.ToggleViewMode();
+            CycleDriveCamera();
             return true;
         }
         if (key == SDLK_TAB)
@@ -4115,7 +4280,7 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
             if (!winch_.IsAttached()) winch_.SelectHook(vehicle_, winch_.HookIndex());
             return true;
         }
-        if (key == SDLK_V)
+        if (key == SDLK_V && winch_.IsAttached())
         {
             if (towVehicle_.IsActive())
             {
@@ -4125,24 +4290,16 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
             winch_.CycleHook(vehicle_);
             return true;
         }
-        if (key == SDLK_G)
+        if (key == SDLK_G && winch_.IsAttached())
         {
-            if (winch_.IsAttached())
-            {
-                ReleaseWinch();
-            }
+            ReleaseWinch();
             return true;
         }
-        if (vehicle_.Drivetrain().Parked && ((key >= SDLK_1 && key <= SDLK_5) || key == SDLK_UP || key == SDLK_DOWN))
+        if (vehicle_.Drivetrain().Parked && (key == SDLK_UP || key == SDLK_DOWN))
         {
             PushToast("请先按 P 解除驻车");
             return true;
         }
-        if (key == SDLK_1) { vehicle_.SetGear(NextWandering::EGearMode::Low); return true; }
-        if (key == SDLK_2) { vehicle_.SetGear(NextWandering::EGearMode::Auto); return true; }
-        if (key == SDLK_3) { vehicle_.SetGear(NextWandering::EGearMode::High); return true; }
-        if (key == SDLK_4) { vehicle_.SetGear(NextWandering::EGearMode::Reverse); return true; }
-        if (key == SDLK_5) { vehicle_.SetGear(NextWandering::EGearMode::Neutral); return true; }
         if (key == SDLK_UP)
         {
             vehicle_.ShiftUp();
@@ -4151,11 +4308,6 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
         if (key == SDLK_DOWN)
         {
             vehicle_.ShiftDown();
-            return true;
-        }
-        if (key == SDLK_R)
-        {
-            RecoverUpright();
             return true;
         }
         return false;

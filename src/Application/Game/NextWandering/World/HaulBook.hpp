@@ -271,6 +271,7 @@ namespace NextWandering
         int CargoSlots(int truck, const FCargoTypeDef& cargo) const;
         bool Fits(int truck, const FCargoTypeDef& cargo) const;
         FHaulResult ReturnAt(int truck, const std::string& siteId);
+        bool CanReturnAt(int truck, const std::string& siteId) { return TryReturn(truck, siteId, true).Ok; }
         // Tests only (nw.testComplete): finish an active contract at once, its cargo moved from the
         // depot straight to the drop site, as if every task were delivered.
         FHaulResult CompleteForTest(std::string_view id);

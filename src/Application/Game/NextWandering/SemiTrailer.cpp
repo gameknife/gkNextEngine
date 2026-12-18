@@ -212,7 +212,7 @@ void NextWanderingGameInstance::RecoverUpright()
         for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
         {
             if (i == ActiveTruck() || !IsFleetTruck(i) || NeedsSupport(i)) continue;
-            PushToast("重度受困 · M 换车靠近后按 Z 救援，或 B 回库");
+            PushToast("重度受困 · 请按 M 换车靠近支援，或在暂停菜单救援回库");
             return;
         }
     }
@@ -367,16 +367,16 @@ void NextWanderingGameInstance::SemiHud(NextWandering::FHaulHud& hud)
         hud.Route.clear();
         hud.Landmark.clear();
         hud.GullyWarning = false;
-        hud.RouteHint = saddle ? "对准挂车前端 · I 对位视角 · Y 挂接" : "货物留在半挂上 · 回库按 K 安装牵引座";
+        hud.RouteHint = saddle ? "对准挂车前端 · 按 C 切换对位视角 · 对准后按 T 挂接" : "货物留在半挂上 · 回库进入车库安装牵引座";
     }
     if (!saddle || mode_ != EMode::Drive) return;
     const char* code = focus_ ? "S05" : "S04";
     if (book.Towing(truck))
-        hud.HitchHint = fmt::format("{}   已连接    转角 {:.0f}°    Y 摘挂    I 视角", code, PinAngle());
+        hud.HitchHint = fmt::format("{}   已连接    转角 {:.0f}°    C 切换视角    Esc 菜单摘挂", code, PinAngle());
     else if (book.Tow(focus_) >= 0)
         hud.HitchHint = std::string(code) + " 由 " + TruckCode(book.Tow(focus_)) + " 牵引";
     else
-        hud.HitchHint = fmt::format("{}   主销 {:.1f} m    偏角 {:.0f}°    I 视角    Y 挂接", code, PinDistance(), PinAngle());
+        hud.HitchHint = fmt::format("{}   主销 {:.1f} m    偏角 {:.0f}°    C 对位视角", code, PinDistance(), PinAngle());
 }
 
 void NextWanderingGameInstance::SemiCamera(NextWandering::FCameraSample& camera) const

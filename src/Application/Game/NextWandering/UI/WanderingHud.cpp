@@ -333,7 +333,7 @@ namespace NextWandering
                     menuRow_ = hasSave ? 3 : 2;
                 }
             }
-            const FKeyHintItem controls[] = {{"上下@D-PAD", "选择"}, {"Enter", "确认"}, {"Esc", "返回"}};
+            const FKeyHintItem controls[] = {{"上下@DPAD_UD", "选择"}, {"Enter", "确认"}, {"Esc", "返回"}};
             KeyStrip(draw, vp->Pos.x + vp->Size.x * .5f, vp->Pos.y + vp->Size.y - Px(66), controls, listIn, false);
             if (list.Hovered >= 0) menuRow_ = list.Hovered;
         }
@@ -406,7 +406,7 @@ namespace NextWandering
         Text(dl, EFont::Body, point(0, 249), Col::TextDim,
              GamepadHints ? (done ? "按 A 打开交班记录" : "沿橙色标杆行驶，在灯圈里停稳，按 A 装卸。") : done ? "按 Enter 打开交班记录" : "沿橙色标杆行驶，在灯圈里停稳，按 T 装卸。", 1);
         dl->AddLine(point(0, 295), point(1, 295), Col::Hairline);
-        Text(dl, EFont::Body, point(0, 317), Col::Text, GamepadHints ? "RT 前进    LT 制动    LS 转向    十字键上下换挡" : "W 前进    S 制动    A / D 转向    4 倒车挡    2 自动挡    B 回堆场", 1);
+        Text(dl, EFont::Body, point(0, 317), Col::Text, GamepadHints ? "RT 前进    LT 制动    LS 转向    十字键上下换挡" : "W 前进    S 制动    A / D 转向    方向键上下换挡", 1);
         Text(dl, EFont::Body, point(0, 362), Col::Nav, GamepadHints ? "VIEW / B 返回驾驶" : "M / Esc 返回驾驶", 1);
     }
 
@@ -618,7 +618,17 @@ namespace NextWandering
             Icon(fg, ImVec2(origin.x - Px(14), origin.y + size.y * 0.5f), ICON_FA_FLOPPY_DISK, Col::Secondary, saved, 0.62f);
             Text(fg, EFont::Body, origin, Col::Secondary, label, saved, true, 0.9f);
         }
-        Ui::DrawControlsOverlay(fg, vp, controls);
+        bool controlsTab = snapshot.ControlsGamepadTab;
+        bool closeControls = false;
+        Ui::DrawControlsOverlay(fg, vp, controls, controlsTab, &closeControls);
+        if (controlsTab != snapshot.ControlsGamepadTab)
+        {
+            actions.ControlsGamepadTab = controlsTab;
+        }
+        if (closeControls)
+        {
+            actions.CloseControls = true;
+        }
         curtain();
         return actions;
     }

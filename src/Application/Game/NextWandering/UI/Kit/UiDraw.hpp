@@ -71,6 +71,12 @@ namespace NextWandering::Ui
     // Set once per UI frame, so measurement and drawing use the same device.
     inline bool GamepadHints = false;
     void AdaptGameplayHints(std::string& line);
+    // Hardware-style gamepad prompt icons (from gamepad-icons.ttf), supporting single tokens
+    // ("A", "DPAD_UD", "VIEW", "LB", "LS", "L3", ...) and compounds ("LB+B", "LT/RT", "LB+DPAD_UP / DPAD_DOWN").
+    // `height` is in 1080p reference pixels (24 matches Keycap height).
+    float PadPromptWidth(std::string_view spec, float height = 24.0f);
+    float PadPrompt(ImDrawList* dl, ImVec2 pos, std::string_view spec, float alpha, float height = 24.0f,
+                    bool active = false);
     // Use "Esc@START" to override a default pairing, or "@START" for just the pad badge.
     float Keycap(ImDrawList* dl, ImVec2 pos, std::string_view key, float alpha, bool active = false);
     float KeycapWidth(std::string_view key);

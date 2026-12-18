@@ -2,6 +2,7 @@
 #include "Application/Game/NextWandering/UI/Kit/UiTheme.hpp"
 
 #include "Modules/NextUI/FontAtlas.hpp"
+#include "Modules/NextUI/IconsGamepad.hpp"
 
 #include <algorithm>
 #include <imgui_freetype.h>
@@ -19,7 +20,7 @@ namespace NextWandering::Ui
         FFonts GFonts{};
         float GScale = 1.0f;
 
-        constexpr float kBaseSizes[] = {18.0f, 21.0f, 30.0f, 64.0f, 14.0f};
+        constexpr float kBaseSizes[] = {18.0f, 21.0f, 30.0f, 64.0f, 14.0f, 28.0f};
 
         ImFont* LoadCondensedWithCjk(float size, float density, const ImWchar* cjkRanges, bool icons)
         {
@@ -35,6 +36,7 @@ namespace NextWandering::Ui
             if (icons)
             {
                 NextUI::MergeFontAwesomeIcons(size, density);
+                NextUI::MergeGamepadIcons(size, density);
             }
             ImFontConfig bold;
             bold.MergeMode = true;
@@ -67,6 +69,7 @@ namespace NextWandering::Ui
                 return NextUI::LoadDefaultUiFont(kCjk, size, density, true);
             }
             NextUI::MergeFontAwesomeIcons(size, density);
+            NextUI::MergeGamepadIcons(size, density);
             ImFontConfig cjk;
             cjk.MergeMode = true;
             NextUI::LoadFont(NextUI::FFontRequest{
@@ -111,6 +114,13 @@ namespace NextWandering::Ui
             .pixelSize = kBaseSizes[4],
             .rasterizerDensity = density,
         });
+        GFonts.Gamepad = NextUI::LoadFont(NextUI::FFontRequest{
+            .filePath = FONT_ICON_FILE_NAME_GP,
+            .pixelSize = kBaseSizes[5],
+            .glyphRanges = NextUI::GetGamepadIconGlyphRanges(),
+            .rasterizerDensity = density,
+            .warnOnFailure = false,
+        });
 
         ImFont* fallback = GFonts.Body ? GFonts.Body : io.FontDefault;
         if (!GFonts.Body) GFonts.Body = fallback;
@@ -118,6 +128,7 @@ namespace NextWandering::Ui
         if (!GFonts.Heading) GFonts.Heading = GFonts.Bold;
         if (!GFonts.Numeral) GFonts.Numeral = GFonts.Heading;
         if (!GFonts.Caption) GFonts.Caption = GFonts.Bold;
+        if (!GFonts.Gamepad) GFonts.Gamepad = GFonts.Bold;
     }
 
     const FFonts& Fonts()
@@ -135,6 +146,7 @@ namespace NextWandering::Ui
         case EFont::Heading: font = GFonts.Heading; break;
         case EFont::Numeral: font = GFonts.Numeral; break;
         case EFont::Caption: font = GFonts.Caption; break;
+        case EFont::Gamepad: font = GFonts.Gamepad; break;
         }
         return font ? font : ImGui::GetFont();
     }

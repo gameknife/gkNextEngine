@@ -284,6 +284,23 @@ private:
     void SemiCamera(NextWandering::FCameraSample& camera) const;
     void RestoreSemiPose(int index);
     void HaulInteract(bool returnCargo = false);
+    enum class EDriveContext : uint8_t
+    {
+        None,
+        Cargo,
+        Garage,
+        HitchSemi,
+        RigSupport,
+        ServiceFleet,
+        Upright,
+    };
+    bool HasSupportPartner(int* outPartner = nullptr) const;
+    bool CanServiceHere() const;
+    bool CanReturnCargoHere();
+    EDriveContext EvaluateDriveContext(std::string* outWhere = nullptr, std::string* outAction = nullptr,
+                                       std::string* outNote = nullptr, bool* outReady = nullptr);
+    void TryDriveContextInteract();
+    void CycleDriveCamera();
     // Notices after a load, a delivery or a finished contract (truck or on foot).
     void AnnounceHaul(const NextWandering::FHaulResult& res, int truck, int previous, bool wasComplete);
 
@@ -466,6 +483,7 @@ private:
     bool loadingTake_ = false;
     bool showHud_ = true;
     bool showControls_ = false; // Esc key reference
+    bool controlsGamepadTab_ = false; // manual tab inside Controls overlay (false = KB/M, true = Gamepad)
     int nearTransporterIdx_ = -1;
     float nearTransporterDist_ = 999.0f;
     uint32_t lastStageMask_ = 0xFFFFFFFFu;

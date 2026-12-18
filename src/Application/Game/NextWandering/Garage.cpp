@@ -386,23 +386,23 @@ std::string NextWanderingGameInstance::DepartureAdvice() const
     if (mine || repair)
     {
         if (!kit.Light()) return "接管 LT-06 轻卡，再到 02 车位整备";
-        if (repair && !kit.Repair()) return "大修组件需维修斗 · 按 9 更换";
+        if (repair && !kit.Repair()) return "大修组件需维修斗 · 请选择维修斗";
         if (mine && (kit.Service() || kit.Bare || previewSaddle_ || previewFlat_))
-            return "散矿需带框斗 · 按 1 更换";
+            return "散矿需带框斗 · 请选择带框斗";
         if (kit.Tire == NextWandering::ETire::Snow)
             return repair ? "深雪胎 · 沿旧辙进抢修点，低挡配合差速锁" : "深雪胎 · 左走近路，满载提前切低挡";
         if (kit.Tire == NextWandering::ETire::Studded)
-            return repair ? "冰钉胎 · 抢修点深雪易陷，按 4 切换轮胎" : "冰钉胎 · 蓝桩冰面可抄近路，弯前减速";
+            return repair ? "冰钉胎 · 抢修点深雪易陷，建议切换轮胎" : "冰钉胎 · 蓝桩冰面可抄近路，弯前减速";
         return repair ? "公路胎 · 沿黄桩绕行，末段深雪建议换胎" : "公路胎 · 满载走黄桩主路，避开深雪";
     }
     if (ridge || job.Id == "west_bridge")
     {
         if (kit.Scout()) return "西线工程运输 · 建议接管 CN171 重卡";
-        if (kit.Bare || kit.Service()) return "需要货台 · 按 1 选带框斗或按 2 选平板";
+        if (kit.Bare || kit.Service()) return "需要货台 · 请选择带框斗或平板斗";
         if (ridge) return previewSaddle_ ? "拖挂走盘山路 · 回头弯提前减速" :
             kit.Heavy ? "增扭引擎 · 可走直攀便道，易碎货物低挡稳油" : "原厂动力 · 选盘山路缓升，保护电池";
         return previewSaddle_ ? "钢梁可一次运齐 · 先挂接再装货" :
-            kit.Heavy ? "每趟一段钢梁 · 增扭起步，满油门更费油" : "每趟一段钢梁 · 按 3 预览增扭引擎";
+            kit.Heavy ? "每趟一段钢梁 · 增扭起步，满油门更费油" : "每趟一段钢梁 · 可预览增扭引擎";
     }
     return {};
 }
@@ -609,11 +609,25 @@ void NextWanderingGameInstance::DrawGarage()
                                         : "接管车辆",
            false, true);
     button(start, foot, bw * 0.72f, 62 * unit, SDLK_ESCAPE, "Esc", "退出");
-    const auto help = GamepadHints ? "十字键选择    A 确认    RS 环绕    LT / RT 缩放" : garageFleet_ ? "上下键选择    拖动环绕    滚轮缩放" : "拖动或 A / D 环绕    滚轮缩放    R 复位";
-    const float hw = std::min(Measure(EFont::Body, help).x + Px(36), end - start - bw * 1.72f - Px(24));
-    const float hx = (start + end - bw * 0.28f - hw) / 2;
-    Plate(dl, {hx, foot}, {hx + hw, foot + 62 * unit}, 1);
-    label(EFont::Body, hx + Px(18), foot + 31 * unit - Size(EFont::Body) / 2, Col::Secondary, help, hw - Px(36));
+    if (GamepadHints)
+    {
+        static constexpr FKeyHintItem kGaragePadKeys[] = {
+            {"@DPAD", "选择"}, {"@A", "确认"}, {"@RS", "环绕"}, {"@LT/RT", "缩放"},
+        };
+        const float stripW = KeyStripWidth(kGaragePadKeys);
+        const float hw = std::min(stripW + Px(36), end - start - bw * 1.72f - Px(24));
+        const float hx = (start + end - bw * 0.28f - hw) / 2;
+        Plate(dl, {hx, foot}, {hx + hw, foot + 62 * unit}, 1);
+        KeyStrip(dl, hx + hw * 0.5f, foot + 31 * unit - Px(12), kGaragePadKeys, 1.0f, false);
+    }
+    else
+    {
+        const auto help = garageFleet_ ? "上下键选择    拖动环绕    滚轮缩放" : "拖动或 A / D 环绕    滚轮缩放    R 复位";
+        const float hw = std::min(Measure(EFont::Body, help).x + Px(36), end - start - bw * 1.72f - Px(24));
+        const float hx = (start + end - bw * 0.28f - hw) / 2;
+        Plate(dl, {hx, foot}, {hx + hw, foot + 62 * unit}, 1);
+        label(EFont::Body, hx + Px(18), foot + 31 * unit - Size(EFont::Body) / 2, Col::Secondary, help, hw - Px(36));
+    }
     std::string note = garageNotice_;
     if (!garageFleet_ && note.empty() && book.Expedition() && previewSetup_.Repair() && book.Tracked() >= 0 &&
         book.Contracts()[book.Tracked()].Id == "recover_heavy")
@@ -621,7 +635,7 @@ void NextWanderingGameInstance::DrawGarage()
     if (!garageFleet_ && note.empty() && previewSetup_.Scout())
         note = "侦察箱 · 巡线检测仪、便携维修件或测绘仪器";
     if (!garageFleet_ && note.empty() && previewSetup_.Service())
-        note = previewSetup_.Repair() ? "100 件 · O 维修 · 车库补给" : "600 L · O 加油 · 车库补给";
+        note = previewSetup_.Repair() ? "100 件 · 靠近车辆按 T 维修 · 车库按 T 补满" : "600 L · 靠近车辆按 T 加油 · 车库按 T 补满";
     if (!garageFleet_ && note.empty() && book.Tracked() >= 0)
     {
         const auto& contract = book.Contracts()[book.Tracked()];
@@ -643,7 +657,7 @@ void NextWanderingGameInstance::DrawGarage()
         const auto trips = previewSetup_.Bare ? std::string("裸车架不能装货或牵引") : bulk && (previewSaddle_ || previewFlat_) ? std::string("散料需要带框斗")
             : previewSaddle_ ? fmt::format("短挂 {} 趟    长挂 {} 趟", (slots + 3) / 4, (slots + 4) / 5)
                              : fmt::format("至少 {} 趟", (slots + 1) / 2);
-        note = contract.Id == "recover_heavy" ? "按 9 选维修斗 · 安装后按 T 装大修组件" :
+        note = contract.Id == "recover_heavy" ? "选择维修斗 · 安装后按 T 装大修组件" :
             book.Expedition() ? fmt::format("{}   /   待运 {:.2f} 吨 · {} 格 · {}", contract.Title, remainingKg / 1000.f, slots, trips) :
             fmt::format("{}    /    剩余 {} 格    ·    {}", contract.Title, slots, trips);
     }
@@ -651,8 +665,6 @@ void NextWanderingGameInstance::DrawGarage()
     {
         if (note == "先按 P 收藏当前方案") note = "先选择收藏方案";
         if (note == "已调用收藏 · 按 Enter 安装") note = "已调用收藏 · 按 X 安装";
-        if (note.starts_with("按 9 ")) note.erase(0, std::strlen("按 9 "));
-        if (const auto pos = note.find(" O "); pos != note.npos) note.replace(pos, 3, " LB+左 ");
         AdaptGameplayHints(note);
     }
     if (!note.empty())

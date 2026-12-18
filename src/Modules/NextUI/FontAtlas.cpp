@@ -3,6 +3,7 @@
 #include "Modules/NextUI/FontAtlas.hpp"
 
 #include "Engine/Utilities/FileHelper.hpp"
+#include "Modules/NextUI/IconsGamepad.hpp"
 #include "ThirdParty/fontawesome/IconsFontAwesome6.h"
 
 #include <algorithm>
@@ -80,6 +81,34 @@ namespace NextUI
                 .warnOnFailure = false,
             });
         }
+    }
+
+    const ImWchar* GetGamepadIconGlyphRanges()
+    {
+        static const ImWchar iconRange[] = {
+            ICON_MIN_GP,
+            ICON_MAX_GP,
+            0,
+        };
+        return iconRange;
+    }
+
+    void MergeGamepadIcons(const float basePixelSize, const float rasterizerDensity)
+    {
+        ImFontConfig iconConfig;
+        iconConfig.MergeMode = true;
+        iconConfig.GlyphMinAdvanceX = 0.0f;
+        iconConfig.GlyphOffset = ImVec2(0.0f, 0.0f);
+
+        LoadFont(FFontRequest{
+            .filePath = FONT_ICON_FILE_NAME_GP,
+            .pixelSize = std::max(12.0f, basePixelSize * 1.15f),
+            .includeChineseFull = false,
+            .glyphRanges = GetGamepadIconGlyphRanges(),
+            .fontConfig = &iconConfig,
+            .rasterizerDensity = rasterizerDensity,
+            .warnOnFailure = false,
+        });
     }
 
     ImFont* LoadFont(const FFontRequest& request)
@@ -176,6 +205,7 @@ namespace NextUI
         if (font != nullptr && mergeIconsAndFallback)
         {
             MergeFontAwesomeIcons(pixelSize, rasterizerDensity);
+            MergeGamepadIcons(pixelSize, rasterizerDensity);
 
             if (fontPath != kFallbackFontPath)
             {

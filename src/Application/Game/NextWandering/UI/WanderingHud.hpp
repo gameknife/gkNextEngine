@@ -71,12 +71,19 @@ namespace NextWandering
         std::string TruckCode = "CN171-11"; // the truck being driven, or the one parked for the suit
         bool CanPause = false;
         bool ShowControls = false;          // Esc key reference
+        bool ControlsGamepadTab = false;    // manual tab in Controls overlay (false = KB/M, true = Gamepad)
         // Hand cargo on foot: take it off the truck, walk it to a door (empty Key = information only).
         std::string FootWhere;
         std::string FootKey;
         std::string FootAction;
         std::string FootNote;
         bool FootReady = false;
+
+        // Unified contextual drive prompt (T / A): garage entry, semi hitch, fleet tow/service, self-upright.
+        std::string DriveContextWhere;
+        std::string DriveContextAction;
+        std::string DriveContextNote;
+        bool DriveContextReady = false;
 
         // Story: the brief card (L) over the ground HUD, and the opening film.
         bool BriefOpen = false;

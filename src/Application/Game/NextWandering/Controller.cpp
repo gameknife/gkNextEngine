@@ -133,7 +133,8 @@ void NextWanderingGameInstance::PollController(float dt)
         if (b || start || (back && northDispatch_)) tap(SDLK_ESCAPE);
         else if (a) tap(SDLK_RETURN);
         else if (up || down) tap(up ? SDLK_UP : SDLK_DOWN);
-        else if (left || right) tap(left ? SDLK_LEFT : SDLK_RIGHT);
+        else if (left || right || ((showControls_ || break_ == EBreak::Controls) && (lb || rb)))
+            tap(left || lb ? SDLK_LEFT : SDLK_RIGHT);
         return;
     }
     if (access_.truck >= 0) return;
@@ -161,51 +162,37 @@ void NextWanderingGameInstance::PollController(float dt)
         if (left || right) tap(left ? SDLK_LEFT : SDLK_RIGHT);
         return;
     }
-    const bool modifier = (now & (1u << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) != 0;
-    if (modifier)
+    const bool lbHeld = (now & (1u << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) != 0;
+    if (lbHeld && ry != 0.f)
     {
-        if (ry != 0.f) HandleZoom(-ry * dt * 6.f);
-        if (a) tap(SDLK_U);
-        else if (b) tap(SDLK_G);
-        else if (x) tap(SDLK_I);
-        else if (y) tap(SDLK_Y);
-        else if (up) tap(SDLK_R);
-        else if (down) tap(SDLK_Z);
-        else if (left) tap(SDLK_O);
-        else if (right) tap(SDLK_K);
-        else if (rb) tap(SDLK_V);
-        else if (l3) tap(SDLK_H);
-        else if (r3) tap(SDLK_RETURN);
+        HandleZoom(-ry * dt * 6.f);
     }
-    else
+    else if (rx || ry)
     {
-        if (rx || ry)
-        {
-            if (mode_ == EMode::Foot) suitPlayer_.AddLookDelta(rx * dt * 740.f, ry * dt * 740.f);
-            if (mode_ == EMode::Drive) vehicleCamera_.AddOrbitDelta(rx * dt * 740.f, ry * dt * 740.f);
-        }
-        if (a) tap(SDLK_T);
-        else if (y) tap(SDLK_E);
-        else if (l3) tap(SDLK_J);
-        else if (r3) tap(SDLK_L);
-        else if (mode_ == EMode::Foot)
-        {
-            if (x) tap(SDLK_SPACE);
-        }
-        else if (mode_ == EMode::Drive)
-        {
-            if (b) tap(SDLK_P);
-            else if (x) tap(SDLK_C);
-            else if (up || down) tap(up ? SDLK_UP : SDLK_DOWN);
-            else if (left || right) tap(left ? SDLK_Q : SDLK_X);
-            else if (rb) tap(SDLK_F);
-        }
+        if (mode_ == EMode::Foot) suitPlayer_.AddLookDelta(rx * dt * 740.f, ry * dt * 740.f);
+        if (mode_ == EMode::Drive) vehicleCamera_.AddOrbitDelta(rx * dt * 740.f, ry * dt * 740.f);
+    }
+
+    if (a) tap(SDLK_T);
+    else if (y) tap(SDLK_E);
+    else if (mode_ == EMode::Foot)
+    {
+        if (x) tap(SDLK_SPACE);
+    }
+    else if (mode_ == EMode::Drive)
+    {
+        if (b) tap(SDLK_P);
+        else if (x) tap(SDLK_C);
+        else if (up || down) tap(up ? SDLK_UP : SDLK_DOWN);
+        else if (left || right) tap(left ? SDLK_Q : SDLK_X);
+        else if (rb) tap(SDLK_F);
+        else if (lb && winch_.IsAttached()) tap(SDLK_G);
     }
     if (mode_ == EMode::Drive && break_ == EBreak::None)
     {
         throttle_ = rt;
         brake_ = lt;
-        reel_ = !modifier && (now & (1u << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) != 0;
+        reel_ = (now & (1u << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) != 0;
     }
     sprint_ = rt > .25f;
     walk_ = lt > .25f;

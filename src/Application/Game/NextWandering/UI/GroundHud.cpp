@@ -119,12 +119,14 @@ namespace NextWandering::Ui
         // marker; counters and codes stay in the map and the shift review.
         ImVec2 DrawTracker(ImDrawList* dl, const ImGuiViewport* vp, const FHaulHud& haul, float a)
         {
+            constexpr float kScale = 1.25f;
+            constexpr float kTitleScale = 1.08f * kScale;
             const FHaulHudContract* c = Tracked(haul);
             const float x0 = vp->Pos.x + Px(kMargin);
             const float y0 = vp->Pos.y + Px(26.0f);
-            const float lineBody = Measure(EFont::Body, "国").y;
-            const float lineBold = Measure(EFont::Bold, "国", 1.08f).y;
-            const float textX = x0 + Px(14.0f);
+            const float lineBody = Measure(EFont::Body, "国", kScale).y;
+            const float lineBold = Measure(EFont::Bold, "国", kTitleScale).y;
+            const float textX = x0 + Px(16.0f);
             const bool shift = haul.RequiredCount > 0;
             const bool complete = shift && haul.RequiredDone == haul.RequiredCount;
 
@@ -145,39 +147,39 @@ namespace NextWandering::Ui
             }
 
             float y = y0;
-            float right = textX + Measure(EFont::Bold, title, 1.08f).x;
-            Text(dl, EFont::Bold, ImVec2(textX, y), Col::Text, title, a, true, 1.08f);
-            y += lineBold + Px(4.0f);
+            float right = textX + Measure(EFont::Bold, title, kTitleScale).x;
+            Text(dl, EFont::Bold, ImVec2(textX, y), Col::Text, title, a, true, kTitleScale);
+            y += lineBold + Px(5.0f);
             if (!nav.empty())
             {
-                Text(dl, EFont::Body, ImVec2(textX, y), Col::Secondary, nav, a, true);
-                right = std::max(right, textX + Measure(EFont::Body, nav).x);
-                y += lineBody + Px(2.0f);
+                Text(dl, EFont::Body, ImVec2(textX, y), Col::Secondary, nav, a, true, kScale);
+                right = std::max(right, textX + Measure(EFont::Body, nav, kScale).x);
+                y += lineBody + Px(3.0f);
             }
             // The accent runs beside the job and its destination.
-            dl->AddRectFilled(ImVec2(x0, y0 + Px(3.0f)), ImVec2(x0 + Px(3.0f), y - Px(2.0f)), Alpha(complete ? Col::Ok : Col::Brand, a));
-            y += Px(8.0f);
+            dl->AddRectFilled(ImVec2(x0, y0 + Px(3.5f)), ImVec2(x0 + Px(3.5f), y - Px(2.0f)), Alpha(complete ? Col::Ok : Col::Brand, a));
+            y += Px(10.0f);
 
             if (haul.GullyWarning && !haul.RouteHint.empty())
             {
-                Icon(dl, ImVec2(textX + Px(7.0f), y + lineBody * 0.5f), ICON_FA_TRIANGLE_EXCLAMATION, Col::Danger, a, 0.62f);
-                Text(dl, EFont::Body, ImVec2(textX + Px(22.0f), y), Col::Danger, haul.RouteHint, a, true);
-                right = std::max(right, textX + Px(22.0f) + Measure(EFont::Body, haul.RouteHint).x);
-                y += lineBody + Px(6.0f);
+                Icon(dl, ImVec2(textX + Px(8.5f), y + lineBody * 0.5f), ICON_FA_TRIANGLE_EXCLAMATION, Col::Danger, a, 0.62f * kScale);
+                Text(dl, EFont::Body, ImVec2(textX + Px(26.0f), y), Col::Danger, haul.RouteHint, a, true, kScale);
+                right = std::max(right, textX + Px(26.0f) + Measure(EFont::Body, haul.RouteHint, kScale).x);
+                y += lineBody + Px(7.0f);
             }
             if (!c)
             {
-                KeyHint(dl, ImVec2(textX, y), "J", "选择合同", a, Col::TextDim);
-                return ImVec2(std::max(right, textX + KeyHintWidth("J", "选择合同")), y + Px(28.0f));
+                KeyHint(dl, ImVec2(textX, y), "M", "选择合同", a, Col::TextDim);
+                return ImVec2(std::max(right, textX + KeyHintWidth("M", "选择合同")), y + Px(28.0f));
             }
             if (complete)
             {
                 const std::string done = "交班完成";
-                Text(dl, EFont::Body, ImVec2(textX, y), Col::Ok, done, a, true);
-                const float kx = textX + Measure(EFont::Body, done).x + Px(14.0f);
-                right = std::max(right, kx + KeyHintWidth("Enter@LB+R3", "交班记录"));
-                KeyHint(dl, ImVec2(kx, y - Px(2.0f)), "Enter@LB+R3", "交班记录", a * 0.85f, Col::TextDim);
-                y += Px(30.0f);
+                Text(dl, EFont::Body, ImVec2(textX, y), Col::Ok, done, a, true, kScale);
+                const float kx = textX + Measure(EFont::Body, done, kScale).x + Px(16.0f);
+                right = std::max(right, kx + KeyHintWidth("Enter@START", "交班记录"));
+                KeyHint(dl, ImVec2(kx, y + (lineBody - Px(24.0f)) * 0.5f), "Enter@START", "交班记录", a * 0.9f, Col::TextDim);
+                y += std::max(lineBody, Px(26.0f)) + Px(6.0f);
             }
             // Only the steps still open, a few at most.
             int shown = 0;
@@ -185,12 +187,12 @@ namespace NextWandering::Ui
             {
                 if (t.Done || shown == 3) continue;
                 ++shown;
-                const float bs = Px(7.0f);
+                const float bs = Px(8.5f);
                 const float by = y + (lineBody - bs) * 0.5f;
-                dl->AddRect(ImVec2(textX + Px(1.0f), by), ImVec2(textX + Px(1.0f) + bs, by + bs), Alpha(Col::TextDim, a), 0.0f, 0, Px(1.2f));
-                Text(dl, EFont::Body, ImVec2(textX + Px(18.0f), y), Col::Text, t.Text, a * 0.82f, true);
-                right = std::max(right, textX + Px(18.0f) + Measure(EFont::Body, t.Text).x);
-                y += lineBody + Px(4.0f);
+                dl->AddRect(ImVec2(textX + Px(1.0f), by), ImVec2(textX + Px(1.0f) + bs, by + bs), Alpha(Col::Secondary, a), 0.0f, 0, Px(1.4f));
+                Text(dl, EFont::Body, ImVec2(textX + Px(21.0f), y), Col::Text, t.Text, a * 0.92f, true, kScale);
+                right = std::max(right, textX + Px(21.0f) + Measure(EFont::Body, t.Text, kScale).x);
+                y += lineBody + Px(5.0f);
             }
             return ImVec2(right, y);
         }
@@ -464,15 +466,15 @@ namespace NextWandering::Ui
         ImVec2 DrawCluster(ImDrawList* dl, const ImGuiViewport* vp, const FHudSnapshot& s, FUiAnim& anim, float a)
         {
             const float pad = Px(16.0f);
-            const float w = Px(420.0f);
-            const float h = Px(152.0f);
+            const float w = Px(468.0f);
+            const float h = Px(156.0f);
             const ImVec2 max(vp->Pos.x + vp->Size.x - Px(kMargin), vp->Pos.y + vp->Size.y - Px(kMargin));
             const ImVec2 min(max.x - w, max.y - h);
             const ImVec2 inner(min.x + Px(20.0f), min.y);
             DrawDashWing(dl, max.x + Px(kMargin), inner, max.y + Px(kMargin), a);
             auto readoutX = [&](float top) { return inner.x - kDashSlope * (top - min.y) + Px(24.0f); };
 
-            // Speed.
+            // Speed, RPM & surface.
             const std::string speed = fmt::format("{:.0f}", std::abs(s.SpeedKmh));
             const ImVec2 ss = Measure(EFont::Numeral, speed);
             const float sy = min.y + pad - Px(8.0f);
@@ -481,7 +483,7 @@ namespace NextWandering::Ui
             Caption(dl, ImVec2(sx + ss.x + Px(8.0f), sy + ss.y - Measure(EFont::Caption, "A").y - Px(12.0f)), Col::Secondary, "KM/H", a);
             const float rpmFrac = std::clamp(anim.Follow("rpm", s.Rpm, 0.12f) / 2400.0f, 0.0f, 1.0f);
             const float ry = sy + ss.y - Px(4.0f);
-            SegmentMeter(dl, ImVec2(readoutX(ry), ry), ImVec2(min.x + Px(186.0f), ry + Px(6.0f)), rpmFrac, 16, rpmFrac > 0.85f ? Col::Danger : Col::Text, a * 0.8f);
+            SegmentMeter(dl, ImVec2(readoutX(ry), ry), ImVec2(min.x + Px(176.0f), ry + Px(6.0f)), rpmFrac, 16, rpmFrac > 0.85f ? Col::Danger : Col::Text, a * 0.8f);
             // Surface under the wheels, once it is anything but the packed road.
             if (!s.SurfaceName.empty())
             {
@@ -489,67 +491,150 @@ namespace NextWandering::Ui
                 Text(dl, EFont::Body, ImVec2(readoutX(surfaceY), surfaceY), Col::Amber, s.SurfaceName, a, true);
             }
 
-            // Transfer case gate.
-            static constexpr const char* kGears[6] = {"P", "R", "N", "L", "A", "H"};
-            const float gx0 = min.x + Px(206.0f);
-            const float gs = Px(22.5f);
-            const float gy = min.y + pad;
-            for (int i = 0; i < 6; ++i)
+            // Compact inline keycap/pad-icon helper for cluster control hints.
+            auto miniKey = [&](ImVec2 pos, std::string_view kbLabel, std::string_view padSpec, float boxH = 18.0f)
             {
-                const bool on = s.GearCode == kGears[i];
-                const ImVec2 g0(gx0 + static_cast<float>(i) * (gs + Px(4.0f)), gy);
-                Plate(dl, g0, ImVec2(g0.x + gs, g0.y + gs), a,
-                      FPlateStyle{.Fill = on ? Col::Amber : Alpha(Col::Ink, 0.38f), .Chamfer = 6.0f});
-                const ImVec2 ts = Measure(EFont::Bold, kGears[i]);
-                Text(dl, EFont::Bold, ImVec2(g0.x + (gs - ts.x) * 0.5f, g0.y + (gs - ts.y) * 0.5f), on ? Col::Ink : Col::Secondary, kGears[i], a, !on);
+                if (GamepadHints)
+                {
+                    if (padSpec.empty()) return 0.0f;
+                    return PadPrompt(dl, pos, padSpec, a * 0.92f, boxH);
+                }
+                if (kbLabel.empty()) return 0.0f;
+                const float kh = Px(boxH);
+                const float scale = 0.66f;
+                const ImVec2 ts = Measure(EFont::Bold, kbLabel, scale);
+                const float kw = std::max(kh, ts.x + Px(8.0f));
+                const float r = Px(2.5f);
+                dl->AddRectFilled(pos, ImVec2(pos.x + kw, pos.y + kh), Alpha(IM_COL32(28, 34, 42, 220), a), r);
+                dl->AddRect(pos, ImVec2(pos.x + kw, pos.y + kh), Alpha(IM_COL32(146, 158, 174, 170), a), r, 0, std::max(1.0f, Px(1.0f)));
+                Text(dl, EFont::Bold, ImVec2(pos.x + (kw - ts.x) * 0.5f, pos.y + (kh - ts.y) * 0.5f), Col::Text, kbLabel, a * 0.92f, false, scale);
+                return kw;
+            };
+
+            // Vertical straight-line shifter gate: H (top) -> A -> L -> N -> R (bottom) matching Up / Down shift direction.
+            static constexpr const char* kDriveGears[5] = {"H", "A", "L", "N", "R"};
+            const bool parked = (s.GearCode == "P");
+            const float gateX = min.x + Px(218.0f);
+            const float gw = Px(25.0f);
+            const float gh = Px(21.0f);
+            const float ggap = Px(4.5f);
+            const float gateTop = min.y + pad + Px(1.0f);
+            const float gateBottom = gateTop + 5.0f * gh + 4.0f * ggap;
+            const float railMidX = gateX + gw * 0.5f;
+
+            // Mechanical straight track connecting the 5 gates.
+            dl->AddRectFilled(ImVec2(railMidX - Px(1.5f), gateTop + gh * 0.5f),
+                              ImVec2(railMidX + Px(1.5f), gateBottom - gh * 0.5f),
+                              Alpha(IM_COL32(190, 205, 220, 120), a));
+            for (int i = 0; i < 5; ++i)
+            {
+                const bool on = !parked && (s.GearCode == kDriveGears[i]);
+                const ImVec2 g0(gateX, gateTop + static_cast<float>(i) * (gh + ggap));
+                const ImVec2 g1(g0.x + gw, g0.y + gh);
+                Plate(dl, g0, g1, a,
+                      FPlateStyle{.Fill = on ? Col::Amber : IM_COL32(16, 20, 26, parked ? 185 : 215),
+                                  .Outline = on ? 0u : Alpha(Col::Hairline, 2.0f),
+                                  .Chamfer = 5.0f});
+                const ImVec2 ts = Measure(EFont::Bold, kDriveGears[i], 0.90f);
+                Text(dl, EFont::Bold, ImVec2(g0.x + (gw - ts.x) * 0.5f, g0.y + (gh - ts.y) * 0.5f),
+                     on ? Col::Ink : (parked ? Col::TextDim : Col::Secondary), kDriveGears[i], a, !on, 0.90f);
             }
-            // Lamps.
+
+            // Shift shortcut hint right beside the vertical gate (Up / Down arrows or D-Pad Up/Down).
+            const float hintX = gateX - Px(28.0f);
+            const float gateMidY = (gateTop + gateBottom) * 0.5f;
+            const float brkX = gateX - Px(5.0f);
+            const ImU32 brkCol = Alpha(IM_COL32(190, 205, 220, 140), a);
+            dl->AddLine(ImVec2(brkX, gateTop + Px(5.0f)), ImVec2(brkX, gateBottom - Px(5.0f)), brkCol, std::max(1.0f, Px(1.1f)));
+            dl->AddLine(ImVec2(brkX - Px(3.0f), gateTop + Px(5.0f)), ImVec2(brkX, gateTop + Px(5.0f)), brkCol, std::max(1.0f, Px(1.1f)));
+            dl->AddLine(ImVec2(brkX - Px(3.0f), gateBottom - Px(5.0f)), ImVec2(brkX, gateBottom - Px(5.0f)), brkCol, std::max(1.0f, Px(1.1f)));
+            if (GamepadHints)
+            {
+                const float iconW = PadPromptWidth("DPAD_UD", 21.0f);
+                PadPrompt(dl, ImVec2(brkX - Px(4.0f) - iconW, gateMidY - Px(10.5f)), "DPAD_UD", a * 0.92f, 21.0f);
+            }
+            else
+            {
+                miniKey(ImVec2(hintX, gateTop + Px(2.0f)), ICON_FA_ARROW_UP, "", 18.0f);
+                miniKey(ImVec2(hintX, gateBottom - Px(20.0f)), ICON_FA_ARROW_DOWN, "", 18.0f);
+            }
+
+            // Park + drivetrain lamps stacked beside the shifter, each paired with its compact key hint.
             struct FLamp
             {
                 const char* Label;
                 bool On;
                 ImU32 Colour;
+                const char* KbKey;
+                const char* PadKey;
             };
-            const FLamp lamps[3] = {{"AWD", s.Awd, Col::Nav}, {"DIFF", s.DiffLock, Col::Amber}, {"HB", s.Handbrake, Col::Danger}};
-            float lx = gx0;
-            const float ly = gy + gs + Px(12.0f);
-            for (const FLamp& l : lamps)
+            const FLamp lamps[4] = {
+                {"P", parked, Col::Amber, "P", "B"},
+                {"AWD", s.Awd, Col::Nav, "Q", "DPAD_LEFT"},
+                {"DIFF", s.DiffLock, Col::Amber, "X", "DPAD_RIGHT"},
+                {"HB", s.Handbrake, Col::Danger, "Space", ""},
+            };
+            const float lampX = gateX + gw + Px(16.0f);
+            const float lampW = Px(48.0f);
+            const float lampH = Px(22.0f);
+            const float lampGap = Px(10.5f);
+            const float lampTop = gateTop + Px(1.5f);
+            const float capH = Measure(EFont::Caption, "A").y;
+            for (int i = 0; i < 4; ++i)
             {
-                const float lw = std::max(Px(34.0f), CaptionWidth(l.Label) + Px(16.0f));
-                const ImVec2 l0(lx, ly);
-                const ImVec2 l1(lx + lw, ly + Px(22.0f));
+                const FLamp& l = lamps[i];
+                const float ly = lampTop + static_cast<float>(i) * (lampH + lampGap);
+                const ImVec2 l0(lampX, ly);
+                const ImVec2 l1(lampX + lampW, ly + lampH);
                 if (l.On)
                 {
-                    dl->AddRectFilled(l0, l1, Alpha(l.Colour, a), Px(2.0f));
+                    dl->AddRectFilled(l0, l1, Alpha(l.Colour, a), Px(2.5f));
                 }
                 else
                 {
-                    dl->AddRect(l0, l1, Alpha(Col::Hairline, a * 2.0f), Px(2.0f), 0, Px(1.2f));
+                    dl->AddRectFilled(l0, l1, Alpha(Col::Ink, a * 0.42f), Px(2.5f));
+                    dl->AddRect(l0, l1, Alpha(Col::Hairline, a * 2.0f), Px(2.5f), 0, Px(1.2f));
                 }
                 const float cw = CaptionWidth(l.Label);
-                Caption(dl, ImVec2(l0.x + (lw - cw) * 0.5f, l0.y + (Px(22.0f) - Measure(EFont::Caption, "A").y) * 0.5f),
+                Caption(dl, ImVec2(l0.x + (lampW - cw) * 0.5f, l0.y + (lampH - capH) * 0.5f),
                         l.On ? Col::Ink : Col::Secondary, l.Label, a);
-                lx += lw + Px(6.0f);
+                miniKey(ImVec2(l1.x + Px(8.0f), ly + (lampH - Px(18.0f)) * 0.5f), l.KbKey, l.PadKey, 18.0f);
             }
 
-            // 8-wheel top-down schematic.
-            const float wx = max.x - pad - Px(34.0f);
-            const float wy = min.y + pad + Px(2.0f);
-            const float bodyW = Px(20.0f);
-            const float bodyH = h - pad * 2.0f - Px(4.0f);
-            dl->AddRect(ImVec2(wx, wy), ImVec2(wx + bodyW, wy + bodyH), Alpha(Col::Secondary, a), Px(3.0f), 0, Px(1.2f));
-            dl->AddTriangleFilled(ImVec2(wx + bodyW * 0.5f, wy - Px(6.0f)), ImVec2(wx + Px(4.0f), wy - Px(1.0f)),
-                                  ImVec2(wx + bodyW - Px(4.0f), wy - Px(1.0f)), Alpha(Col::Secondary, a));
-            const float step = bodyH / s.Axles;
-            for (int axle = 0; axle < s.Axles; ++axle)
+            // Balanced top-down chassis & wheel schematic, proportioned to axle count and cluster weight.
+            const int axles = std::max(2, s.Axles);
+            const float bodyW = Px(34.0f);
+            const float axlePitch = Px(23.5f);
+            const float tireW = Px(9.5f);
+            const float tireH = Px(16.0f);
+            const float tireGap = Px(3.0f);
+            const float bodyH = Px(12.0f) + static_cast<float>(axles) * axlePitch;
+            const float wx = max.x - pad - bodyW - tireW - tireGap;
+            const float wy = (gateTop + gateBottom - bodyH) * 0.5f + Px(2.0f);
+            // Axle bars behind the chassis connecting left/right tires.
+            for (int axle = 0; axle < axles; ++axle)
             {
+                const float cy = wy + Px(6.0f) + (static_cast<float>(axle) + 0.5f) * axlePitch;
+                dl->AddLine(ImVec2(wx - tireGap - Px(1.0f), cy), ImVec2(wx + bodyW + tireGap + Px(1.0f), cy),
+                            Alpha(Col::Secondary, a * 0.65f), Px(2.0f));
+            }
+            dl->AddRectFilled(ImVec2(wx, wy), ImVec2(wx + bodyW, wy + bodyH), Alpha(IM_COL32(16, 20, 26, 185), a), Px(5.0f));
+            dl->AddRect(ImVec2(wx, wy), ImVec2(wx + bodyW, wy + bodyH), Alpha(Col::Secondary, a * 0.92f), Px(5.0f), 0, Px(1.4f));
+            // Cab windshield notch & forward heading chevron.
+            dl->AddRectFilled(ImVec2(wx + Px(5.0f), wy + Px(7.0f)), ImVec2(wx + bodyW - Px(5.0f), wy + Px(13.0f)),
+                              Alpha(Col::Hairline, a * 2.0f), Px(2.0f));
+            dl->AddTriangleFilled(ImVec2(wx + bodyW * 0.5f, wy - Px(7.5f)), ImVec2(wx + Px(9.0f), wy - Px(2.0f)),
+                                  ImVec2(wx + bodyW - Px(9.0f), wy - Px(2.0f)), Alpha(Col::Secondary, a));
+            for (int axle = 0; axle < axles; ++axle)
+            {
+                const float cy = wy + Px(6.0f) + (static_cast<float>(axle) + 0.5f) * axlePitch;
                 for (int side = 0; side < 2; ++side)
                 {
                     const int idx = axle * 2 + side;
-                    const float x = side == 0 ? wx - Px(9.0f) : wx + bodyW + Px(2.0f);
-                    const float y = wy + step * static_cast<float>(axle) + Px(3.0f);
-                    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + Px(7.0f), y + step - Px(7.0f)),
-                                      Alpha(SurfaceColour(s.WheelSurfaces[idx], s.WheelSlips[idx]), a), Px(1.5f));
+                    const float x = side == 0 ? wx - tireW - tireGap : wx + bodyW + tireGap;
+                    const float y = cy - tireH * 0.5f;
+                    dl->AddRectFilled(ImVec2(x, y), ImVec2(x + tireW, y + tireH),
+                                      Alpha(SurfaceColour(s.WheelSurfaces[idx], s.WheelSlips[idx]), a), Px(2.5f));
                 }
             }
             return min;
@@ -587,7 +672,10 @@ namespace NextWandering::Ui
             float x = min.x + pad;
             x += KeyHint(dl, ImVec2(x, y), "F", "按住绞收", a) + Px(16.0f);
             x += KeyHint(dl, ImVec2(x, y), "G", "脱钩", a) + Px(16.0f);
-            KeyHint(dl, ImVec2(x, y), "Tab@LB+RB", GamepadHints ? "换挂点" : "换锚点", a, Col::TextDim);
+            if (!GamepadHints)
+            {
+                KeyHint(dl, ImVec2(x, y), "Tab", "换锚点", a, Col::TextDim);
+            }
         }
 
         // ---- Centre bottom: interaction prompt ---------------------------------------------
@@ -598,7 +686,7 @@ namespace NextWandering::Ui
             const bool ready = haul.PromptReady;
             const ImU32 accent = ready ? Col::Nav : Col::Amber;
             const std::string header = fmt::format("{}  /  {} {}/{}{}", haul.SiteName, haul.BedName, haul.BayUsed,
-                                                  haul.BayCapacity, haul.Workshop ? fmt::format("    {:02} 号车位{}", haul.GarageLane, haul.ParkedInBay && !haul.BayUsed ? (GamepadHints ? " · LB+右 改装" : " · K 改装") : "") : "");
+                                                  haul.BayCapacity, haul.Workshop ? fmt::format("    {:02} 号车位", haul.GarageLane) : "");
             const std::string action = ready ? haul.Prompt : "先停稳 · " + haul.Prompt;
             const float actionW = ready ? KeyHintWidth("T", action) : Measure(EFont::Body, action).x;
             const ImVec2 label = Measure(EFont::Bold, header);
@@ -760,7 +848,7 @@ namespace NextWandering::Ui
             else if (haul.Workshop && !haul.PromptActionable)
             {
                 const auto bay = fmt::format("{:02} 号车位", haul.GarageLane);
-                DrawPrompt(dl, vp, haul.SiteName, "K", "车辆改装", haul.ParkedInBay && !haul.BayUsed,
+                DrawPrompt(dl, vp, haul.SiteName, "T", "车辆改装", haul.ParkedInBay && !haul.BayUsed,
                            haul.BayUsed ? "需空车" : !haul.ParkedInBay ? "请停入 " + bay : "", aSite);
             }
             else if (northSample && leaving && haul.BayUsed > 0)
@@ -789,6 +877,13 @@ namespace NextWandering::Ui
                 DrawPrompt(dl, vp, haul.SiteName, haul.PromptActionable ? "T" : "", haul.Prompt.empty() ? "站点作业圈" : haul.Prompt,
                            haul.PromptReady, needsStop ? "先停稳" : "", aSite);
             }
+        }
+        const bool driveCtxPrompt = driving && !s.DriveContextAction.empty();
+        const float aDriveCtx = anim.Fade("ground.driveCtxPrompt", driveCtxPrompt);
+        if (aDriveCtx > 0.0f && driveCtxPrompt)
+        {
+            DrawPrompt(dl, vp, s.DriveContextWhere, "T", s.DriveContextAction, s.DriveContextReady, s.DriveContextNote,
+                       aDriveCtx, sitePrompt ? 0.60f : 0.70f);
         }
         const float aBoard = anim.Fade("ground.boardPrompt", s.NearTransporter);
         if (aBoard > 0.0f && s.NearTransporter)
@@ -847,14 +942,14 @@ namespace NextWandering::Ui
         }
     }
 
-    void DrawControlsOverlay(ImDrawList* dl, const ImGuiViewport* vp, float alpha)
+    void DrawControlsOverlay(ImDrawList* dl, const ImGuiViewport* vp, float alpha, bool& gamepadTab, bool* closeRequested)
     {
         if (alpha <= 0.f) return;
         const float u = std::min(vp->Size.x / 1920.f, vp->Size.y / 1080.f);
-        float offsetX = 0.f;
+        const float padUnit = u / std::max(0.01f, Scale());
         auto p = [&](float x, float y)
         {
-            return ImVec2(vp->Pos.x + vp->Size.x * .5f + (x + offsetX - 960) * u, vp->Pos.y + vp->Size.y * .5f + (y - 540) * u);
+            return ImVec2(vp->Pos.x + vp->Size.x * .5f + (x - 960.f) * u, vp->Pos.y + vp->Size.y * .5f + (y - 540.f) * u);
         };
         auto label = [&](float x, float y, std::string_view str, ImU32 col, float size = 23.f, bool center = false)
         {
@@ -867,102 +962,347 @@ namespace NextWandering::Ui
         {
             dl->AddRectFilled(p(x, y), p(x + w, y + h), Alpha(col, alpha), r * u);
         };
+
         dl->AddRectFilled(vp->Pos, {vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y}, Alpha(Col::Ink, alpha * .97f));
         label(84, 48, "操作说明", Col::Snow, 43);
-        label(320, 63, GamepadHints ? "手柄" : "键盘与鼠标", Col::Secondary);
-        KeyHint(dl, p(1660, 64), "Esc", "返回", alpha);
-        rect(84, 119, 1752, 2, Col::Hairline);
-        if (!GamepadHints)
+
+        // Manual device tabs: switching is explicit (click, Left/Right, 1/2, Tab, or LB/RB), never auto-flipped.
+        const bool clickable = alpha > 0.5f;
+        const bool mouseClick = clickable && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+        auto drawTab = [&](float x, float w, std::string_view title, bool isGamepadTab)
         {
-            // Staggered keyboard. Each highlighted key carries its action directly below the legend.
+            const ImVec2 t0 = p(x, 48.f);
+            const ImVec2 t1 = p(x + w, 102.f);
+            const bool active = (gamepadTab == isGamepadTab);
+            const bool hover = clickable && ImGui::IsMouseHoveringRect(t0, t1, false);
+            if (hover)
+            {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                if (mouseClick) gamepadTab = isGamepadTab;
+            }
+            if (active || hover)
+            {
+                dl->AddRectFilled(t0, t1, Alpha(active ? Col::Amber : Col::Text, alpha * (active ? 0.14f : 0.08f)), 6.f * u);
+            }
+            if (active)
+            {
+                dl->AddRectFilled(ImVec2(t0.x + 18.f * u, t1.y - 3.f * u), ImVec2(t1.x - 18.f * u, t1.y), Alpha(Col::Amber, alpha));
+            }
+            const float scale = 22.f * u / Size(EFont::Bold);
+            const ImVec2 ts = Measure(EFont::Bold, title, scale);
+            Text(dl, EFont::Bold, ImVec2((t0.x + t1.x - ts.x) * 0.5f, (t0.y + t1.y - ts.y) * 0.5f),
+                 active ? Col::Snow : (hover ? Col::Text : Col::Secondary), title, alpha, false, scale);
+        };
+        drawTab(304.f, 188.f, "键盘与鼠标", false);
+        drawTab(504.f, 136.f, "手柄", true);
+        if (GamepadHints)
+        {
+            const float sw = PadPrompt(dl, p(664.f, 64.f), "LB/RB", alpha * 0.85f, 22.f * padUnit);
+            Text(dl, EFont::Body, ImVec2(p(664.f, 64.f).x + sw + 8.f * u, p(664.f, 65.f).y), Col::TextDim, "切换", alpha * 0.85f);
+        }
+        else
+        {
+            label(664.f, 65.f, ICON_FA_ARROW_LEFT " / " ICON_FA_ARROW_RIGHT "  切换", Col::TextDim, 19.f);
+        }
+
+        // Top-right close button (clickable in addition to Esc / B).
+        {
+            const ImVec2 b0 = p(1652.f, 52.f);
+            const ImVec2 b1 = p(1836.f, 100.f);
+            const bool hover = clickable && ImGui::IsMouseHoveringRect(b0, b1, false);
+            if (hover)
+            {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                dl->AddRectFilled(b0, b1, Alpha(Col::Text, alpha * 0.08f), 6.f * u);
+                if (mouseClick && closeRequested) *closeRequested = true;
+            }
+            const float hw = KeyHintWidth("Esc", "返回");
+            KeyHint(dl, ImVec2(b1.x - 14.f * u - hw, (b0.y + b1.y) * 0.5f - Px(12.f)), "Esc", "返回", alpha);
+        }
+        rect(84, 119, 1752, 2, Col::Hairline);
+
+        const bool showGamepad = gamepadTab;
+        if (!showGamepad)
+        {
+            // Clean keyboard diagram: highlight ONLY everyday core keys so new players are never overwhelmed.
             rect(84, 157, 953, 362, Col::PlateRaised, 18);
             auto key = [&](int row, int col, std::string_view name, std::string_view action, int width = 60)
             {
                 const float x = 101.f + col, y = 173.f + row * 67;
-                const auto tint = name == "P" ? Col::Amber : Col::Nav;
-                rect(x, y, width, 60, action.empty() ? Col::Plate : Alpha(tint, .17f));
-                label(x + width * .5f, y + 5, name, action.empty() ? Col::TextDim : Col::Snow, 21, true);
-                label(x + width * .5f, y + 31, action, tint, 18, true);
+                const bool primary = name == "W" || name == "A" || name == "S" || name == "D" || name == "T" || name == "P";
+                const auto tint = primary ? Col::Amber : Col::Nav;
+                rect(x, y, width, 60, action.empty() ? Col::Plate : Alpha(tint, primary ? .22f : .15f));
+                label(x + width * .5f, y + (action.empty() ? 18 : 5), name, action.empty() ? Col::TextDim : Col::Snow, 21, true);
+                if (!action.empty()) label(x + width * .5f, y + 31, action, tint, 18, true);
             };
             key(0, 0, "Esc", "暂停", 84);
-            key(0, 90, "1", "低速"); key(0, 156, "2", "自动"); key(0, 222, "3", "高速");
-            key(0, 288, "4", "倒挡"); key(0, 354, "5", "空挡"); key(0, 750, "F6", "保存", 100);
-            key(1, 0, "Tab", "选锚点", 94);
-            key(1, 100, "Q", "全驱"); key(1, 166, "W", "油门"); key(1, 232, "E", "乘降");
-            key(1, 298, "R", "扶正"); key(1, 364, "T", "装卸"); key(1, 430, "Y", "挂接");
-            key(1, 496, "U", "退货"); key(1, 562, "I", "对位"); key(1, 628, "O", "支援");
+            key(0, 90, "1", ""); key(0, 156, "2", ""); key(0, 222, "3", "");
+            key(0, 288, "4", ""); key(0, 354, "5", "");
+            key(1, 0, "Tab", "", 94);
+            key(1, 100, "Q", "全驱"); key(1, 166, "W", "油门"); key(1, 232, "E", "上下车");
+            key(1, 298, "R", ""); key(1, 364, "T", "互动"); key(1, 430, "Y", "");
+            key(1, 496, "U", ""); key(1, 562, "I", ""); key(1, 628, "O", "");
             key(1, 694, "P", "驻车");
             key(2, 0, "Caps", "", 114); key(2, 120, "A", "左转"); key(2, 186, "S", "制动");
-            key(2, 252, "D", "右转"); key(2, 318, "F", "绞收"); key(2, 384, "G", "脱钩");
-            key(2, 450, "H", "界面"); key(2, 516, "J", "合同"); key(2, 582, "K", "车库");
-            key(2, 648, "L", "详情"); key(2, 714, "Enter", "确认", 136);
-            key(3, 0, "Shift", "冲刺", 144); key(3, 150, "Z", "救援"); key(3, 216, "X", "差速");
-            key(3, 282, "C", "视角"); key(3, 348, "V", "挂点"); key(3, 414, "B", "回库");
-            key(3, 480, "N", "进度"); key(3, 546, "M", "全图"); key(3, 784, "Up", "升挡");
+            key(2, 252, "D", "右转"); key(2, 318, "F", "绞盘"); key(2, 384, "G", "");
+            key(2, 450, "H", ""); key(2, 516, "J", ""); key(2, 582, "K", "");
+            key(2, 648, "L", ""); key(2, 714, "Enter", "确认", 136);
+            key(3, 0, "Shift", "冲刺", 144); key(3, 150, "Z", ""); key(3, 216, "X", "差速");
+            key(3, 282, "C", "视角"); key(3, 348, "V", ""); key(3, 414, "B", "");
+            key(3, 480, "N", ""); key(3, 546, "M", "全图"); key(3, 784, "Up", "升挡");
             key(4, 0, "Ctrl", "慢走", 100); key(4, 106, "Alt", "", 78);
             key(4, 190, "Space", "按住手刹  /  步行跳跃", 416);
-            key(4, 718, "<", "上页"); key(4, 784, "Dn", "降挡"); key(4, 850, ">", "下页");
+            key(4, 718, "<", ""); key(4, 784, "Dn", "降挡"); key(4, 850, ">", "");
         }
         else
         {
-            offsetX = -900.f;
-            // Controller shell, grips, shoulder keys, sticks and face cluster.
-            const auto shell = IM_COL32(47, 61, 75, 255);
-            rect(1225, 219, 482, 210, shell, 98);
-            for (int side : {-1, 1})
+            // Sculpted Xbox-style controller schematic built from smooth mirrored cubic Beziers.
+            const float cx = 562.f;
+            const float cy = 352.f;
+            const float s = 0.86f;
+            auto cp = [&](float lx, float ly) { return p(cx + lx * s, cy + ly * s); };
+
+            struct FCubic { ImVec2 A, B, C, D; };
+            auto appendCubic = [](std::vector<ImVec2>& dst, const FCubic& seg, int steps)
             {
-                const float x = 1466.f + side * 159;
-                dl->AddLine(p(x, 309), p(x + side * 55, 460), Alpha(shell, alpha), 110 * u);
-                dl->AddCircleFilled(p(x + side * 55, 460), 55 * u, Alpha(shell, alpha));
-                rect(x - 51, 196, 102, 38, Col::Secondary, 17);
-                label(x, 202, side < 0 ? "LB" : "RB", Col::Ink, 21, true);
-                label(x, 154, side < 0 ? "LT   制动" : "RT   油门", Col::Nav, 23, true);
-                label(x + side * 132, 204, side < 0 ? "组合键" : "绞盘", Col::Secondary, 21, true);
-            }
-            auto button = [&](float x, float y, float radius, std::string_view name, ImU32 tint)
-            {
-                dl->AddCircleFilled(p(x, y), radius * u, Alpha(Col::Ink, alpha));
-                dl->AddCircle(p(x, y), radius * u, Alpha(tint, alpha), 32, 2 * u);
-                label(x, y - 12, name, tint, 21, true);
+                for (int i = 0; i < steps; ++i)
+                {
+                    const float t = static_cast<float>(i) / static_cast<float>(steps);
+                    const float mt = 1.f - t;
+                    const float w0 = mt * mt * mt;
+                    const float w1 = 3.f * mt * mt * t;
+                    const float w2 = 3.f * mt * t * t;
+                    const float w3 = t * t * t;
+                    dst.emplace_back(w0 * seg.A.x + w1 * seg.B.x + w2 * seg.C.x + w3 * seg.D.x,
+                                     w0 * seg.A.y + w1 * seg.B.y + w2 * seg.C.y + w3 * seg.D.y);
+                }
             };
-            button(1305, 300, 36, "LS", Col::Nav);
-            button(1532, 385, 36, "RS", Col::Nav);
-            rect(1377, 341, 28, 86, Col::Ink);
-            rect(1348, 370, 86, 28, Col::Ink);
-            label(1391, 350, "+", Col::Nav, 18, true);
-            label(1391, 397, "-", Col::Nav, 18, true);
-            label(1419, 272, "VIEW", Col::Snow, 17, true);
-            label(1513, 272, "START", Col::Snow, 17, true);
-            label(1419, 297, "全图", Col::Nav, 18, true);
-            label(1513, 297, "暂停", Col::Nav, 18, true);
-            button(1627, 263, 19, "Y", Col::Amber);
-            button(1669, 305, 19, "B", IM_COL32(255,132,113,255));
-            button(1585, 305, 19, "X", Col::Nav);
-            button(1627, 347, 19, "A", Col::Ok);
-            label(1100, 287, "转向 / 移动", Col::Nav);
-            label(1724, 245, "Y  乘降", Col::Amber);
-            label(1724, 282, "B  驻车", IM_COL32(255,132,113,255));
-            label(1724, 319, "X  视角", Col::Nav);
-            label(1724, 356, "A  装卸", Col::Ok);
-            label(1382, 454, "换挡", Col::Secondary, 22, true);
-            label(1532, 454, "环视", Col::Secondary, 22, true);
-            offsetX = 0.f;
+            auto buildMirrorPoly = [&](std::initializer_list<FCubic> rightSegs, int steps, bool closedHalf)
+            {
+                std::vector<ImVec2> local;
+                for (const FCubic& seg : rightSegs) appendCubic(local, seg, steps);
+                if (closedHalf && rightSegs.size() > 0) local.push_back(std::prev(rightSegs.end())->D);
+                const size_t n = local.size();
+                for (size_t i = n > 1 ? n - 2 : 0; i >= 1; --i)
+                {
+                    local.emplace_back(-local[i].x, local[i].y);
+                }
+                return local;
+            };
+            auto toScreen = [&](const std::vector<ImVec2>& local, float dyOff = 0.f)
+            {
+                std::vector<ImVec2> out;
+                out.reserve(local.size());
+                for (ImVec2 pt : local) out.push_back(p(cx + pt.x * s, cy + pt.y * s + dyOff));
+                return out;
+            };
+            auto mirrorLoopX = [](const std::vector<ImVec2>& right)
+            {
+                std::vector<ImVec2> left;
+                left.reserve(right.size());
+                for (auto it = right.rbegin(); it != right.rend(); ++it) left.emplace_back(-it->x, it->y);
+                return left;
+            };
+
+            // Main sculpted controller body (right half mirrored across x = 0).
+            const std::vector<ImVec2> bodyLocal = buildMirrorPoly({
+                {{0.f, -114.f}, {46.f, -114.f}, {82.f, -130.f}, {132.f, -124.f}},   // top bridge -> shoulder crown
+                {{132.f, -124.f}, {184.f, -118.f}, {214.f, -74.f}, {228.f, -10.f}}, // shoulder dome -> upper flank
+                {{228.f, -10.f}, {242.f, 52.f}, {248.f, 114.f}, {226.f, 158.f}},    // outer ergonomic grip flank
+                {{226.f, 158.f}, {208.f, 192.f}, {166.f, 190.f}, {144.f, 158.f}},   // grip tip
+                {{144.f, 158.f}, {124.f, 130.f}, {112.f, 88.f}, {76.f, 74.f}},      // inner grip curve -> palm arch
+                {{76.f, 74.f}, {52.f, 65.f}, {26.f, 67.f}, {0.f, 67.f}},            // bottom center bridge
+            }, 12, true);
+
+            // Triggers peeking behind top shoulders.
+            std::vector<ImVec2> rtLocal;
+            appendCubic(rtLocal, {{102.f, -116.f}, {106.f, -156.f}, {116.f, -170.f}, {140.f, -170.f}}, 10);
+            appendCubic(rtLocal, {{140.f, -170.f}, {164.f, -170.f}, {172.f, -150.f}, {174.f, -110.f}}, 10);
+            appendCubic(rtLocal, {{174.f, -110.f}, {150.f, -110.f}, {126.f, -112.f}, {102.f, -116.f}}, 4);
+            const std::vector<ImVec2> ltLocal = mirrorLoopX(rtLocal);
+
+            // Contoured bumpers hugging the top shoulder rim.
+            std::vector<ImVec2> rbLocal;
+            appendCubic(rbLocal, {{86.f, -118.f}, {94.f, -138.f}, {112.f, -145.f}, {142.f, -143.f}}, 10);
+            appendCubic(rbLocal, {{142.f, -143.f}, {176.f, -140.f}, {194.f, -122.f}, {200.f, -96.f}}, 10);
+            appendCubic(rbLocal, {{200.f, -96.f}, {182.f, -108.f}, {160.f, -116.f}, {132.f, -120.f}}, 8);
+            appendCubic(rbLocal, {{132.f, -120.f}, {112.f, -122.f}, {98.f, -116.f}, {86.f, -118.f}}, 4);
+            const std::vector<ImVec2> lbLocal = mirrorLoopX(rbLocal);
+
+            const std::vector<ImVec2> shadowPts = toScreen(bodyLocal, 9.f);
+            dl->AddConcavePolyFilled(shadowPts.data(), static_cast<int>(shadowPts.size()), Alpha(IM_COL32(4, 6, 10, 175), alpha));
+
+            const float rimW = std::max(1.2f, 1.8f * u);
+            const std::vector<ImVec2>* triggers[2] = {&ltLocal, &rtLocal};
+            for (const std::vector<ImVec2>* trig : triggers)
+            {
+                const auto pts = toScreen(*trig);
+                dl->AddConcavePolyFilled(pts.data(), static_cast<int>(pts.size()), Alpha(IM_COL32(42, 48, 56, 255), alpha));
+                dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), Alpha(IM_COL32(124, 134, 148, 220), alpha),
+                                ImDrawFlags_Closed, std::max(1.f, 1.4f * u));
+            }
+            const std::vector<ImVec2>* bumpers[2] = {&lbLocal, &rbLocal};
+            for (const std::vector<ImVec2>* bump : bumpers)
+            {
+                const auto pts = toScreen(*bump);
+                dl->AddConcavePolyFilled(pts.data(), static_cast<int>(pts.size()), Alpha(IM_COL32(58, 66, 78, 255), alpha));
+                dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), Alpha(IM_COL32(154, 164, 178, 235), alpha),
+                                ImDrawFlags_Closed, std::max(1.f, 1.5f * u));
+            }
+
+            const std::vector<ImVec2> bodyPts = toScreen(bodyLocal);
+            dl->AddConcavePolyFilled(bodyPts.data(), static_cast<int>(bodyPts.size()), Alpha(IM_COL32(34, 41, 50, 255), alpha));
+            dl->AddPolyline(bodyPts.data(), static_cast<int>(bodyPts.size()), Alpha(IM_COL32(106, 118, 134, 235), alpha),
+                            ImDrawFlags_Closed, rimW);
+
+            // Subtle ergonomic grip seam curves on both handles.
+            std::vector<ImVec2> rightSeam;
+            appendCubic(rightSeam, {{194.f, 12.f}, {174.f, 48.f}, {164.f, 86.f}, {154.f, 146.f}}, 14);
+            rightSeam.emplace_back(154.f, 146.f);
+            std::vector<ImVec2> leftSeam;
+            for (ImVec2 pt : rightSeam) leftSeam.emplace_back(-pt.x, pt.y);
+            const auto rSeamPts = toScreen(rightSeam);
+            const auto lSeamPts = toScreen(leftSeam);
+            const ImU32 seamCol = Alpha(IM_COL32(66, 76, 90, 180), alpha);
+            dl->AddPolyline(rSeamPts.data(), static_cast<int>(rSeamPts.size()), seamCol, ImDrawFlags_None, std::max(1.f, 1.4f * u));
+            dl->AddPolyline(lSeamPts.data(), static_cast<int>(lSeamPts.size()), seamCol, ImDrawFlags_None, std::max(1.f, 1.4f * u));
+
+            // Minimal central guide dome (subtle concentric hardware accent).
+            const ImVec2 guide = cp(0.f, -74.f);
+            dl->AddCircleFilled(guide, 16.f * s * u, Alpha(IM_COL32(23, 28, 35, 255), alpha), 28);
+            dl->AddCircle(guide, 16.f * s * u, Alpha(IM_COL32(94, 104, 118, 210), alpha), 28, std::max(1.f, 1.5f * u));
+            dl->AddCircle(guide, 7.5f * s * u, Alpha(IM_COL32(138, 150, 166, 175), alpha), 20, std::max(1.f, 1.4f * u));
+
+            // Recessed circular wells behind sticks and D-pad dish.
+            for (auto [wx, wy, wr] : std::initializer_list<std::tuple<float, float, float>>{
+                     {-132.f, -44.f, 36.f}, {74.f, 22.f, 36.f}, {-74.f, 22.f, 40.f}})
+            {
+                const ImVec2 c = cp(wx, wy);
+                dl->AddCircleFilled(c, wr * s * u, Alpha(IM_COL32(22, 27, 34, 255), alpha), 32);
+                dl->AddCircle(c, wr * s * u, Alpha(IM_COL32(66, 76, 90, 185), alpha), 32, std::max(1.f, 1.2f * u));
+            }
+
+            // Hardware icons positioned directly on the controller silhouette.
+            auto padOn = [&](float lx, float ly, std::string_view token, float h)
+            {
+                const float refH = h * s * padUnit;
+                const float w = PadPromptWidth(token, refH);
+                const ImVec2 c = cp(lx, ly);
+                PadPrompt(dl, ImVec2(c.x - w * 0.5f, c.y - h * s * 0.5f * u), token, alpha, refH);
+            };
+            padOn(-132.f, -44.f, "LS", 54.f);
+            padOn(74.f, 22.f, "RS", 54.f);
+            padOn(-74.f, 22.f, "DPAD", 62.f);
+            padOn(-36.f, -32.f, "VIEW", 28.f);
+            padOn(36.f, -32.f, "START", 28.f);
+            padOn(136.f, -78.f, "Y", 32.f);
+            padOn(172.f, -44.f, "B", 32.f);
+            padOn(100.f, -44.f, "X", 32.f);
+            padOn(136.f, -10.f, "A", 32.f);
+
+            // Clean industrial callout leader lines + icon/label tags (zero crossing lines).
+            const ImU32 leaderCol = Alpha(IM_COL32(126, 140, 158, 175), alpha);
+            const ImU32 dotCol = Alpha(IM_COL32(184, 198, 214, 220), alpha);
+            auto leader = [&](ImVec2 from, ImVec2 elbow, ImVec2 to)
+            {
+                dl->AddLine(from, elbow, leaderCol, std::max(1.f, 1.2f * u));
+                dl->AddLine(elbow, to, leaderCol, std::max(1.f, 1.2f * u));
+                dl->AddCircleFilled(from, std::max(2.f, 2.8f * u), dotCol, 12);
+            };
+            auto calloutLeft = [&](float edgeX, float y, std::string_view iconTok, std::string_view text, ImU32 col = Col::Text)
+            {
+                const float textScale = 20.f * u / Size(EFont::Bold);
+                const ImVec2 ts = Measure(EFont::Bold, text, textScale);
+                const float iconH = 24.f * padUnit;
+                const float iw = iconTok.empty() ? 0.f : PadPromptWidth(iconTok, iconH) + 8.f * u;
+                const ImVec2 anchor = p(edgeX, y);
+                const float startX = anchor.x - iw - ts.x - 10.f * u;
+                if (!iconTok.empty())
+                {
+                    PadPrompt(dl, ImVec2(startX, anchor.y - 12.f * u), iconTok, alpha, iconH);
+                }
+                Text(dl, EFont::Bold, ImVec2(startX + iw, anchor.y - ts.y * 0.5f), col, text, alpha, false, textScale);
+            };
+            auto calloutRight = [&](float edgeX, float y, std::string_view iconTok, std::string_view text, ImU32 col = Col::Text)
+            {
+                const float textScale = 20.f * u / Size(EFont::Bold);
+                const ImVec2 ts = Measure(EFont::Bold, text, textScale);
+                const float iconH = 24.f * padUnit;
+                const ImVec2 anchor = p(edgeX, y);
+                float x = anchor.x + 10.f * u;
+                if (!iconTok.empty())
+                {
+                    x += PadPrompt(dl, ImVec2(x, anchor.y - 12.f * u), iconTok, alpha, iconH) + 8.f * u;
+                }
+                Text(dl, EFont::Bold, ImVec2(x, anchor.y - ts.y * 0.5f), col, text, alpha, false, textScale);
+            };
+
+            // Left column callouts
+            leader(cp(-140.f, -158.f), p(384.f, 174.f), p(318.f, 174.f));
+            calloutLeft(318.f, 174.f, "LT", "制动");
+
+            leader(cp(-166.f, -130.f), p(362.f, 224.f), p(318.f, 224.f));
+            calloutLeft(318.f, 224.f, "LB", "脱钩 / 切页");
+
+            leader(cp(-168.f, -44.f), p(350.f, 314.f), p(318.f, 314.f));
+            calloutLeft(318.f, 314.f, "LS", "转向 / 移动");
+
+            leader(cp(-110.f, 34.f), p(366.f, 396.f), p(318.f, 396.f));
+            calloutLeft(318.f, 396.f, "DPAD", "换挡 / 差速");
+
+            // Top-center VIEW / START callouts
+            leader(cp(-36.f, -48.f), p(516.f, 174.f), p(494.f, 174.f));
+            calloutLeft(494.f, 174.f, "VIEW", "全图", Col::Secondary);
+
+            leader(cp(36.f, -48.f), p(608.f, 174.f), p(630.f, 174.f));
+            calloutRight(630.f, 174.f, "START", "暂停", Col::Secondary);
+
+            // Right column callouts
+            leader(cp(140.f, -158.f), p(740.f, 174.f), p(806.f, 174.f));
+            calloutRight(806.f, 174.f, "RT", "油门");
+
+            leader(cp(166.f, -130.f), p(762.f, 224.f), p(806.f, 224.f));
+            calloutRight(806.f, 224.f, "RB", "绞盘");
+
+            // Face cluster bracket -> Y / B / X / A stacked cleanly on the right
+            const ImVec2 brkTop = p(796.f, 272.f);
+            const ImVec2 brkBot = p(796.f, 404.f);
+            dl->AddLine(cp(188.f, -44.f), p(796.f, 314.f), leaderCol, std::max(1.f, 1.2f * u));
+            dl->AddCircleFilled(cp(188.f, -44.f), std::max(2.f, 2.8f * u), dotCol, 12);
+            dl->AddLine(brkTop, brkBot, leaderCol, std::max(1.f, 1.2f * u));
+            dl->AddLine(brkTop, p(804.f, 272.f), leaderCol, std::max(1.f, 1.2f * u));
+            dl->AddLine(brkBot, p(804.f, 404.f), leaderCol, std::max(1.f, 1.2f * u));
+            calloutRight(806.f, 278.f, "Y", "上下车", IM_COL32(248, 198, 52, 255));
+            calloutRight(806.f, 318.f, "B", "驻车", IM_COL32(242, 92, 84, 255));
+            calloutRight(806.f, 358.f, "X", "视角", IM_COL32(78, 168, 255, 255));
+            calloutRight(806.f, 398.f, "A", "互动", IM_COL32(94, 214, 108, 255));
+
+            // Bottom RS callout
+            leader(cp(74.f, 58.f), p(626.f, 492.f), p(648.f, 492.f));
+            calloutRight(648.f, 492.f, "RS", "环视", Col::Secondary);
         }
 
         label(1120, 169, "常用操作", Col::Amber, 28);
         float top = 228;
         auto shortcut = [&](const char* keyboard, const char* pad, const char* action)
         {
-            label(1120, top, GamepadHints ? pad : keyboard, Col::Nav, 24);
-            label(1360, top, action, Col::Text, 24);
+            if (showGamepad)
+            {
+                PadPrompt(dl, p(1120, top - 1), pad, alpha, 28.f * padUnit);
+            }
+            else
+            {
+                label(1120, top, keyboard, Col::Nav, 24);
+            }
+            label(1340, top, action, Col::Text, 24);
             top += 53;
         };
-        shortcut("W / S", "RT / LT", "油门 / 制动");
-        shortcut("A / D", "左摇杆", "转向");
+        shortcut("W / S", "RT / LT", "油门 / 制动（倒车）");
+        shortcut("A / D", "LS", "转向 / 步行移动");
+        shortcut("T", "A", "情境互动（装卸 / 车库 / 挂接）");
         shortcut("E", "Y", "上下车");
-        shortcut("C", "X", "切换驾驶视角");
-        shortcut("Esc", "START", "暂停与设置");
-        shortcut("M", "VIEW", "打开全图");
+        shortcut("M", "VIEW", "全图与合同调度");
+        shortcut("Esc", "START", "暂停菜单（车库 / 救援 / 设置）");
 
         struct FShortcut
         {
@@ -970,45 +1310,37 @@ namespace NextWandering::Ui
             const char* Pad;
             const char* Action;
         };
-        auto group = [&](float x, const char* title, std::initializer_list<FShortcut> rows)
+        auto group = [&](float x, float width, const char* title, std::initializer_list<FShortcut> rows)
         {
-            rect(x, 563, 550, 2, Col::Hairline);
-            label(x, 584, title, Col::Amber, 27);
-            float y = 646;
+            rect(x, 568, width, 2, Col::Hairline);
+            label(x, 592, title, Col::Amber, 27);
+            float y = 656;
             for (const auto& [keyboard, pad, action] : rows)
             {
-                label(x, y, GamepadHints ? pad : keyboard, Col::Nav, 22);
-                label(x + 190, y, action, Col::Text, 22);
-                y += 44;
+                if (showGamepad)
+                {
+                    PadPrompt(dl, p(x, y - 1), pad, alpha, 26.f * padUnit);
+                }
+                else
+                {
+                    label(x, y, keyboard, Col::Nav, 22);
+                }
+                label(x + 210, y, action, Col::Text, 22);
+                y += 50;
             }
         };
-        group(84, "01   驾驶与步行", {
-            {"P", "B", "按一次驻车，再按恢复原挡"},
-            {"方向键上下", "十字键上下", "升降挡   R · N · L · A · H"},
-            {"Q / X", "十字键左 / 右", "全驱 / 差速锁（低速或倒挡）"},
-            {"鼠标", "右摇杆", GamepadHints ? "环视" : "环视，步行时按住鼠标右键"},
-            {"滚轮", "LB + 右摇杆", "拉近或拉远镜头"},
-            {"WASD / 空格", "左摇杆 / X", "步行移动 / 跳跃"},
-            {"Shift / Ctrl", "RT / LT", "步行冲刺 / 慢走"},
-            {"J / L", "L3 / R3", "切换合同 / 展开或收起详情"}});
-        group(686, "02   运输与救援", {
-            {"T", "A", "在站点停稳装卸，步行取送"},
-            {"F", "RB", "快挂绞盘，按住持续收缆"},
-            {"G / V", "LB + B / RB", "脱钩 / 切换挂点"},
-            {"I / Y", "LB + X / Y", "挂车对位 / 挂接或摘挂"},
-            {"U", "LB + A", "在原站退货"},
-            {"R / Z", "LB + 上 / 下", "原地扶正 / 车队救援"},
-            {"O / K", "LB + 左 / 右", "车队补给 / 车库改装"},
-            {"H / Enter", "LB + L3 / R3", "显示界面 / 查看交班记录"}});
-        group(1288, "03   全图与菜单", {
-            {"M", "VIEW", "打开全图，再按返回"},
-            {"方向键左右", "LB / RB", "切换合同、车队、设施"},
-            {"方向键上下", "十字键上下", "选择条目，自动定位车辆与设施"},
-            {"Enter", "A", "确认追踪、设为目标或换车"},
-            {"N", "Y", "查看工区进度，再确认交班"},
-            {"WASD / 右键", "LS / RS", "平移 / 旋转地图"},
-            {"滚轮", "LT / RT", "缩小 / 放大地图"},
-            {"F / Backspace", "L3 / R3", "重新定位 / 关闭详情卡"},
-            {"Esc", "B", "返回或取消"}});
+        group(84, 836, "01   驾驶与步行", {
+            {"P / Space", "B", showGamepad ? "驻车挡（再按恢复原挡）" : "驻车挡 / 按住手刹（步行跳跃）"},
+            {"方向键上下", "DPAD_UD", "升降挡   R · N · L · A · H"},
+            {"Q / X", "DPAD_LEFT / DPAD_RIGHT", "全驱 / 差速锁（低速或倒挡）"},
+            {"C / 鼠标", "X / RS", showGamepad ? "切换视角（步行跳跃）/ 环视镜头" : "切换视角（含挂车对位）/ 环视与缩放"},
+            {"F / G", "RB / LB", "靠近锚点快挂并按住绞收 / 已挂时脱钩"},
+            {"Shift / Ctrl", "RT / LT", "步行冲刺 / 慢走"}});
+        group(1000, 836, "02   互动、全图与菜单", {
+            {"T", "A", "站点装卸、车库改装、挂接半挂、车队支援与扶正（按屏幕提示）"},
+            {"M", "VIEW", "打开全图，管理合同、车队与设施"},
+            {"方向键 / Enter", "DPAD_UD / A", "在全图与菜单中选择条目并确认"},
+            {"WASD / 滚轮", "LS / LT / RT", showGamepad ? "在全图中平移与缩放（RS 旋转，LB / RB 切页）" : "在全图中平移与缩放（右键旋转，左右键切页）"},
+            {"Esc", "START", "暂停菜单：车库改装、呼叫救援、摘挂、退货与设置"}});
     }
 }

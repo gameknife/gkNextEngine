@@ -23,6 +23,8 @@ namespace NextUI
 
     const ImWchar* GetFontAwesomeGlyphRanges();
     void MergeFontAwesomeIcons(float basePixelSize, float rasterizerDensity = 1.0f);
+    const ImWchar* GetGamepadIconGlyphRanges();
+    void MergeGamepadIcons(float basePixelSize, float rasterizerDensity = 1.0f);
     ImFont* LoadFont(const FFontRequest& request);
     ImFont* LoadDefaultUiFont(std::string_view fontPath = "assets/fonts/Roboto-Regular.ttf",
                               float pixelSize = 16.0f,

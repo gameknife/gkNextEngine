@@ -13,7 +13,7 @@ CUES = "deep high ice idle pull received reel road skid_ice skid_road skid_snow 
 SKIES = ("river_road_2 canary_wharf_1k kloppenheim_01_puresky_1k kloppenheim_07_1k std_env "
          "rainforest_trail_1k studio_small_03_1k studio_small_09_1k sunset_fairway_1k "
          "umhlanga_sunrise_1k shanghai_bund_1k")
-FONTS = "Roboto-Regular Roboto-BoldCondensed DroidSansFallback fa-regular-400 fa-solid-900 fa-brands-400"
+FONTS = "Roboto-Regular Roboto-BoldCondensed DroidSansFallback fa-regular-400 fa-solid-900 fa-brands-400 gamepad-icons"
 
 
 def stage_probe(paths):

@@ -99,7 +99,7 @@ namespace NextWandering::Ui
         }
         static constexpr FKeyHintItem kKeys[] = {
             {"Space@A", "暂停 / 继续"},
-            {ICON_FA_ARROW_LEFT " / " ICON_FA_ARROW_RIGHT "@D-PAD", "后退 / 前进 1 秒"},
+            {ICON_FA_ARROW_LEFT " / " ICON_FA_ARROW_RIGHT "@DPAD_LR", "后退 / 前进 1 秒"},
             {"F8@Y", "步行勘路"},
             {"PgUp / PgDn", "切换长镜头"},
         };

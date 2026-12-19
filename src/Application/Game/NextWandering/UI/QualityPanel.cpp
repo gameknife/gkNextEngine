@@ -7,6 +7,7 @@
 #include "Engine/Rendering/Upscaler/UpscalerTypes.hpp"
 #include "Engine/Runtime/Config/CVarSystem.hpp"
 #include "Engine/Runtime/Engine.hpp"
+#include "Engine/Vulkan/SwapChain.hpp"
 
 #include <array>
 #include <algorithm>
@@ -31,7 +32,7 @@ namespace NextWandering
             std::vector<FOption> Options;
             double Current = 0.0;
             bool Enabled = true;
-            bool GroupStart = false;
+            bool Slider = false;
             // Shown when the current value is not one of the options (set from the console, or a
             // choice the device cannot run, such as DLSS-RR without Streamline).
             const char* Unlisted = "其他";
@@ -106,12 +107,18 @@ namespace NextWandering
         }
     }
 
+    void FQualityPanel::SelectPage(EPage page)
+    {
+        page_ = page;
+        selectedRow_ = move_ = step_ = 0;
+        confirm_ = draggingWhite_ = false;
+    }
+
     void FQualityPanel::SetOpen(NextEngine& engine, bool open)
     {
         if (open_ == open) return;
         open_ = open;
-        selectedRow_ = 0;
-        move_ = step_ = 0;
+        SelectPage(EPage::General);
         if (!open && dirty_)
         {
             // A no-op under agent validation, which runs without user files.
@@ -122,10 +129,18 @@ namespace NextWandering
 
     void FQualityPanel::OnKey(SDL_Keycode key)
     {
+        if (key == SDLK_TAB || key == SDLK_PAGEDOWN || key == SDLK_PAGEUP)
+        {
+            constexpr int count = static_cast<int>(EPage::Count);
+            const int direction = key == SDLK_PAGEUP ? -1 : 1;
+            SelectPage(static_cast<EPage>((static_cast<int>(page_) + direction + count) % count));
+            return;
+        }
         if (key == SDLK_UP) move_ = -1;
         if (key == SDLK_DOWN) move_ = 1;
         if (key == SDLK_LEFT) step_ = -1;
-        if (key == SDLK_RIGHT || key == SDLK_RETURN || key == SDLK_KP_ENTER) step_ = 1;
+        if (key == SDLK_RIGHT) step_ = 1;
+        if (key == SDLK_RETURN || key == SDLK_KP_ENTER) confirm_ = true;
     }
 
     void FQualityPanel::Sample(NextEngine& engine)
@@ -172,104 +187,6 @@ namespace NextWandering
         const bool softwareGeometry = !hardwareTracing && Vulkan::HasAny(contract.prepasses, Vulkan::EViewPrepass::Visibility);
         const bool upscaling = renderer.ActiveUpscalerType() != EUpscalerType::None;
 
-        // ---- Rows, read from the live settings every frame --------------------------------
-        std::vector<FRow> rows;
-        const auto onOff = std::vector<FOption>{{0.0, "关"}, {1.0, "开"}};
-        {
-            FRow row{"渲染器", "r.rendererType", {}, static_cast<double>(rendererType)};
-            constexpr std::pair<Vulkan::ERendererType, const char*> choices[] = {
-                {Vulkan::ERT_PathTracing, "路径追踪"},
-                {Vulkan::ERT_PathTracingLite, "轻量路径追踪"},
-                {Vulkan::ERT_SoftwareTracing, "软件追踪"},
-                {Vulkan::ERT_SoftwareModern, "SoftModern"},
-                {Vulkan::ERT_SoftwareModernNoAmbient, "光栅化"},
-            };
-            for (const auto& [type, name] : choices)
-            {
-                if (Rendering::IsRendererChoiceAvailable(type, renderer.RendererChoiceCapabilities()))
-                    row.Options.push_back({static_cast<double>(type), name});
-            }
-            if (rendererType == Vulkan::ERT_Compatibility) row.Unlisted = "兼容模式";
-            rows.push_back(std::move(row));
-        }
-        {
-            FRow row{"超分辨率", "r.upscaler.type", {}, static_cast<double>(settings.UpscalerType)};
-            for (const auto type : {EUpscalerType::DLSSRayReconstruction, EUpscalerType::DLSS, EUpscalerType::FidelityFXFSR,
-                                    EUpscalerType::SnapdragonGSR2, EUpscalerType::NativeTAAU, EUpscalerType::None})
-            {
-                const auto& info = Rendering::Upscaler::GetUpscalerTypeInfo(static_cast<uint32_t>(type));
-                const bool available = type == EUpscalerType::None ||
-                                       (renderer.SupportsUpscaler(type) && (!info.requiresRayReconstruction || pathTracing));
-                if (available) row.Options.push_back({static_cast<double>(type), UpscalerName(type)});
-            }
-            row.Unlisted = UpscalerName(static_cast<EUpscalerType>(settings.UpscalerType));
-            rows.push_back(std::move(row));
-        }
-        rows.push_back({"渲染分辨率", "r.upscaler.qualityMode",
-                        {{0, "画质"}, {1, "均衡"}, {2, "性能"}, {3, "超性能"}, {4, "原生"}, {5, "自动"}},
-                        static_cast<double>(settings.SuperResolution), upscaling, false, "自动"});
-        {
-            FRow row{hardwareTracing ? "路径追踪预设" : "画质预设", nullptr, {}, -1.0,
-                     hardwareTracing || softwareGeometry, true, "自定义"};
-            for (size_t i = 0; i < kPresets.size(); ++i)
-            {
-                const auto& preset = kPresets[i];
-                row.Options.push_back({static_cast<double>(i), preset.Label});
-                if (Matches(preset, settings, pathTracing, lightTracing, upscaling)) row.Current = static_cast<double>(i);
-            }
-            rows.push_back(std::move(row));
-        }
-        if (hardwareTracing)
-        {
-            rows.push_back({"每像素采样", "r.samples", {{1, "1 spp"}, {2, "2 spp"}, {4, "4 spp"}},
-                            static_cast<double>(settings.NumberOfSamples)});
-            rows.push_back({"新区域补采", "r.lowHistorySampleScale", {{1, "关"}, {2, "2 倍"}, {4, "4 倍"}},
-                            static_cast<double>(settings.LowHistorySampleScale)});
-            rows.push_back({"光线反弹", "r.bounces", {{4, "4"}, {6, "6"}, {8, "8"}},
-                            static_cast<double>(settings.NumberOfBounces)});
-            rows.push_back({"辐射缓存更新", "r.sharc.updateSampleRatio",
-                            {{0.10, "10%"}, {0.15, "15%"}, {0.25, "25%"}, {0.50, "50%"}},
-                            static_cast<double>(settings.SharcUpdateSampleRatio), pathTracing});
-            rows.push_back({"局部光重采样", "r.restir.enable", onOff, settings.RestirEnable ? 1.0 : 0.0, pathTracing});
-        }
-        else if (softwareGeometry)
-        {
-            rows.push_back({"几何细节", "r.lod.baseThreshold", {{128, "低"}, {96, "中"}, {64, "高"}, {32, "极致"}},
-                            settings.LodBaseThreshold});
-            rows.push_back({"太阳阴影距离", "r.shadow.distance", {{200, "200 米"}, {400, "400 米"}, {800, "800 米"}},
-                            settings.SunShadowDistance});
-            if (Vulkan::HasAny(contract.sceneResources, Vulkan::ESceneResource::Ambient))
-            {
-                rows.push_back({"间接光更新目标", "r.ambientCube.bakeTargetFps",
-                                {{30, "30 FPS"}, {60, "60 FPS"}, {120, "120 FPS"}},
-                                static_cast<double>(settings.AmbientCubeBakeTargetFps)});
-            }
-            // Both raster renderers apply GTAO to their indirect diffuse; the tracers do not.
-            const bool usesGtao = rendererType == Vulkan::ERT_SoftwareModern ||
-                                  rendererType == Vulkan::ERT_SoftwareModernNoAmbient;
-            if (usesGtao && settings.GTAOEnable)
-            {
-                rows.push_back({"环境遮蔽质量", "r.gtao.quality", {{0, "低"}, {1, "中"}, {2, "高"}, {3, "极致"}},
-                                static_cast<double>(settings.GTAOQuality)});
-            }
-        }
-        rows.push_back({"体积光阴影", "r.atmosphere.volumetricShadow", onOff,
-                        settings.AtmosphereVolumetricShadow ? 1.0 : 0.0, true, true});
-        rows.push_back({"景深", "r.dof.enable", onOff, settings.DepthOfFieldEnable ? 1.0 : 0.0});
-        const bool motionBlurSupported = Vulkan::HasAll(
-            contract.outputs, Vulkan::ERenderOutput::Depth | Vulkan::ERenderOutput::Motion);
-        rows.push_back({"运动模糊", "r.motionBlur", onOff, settings.MotionBlurEnable ? 1.0 : 0.0, motionBlurSupported});
-        rows.push_back({"泛光", "r.bloom", onOff, settings.BloomEnable ? 1.0 : 0.0});
-        rows.push_back({"镜头微尘", "r.post.lensDirt",
-                        {{0.0, "关"}, {0.25, "轻"}, {0.45, "标准"}, {0.80, "强"}},
-                        settings.PostLensDirt, settings.BloomEnable});
-        rows.push_back({"画面锐化", "r.post.sharpen",
-                        {{0.0, "关"}, {0.20, "轻"}, {0.35, "标准"}, {0.60, "锐利"}},
-                        settings.PostSharpen});
-        rows.push_back({"胶片颗粒", "r.post.filmGrain",
-                        {{0.0, "关"}, {0.016, "轻"}, {0.028, "标准"}, {0.052, "强"}},
-                        settings.PostFilmGrain});
-
         // Keep the controls close to the left edge and expose the rest of the live scene.
         const float u = std::min(vp->Size.x / 1920.0f, vp->Size.y / 1080.0f) * interfaceMagnification;
         const float fontScale = u / Scale();
@@ -298,8 +215,145 @@ namespace NextWandering
         const bool leftClick = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
         const bool rightClick = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
         const bool mouseMoved = ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f;
+        constexpr std::array<const char*, static_cast<size_t>(EPage::Count)> tabs{"常用", "光照细节", "镜头效果", "HDR"};
+        const float tabWidth = (right - left) / tabs.size();
+        for (size_t i = 0; i < tabs.size(); ++i)
+        {
+            const auto page = static_cast<EPage>(i);
+            const float x = left + static_cast<float>(i) * tabWidth;
+            const ImVec2 a(x, top + 112.f * u), b(x + tabWidth, top + 162.f * u);
+            const bool hover = !draggingWhite_ && ImGui::IsMouseHoveringRect(a, b, false);
+            if (hover)
+            {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                if (leftClick) SelectPage(page);
+            }
+            const bool current = page == page_;
+            const auto size = Measure(EFont::Bold, tabs[i], fontScale);
+            if (current || hover) dl->AddRectFilled(a, b, Col::PlateRaised);
+            if (current) dl->AddRectFilled({a.x, b.y - 3.f * u}, b, Col::Brand);
+            Text(dl, EFont::Bold, {x + (tabWidth - size.x) * 0.5f, (a.y + b.y - size.y) * 0.5f},
+                 current ? Col::Brand : hover ? Col::Snow : Col::Secondary, tabs[i], 1.f, false, fontScale);
+        }
+
+        // ---- Rows, read from the live settings every frame --------------------------------
+        std::vector<FRow> rows;
+        const auto onOff = std::vector<FOption>{{0.0, "关"}, {1.0, "开"}};
+        if (page_ == EPage::General)
+        {
+            {
+                FRow row{"渲染器", "r.rendererType", {}, static_cast<double>(rendererType)};
+                constexpr std::pair<Vulkan::ERendererType, const char*> choices[] = {
+                    {Vulkan::ERT_PathTracing, "路径追踪"},
+                    {Vulkan::ERT_PathTracingLite, "轻量路径追踪"},
+                    {Vulkan::ERT_SoftwareTracing, "软件追踪"},
+                    {Vulkan::ERT_SoftwareModern, "SoftModern"},
+                    {Vulkan::ERT_SoftwareModernNoAmbient, "光栅化"},
+                };
+                for (const auto& [type, name] : choices)
+                {
+                    if (Rendering::IsRendererChoiceAvailable(type, renderer.RendererChoiceCapabilities()))
+                        row.Options.push_back({static_cast<double>(type), name});
+                }
+                if (rendererType == Vulkan::ERT_Compatibility) row.Unlisted = "兼容模式";
+                rows.push_back(std::move(row));
+            }
+            {
+                FRow row{"超分辨率", "r.upscaler.type", {}, static_cast<double>(settings.UpscalerType)};
+                for (const auto type : {EUpscalerType::DLSSRayReconstruction, EUpscalerType::DLSS, EUpscalerType::FidelityFXFSR,
+                                        EUpscalerType::SnapdragonGSR2, EUpscalerType::NativeTAAU, EUpscalerType::None})
+                {
+                    const auto& info = Rendering::Upscaler::GetUpscalerTypeInfo(static_cast<uint32_t>(type));
+                    const bool available = type == EUpscalerType::None ||
+                                           (renderer.SupportsUpscaler(type) && (!info.requiresRayReconstruction || pathTracing));
+                    if (available) row.Options.push_back({static_cast<double>(type), UpscalerName(type)});
+                }
+                row.Unlisted = UpscalerName(static_cast<EUpscalerType>(settings.UpscalerType));
+                rows.push_back(std::move(row));
+            }
+            rows.push_back({"渲染分辨率", "r.upscaler.qualityMode",
+                            {{0, "画质"}, {1, "均衡"}, {2, "性能"}, {3, "超性能"}, {4, "原生"}, {5, "自动"}},
+                            static_cast<double>(settings.SuperResolution), upscaling, false, "自动"});
+            {
+                FRow row{hardwareTracing ? "路径追踪预设" : "画质预设", nullptr, {}, -1.0,
+                         hardwareTracing || softwareGeometry, false, "自定义"};
+                for (size_t i = 0; i < kPresets.size(); ++i)
+                {
+                    const auto& preset = kPresets[i];
+                    row.Options.push_back({static_cast<double>(i), preset.Label});
+                    if (Matches(preset, settings, pathTracing, lightTracing, upscaling)) row.Current = static_cast<double>(i);
+                }
+                rows.push_back(std::move(row));
+            }
+        }
+        else if (page_ == EPage::Lighting)
+        {
+            if (hardwareTracing)
+            {
+                rows.push_back({"每像素采样", "r.samples", {{1, "1 spp"}, {2, "2 spp"}, {4, "4 spp"}},
+                                static_cast<double>(settings.NumberOfSamples)});
+                rows.push_back({"新区域补采", "r.lowHistorySampleScale", {{1, "关"}, {2, "2 倍"}, {4, "4 倍"}},
+                                static_cast<double>(settings.LowHistorySampleScale)});
+                rows.push_back({"光线反弹", "r.bounces", {{4, "4"}, {6, "6"}, {8, "8"}},
+                                static_cast<double>(settings.NumberOfBounces)});
+                rows.push_back({"辐射缓存更新", "r.sharc.updateSampleRatio",
+                                {{0.10, "10%"}, {0.15, "15%"}, {0.25, "25%"}, {0.50, "50%"}},
+                                static_cast<double>(settings.SharcUpdateSampleRatio), pathTracing});
+                rows.push_back({"局部光重采样", "r.restir.enable", onOff, settings.RestirEnable ? 1.0 : 0.0, pathTracing});
+            }
+            else if (softwareGeometry)
+            {
+                rows.push_back({"几何细节", "r.lod.baseThreshold", {{128, "低"}, {96, "中"}, {64, "高"}, {32, "极致"}},
+                                settings.LodBaseThreshold});
+                rows.push_back({"太阳阴影距离", "r.shadow.distance", {{200, "200 米"}, {400, "400 米"}, {800, "800 米"}},
+                                settings.SunShadowDistance});
+                if (Vulkan::HasAny(contract.sceneResources, Vulkan::ESceneResource::Ambient))
+                {
+                    rows.push_back({"间接光更新目标", "r.ambientCube.bakeTargetFps",
+                                    {{30, "30 FPS"}, {60, "60 FPS"}, {120, "120 FPS"}},
+                                    static_cast<double>(settings.AmbientCubeBakeTargetFps)});
+                }
+                // Both raster renderers apply GTAO to their indirect diffuse; the tracers do not.
+                const bool usesGtao = rendererType == Vulkan::ERT_SoftwareModern ||
+                                      rendererType == Vulkan::ERT_SoftwareModernNoAmbient;
+                if (usesGtao && settings.GTAOEnable)
+                {
+                    rows.push_back({"环境遮蔽质量", "r.gtao.quality", {{0, "低"}, {1, "中"}, {2, "高"}, {3, "极致"}},
+                                    static_cast<double>(settings.GTAOQuality)});
+                }
+            }
+            rows.push_back({"体积光阴影", "r.atmosphere.volumetricShadow", onOff,
+                            settings.AtmosphereVolumetricShadow ? 1.0 : 0.0});
+        }
+        else if (page_ == EPage::Lens)
+        {
+            rows.push_back({"景深", "r.dof.enable", onOff, settings.DepthOfFieldEnable ? 1.0 : 0.0});
+            const bool motionBlurSupported = Vulkan::HasAll(
+                contract.outputs, Vulkan::ERenderOutput::Depth | Vulkan::ERenderOutput::Motion);
+            rows.push_back({"运动模糊", "r.motionBlur", onOff, settings.MotionBlurEnable ? 1.0 : 0.0, motionBlurSupported});
+            rows.push_back({"泛光", "r.bloom", onOff, settings.BloomEnable ? 1.0 : 0.0});
+            rows.push_back({"镜头微尘", "r.post.lensDirt",
+                            {{0.0, "关"}, {0.25, "轻"}, {0.45, "标准"}, {0.80, "强"}},
+                            settings.PostLensDirt, settings.BloomEnable});
+            rows.push_back({"画面锐化", "r.post.sharpen",
+                            {{0.0, "关"}, {0.20, "轻"}, {0.35, "标准"}, {0.60, "锐利"}},
+                            settings.PostSharpen});
+            rows.push_back({"胶片颗粒", "r.post.filmGrain",
+                            {{0.0, "关"}, {0.016, "轻"}, {0.028, "标准"}, {0.052, "强"}},
+                            settings.PostFilmGrain});
+        }
+        else if (page_ == EPage::Hdr)
+        {
+            const auto& swapChain = renderer.SwapChain();
+            const bool hdrAvailable = swapChain.SupportsHDR() && !engine.GetOptions().ForceSDR;
+            rows.push_back({"HDR 输出", "r.hdrOutput", onOff, hdrAvailable ? (settings.HdrOutput ? 1.0 : 0.0) : -1.0,
+                            hdrAvailable, false, engine.GetOptions().ForceSDR ? "强制 SDR" : "不可用"});
+            const float white = settings.HdrPaperWhiteNit > 0.f ? settings.HdrPaperWhiteNit : settings.PaperWhiteNit;
+            rows.push_back({"纸白亮度", "r.hdr.paperWhiteNit", {}, white, hdrAvailable && swapChain.IsHDR(), true});
+        }
+
         const auto canAdjust = [](const FRow& row) {
-            return row.Enabled && !row.Options.empty() && (row.Options.size() > 1 || IndexOf(row) < 0);
+            return row.Enabled && (row.Slider || row.Options.size() > 1 || (!row.Options.empty() && IndexOf(row) < 0));
         };
         const int rowCount = static_cast<int>(rows.size());
         selectedRow_ = std::clamp(selectedRow_, 0, rowCount - 1);
@@ -313,17 +367,65 @@ namespace NextWandering
             move_ = 0;
         }
 
+        const bool confirm = std::exchange(confirm_, false);
         int step = std::exchange(step_, 0);
+        if (confirm) step = 1;
         int stepRow = step != 0 && canAdjust(rows[static_cast<size_t>(selectedRow_)]) ? selectedRow_ : -1;
-        float y = top + 112.0f * u;
-        constexpr float rowHeight = 43.0f;
+        float y = top + 180.f * u;
+        constexpr float rowHeight = 54.f;
         const float bodyHeight = Measure(EFont::Body, "国", rowFontScale).y;
         for (size_t i = 0; i < rows.size(); ++i)
         {
             const FRow& row = rows[i];
-            if (row.GroupStart) y += 12.0f * u;
+            if (row.Slider)
+            {
+                const float x0 = left + 8.f * u, x1 = right - 8.f * u;
+                const float trackY = y + 76.f * u;
+                const bool hover = row.Enabled && ImGui::IsMouseHoveringRect(
+                    {left, y}, {right, trackY + 20.f * u}, false);
+                if (hover && (mouseMoved || leftClick || rightClick)) selectedRow_ = static_cast<int>(i);
+                if (hover && leftClick && ImGui::GetMousePos().y >= trackY - 22.f * u) draggingWhite_ = true;
+                if (!row.Enabled) draggingWhite_ = false;
+                if (hover || draggingWhite_) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                const bool active = row.Enabled && selectedRow_ == static_cast<int>(i);
+                const bool keyboard = stepRow == static_cast<int>(i);
+                if (keyboard) stepRow = -1;
+                constexpr float minNit = 100.f, maxNit = 600.f, defaultNit = 203.f;
+                const auto trackX = [&](float nit) { return x0 + (x1 - x0) * std::clamp((nit - minNit) / (maxNit - minNit), 0.f, 1.f); };
+                float nit = static_cast<float>(row.Current);
+                if (draggingWhite_)
+                {
+                    // Motion and button-up can arrive in one frame. Commit the release position too.
+                    nit = std::round(minNit + (maxNit - minNit) * std::clamp((ImGui::GetMousePos().x - x0) / (x1 - x0), 0.f, 1.f));
+                    draggingWhite_ = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+                }
+                else if ((hover && rightClick) || (keyboard && confirm)) nit = defaultNit;
+                else if (keyboard) nit = std::clamp(nit + step * 10.f, minNit, maxNit);
+                if (!Same(nit, row.Current)) Set(engine, row.CVar, nit);
+
+                const ImU32 tint = !row.Enabled ? Col::TextDim : active ? Col::Brand : Col::Snow;
+                const auto value = fmt::format("{:.0f} nit", nit);
+                Text(dl, EFont::Body, {left, y + 16.f * u}, row.Enabled ? Col::Text : Col::TextDim, row.Label, 1.f, false, rowFontScale);
+                Text(dl, EFont::Bold, {right - Measure(EFont::Bold, value, fontScale).x, y + 16.f * u}, tint, value, 1.f, false, fontScale);
+                dl->AddLine({x0, trackY}, {x1, trackY}, Col::Hairline, 5.f * u);
+                dl->AddLine({x0, trackY}, {trackX(nit), trackY}, row.Enabled ? Col::Brand : Col::TextDim, 5.f * u);
+                const float mark = trackX(defaultNit);
+                dl->AddLine({mark, trackY - 9.f * u}, {mark, trackY + 9.f * u}, Col::Secondary, 2.f * u);
+                dl->AddCircleFilled({trackX(nit), trackY}, 9.f * u, tint);
+                Text(dl, EFont::Body, {left, trackY + 18.f * u}, Col::Secondary, "100", 1.f, false, fontScale);
+                Text(dl, EFont::Body, {right - Measure(EFont::Body, "600", fontScale).x, trackY + 18.f * u}, Col::Secondary, "600", 1.f, false, fontScale);
+                const char* hint = row.Enabled ? (GamepadHints ? "A 恢复默认亮度 203 nit" : "拖动调节 · 右键或回车恢复 203 nit")
+                                              : engine.GetOptions().ForceSDR ? "当前已强制使用 SDR"
+                                              : !renderer.SwapChain().SupportsHDR() ? "当前显示设备未提供 HDR 输出"
+                                              : "开启 HDR 后可调节纸白亮度";
+                Text(dl, EFont::Body, {left, trackY + 64.f * u}, Col::Secondary, hint, 1.f, false, fontScale);
+                if (row.Enabled)
+                    Text(dl, EFont::Body, {left, trackY + 98.f * u}, Col::Secondary, "雪地过亮时调低，画面偏暗时调高。", 1.f, false, fontScale);
+                y = trackY + 110.f * u;
+                continue;
+            }
             const ImVec2 a(left - 16.0f * u, y), b(right + 8.0f * u, y + rowHeight * u);
-            const bool hover = canAdjust(row) && ImGui::IsMouseHoveringRect(a, b, false);
+            const bool hover = !draggingWhite_ && canAdjust(row) && ImGui::IsMouseHoveringRect(a, b, false);
             const float previousX = right - 202.0f * u;
             if (hover && (mouseMoved || leftClick || rightClick)) selectedRow_ = static_cast<int>(i);
             if (hover && (leftClick || rightClick))
@@ -358,8 +460,10 @@ namespace NextWandering
             if (hover) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             y += (rowHeight + 2.0f) * u;
         }
-        Text(dl, EFont::Body, {left, y + 12.0f * u}, Col::Secondary, GamepadHints ? "十字键上下选择 · 左右调整 · A 下一档" : "方向键调整 · 左键下一档 · 右键上一档", 1.0f, false, fontScale);
-        const ImVec2 back(left, y + 44.0f * u);
+        y = std::max(y, top + 536.f * u);
+        dl->AddLine({left, y}, {right, y}, Col::Hairline, u);
+        Text(dl, EFont::Body, {left, y + 16.0f * u}, Col::Secondary, GamepadHints ? "LB / RB 切换分类 · 十字键选择和调整" : "Tab 切换分类 · 上下选择 · 左右调整", 1.0f, false, fontScale);
+        const ImVec2 back(left, y + 56.f * u);
         const bool backHover = ImGui::IsMouseHoveringRect({back.x - 16.0f * u, back.y}, {right, back.y + 52.0f * u}, false);
         MenuRow(dl, back, u, backLabel, backHover, 1.0f, {}, Col::Secondary, 26.0f);
         KeyHint(dl, {right - KeyHintWidth("Esc", "返回"), back.y + 10.0f * u}, "Esc", "返回", 1.0f, Col::Secondary);

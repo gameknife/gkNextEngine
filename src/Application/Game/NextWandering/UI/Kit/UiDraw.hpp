@@ -39,7 +39,7 @@ namespace NextWandering::Ui
                       float alpha, float sizeScale = 1.0f, size_t visibleBytes = std::string_view::npos);
     // Height TextWrapped would take.
     float WrappedHeight(EFont role, std::string_view text, float wrapWidth, float sizeScale = 1.0f);
-    // Upper-case Latin caption with widened letter spacing (codes such as "CN171-11"); returns width.
+    // Upper-case Latin caption with widened letter spacing (codes such as "SF-11"); returns width.
     float Caption(ImDrawList* dl, ImVec2 pos, ImU32 colour, std::string_view text, float alpha);
     float CaptionWidth(std::string_view text);
 

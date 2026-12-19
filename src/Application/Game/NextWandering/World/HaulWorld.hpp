@@ -150,7 +150,7 @@ namespace NextWandering
     struct FHaulHudTruck
     {
         int Index = 0;
-        std::string Code; // CN171-11
+        std::string Code; // SF-11
         std::string RelayStation;
         glm::vec3 Position{0.0f};
         float Heading = 0.0f; // radians on the map: 0 = east, counter-clockwise towards north
@@ -161,7 +161,7 @@ namespace NextWandering
         std::string Equipment;
         std::string BedName;
         int BayUsed = 0;
-        const char* ChassisLabel = "CN171 8X8 TRANSPORTER";
+        const char* ChassisLabel = "SNOWLINE FREIGHT 8X8";
         const char* Tyres = nullptr;
     };
 

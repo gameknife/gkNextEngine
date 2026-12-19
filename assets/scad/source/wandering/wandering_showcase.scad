@@ -191,7 +191,7 @@ sw_label("极地群山与雪脊",   "TERRAIN: mountain & ridge",    0, 256, sz =
 // ============================================================================
 sw_group_banner("G1 载具与无人机", "G1: VEHICLES & DRONE", -136, 98, -169);
 
-sw_slot("CN171-11重卡",   "we_veh_transport",   -126, -152, 22,  label_dy = -11) we_veh_transport(id = "showcase_373", slot = 0, speed = 0, fleet = true);
+sw_slot("SF-11重卡",   "we_veh_transport",   -126, -152, 22,  label_dy = -11) we_veh_transport(id = "showcase_373", slot = 0, speed = 0, fleet = true);
 sw_slot("SC-04侦察车", "we_veh_transport / scout", -126, -127, 24, label_dy = -7)
     we_veh_transport(id="scout_04",model="scout",speed=0);
 sw_slot("LT-06轻卡", "we_veh_transport / light", -101, -127, 18, label_dy = -7)

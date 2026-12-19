@@ -397,7 +397,7 @@ std::string NextWanderingGameInstance::DepartureAdvice() const
     }
     if (ridge || job.Id == "west_bridge")
     {
-        if (kit.Scout()) return "西线工程运输 · 建议接管 CN171 重卡";
+        if (kit.Scout()) return "西线工程运输 · 建议接管 SF 重卡";
         if (kit.Bare || kit.Service()) return "需要货台 · 请选择带框斗或平板斗";
         if (ridge) return previewSaddle_ ? "拖挂走盘山路 · 回头弯提前减速" :
             kit.Heavy ? "增扭引擎 · 可走直攀便道，易碎货物低挡稳油" : "原厂动力 · 选盘山路缓升，保护电池";
@@ -462,7 +462,8 @@ void NextWanderingGameInstance::DrawGarage()
     };
     dl->AddRectFilled({left, top}, {left + width, bottom}, Col::Plate);
     dl->AddRectFilled({left, top}, {left + Px(5), bottom}, Col::Amber);
-    Caption(dl, {x, y(30)}, Col::Amber, IsAntarcticTake() ? "S-1   /   MOTOR POOL" : "N-017   /   MOTOR POOL", 1);
+    GameEmblem(dl, {x, y(20)}, 30 * unit, 1);
+    Caption(dl, {x + 42 * unit, y(24)}, Col::Amber, IsAntarcticTake() ? "SNOWLINE FREIGHT   /   S-1" : "SNOWLINE FREIGHT   /   N-017", 1);
     label(EFont::Heading, x, y(60), Col::Text, garageFleet_ ? "车队调度" : "车辆改装", span);
     if (garageTarget_ < 0)
     {

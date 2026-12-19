@@ -309,6 +309,9 @@ NW-10 原基线每车四格，两块环片或复电物资能一次运完。NW-10
     同一路线实测 GPU：行驶 33 → 21.4 ms、静止 22.7 → 15.6 ms。再加上 SHARC update 按 8×4 像素块（一个 wave）选像素
     （[Sharc.slang](../../assets/shaders/common/Sharc.slang) `ShouldShadePixel`），行驶时比改动前的 35.3 ms 少约四成。
   - 主菜单的设置页（[QualityPanel.cpp](../../src/Application/Game/NextWandering/UI/QualityPanel.cpp)）左侧显示设置，右侧显示实时渲染的场景。暂停菜单的设置也可进入同一画质页，物理保持暂停。
+    画质分为「常用」「光照细节」「镜头效果」「HDR」四页。点击标签、按 Tab / PageUp / PageDown 或手柄 LB / RB 切页。
+    在 HDR 页开启输出（`r.hdrOutput`）后，可拖动滑块调节参考白亮度（`r.hdr.paperWhiteNit`，100–600 尼特），左右方向键每次调节 10 尼特。
+    右键点击滑块，或选中后按回车或手柄 A，可恢复默认的 203 尼特。关闭 HDR 会保留亮度设置。
     顶部是平滑 0.5 s 的帧率、整帧 GPU 时间和实际渲染分辨率。预设 流畅 / 均衡 / 高 / 极致 一起改补采倍率、反弹、
     SHARC 更新比例和超分档位，都保持 1 spp。"高" 就是默认值，行驶时"流畅"约 12.6 ms。其余各行直接对应 cvar：
     渲染器（路径追踪 / 轻量路径追踪 / 软件追踪 / SoftModern / 光栅化，根据设备能力提供；离开完整路径追踪时 DLSS-RR 自动换为兼容超分，切回来再恢复）、

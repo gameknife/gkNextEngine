@@ -21,9 +21,11 @@ gkNextRenderer 的最终 backbuffer 输出不再只有 `SDR` / `HDR` 两种语�
 
 ## Swapchain 选择
 
-`SwapChain::ChooseSwapSurfaceFormat` 的优先级：
+`r.hdrOutput` 默认开启。运行时切换会重建交换链，设置随画质选项保存。`--forcesdr` 优先于该设置。NextWandering 的「画质设置 → HDR 输出」在强制 SDR 或当前表面没有可用 HDR 格式时禁用。
 
-1. 若没有 `--forcesdr`，优先选择 `VK_FORMAT_R16G16B16A16_SFLOAT + VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT`，输出模式为 `ExtendedSrgbLinear`。
+`SwapChain::ChooseSwapSurfaceFormat` 按以下顺序选择格式，关闭 HDR 时跳过前两项。
+
+1. Apple 平台优先选择 `VK_FORMAT_R16G16B16A16_SFLOAT + VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT`，输出模式为 `ExtendedSrgbLinear`。
 2. 若没有 EDR linear 格式，再选择 HDR10 10-bit packed：`A2B10G10R10_UNORM_PACK32` 或 `A2R10G10B10_UNORM_PACK32` + `VK_COLOR_SPACE_HDR10_ST2084_EXT`，输出模式为 `HDR10_ST2084`。
 3. Android 保留 Display P3 fallback。
 4. 最后回退到 SDR `B8G8R8A8_UNORM` / `R8G8B8A8_UNORM + SRGB_NONLINEAR`。
@@ -42,6 +44,7 @@ Camera UBO 同时传递：
 
 - `HDR`：当前 swapchain 是否为 HDR/EDR 输出。
 - `HDROutputMode`：具体输出编码模式。
+- `PaperWhiteNit` 在 HDR/EDR 下可由 `r.hdr.paperWhiteNit` 单独指定。默认值 0 表示沿用 `r.paperWhiteNit`。NextWandering 将 HDR 纸白设为 203 尼特，与 UI 参考白一致。SDR 始终沿用 `r.paperWhiteNit` 作为场景曝光缩放参数。
 
 最终 compose 统一走 `EncodeHdrOutput(color, paperWhiteNit, outputMode)`：
 

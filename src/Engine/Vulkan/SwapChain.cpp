@@ -242,24 +242,28 @@ VkSurfaceFormatKHR SwapChain::ChooseSwapSurfaceFormat(const std::vector<VkSurfac
     }
     outputMode_ = ESwapChainOutputMode::SDR;
     
-    // hdr first
-    if(!forceSDR)
-    {
+    // Remember capability even while the user has explicitly selected SDR.
 #if defined(__APPLE__)
-        // MoltenVK exposes EDR through extended-sRGB linear; prefer it over HDR10 on Apple.
-        for (const auto& format : formats)
+    // MoltenVK exposes EDR through extended-sRGB linear; prefer it over HDR10 on Apple.
+    for (const auto& format : formats)
+    {
+        if (IsExtendedSrgbLinearSurfaceFormat(format))
         {
-            if (IsExtendedSrgbLinearSurfaceFormat(format))
+            supportsHDR_ = true;
+            if (!forceSDR)
             {
                 outputMode_ = ESwapChainOutputMode::ExtendedSrgbLinear;
                 return format;
             }
         }
+    }
 #endif
-
-        for (const auto& format : formats)
+    for (const auto& format : formats)
+    {
+        if (IsHdr10SurfaceFormat(format))
         {
-            if (IsHdr10SurfaceFormat(format))
+            supportsHDR_ = true;
+            if (!forceSDR)
             {
                 outputMode_ = ESwapChainOutputMode::HDR10_ST2084;
                 return format;

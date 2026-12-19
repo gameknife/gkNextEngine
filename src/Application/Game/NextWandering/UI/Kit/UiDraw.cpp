@@ -799,7 +799,7 @@ namespace NextWandering::Ui
         dl->AddRectFilled(ImVec2(pos.x, rule), ImVec2(right, rule + std::max(1.0f, 0.022f * height)),
                           Alpha(Col::Snow, alpha * 0.55f));
         const float below = pos.y + l.Below;
-        Tracked(dl, EFont::Bold, ImVec2(pos.x, below), Col::Snow, "雪地运输", alpha * 0.92f, 0.9f, l.Cjk, true);
+        Tracked(dl, EFont::Bold, ImVec2(pos.x, below), Col::Snow, "雪线运输", alpha * 0.92f, 0.9f, l.Cjk, true);
         const float tag = 0.2f * height / Size(EFont::Bold);
         constexpr std::string_view tagline = "POLAR HEAVY HAULAGE";
         const float tw = TrackedWidth(EFont::Bold, tagline, 0.38f, tag);

@@ -2045,7 +2045,7 @@ namespace Vulkan
         {
             upscaler_->SetFrameGenerationFeatureEnabled(frameGenerationSwapchainRequested_);
         }
-        frame_.swapChain.reset(new class SwapChain(*ctx_.device, requestedPresentMode, forceSDR_));
+        frame_.swapChain.reset(new class SwapChain(*ctx_.device, requestedPresentMode, forceSDR_ || !settings.HdrOutput));
         swapchainStateTracker_.Reset();
         auxiliaryImageStateTracker_.Reset();
         frame_.currentFrame = 0;

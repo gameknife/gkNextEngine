@@ -38,6 +38,8 @@ namespace NextWandering
             }
             else if (name == "we_cab_left") out.CabDoors[0] = node;
             else if (name == "we_cab_right") out.CabDoors[1] = node;
+            else if (name == "we_mudflap") out.Mudflaps[node->Translation().z < 0.f ? 0 : 1] = node;
+            else if (name == "we_scout_whip") out.Whip.push_back({node, node->Translation()});
             else if (name == "we_parcel_shutter") out.ParcelShutter = node;
             else if (name == "we_rescue_marker") out.RescueMarker = node;
             else if (name == "we_weather_snow") out.Weathering[0] = node;
@@ -176,6 +178,7 @@ namespace NextWandering
                 rig.InitialPosition = node->WorldTranslation();
                 rig.InitialRotation = glm::normalize(node->WorldRotation());
                 CollectTransportParts(node, rig);
+                std::ranges::sort(rig.Whip, {}, [](const auto& section) { return section.Rest.y; });
                 idx.Transporters.push_back(std::move(rig));
                 ++convoyCounter;
             }

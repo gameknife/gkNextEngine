@@ -339,8 +339,8 @@ namespace NextWandering
                 w.position = {kAxleX[axle], cfg.WheelMountY, side == 0 ? -kHalfTrackZ : kHalfTrackZ};
                 if (setup.Scout())
                     w.position = {axle == 0 ? scoutHalfWheelbase : -scoutHalfWheelbase, cfg.WheelMountY - 0.27f, side == 0 ? -1.04f : 1.04f};
-                w.radius = setup.Scout() ? 0.578f : wheelRadius;
-                w.width = setup.Scout() ? 0.394f : wheelWidth;
+                w.radius = setup.Scout() ? scoutWheelRadius : wheelRadius;
+                w.width = setup.Scout() ? scoutWheelWidth : wheelWidth;
                 w.suspensionMin = cfg.SuspensionMin;
                 w.suspensionMax = cfg.SuspensionMax;
                 w.suspensionPreload = 0.0f;
@@ -485,6 +485,7 @@ namespace NextWandering
         wheelSurfaces_.fill(ESurfaceType::PackedRoad);
         wheelSlips_.fill(0.0f);
         wheelSinks_.fill(0.0f);
+        snowSettle_ = 0.f;
         wheelRuts_.fill(0.f);
         rutDepth_ = 0.f;
         wheelContacts_.fill(false);
@@ -519,6 +520,8 @@ namespace NextWandering
 
     void FTransporterVehicle::Exit(NextPhysics* physics)
     {
+        bend_ = bendRate_ = glm::vec4(0.f);
+        if (active_) PoseAttachments();
         ++poseRevision_;
         telemetry_.wheelGround.clear();
         if (physics && vehicleId_ != invalidNextVehicleId)
@@ -580,7 +583,10 @@ namespace NextWandering
             return;
         }
         transfer_.Sampled = false;
+        bend_ = bendRate_ = glm::vec4(0.f);
         ride_ = rideRate_ = rideOffset_ = glm::vec3(0.f);
+        wheelSinks_.fill(0.f);
+        snowSettle_ = 0.f;
         rideRotation_ = glm::quat(1.f, 0.f, 0.f, 0.f);
         transfer_.Accel = {};
         const glm::vec3 lifted = groundPos + glm::vec3(0.0f, kChassisOriginHeight + 0.45f, 0.0f);
@@ -730,6 +736,9 @@ namespace NextWandering
         float maxFuelPenalty = 1.0f;
         int deepSnowWheelCount = 0;
         int touchingWheels = 0;
+        const float wheelRadius = setup_.Scout() ? scoutWheelRadius : (config_.WheelRadius > 0.2f ? config_.WheelRadius : 0.85f);
+        const float sinkBlend = std::min(1.f, dt * 6.f);
+        float snowCover = 0.f;
 
         for (int i = 0; i < setup_.Wheels(); ++i)
         {
@@ -769,8 +778,7 @@ namespace NextWandering
                 i < static_cast<int>(telemetry_.wheelSlip.size()) ? std::abs(telemetry_.wheelSlip[static_cast<size_t>(i)]) : 0.0f;
             if (i < static_cast<int>(telemetry_.wheelAngularVelocity.size()))
             {
-                const float wheelRadius = config_.WheelRadius > 0.2f ? config_.WheelRadius : 0.85f;
-                const float rimSpeed = telemetry_.wheelAngularVelocity[static_cast<size_t>(i)] * (setup_.Scout() ? 0.578f : wheelRadius);
+                const float rimSpeed = telemetry_.wheelAngularVelocity[static_cast<size_t>(i)] * wheelRadius;
                 const float speedDiff = std::abs(rimSpeed - forwardSpeed_);
                 // Wheelspin is excess rim speed, not a locked brake or a lateral skid.
                 spinMs = std::max(0.f, std::abs(rimSpeed) - std::abs(forwardSpeed_));
@@ -826,8 +834,17 @@ namespace NextWandering
             wheelRuts_[i] = rut;
             physics->SetVehicleWheelFrictionScale(vehicleId_, i, longScale, latScale);
 
-            const float targetSink = inContact ? params.VisualSinkMeters * (1.f + 0.32f * pressure) + 0.26f * rut : 0.f;
-            wheelSinks_[i] = glm::mix(wheelSinks_[i], targetSink, std::min(1.0f, dt * 6.0f));
+            float targetSink = inContact ? params.VisualSinkMeters * (1.f + 0.32f * pressure) + 0.26f * rut : 0.f;
+            if (touching && inContact && (surface == ESurfaceType::ShallowSnow || surface == ESurfaceType::DeepSnow))
+            {
+                // Loose snow hides the tread above the load-bearing surface. Leave the hub
+                // visible even when a loaded truck spins a deep rut on small tyres.
+                const float cover = wheelRadius * (surface == ESurfaceType::DeepSnow ? 0.20f : 0.12f);
+                const float buried = std::min(targetSink + cover, 0.68f * wheelRadius);
+                snowCover += std::max(0.f, buried - targetSink);
+                targetSink = buried;
+            }
+            wheelSinks_[i] = glm::mix(wheelSinks_[i], targetSink, sinkBlend);
             wheelCenters_[i] = wWorldPos;
 
             if (inContact)
@@ -835,6 +852,9 @@ namespace NextWandering
                 totalDragForce += params.ViscousDragPerWheel;
             }
         }
+        // Follow the mean extra burial with the rendered chassis. ApplyVisuals undoes
+        // rideOffset_ for each wheel, so a wheel still on the road keeps its own height.
+        snowSettle_ = glm::mix(snowSettle_, snowCover / setup_.Wheels(), sinkBlend);
         avgSlip /= static_cast<float>(setup_.Wheels());
         rutDepth_ = deepest;
 
@@ -961,11 +981,60 @@ namespace NextWandering
                 ride_ = glm::clamp(ride_ + rideRate_ * step, -limits, limits);
             }
             rideRotation_ = glm::angleAxis(ride_.x, glm::vec3(0,0,1)) * glm::angleAxis(ride_.y, glm::vec3(1,0,0));
-            rideOffset_ = {0.f, ride_.z, 0.f};
-            renderBodyPos_ += renderBodyRot_ * rideOffset_;
-            renderBodyRot_ = renderBodyRot_ * rideRotation_;
         }
+        rideOffset_ = {0.f, ride_.z - snowSettle_, 0.f};
+        renderBodyPos_ += renderBodyRot_ * rideOffset_;
+        renderBodyRot_ = renderBodyRot_ * rideRotation_;
+        TickAttachments(dt);
         ApplyVisuals(physics);
+    }
+
+    void FTransporterVehicle::TickAttachments(float dt)
+    {
+        // Inertial load in chassis space plus wind pressure. Positive hinge rotation
+        // moves a hanging flap forward, but bends an upright whip backwards.
+        const auto a = BodyAcceleration();
+        const auto gravity = glm::conjugate(bodyRot_) * glm::vec3(0.f, -9.81f, 0.f);
+        const float wind = std::clamp(forwardSpeed_ * std::abs(forwardSpeed_) / 225.f, -1.f, 1.f);
+        const float flap = 0.053f * (gravity.x - a.x) - 0.32f * wind - 0.018f * a.y;
+        const float twist = 0.013f * a.z;
+        const glm::vec4 target(flap - twist, flap + twist, 0.062f * a.x + 0.24f * wind + 0.012f * a.y, -0.066f * a.z);
+        const float hinge = setup_.Scout() ? 12.f : 8.3f;
+        const glm::vec4 omega(hinge, hinge * 1.04f, 10.2f, 10.2f);
+        const glm::vec4 damping(0.58f, 0.58f, 0.30f, 0.30f);
+        // Limit forward travel before the rubber sweeps into the rear tyre.
+        const glm::vec4 lower(-0.68f, -0.68f, -0.52f, -0.52f);
+        const glm::vec4 upper(0.13f, 0.13f, 0.52f, 0.52f);
+        for (float remaining = dt; remaining > 0.f; remaining -= 0.008f)
+        {
+            const float step = std::min(remaining, 0.008f);
+            bendRate_ += ((glm::clamp(target, lower, upper) - bend_) * omega - damping * bendRate_) * omega * step;
+            const auto next = bend_ + bendRate_ * step;
+            bend_ = glm::clamp(next, lower, upper);
+            bendRate_ = glm::mix(bendRate_, glm::vec4(0.f), glm::notEqual(next, bend_));
+        }
+    }
+
+    void FTransporterVehicle::PoseAttachments() const
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            if (const auto& flap = nodes_.Mudflaps[i])
+                flap->SetRotation(glm::angleAxis(bend_[i], glm::vec3(0, 0, 1)));
+        }
+        if (nodes_.Whip.empty()) return;
+        // Integrate the bent centreline from the fixed socket, keeping each section's length.
+        auto joint = nodes_.Whip.front().Rest;
+        for (size_t i = 0; i < nodes_.Whip.size(); ++i)
+        {
+            const auto& section = nodes_.Whip[i];
+            const float t = (static_cast<float>(i) + 0.5f) / static_cast<float>(nodes_.Whip.size());
+            const auto rotation = glm::quat(glm::vec3(bend_.w, 0.f, bend_.z) * (t * (2.f - t)));
+            section.Node->SetTranslation(joint);
+            section.Node->SetRotation(rotation);
+            if (i + 1 < nodes_.Whip.size())
+                joint += rotation * (nodes_.Whip[i + 1].Rest - section.Rest);
+        }
     }
 
     void FTransporterVehicle::ApplyVisuals(NextPhysics* physics) const
@@ -976,6 +1045,7 @@ namespace NextWandering
         }
         nodes_.Root->SetTranslation(renderBodyPos_);
         nodes_.Root->SetRotation(renderBodyRot_);
+        PoseAttachments();
 
         // Shift chassis & flint core down by kChassisOriginHeight so the SCAD z=0 visual hull
         // aligns with the bottom of the Jolt suspension wheels.

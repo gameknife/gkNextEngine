@@ -17,7 +17,7 @@ namespace NextWandering
         float DistanceTraveled = 0.0f;
     };
 
-    // Pure-function convoy motion f(shotTime) for the 8x8 CN171-11 transporters
+    // Pure-function convoy motion f(shotTime) for the 8x8 SF-11 transporters
     // and the underground portal blast gate. Any driven vehicle temporarily detaches
     // by index and snaps seamlessly back to f(shotTime) on ReturnToShot.
     class FConvoySystem

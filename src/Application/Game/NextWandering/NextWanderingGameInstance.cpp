@@ -254,7 +254,7 @@ namespace
         return name.starts_with("we_weather_") || name == "we_rescue_marker" || name.starts_with("we_scout_") || name == "we_light_body" || name.starts_with("we_service_") ||
                name == "nw_work_apron" || name == "nw_parking_lines" || name == "nw_motor_pool" || name == "we_aux_lamps" || name == "we_aux_guard" ||
                name == "we_aux_rack" || name == "nw_semi" || name == "nw_semi_wheel" || name == "nw_legs" || name == "we_part_saddle" ||
-               name == "we_veh_transport" || name == "we_part_chassis" || name == "we_part_flint_core" ||
+               name == "we_veh_transport" || name == "we_part_chassis" || name == "we_mudflap" || name == "we_part_flint_core" ||
                name == "we_part_ice_studs" || name == "we_part_snow_lugs" ||
                name == "we_part_bed_frame" || name == "we_part_wheel" || name == "we_part_plume" || name == "we_mega_engine" ||
                name == "we_mega_engine_far" || name == "we_mega_bwe" || name == "we_mega_nozzle" ||
@@ -352,7 +352,7 @@ NextWanderingGameInstance::NextWanderingGameInstance(Vulkan::WindowConfig& confi
                                                      Runtime::Config::Options& options, NextEngine* engine)
     : NextGameInstanceBase(config, options, engine)
 {
-    config.Title = "SNOWLINE FREIGHT  |  雪地运输";
+    config.Title = "SNOWLINE FREIGHT  |  雪线运输";
 #if IOS
     options.Fullscreen = true;
     config.Resizable = false;
@@ -402,6 +402,8 @@ void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
     cvars.SetDefaultFromString("r.bloom.threshold", "1.05", &error);
     cvars.SetDefaultFromString("r.bloom.anamorphicIntensity", "0.14", &error);
     cvars.SetDefaultFromString("r.exposure.auto", "true", &error);
+    // Match the UI reference white without changing the SDR scene exposure.
+    cvars.SetDefaultFromString("r.hdr.paperWhiteNit", "203", &error);
     cvars.SetDefaultFromString("r.exposure.target", "0.18", &error);
     cvars.SetDefaultFromString("r.exposure.speedToLight", "3.6", &error);
     cvars.SetDefaultFromString("r.exposure.speedToDark", "1.1", &error);
@@ -808,6 +810,18 @@ void NextWanderingGameInstance::RegisterAgentQueries(Runtime::Agent::FAgentQuery
     {
         const auto* rig = convoy_.GetTransporter(ActiveTruck());
         return static_cast<int64_t>(rig ? rig->Wheels.size() : 0);
+    });
+    reg.Add("mudflapSwing", [this]()
+    {
+        const auto* rig = convoy_.GetTransporter(ActiveTruck());
+        if (!rig || !rig->Mudflaps[0] || !rig->Mudflaps[1]) return -1.0;
+        return static_cast<double>(std::min(glm::angle(rig->Mudflaps[0]->Rotation()), glm::angle(rig->Mudflaps[1]->Rotation())));
+    });
+    reg.Add("antennaBend", [this]()
+    {
+        const auto* rig = convoy_.GetTransporter(ActiveTruck());
+        if (!rig || rig->Whip.size() != 4) return -1.0;
+        return static_cast<double>(glm::angle(rig->Whip.back().Node->Rotation()));
     });
     reg.Add("chassisAligned", [this]()
     {
@@ -2779,6 +2793,8 @@ void NextWanderingGameInstance::UpdateSnowfall(float shotTime, float dt, bool re
         // Each wheel throws what it rolls on: powder, deep-snow clods, mud, gravel dust, road mist.
         const glm::quat toTruck = glm::conjugate(snowfall_.TruckRotation);
         const auto& contacts = vehicle_.Telemetry().wheelGround;
+        // A locked wheel skids across the surface but cannot fling snow from its tread.
+        const float braking = vehicle_.HandbrakeActive() ? 1.f : glm::smoothstep(0.f, 0.5f, vehicle_.Brake());
         float strongest = 0.0f;
         for (size_t i = 0; i < snowfall_.WheelEmitters.size() && i < contacts.size() &&
                            i < static_cast<size_t>(vehicle_.Setup().Wheels()); ++i)
@@ -2786,8 +2802,9 @@ void NextWanderingGameInstance::UpdateSnowfall(float shotTime, float dt, bool re
             const bool contact = !contacts[i].Body.IsInvalid() && vehicle_.WheelContacts()[i];
             const NextWandering::ESurfaceType surface = vehicle_.WheelSurfaces()[i];
             const NextWandering::EGroundFinish finish = wheelTracks_.FinishUnder(contacts[i], surface);
-            const float slip = std::clamp(std::abs(vehicle_.WheelSlips()[i]), 0.0f, 1.0f);
-            const float intensity = NextWandering::SprayIntensity(finish, speed, slip, vehicle_.WheelRuts()[i], contact);
+            const float slip = std::clamp(std::abs(vehicle_.WheelSlips()[i]), 0.0f, 1.0f) * (1.f - braking);
+            const float rut = vehicle_.WheelRuts()[i] * glm::smoothstep(0.1f, 1.5f, std::abs(speed));
+            const float intensity = NextWandering::SprayIntensity(finish, speed, slip, rut, contact) * (1.f - 0.55f * braking);
             const glm::vec3 local = toTruck * (contacts[i].Position - snowfall_.TruckGround);
             const NextWandering::ESprayLook look = NextWandering::GroundFinishFx(finish).Spray;
             snowfall_.WheelEmitters[i] = NextWandering::PackSprayEmitter(look, intensity, slip, {local.x, local.z});
@@ -4771,8 +4788,8 @@ bool NextWanderingGameInstance::IsFleetTruck(int index) const
 std::string NextWanderingGameInstance::TruckCode(int index) const
 {
     if (haul_.Book().IsSemi(index)) return index == haul_.Book().Semi() ? "S04" : "S05";
-    if (haul_.Book().Expedition()) return index == 0 ? "SC-04" : index == 1 ? "LT-06" : "CN171-07";
-    // Convoy hull numbers: the player's lead truck is CN171-11, the rest of the fleet follows on
+    if (haul_.Book().Expedition()) return index == 0 ? "SC-04" : index == 1 ? "LT-06" : "SF-07";
+    // Convoy hull numbers: the player's lead truck is SF-11, the rest of the fleet follows on
     // (film-only trucks take no number).
     int hull = 11;
     for (int i = 0; i < index; ++i)
@@ -4780,7 +4797,7 @@ std::string NextWanderingGameInstance::TruckCode(int index) const
         hull += IsFleetTruck(i) ? 1 : 0;
     }
     if (NextWandering::northSample) return "R8-04";
-    return fmt::format("CN171-{:02d}", hull);
+    return fmt::format("SF-{:02d}", hull);
 }
 
 void NextWanderingGameInstance::PushToast(std::string message, float seconds)

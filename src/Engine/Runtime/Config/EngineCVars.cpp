@@ -160,6 +160,8 @@ namespace NextCVar
         GK_CVAR_BOOL("r.checkerboardRendering", settings, CheckerboardRendering, false, ECVarFlags::Archive, "Shade one checkerboard pixel parity per frame and reconstruct the missing parity before temporal upscaling");
         GK_CVAR_BOOL("r.tracing.exitAfterFirst", settings, ExitAfterFirst, false, ECVarFlags::Archive, "Terminate tracing after the first non-dielectric surface hit");
         GK_CVAR_FLOAT("r.heatmapScale", settings, HeatmapScale, 1.0f, ECVarFlags::Archive, "Profiler heatmap scale");
+        GK_CVAR_BOOL_CB("r.hdrOutput", settings, HdrOutput, true, ECVarFlags::Archive, "Use HDR when available unless --forcesdr is set", std::bind(RequestSwapChainIfPossible, engine));
+        GK_CVAR_FLOAT_RANGE("r.hdr.paperWhiteNit", settings, HdrPaperWhiteNit, 0.f, ECVarFlags::Archive, "HDR-only paper white in nits (0 inherits r.paperWhiteNit)", 0.0, 1600.0);
         GK_CVAR_FLOAT("r.paperWhiteNit", settings, PaperWhiteNit, 600.0f, ECVarFlags::Archive, "Paper white nit");
         GK_CVAR_BOOL("r.exposure.auto", settings, AutoExposure, false, ECVarFlags::Archive, "Adapt display exposure to scene luminance");
         GK_CVAR_FLOAT_RANGE("r.exposure.target", settings, AutoExposureTargetLuminance, 0.18f, ECVarFlags::Archive, "Auto exposure middle-gray luminance", 0.01, 0.8);

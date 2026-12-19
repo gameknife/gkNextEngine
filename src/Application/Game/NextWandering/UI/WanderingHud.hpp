@@ -69,7 +69,7 @@ namespace NextWandering
         bool NearTransporter = false;
         float NearTransporterDist = 999.0f;
         bool NearBoundary = false;
-        std::string TruckCode = "CN171-11"; // the truck being driven, or the one parked for the suit
+        std::string TruckCode = "SF-11"; // the truck being driven, or the one parked for the suit
         bool CanPause = false;
         bool ShowControls = false;          // Esc key reference
         bool ControlsGamepadTab = false;    // manual tab in Controls overlay (false = KB/M, true = Gamepad)

@@ -668,6 +668,16 @@ function nw_garage_lane_x(k) = 13.5-9*k;
 
 module nw_service_shed()
 {
+    // 屋檐上的公司标牌，保留各工位原有的编号和入口净高。
+    translate([0,-1.42,11.42]) rotate([90,0,180])
+    {
+        we_m_metal([0.046,0.071,0.096]) we_boxc([17.6,2.54,0.34]);
+        we_m_paint([1,0.235,0.025]) translate([0,-1.14,0.18]) we_boxc([17.6,0.17,0.045]);
+        translate([-7.29,0.08,0.16]) _we_snowline_peak(1.96,0.055);
+        we_m_paint([0.96,0.97,1]) translate([1.19,0.08,0.16]) linear_extrude(height=0.055)
+            text("SNOWLINE FREIGHT",size=1.24,halign="center",valign="center",$fn=8);
+        we_m_emit([1,0.68,0.34],e=3) translate([0,1.22,0.18]) we_boxc([17.6,0.065,0.075]);
+    }
     // 重卡检修车棚（朝北敞口、净高 > 8.5 m，保持内部停放区完全空旷）：
     //    混凝土护墙脚 + 瓦楞钢三面围护 + H 型钢柱与屋架桁架 + 室内黄色桥式行车梁 + 后墙工具柜与废油桶
     translate([0, -11, 0]) scale([1.48, 1.13, 1])
@@ -1514,8 +1524,14 @@ module nw_shed_equipment()
     {
         rotate([0,0,90]) nw_repair_bay(lane);
         translate([0,-12.8,0]) rotate([0,0,180]) nw_spares(lane);
-        translate([0,-13.74,5.84]) rotate([0,0,180])
-            we_service_id(str("0",lane+1),3.82,2.22,[0.56,0.19,0.07]);
+        translate([0,-13.74,5.98]) rotate([90,0,180])
+        {
+            we_m_metal([0.046,0.071,0.096]) we_boxc([7.82,2.12,0.17]);
+            translate([-1.15,0,0.08]) _we_snowline_badge(1.38,0.04);
+            we_m_paint([0.83,0.18,0.025]) translate([2.68,0,0.09]) we_boxc([2.46,2.12,0.06]);
+            we_m_paint([0.96,0.97,1]) translate([2.68,0,0.115]) linear_extrude(height=0.04)
+                text(str("0",lane+1),size=1.42,halign="center",valign="center",$fn=8);
+        }
         we_m_paint([0.09,0.13,0.16])
             for (s=[-1,1]) translate([s*4.24,-13.22,4.02]) we_boxc([0.29,0.45,8.04]);
         we_m_emit([0.68,0.87,1],e=9)

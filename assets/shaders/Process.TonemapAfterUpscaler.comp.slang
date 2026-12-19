@@ -276,14 +276,15 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
 
     const bool hasBloom = pushConsts.BloomIntensity > 0.0f &&
         pushConsts.BloomWidth > 0u && pushConsts.BloomHeight > 0u;
-    float3 bloomColor = float3(0.0f);
+    float4 bloom = float4(0.0f);
     if (hasBloom)
     {
-        bloomColor = max(SampleBilinear(
+        bloom = max(SampleBilinear(
             Bindless.GetStorageTexture<float4>(int(pushConsts.BloomIndex)),
-            uint2(pushConsts.BloomWidth, pushConsts.BloomHeight), uv).rgb, float3(0.0f));
-        exposedColor += bloomColor * pushConsts.BloomIntensity;
+            uint2(pushConsts.BloomWidth, pushConsts.BloomHeight), uv), float4(0.0f));
+        exposedColor += bloom.rgb * pushConsts.BloomIntensity;
     }
+    const float3 bloomColor = bloom.rgb;
 
     // Procedural optical lens dirt / frost diffraction mask, driven primarily by wide-radius
     // bloom mip (veiling glare across the front glass element) so bright headlights, light masts,
@@ -292,23 +293,26 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
     const uint2 lensDirtSize = uint2(uint(post.LensDirtParams.z), uint(post.LensDirtParams.w));
     if (lensDirtStrength > 1.0e-4f && hasBloom && lensDirtSize.x > 0u && lensDirtSize.y > 0u)
     {
-        float3 dirtLight = bloomColor;
+        float4 dirtLight = bloom;
         const uint2 wideBloomSize = uint2(uint(post.WideBloomParams.y), uint(post.WideBloomParams.z));
         if (wideBloomSize.x > 0u && wideBloomSize.y > 0u)
         {
-            const float3 wideBloom = max(SampleBilinear(
+            const float4 wideBloom = max(SampleBilinear(
                 Bindless.GetStorageTexture<float4>(int(post.WideBloomParams.x)),
-                wideBloomSize, uv).rgb, float3(0.0f));
-            dirtLight = wideBloom * 0.80f + bloomColor * 0.20f;
+                wideBloomSize, uv), float4(0.0f));
+            dirtLight = lerp(bloom, wideBloom, 0.80f);
         }
-        const float dirtLightLuma = dot(dirtLight, float3(0.2126f, 0.7152f, 0.0722f));
-        const float dirtGate = smoothstep(0.004f, 0.055f, dirtLightLuma);
+        // Gate on the unaccumulated highlight signal in units of display white.
+        // Broad, additive glare can tint the dust but cannot light it across the frame.
+        const float whiteLevel = pushConsts.HDR != 0u
+            ? 230.0f * max(pushConsts.PaperWhiteNit / 40000.0f, 1.0e-6f) : 1.0f;
+        const float dirtGate = smoothstep(0.50f, 1.25f, dirtLight.a / whiteLevel);
         if (dirtGate > 1.0e-4f)
         {
             const float3 dirtSample = SampleBilinear(
                 Bindless.GetStorageTexture<float4>(int(post.LensDirtParams.y)),
                 lensDirtSize, uv).rgb;
-            const float3 compressedLight = dirtLight / (float3(1.0f) + dirtLight * 0.65f);
+            const float3 compressedLight = dirtLight.rgb / (float3(1.0f) + dirtLight.rgb * 0.65f);
             exposedColor += compressedLight * dirtSample * (lensDirtStrength * dirtGate * 2.4f);
         }
     }

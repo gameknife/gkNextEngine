@@ -137,6 +137,8 @@ struct UserSettings final
     bool AtmosphereVolumetricShadow = false;
     bool AtmosphereLowQuality = false;
 
+    bool HdrOutput = true;
+    float HdrPaperWhiteNit = 0.f;
     float PaperWhiteNit;
     bool AutoExposure = false;
     float AutoExposureTargetLuminance = 0.18f;

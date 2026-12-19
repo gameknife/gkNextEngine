@@ -47,17 +47,17 @@ struct FSprayStyle
 FSprayStyle SprayStyle(uint look)
 {
     FSprayStyle s;
-    // Powder: the crusted-snow default, unchanged from the single-look spray.
-    s.Rate = 1.3f; s.Slots = 48.0f; s.Albedo = float3(0.95f, 0.96f, 0.98f);
-    s.Lift = 0.48f; s.LiftSpread = 0.95f; s.Travel = 1.15f; s.Outward = 0.65f;
-    s.RadiusStart = 0.24f; s.RadiusEnd = 1.15f; s.Opacity = 0.17f;
-    s.ClodShare = 0.0f; s.ClodSpeed = 0.0f; s.ClodRadius = 0.0f; s.Drift = 0.38f; s.Glint = 1.0f;
+    // A thin layer of powder rolls off the tread close to the ground.
+    s.Rate = 1.9f; s.Slots = 36.0f; s.Albedo = float3(0.95f, 0.96f, 0.98f);
+    s.Lift = 0.10f; s.LiftSpread = 0.30f; s.Travel = 0.65f; s.Outward = 0.34f;
+    s.RadiusStart = 0.10f; s.RadiusEnd = 0.58f; s.Opacity = 0.085f;
+    s.ClodShare = 0.0f; s.ClodSpeed = 0.0f; s.ClodRadius = 0.0f; s.Drift = 0.16f; s.Glint = 1.0f;
     if (look == sprayDeepSnow)
     {
-        s.Rate = 1.2f; s.Slots = 64.0f; s.Albedo = float3(0.97f, 0.98f, 1.0f);
-        s.Lift = 0.85f; s.LiftSpread = 1.55f; s.Travel = 0.95f; s.Outward = 0.95f;
-        s.RadiusStart = 0.32f; s.RadiusEnd = 1.6f; s.Opacity = 0.23f;
-        s.ClodShare = 0.32f; s.ClodSpeed = 4.4f; s.ClodRadius = 0.12f; s.Drift = 0.45f;
+        s.Rate = 1.55f; s.Slots = 52.0f; s.Albedo = float3(0.97f, 0.98f, 1.0f);
+        s.Lift = 0.18f; s.LiftSpread = 0.52f; s.Travel = 0.80f; s.Outward = 0.50f;
+        s.RadiusStart = 0.14f; s.RadiusEnd = 0.80f; s.Opacity = 0.11f;
+        s.ClodShare = 0.40f; s.ClodSpeed = 2.7f; s.ClodRadius = 0.052f; s.Drift = 0.22f;
     }
     else if (look == sprayMud)
     {
@@ -186,8 +186,10 @@ SnowVertex BuildWheelSprayVertex(UniformBufferObject camera, float3 eye, uint ve
     const float r2 = Random(seed + 2u);
     const float r3 = Random(seed + 3u);
     const float r4 = Random(seed + 4u);
-    const float rate = style.Rate * (0.8f + 0.42f * r0) + 0.035f * absSpeed + 0.3f * slip;
-    const float cycle = push.Time * rate + (float(slot) + r1) / style.Slots;
+    // Keep phase independent of changing speed/slip, including during hard braking.
+    // Random phases spread the first few active slots over the entire lifetime.
+    const float rate = style.Rate * (0.8f + 0.42f * r0);
+    const float cycle = push.Time * rate + r1;
     const float age = frac(cycle);
     const uint puffSeed = Hash(seed ^ (uint(floor(cycle)) * 2654435761u));
     const float p0 = Random(puffSeed);
@@ -216,7 +218,8 @@ SnowVertex BuildWheelSprayVertex(UniformBufferObject camera, float3 eye, uint ve
         }
         localPos = float3(wheelLocal.x - dirSign * (0.65f + back * t), height, wheelLocal.y + sideSign * (0.18f + spread * t));
         physicalRadius = style.ClodRadius * (0.6f + 0.8f * r4);
-        shapeOpacity = smoothstep(0.0f, 0.06f, age) * smoothstep(0.0f, 0.10f, height) * lerp(0.75f, 1.0f, p2);
+        shapeOpacity = smoothstep(0.0f, 0.06f, age) * smoothstep(0.0f, 0.10f, height) *
+            (1.0f - smoothstep(0.8f, 1.0f, age)) * lerp(0.75f, 1.0f, p2);
     }
     else
     {
@@ -269,11 +272,14 @@ SnowVertex BuildWheelSprayVertex(UniformBufferObject camera, float3 eye, uint ve
         (camera.SkyIntensity * lerp(0.82f, 1.25f, p1));
     // Thin puffs scatter the lamps forward; solid lumps only catch them on their face.
     const float scatter = clod ? 0.45f : 1.0f;
+    // Overlapping snow wisps from all eight wheels see mostly shaded ground.
+    if (look == sprayPowder || look == sprayDeepSnow || look == sprayRoadMist)
+        radiance *= clod ? 0.62f : 0.38f;
     const float headScatter = Headlight(cabCheck) +
         smoothstep(2.0f, 5.2f, cabCheck.x) * (1.0f - smoothstep(1.8f, 4.2f, length(cabCheck.yz))) * 0.28f;
     radiance += float3(1.0f, 0.93f, 0.80f) * (headScatter * 165.0f * scatter);
     const float tailScatter = Taillight(cabCheck);
-    radiance += float3(1.0f, 0.13f, 0.05f) * (tailScatter * (75.0f + 135.0f * brake) * scatter);
+    radiance += float3(1.0f, 0.13f, 0.05f) * (tailScatter * (36.0f + 48.0f * brake) * scatter);
     radiance *= style.Albedo * style.Glint;
 
     if (camera.AtmosphereParams != 0)

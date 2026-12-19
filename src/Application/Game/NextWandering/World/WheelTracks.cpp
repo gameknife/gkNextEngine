@@ -73,6 +73,57 @@ namespace NextWandering
             const float t = glm::smoothstep(0.0f, 1.0f, u - cell);
             return glm::mix(BermHash(seed, channel * 4099u + i), BermHash(seed, channel * 4099u + i + 1), t);
         }
+        void SmoothNormals(std::vector<Assets::Vertex>& vertices, const std::vector<uint32_t>& indices)
+        {
+            for (size_t i = 0; i < indices.size(); i += 3)
+            {
+                auto& a = vertices[indices[i]];
+                auto& b = vertices[indices[i + 1]];
+                auto& c = vertices[indices[i + 2]];
+                const auto normal = glm::cross(b.Position - a.Position, c.Position - a.Position);
+                a.Normal += normal;
+                b.Normal += normal;
+                c.Normal += normal;
+            }
+            for (auto& v : vertices)
+                v.Normal = glm::normalize(v.Normal);
+        }
+
+        // Wheel-local coordinates: XY in tyre radii, Z in full tyre widths. Both edges
+        // tuck inside the rubber, even where the shoulder curves away from the sidewall.
+        Assets::Model BuildTyreSnow()
+        {
+            constexpr uint32_t segments = 72;
+            constexpr std::array radii{0.69f, 0.76f, 0.82f, 0.88f, 0.91f};
+            constexpr std::array depths{0.42f, 0.52f, 0.55f, 0.50f, 0.34f};
+            constexpr uint32_t columns = radii.size();
+            std::vector<Assets::Vertex> vertices;
+            std::vector<uint32_t> indices;
+            for (uint32_t i = 0; i < segments; ++i)
+            {
+                const float angle = glm::two_pi<float>() * i / segments;
+                const glm::vec3 radial(std::cos(angle), std::sin(angle), 0.f);
+                // Recess patches into the rubber so even a full load breaks up around the rim.
+                const float thickness = 0.045f * BermHash(17, i) - 0.11f * std::max(0.f, BermNoise(11, 2, i * 0.26f));
+                for (uint32_t j = 0; j < columns; ++j)
+                {
+                    auto& v = vertices.emplace_back(Assets::Vertex{});
+                    v.Position = radial * radii[j];
+                    v.Position.z = depths[j] + thickness + 0.015f * BermHash(29, i, j);
+                    v.Tangent = {-radial.y, radial.x, 0.f, 1.f};
+                    v.TexCoord = {radial.x * radii[j], radial.y * radii[j]};
+                    if (j + 1 < columns)
+                    {
+                        const uint32_t a = i * columns + j;
+                        const uint32_t b = ((i + 1) % segments) * columns + j;
+                        indices.insert(indices.end(), {a, a + 1, b, b, a + 1, b + 1});
+                    }
+                }
+            }
+            SmoothNormals(vertices, indices);
+            return Assets::Model::CreateFromGeometry("nw_tyre_crust", std::move(vertices), std::move(indices), true);
+        }
+
         // A new piece continues its chain when it starts this close to the chain's open joint.
         constexpr float jointSnap = 0.22f;
         // Two chains of the same berm line meet where a wheel catches up with the track the axle
@@ -187,20 +238,7 @@ namespace NextWandering
                 {
                     addCap(Rows - 1, true);
                 }
-                for (size_t i = 0; i < indices.size(); i += 3)
-                {
-                    auto& a = vertices[indices[i]];
-                    auto& b = vertices[indices[i + 1]];
-                    auto& c = vertices[indices[i + 2]];
-                    const glm::vec3 normal = glm::cross(b.Position - a.Position, c.Position - a.Position);
-                    a.Normal += normal;
-                    b.Normal += normal;
-                    c.Normal += normal;
-                }
-                for (auto& vertex : vertices)
-                {
-                    vertex.Normal = glm::normalize(vertex.Normal);
-                }
+                SmoothNormals(vertices, indices);
             };
             std::vector<Assets::Vertex> vertices;
             std::vector<uint32_t> indices;
@@ -296,10 +334,13 @@ namespace NextWandering
         makeMaterial(EBermLook::DeepSnow, {0.87f, 0.90f, 0.95f}, 0.89f, 1.31f);
         makeMaterial(EBermLook::Mud, {0.24f, 0.165f, 0.105f}, 0.42f, 1.45f);
         materials_[static_cast<size_t>(EBermLook::None)] = materials_[static_cast<size_t>(EBermLook::ShallowSnow)];
+        const auto crustModel = static_cast<uint32_t>(models.size());
+        models.push_back(BuildTyreSnow());
         for (size_t i = 0; i < ridgePoolSize + 2 * history_.size(); ++i)
         {
+            const bool crust = i >= ridgePoolSize && (i - ridgePoolSize) % 2 == 0;
             const auto node = Assets::SceneBuilder::CreateRenderNode(fmt::format("{}{}", i < ridgePoolSize ? "nw_wheel_ridge_" : "nw_tyre_snow_", i),
-                glm::vec3(0.0f), glm::vec3(1.0f), static_cast<uint32_t>(nodes.size()), models_[0],
+                glm::vec3(0.0f), glm::vec3(1.0f), static_cast<uint32_t>(nodes.size()), crust ? crustModel : models_[0],
                 materials_[static_cast<size_t>(EBermLook::ShallowSnow)], false, glm::quat(1.0f, 0.0f, 0.0f, 0.0f), false);
             node->GetComponent<Runtime::RenderComponent>()->SetReceiveGI(false);
             nodes.push_back(node);
@@ -631,6 +672,8 @@ namespace NextWandering
         }
         wheelWidth = wheelWidth > 0.1f ? std::min(wheelWidth, 1.40f) : 0.58f;
         wheelRadius = wheelRadius > 0.2f ? wheelRadius : 0.85f;
+        const float tyreRadius = vehicle.Setup().Scout() ? FTransporterVehicle::scoutWheelRadius : wheelRadius;
+        const float tyreWidth = vehicle.Setup().Scout() ? FTransporterVehicle::scoutWheelWidth : wheelWidth;
         const auto& telemetry = vehicle.Telemetry();
         const int count = vehicle.Setup().Wheels();
         float& carried = carriedSnow_[vehicle.TransporterIndex()];
@@ -655,18 +698,6 @@ namespace NextWandering
             {
                 continue;
             }
-            const glm::quat rotation = vehicle.RenderBodyRotation();
-            const glm::vec3 hub = glm::conjugate(vehicle.BodyRotation()) * (vehicle.WheelCenters()[i] - vehicle.BodyPosition());
-            const glm::vec3 center = vehicle.RenderBodyPosition() + rotation * hub;
-            const float side = hub.z < 0.f ? -1.f : 1.f;
-            if (carried > 0.04f)
-            {
-                // Crust on the outside shoulder, clear of the spinning hub.
-                auto& crust = snowNodes_[2 * i];
-                crust->SetTransform(center + rotation * glm::vec3(0.f, 0.39f * wheelRadius, side * wheelWidth * 0.48f),
-                    rotation, {wheelRadius * (0.4f + carried), 0.23f * carried, wheelWidth * 0.46f * carried});
-                crust->GetComponent<Runtime::RenderComponent>()->SetVisible(true);
-            }
             if (deep)
             {
                 const float direction = vehicle.ForwardSpeedMs() < 0.f ? -1.f : 1.f;
@@ -674,13 +705,27 @@ namespace NextWandering
                 if (push > 0.f)
                 {
                     auto& wedge = snowNodes_[2 * i + 1];
-                    wedge->SetTransform(contact.Position + rotation * glm::vec3(direction * wheelRadius * 0.81f, -0.03f, 0.f),
-                        rotation, {wheelRadius, push * (0.24f + 0.15f * vehicle.WheelRuts()[i]), wheelWidth * 1.6f});
+                    const auto rotation = vehicle.RenderBodyRotation();
+                    wedge->SetTransform(contact.Position + rotation * glm::vec3(direction * tyreRadius * 0.81f, -0.03f, 0.f),
+                        rotation, {tyreRadius, push * (0.24f + 0.15f * vehicle.WheelRuts()[i]), tyreWidth * 1.6f});
                     wedge->GetComponent<Runtime::RenderComponent>()->SetVisible(true);
                 }
             }
         }
         snowLoad_ = carried;
+        // Accumulated snow stays on the interpolated tyre even when it loses contact.
+        for (int i = 0; carried > 0.04f && i < count && 2 * i < static_cast<int>(snowNodes_.size()); ++i)
+        {
+            const auto* wheel = vehicle.RenderWheel(i);
+            if (!wheel) continue;
+            auto rotation = wheel->WorldRotation();
+            if (wheel->Translation().z < 0.f)
+                rotation *= glm::quat(0.f, 1.f, 0.f, 0.f);
+            auto& crust = snowNodes_[2 * i];
+            crust->SetTransform(wheel->WorldTranslation(), rotation,
+                {tyreRadius, tyreRadius, tyreWidth * glm::mix(0.80f, 1.f, carried)});
+            crust->GetComponent<Runtime::RenderComponent>()->SetVisible(true);
+        }
         for (size_t i = 0; i < history_.size(); ++i)
         {
             auto& history = history_[i];

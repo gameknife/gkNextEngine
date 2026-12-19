@@ -47,7 +47,7 @@
     { "id": "substation", "name": "东井口变电站", "kind": "power", "code": "SUB-E" },
     { "id": "thaw", "name": "井下热融站", "kind": "thaw", "code": "THAW-2", "fuel": true, "fuelRequires": "thaw_heat" },
     { "id": "survey", "name": "东北井壁监测站", "kind": "survey", "code": "WALL-NE" },
-    { "id": "stranded", "name": "深雪窝抛锚运载车", "kind": "wreck", "code": "CN171-07" }
+    { "id": "stranded", "name": "深雪窝抛锚运载车", "kind": "wreck", "code": "SF-07" }
   ],
   "systems": [
     { "id": "muck", "name": "掘进出渣", "code": "MUCK HAUL" },
@@ -343,8 +343,8 @@
       "chapter": "第三章 · 竖井",
       "system": "fleet",
       "title": "深雪窝抛锚车",
-      "brief": "CN171-07 在东翼雪窝里抛锚，司机卸下了点火芯等救援。下雪窝把点火芯取回调度站，进出都用得上绞盘，路上别磕碰。",
-      "reward": "CN171-07 点火芯修复",
+      "brief": "SF-07 在东翼雪窝里抛锚，司机卸下了点火芯等救援。下雪窝把点火芯取回调度站，进出都用得上绞盘，路上别磕碰。",
+      "reward": "SF-07 点火芯修复",
       "tasks": [ { "cargo": "flint_core", "count": 1, "from": "stranded", "to": "garage" } ]
     },
     {

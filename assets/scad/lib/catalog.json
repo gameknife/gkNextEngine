@@ -43630,11 +43630,11 @@
         {
           "name": "we_cn_polar_cab",
           "category": "cn",
-          "params": "code = \"CN171-11\"",
+          "params": "code = \"SF-11\"",
           "paramList": [
             {
               "name": "code",
-              "default": "\"CN171-11\""
+              "default": "\"SF-11\""
             }
           ],
           "line": 897,
@@ -43677,11 +43677,11 @@
         {
           "name": "we_cn_tailgate",
           "category": "cn",
-          "params": "code = \"CN171-11\"",
+          "params": "code = \"SF-11\"",
           "paramList": [
             {
               "name": "code",
-              "default": "\"CN171-11\""
+              "default": "\"SF-11\""
             }
           ],
           "line": 1302,
@@ -45061,7 +45061,7 @@
         {
           "name": "we_part_bed_frame",
           "category": "part",
-          "params": "collision = \"none\", code = \"CN171-11\"",
+          "params": "collision = \"none\", code = \"SF-11\"",
           "paramList": [
             {
               "name": "collision",
@@ -45069,7 +45069,7 @@
             },
             {
               "name": "code",
-              "default": "\"CN171-11\""
+              "default": "\"SF-11\""
             }
           ],
           "line": 787,
@@ -45171,7 +45171,7 @@
         {
           "name": "we_part_chassis",
           "category": "part",
-          "params": "collision = \"none\", code = \"CN171-11\"",
+          "params": "collision = \"none\", code = \"SF-11\"",
           "paramList": [
             {
               "name": "collision",
@@ -45179,7 +45179,7 @@
             },
             {
               "name": "code",
-              "default": "\"CN171-11\""
+              "default": "\"SF-11\""
             }
           ],
           "line": 1538,
@@ -45251,7 +45251,7 @@
         {
           "name": "we_part_flint_core",
           "category": "part",
-          "params": "collision = \"none\", code = \"CN171-11\"",
+          "params": "collision = \"none\", code = \"SF-11\"",
           "paramList": [
             {
               "name": "collision",
@@ -45259,7 +45259,7 @@
             },
             {
               "name": "code",
-              "default": "\"CN171-11\""
+              "default": "\"SF-11\""
             }
           ],
           "line": 765,

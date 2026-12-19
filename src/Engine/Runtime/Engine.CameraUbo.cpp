@@ -292,7 +292,9 @@ Assets::UniformBufferObject NextEngine::GetUniformBufferObject(const VkOffset2D 
     ubo.HDR = renderer_->SwapChain().IsHDR();
     ubo.HDROutputMode = renderer_->SwapChain().HDROutputMode();
 
-    ubo.PaperWhiteNit = config_.userSettings.PaperWhiteNit;
+    // SDR uses the legacy paper white as a scene exposure scale.
+    ubo.PaperWhiteNit = ubo.HDR && config_.userSettings.HdrPaperWhiteNit > 0.f
+        ? config_.userSettings.HdrPaperWhiteNit : config_.userSettings.PaperWhiteNit;
     ubo.LightCount = scene_->GetLightCount();
     
     ubo.GTAORadius = std::max(config_.userSettings.GTAORadius, 0.01f);

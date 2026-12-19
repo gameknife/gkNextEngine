@@ -29,7 +29,7 @@
         "kicker": "N-017 保障区 · 东谷", "caption": "东谷深雪槽", "eye": [441, -169, 3.8], "target": [450, -146, 2], "drift": [5, 2, -0.7], "fov": 36, "aperture": 0.16, "seconds": 7.5,
         "lines": [
           { "id": "prologue_05", "speaker": "narrator", "emotion": "平稳叙述，“点火芯”略加重", "channel": "clean",
-            "text": "东谷深雪槽里，重载运载车 CN171-07 趴了窝，车上还有一枚点火芯。", "say": "东谷深雪槽里，重载运载车CN一七一零七趴了窝，车上还有一枚点火芯。" },
+            "text": "东谷深雪槽里，重载运载车 SF-07 趴了窝，车上还有一枚点火芯。", "say": "东谷深雪槽里，重载运载车雪线零七趴了窝，车上还有一枚点火芯。" },
           { "id": "prologue_06", "speaker": "narrator", "emotion": "平静，话没说完似的悬着", "channel": "clean",
             "text": "南堆场的六轮轻卡 LT-06，到现在还没有信号。", "say": "南堆场的六轮轻卡LT零六，到现在还没有信号。" }
         ]
@@ -89,7 +89,7 @@
       { "id": "spares", "name": "便携维修件", "slots": 1, "massKg": 125, "bulk": true,
         "desc": "一根传动轴、一包密封圈、一盒保险丝。老周说林岚那辆车坏在哪，他闭着眼都猜得到。" },
       { "id": "rebuild", "name": "大修组件", "slots": 1, "massKg": 480, "bulk": true,
-        "desc": "一整套传动大修件，重得只能用维修斗吊装。CN171-07 的赵师傅等了它两天。" }
+        "desc": "一整套传动大修件，重得只能用维修斗吊装。SF-07 的赵师傅等了它两天。" }
     ],
     "sites": [
       { "id": "breakdown", "name": "南堆场失联轻卡", "kind": "wreck", "code": "LT-06" }
@@ -147,19 +147,19 @@
         "chapter": "第二章 · 火石",
         "title": "东谷重载救援",
         "brief": "轻卡停入 02 车位，K 换维修斗，T 装大修组件，送至东谷。",
-        "story": "CN171-07 是保障区唯一的重载运载车。暴风雪里它在东谷深雪槽趴了窝，赵师傅和学徒小满在车里守了两天。大修件只能用轻卡改装的维修斗吊过去；槽里有上一台救援车压出的旧车辙，顺着辙走省力。",
-        "reward": "CN171-07 加入车队",
+        "story": "SF-07 是保障区唯一的重载运载车。暴风雪里它在东谷深雪槽趴了窝，赵师傅和学徒小满在车里守了两天。大修件只能用轻卡改装的维修斗吊过去；槽里有上一台救援车压出的旧车辙，顺着辙走省力。",
+        "reward": "SF-07 加入车队",
         "requires": ["first_flint"],
         "radio": {
           "start": [
             { "id": "recover_heavy_start_01", "speaker": "master_zhao", "who": "赵师傅", "emotion": "洪亮急切，激动，冻得嗓子发哑",
-              "text": "CN171-07 呼叫 3号井！总算有人了。", "say": "CN幺七幺洞拐呼叫三号井！总算有人了。" },
+              "text": "SF-07 呼叫 3号井！总算有人了。", "say": "雪线洞拐呼叫三号井！总算有人了。" },
             { "id": "recover_heavy_start_02", "speaker": "master_zhao", "who": "赵师傅", "emotion": "急，但带着老司机的镇定",
               "text": "大修件带上，我们的暖风机快撑不住了。" }
           ],
           "done": [
             { "id": "recover_heavy_done_01", "speaker": "master_zhao", "who": "赵师傅", "emotion": "豪迈地吼，带着大笑",
-              "text": "引擎着了！CN171-07 归队。", "say": "引擎着了！CN幺七幺洞拐归队。" },
+              "text": "引擎着了！SF-07 归队。", "say": "引擎着了！雪线洞拐归队。" },
             { "id": "recover_heavy_done_02", "speaker": "xiao_man", "who": "小满", "emotion": "骄傲地邀功，带哭腔的笑",
               "text": "师傅，点火芯我一直揣在怀里，没冻坏！" }
           ]
@@ -207,7 +207,7 @@
     { "id": "relay3", "name": "3号火石中继台", "kind": "relay", "code": "RELAY-3", "fuel": true, "fuelRequires": "first_flint" },
     { "id": "pylon_e2", "name": "东线E2电塔抢修点", "kind": "power", "code": "PYLON-E2" },
     { "id": "bridge_w", "name": "西线断桥工地", "kind": "bridge", "code": "BRIDGE-W" },
-    { "id": "stranded", "name": "抛锚运载车", "kind": "wreck", "code": "CN171-07" },
+    { "id": "stranded", "name": "抛锚运载车", "kind": "wreck", "code": "SF-07" },
     { "id": "ridge_obs", "name": "西脊观测站", "kind": "observatory", "code": "OBS-RIDGE", "fuel": true, "fuelRequires": "ridge_station" },
     { "id": "tanker", "name": "东线补给油罐车", "kind": "tanker", "code": "TANKER-E", "fuel": true },
     { "id": "oldtown", "name": "冰封旧城", "kind": "town", "code": "OLD-TOWN" },
@@ -332,7 +332,7 @@
       "chapter": "第二章 · 火石",
       "title": "抛锚车点火芯",
       "brief": "东线深雪槽里抛锚的运载车卸下了点火芯。把它完好送到中继台，路上别磕碰。",
-      "story": "点火芯低于零下四十度就会结晶失效。CN171-07 趴窝的两天里，小满把它从车上卸下来，裹在自己的大衣里抱着睡。现在把它完好送到中继台——每一次磕碰，都可能让他白挨两天冻。",
+      "story": "点火芯低于零下四十度就会结晶失效。SF-07 趴窝的两天里，小满把它从车上卸下来，裹在自己的大衣里抱着睡。现在把它完好送到中继台——每一次磕碰，都可能让他白挨两天冻。",
       "reward": "中继台信标再次加强",
       "requires": ["first_flint"],
       "radio": {

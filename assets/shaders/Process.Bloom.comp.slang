@@ -144,7 +144,8 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
             const float w4 = KarisWeight(g4) * 0.125f;
             const float wSum = max(w0 + w1 + w2 + w3 + w4, 1.0e-5f);
             const float3 result = (g0 * w0 + g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4) / wSum;
-            dst[dstPixel] = float4(result, 1.0f);
+            // Alpha keeps this level's local highlight energy for the lens dirt mask.
+            dst[dstPixel] = float4(result, Luminance(result));
             return;
         }
 
@@ -153,7 +154,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
             (a + c + k + m) * 0.03125f +
             (b + f + h + l) * 0.0625f +
             g * 0.125f;
-        dst[dstPixel] = float4(result, 1.0f);
+        dst[dstPixel] = float4(result, Luminance(result));
         return;
     }
 
@@ -212,6 +213,6 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
     tent += SampleBilinear(src, srcSize, uv + dx + dy) * 1.0f;
     tent *= (1.0f / 16.0f);
 
-    const float3 existing = max(dst[dstPixel].rgb, float3(0.0f));
-    dst[dstPixel] = float4(existing + tent, 1.0f);
+    const float4 existing = dst[dstPixel];
+    dst[dstPixel] = float4(max(existing.rgb, float3(0.0f)) + tent, existing.a);
 }

@@ -110,6 +110,8 @@ void NextWanderingGameInstance::PollController(float dt)
     const glm::vec2 move(axis(SDL_GAMEPAD_AXIS_LEFTX), axis(SDL_GAMEPAD_AXIS_LEFTY));
     if (pressed || std::max({std::abs(move.x), std::abs(move.y), std::abs(rx), std::abs(ry), lt, rt}) > .05f)
         padHints_ = true;
+    if (qualityPanel_.IsOpen() && (lb || rb))
+        return tap(lb ? SDLK_PAGEUP : SDLK_PAGEDOWN);
     if (break_ == EBreak::Workshop)
     {
         garageYaw_ += rx * dt * 2.f;

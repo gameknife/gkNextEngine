@@ -20,7 +20,7 @@ function we_CONC()      = [0.30, 0.33, 0.36];   // 极寒挂霜混凝土
 function we_CONCD()     = [0.19, 0.22, 0.26];   // 深污混凝土基座
 function we_STEEL()     = [0.22, 0.25, 0.29];   // 行星发动机装甲钢
 function we_STEELD()    = [0.13, 0.15, 0.18];   // 深钢结构桁架
-function we_ARMOR()     = [0.33, 0.30, 0.25];   // CN171-11 极地土黄灰装甲漆
+function we_ARMOR()     = [0.33, 0.30, 0.25];   // SF-11 极地土黄灰装甲漆
 function we_ARMORD()    = [0.20, 0.19, 0.17];   // 运载车底盘护甲
 function we_TANKER()    = [0.46, 0.21, 0.08];   // 极地高可视救援橙
 function we_TANKERW()   = [0.46, 0.48, 0.50];   // 极地白条纹
@@ -113,30 +113,28 @@ module we_m_emit(c, e = 16.0)
 // 漆是电介质、露出来的钢是金属：金属度 / 粗糙度按像素由印花给出（乘在外层 gk_material 上），
 // 同一块面里就有哑光漆、磨亮的缝边、剥落的钢和霜，高光不再是一整块均匀的塑料光。
 
-// 装甲漆面板：错缝面板的缝下凹发暗、缝边磕碰剥落露钢、竖向污渍流痕、风霜斑块。
+// 连续漆面：结构分缝由模型表达。原来的行列参数只控制磨损斑块的尺度。
 //   palette：0 漆，1 露钢，2 污渍，3 霜
 function we_tex_plate(rows = 3, cols = 2, chip = 0.05, frost = 0.16, seed = 0) =
     let(
-        e = tx_course(rows, cols, 0.5, seed + 1, "edge"),
-        seam = tx_step(tx_invert(e), 0.976),
-        panel = tx_course(rows, cols, 0.5, seed + 1, "rand"),
-        near = tx_invert(tx_min(tx_mul(e, 5), 1)),
-        wear = tx_add(tx_mul(tx_fbm(6, 6, 4, seed + 3), 0.55), tx_mul(tx_fbm(24, 24, 2, seed + 5), 0.25), tx_mul(near, 0.35)),
-        chipM = tx_top(wear, chip),
-        streak = tx_smoothstep(tx_fbm(20, 2, 3, seed + 7), 0.52, 0.82),
-        frostF = tx_warp(tx_fbm(4, 4, 4, seed + 9), tx_fbm(3, 3, 2, seed + 11), tx_fbm(3, 3, 2, seed + 13), 0.12),
-        frostM = tx_top(frostF, frost),
-        mottle = tx_fbm(8, 8, 2, seed + 15),
-        paint = tx_mul(tx_palette(0, [0.34, 0.33, 0.30]), tx_add(0.9, tx_mul(panel, 0.14)), tx_add(0.94, tx_mul(mottle, 0.08))),
-        grimy = tx_mix(paint, tx_palette(2, [0.09, 0.085, 0.08]), tx_mul(streak, 0.4))
+        // 低频风化决定疏密，细碎掉漆和流痕各用不同尺度，避免长梁上一排相同的亮斑。
+        weather = tx_fbm(5, 3, 3, seed + 1),
+        patches = tx_fbm(11 + 3 * cols, 13 + 3 * rows, 3, seed + 3),
+        grain = tx_fbm(83, 89, 2, seed + 5),
+        wear = tx_add(tx_mul(weather, 0.18), tx_mul(patches, 0.32), tx_mul(grain, 0.5)),
+        chipM = tx_top(wear, chip * 0.28),
+        streak = tx_mul(weather, tx_smoothstep(tx_fbm(73, 9, 2, seed + 7), 0.46, 0.78)),
+        frostF = tx_warp(tx_fbm(17, 13, 3, seed + 9), weather, tx_fbm(7, 5, 2, seed + 11), 0.09),
+        frostM = tx_mul(min(1, frost * 5), tx_smoothstep(tx_mix(frostF, grain, 0.24), 0.57, 0.78)),
+        paint = tx_mul(tx_palette(0, [0.34, 0.33, 0.30]), tx_add(0.92, tx_mul(patches, 0.12))),
+        grimy = tx_mix(paint, tx_palette(2, [0.09, 0.085, 0.08]), tx_mul(streak, 0.22)),
+        steel = tx_mul(tx_palette(1, [0.46, 0.46, 0.47]), tx_add(0.85, tx_mul(grain, 0.2))),
+        frosted = tx_mix(grimy, tx_palette(3, [0.80, 0.84, 0.90]), tx_mul(frostM, 0.32))
     )
-    tx_surface(tx_select(seam, tx_mul(grimy, 0.42),
-               tx_select(chipM, tx_mul(tx_palette(1, [0.46, 0.46, 0.47]), tx_add(0.85, tx_mul(mottle, 0.2))),
-               tx_select(frostM, tx_mix(grimy, tx_mul(tx_palette(3, [0.80, 0.84, 0.90]), tx_add(0.92, tx_mul(mottle, 0.1))), tx_add(0.5, tx_mul(mottle, 0.35))), grimy))),
-               height = tx_select(seam, 0.0, tx_select(chipM, 0.42, tx_select(frostM, tx_add(0.8, tx_mul(mottle, 0.15)),
-                                                                                 tx_add(0.66, tx_mul(mottle, 0.05))))),
-               rough = tx_select(seam, 1, tx_select(chipM, 0.42, tx_select(frostM, 1, tx_add(0.74, tx_mul(streak, 0.22))))),
-               metal = tx_select(chipM, 1, 0), tilt = 12, blur = 1);
+    tx_surface(tx_select(chipM, steel, frosted),
+               height = tx_select(chipM, 0.42, tx_add(0.48, tx_mul(grain, 0.04), tx_mul(frostM, 0.1))),
+               rough = tx_select(chipM, 0.42, tx_mix(tx_add(0.72, tx_mul(streak, 0.16), tx_mul(patches, 0.1)), 1, frostM)),
+               metal = tx_select(chipM, 1, 0), tilt = 6, blur = 1);
 
 // 空间站蒙皮：规则面板（不错缝），每块板各自的明度与粗糙度，少量裸铝板（金属）、深色复合材料板，板内细分隔缝。
 //   掠射的太阳在一面环壁上碎成深浅不一的板块高光，而不是一整片均匀的灰。palette：0 白漆，1 深色复合材料，2 裸铝
@@ -271,7 +269,7 @@ module we_m_plate(c = we_ARMOR(), s = 2.0, rows = 3, cols = 2, chip = 0.05, fros
 {
     gk_material([1, 1, 1], roughness = 0.82, metalness = 1.0)
         gk_texture(we_tex_plate(rows, cols, chip, frost, seed),
-                   palette = [c, we_STEELBARE(), [0.085, 0.08, 0.075], [0.68, 0.72, 0.78]], scale = s) children();
+                   palette = [c, we_STEELBARE(), [0.085, 0.08, 0.075], [0.68, 0.72, 0.78]], scale = max(5, s * 4)) children();
 }
 // 底盘铁件：油污、锈皮与流痕（锈压得很暗，读成脏铁而不是橙色）
 module we_m_grime(c = [0.17, 0.17, 0.18], s = 1.6)
@@ -597,7 +595,7 @@ module we_mega_engine_far(scale_k = 0.65, collision = "none")
 }
 
 // ============================================================================
-// 2. CN171-11 8x8 重型极地运载车（车头 +X，底面 z = 0，全件 collision = "none"）
+// 2. SF-11 8x8 重型极地运载车（车头 +X，底面 z = 0，全件 collision = "none"）
 // ============================================================================
 
 module we_part_wheel(side = 1, collision = "none", equipment = false)
@@ -762,7 +760,7 @@ module we_truck_wheel(r = 0.98, w = 0.72, side = 1, n = 14, fn = 16)
     }
 }
 
-module we_part_flint_core(collision = "none", code = "CN171-11")
+module we_part_flint_core(collision = "none", code = "SF-11")
 {
     we_parcel_bay(-5.95);
     // 共用承载板和两侧系固轨，围板与散料独立显隐。
@@ -785,7 +783,7 @@ module we_part_flint_core(collision = "none", code = "CN171-11")
     we_part_ore_load(collision = "none");
 }
 
-module we_part_bed_frame(collision = "none", code = "CN171-11")
+module we_part_bed_frame(collision = "none", code = "SF-11")
 {
     gk_flatten()
     {
@@ -894,8 +892,41 @@ module we_part_ore_load(collision = "none")
     }
 }
 
-// CN171 极地改装：门上的编制号随左右门朝外，车顶设备保持在原灯架高度以内。
-module we_cn_polar_cab(code = "CN171-11")
+// 与 Ui::GameEmblem 共用双峰轮廓。局部 XY 为印刷面，+Z 朝外。
+module _we_snowline_peak(h, depth)
+{
+    scale([h,h,1]) translate([-0.5,-0.5,0])
+    {
+        we_m_paint([0.97,0.98,1]) linear_extrude(height=depth)
+            polygon([[0.21,0.50],[0.42,0.96],[0.60,0.60],[0.75,0.78],[0.836,0.50]]);
+        we_m_paint([0.35,0.45,0.52]) linear_extrude(height=depth)
+            polygon([[0,0.04],[0.162,0.39],[0.876,0.39],[1,0.04]]);
+        we_m_paint([1,0.235,0.025]) translate([0.5,0.445,depth/2]) we_boxc([1,0.06,depth]);
+    }
+}
+
+// 横向铭牌：双峰配两行字，宽约为图标高度的 3.4 倍。
+module _we_snowline_badge(h, depth=0.012)
+{
+    translate([-1.19*h,0,0]) _we_snowline_peak(h,depth);
+    we_m_paint([0.96,0.97,1])
+    {
+        translate([0.57*h,0.24*h,0]) linear_extrude(height=depth)
+            text("SNOWLINE",size=0.40*h,halign="center",valign="center",$fn=8);
+        translate([0.57*h,-0.25*h,0]) linear_extrude(height=depth)
+            text("FREIGHT",size=0.44*h,halign="center",valign="center",$fn=8);
+    }
+}
+
+module _we_fleet_number(code, h)
+{
+    translate([-1.17*h,0,0]) _we_snowline_peak(h,0.012);
+    we_m_paint([0.96,0.97,1]) translate([0.56*h,0,0]) linear_extrude(height=0.012)
+        text(code,size=0.68*h,halign="center",valign="center",$fn=8);
+}
+
+// 极地改装：门上的编制号随左右门朝外，车顶设备保持在原灯架高度以内。
+module we_cn_polar_cab(code = "SF-11")
 {
     for (sy = [-1, 1])
     {
@@ -984,10 +1015,10 @@ module we_cn_polar_cab(code = "CN171-11")
     }
 }
 
-// CN171-11 驾驶室外壳与附件（车头 +X；局部坐标与 we_part_chassis 相同，在其 gk_flatten 内合并）
+// SF-11 驾驶室外壳与附件（车头 +X；局部坐标与 we_part_chassis 相同，在其 gk_flatten 内合并）
 module we_cn_cab()
 {
-    // 楔形装甲驾驶室：圆角装甲块（倒角接住高光），极地土黄灰漆、错缝面板、缝边剥落与霜斑
+    // 楔形装甲驾驶室：圆角装甲块（倒角接住高光），极地土黄灰漆、局部掉漆与霜斑
     we_m_plate(we_ARMOR(), s = 2.4, rows = 2, cols = 2, chip = 0.06, frost = 0.07, seed = 1)
     {
         // 驾驶室主体下段（腰线以下装甲壳）
@@ -1219,10 +1250,6 @@ module we_cn_frame()
     we_m_hose([0.035, 0.035, 0.04])
         for (sy = [-1, 1], x = [2.68, -2.68])
             translate([x, sy * 1.905, 1.77]) we_boxc([4.70, 0.03, 0.12]);
-    // 尾部挡泥帘（最后一桥后方）
-    we_m_tire(0.6)
-        for (sy = [-1, 1])
-            translate([-4.78, sy * 1.55, 1.02]) rotate([0, -6, 0]) we_boxc([0.03, 0.62, 0.78]);
 }
 
 // 前端防撞架、四滚轮导缆器和油箱护架。
@@ -1272,13 +1299,11 @@ module we_cn_recovery()
         we_link([5.72, -0.72, 2.11], [5.72, 0.72, 2.11], 0.049, 12);
     }
     we_m_hose() translate([5.38, 0, 2.46]) we_boxc([0.068, 0.778, 0.246]);
-    we_m_paint([0.9, 0.86, 0.75])
-        translate([5.413, 0, 2.46]) rotate([90, 0, 90])
-            linear_extrude(height = 0.009) text("UEG", size = 0.173, halign = "center", valign = "center", $fn = 8);
+    translate([5.413, 0, 2.46]) rotate([90, 0, 90]) _we_snowline_badge(0.199);
 }
 
 // 尾门表面以门板局部坐标排布，所有附属件随空斗保留。
-module we_cn_tailgate(code = "CN171-11")
+module we_cn_tailgate(code = "SF-11")
 {
     translate([-4.85, 0, 2.52]) rotate([0, -14, 0])
     {
@@ -1291,13 +1316,9 @@ module we_cn_tailgate(code = "CN171-11")
         }
         we_m_hose()
             translate([-0.119, 0, 0.12]) gk_round_box([0.063, 1.37, 0.69], r = 0.026, segs = 2);
-        we_m_paint([0.86, 0.83, 0.72])
-        {
-            translate([-0.149, 0, 0.214]) rotate([90, 0, -90])
-                linear_extrude(height = 0.012) text(code, size = 0.218, halign = "center", valign = "center", $fn = 8);
-            translate([-0.149, 0, -0.055]) rotate([90, 0, -90])
-                linear_extrude(height = 0.012) text("UEG  //  8x8", size = 0.11, halign = "center", valign = "center", $fn = 6);
-        }
+        translate([-0.149, 0, 0.235]) rotate([90, 0, -90]) _we_snowline_badge(0.355);
+        we_m_paint([1,0.35,0.06]) translate([-0.149, 0, -0.085]) rotate([90, 0, -90])
+            linear_extrude(height=0.012) text(code,size=0.17,halign="center",valign="center",$fn=8);
         for (sy = [-1, 1])
         {
             we_m_hazard(0.45) translate([-0.125, sy * 0.95, 0]) we_boxc([0.047, 0.245, 1.15]);
@@ -1578,9 +1599,7 @@ module we_door_panel(model, code, sy)
         }
         we_m_hose()
             translate([0.23,sy*1.091,1.175]) gk_round_box([1.06,0.056,0.32],r=0.024,segs=2);
-        we_m_paint([0.95,0.88,0.69])
-            translate([0.23,sy*1.116,1.175]) rotate([90,0,sy>0 ? 180 : 0])
-                linear_extrude(height=0.014) text("SC-04",size=0.184,halign="center",valign="center",$fn=8);
+        translate([0.23,sy*1.118,1.175]) rotate([90,0,sy>0 ? 180 : 0]) _we_fleet_number(code,0.265);
         we_m_hose() translate([-0.14,sy*1.09,1.41]) we_boxc([0.29,0.06,0.07]);
     }
     else if (model == "light")
@@ -1597,6 +1616,8 @@ module we_door_panel(model, code, sy)
             we_m_hose() translate([2.95,sy*1.29,1.75]) we_boxc([0.21,0.065,0.055]);
         }
         we_m_paint([0.87,0.87,0.77]) translate([4.44,sy*1.62,2.37]) we_boxc([1.45,0.06,0.14]);
+        we_m_hose() translate([4.54,sy*1.60,2.08]) we_boxc([1.11,0.04,0.37]);
+        translate([4.54,sy*1.619,2.08]) rotate([90,0,sy>0 ? 180 : 0]) _we_fleet_number(code,0.275);
     }
     else
     {
@@ -1611,9 +1632,7 @@ module we_door_panel(model, code, sy)
                 translate([x, sy * 1.597, 3.1]) we_boxc([0.056, 0.066, 0.94]);
             translate([3.7, sy * 1.735, 2.33]) gk_round_box([0.94, 0.035, 0.33], r = 0.015, segs = 2);
         }
-        we_m_paint([0.90, 0.87, 0.72])
-            translate([3.7, sy * 1.751, 2.33]) rotate([90, 0, sy > 0 ? 180 : 0])
-                linear_extrude(height = 0.008) text(code, size = 0.154, halign = "center", valign = "center", $fn = 8);
+        translate([3.7, sy * 1.751, 2.33]) rotate([90, 0, sy > 0 ? 180 : 0]) _we_fleet_number(code,0.24);
         we_m_paint([0.77,0.16,0.034])
             translate([3.62, sy * 1.733, 2.09]) we_boxc([1.29, 0.014, 0.082]);
         we_m_hose() translate([3.08,sy*1.76,2.45]) we_boxc([0.22,0.07,0.06]);
@@ -1646,8 +1665,26 @@ module we_parcel_shutter(x, collision = "none")
     }
 }
 
-module we_part_chassis(collision = "none", code = "CN171-11", lamps = 56)
+// Local origin at the clamp. Keep the rigid wheel arch in the chassis mesh.
+module we_mudflap(w, h, collision = "none")
 {
+    gk_flatten()
+    {
+        we_m_tire(0.6) translate([0,0,-h/2]) we_boxc([0.035,w,h]);
+        we_m_metal([0.21,0.23,0.24]) translate([-0.018,0,-0.028]) we_boxc([0.028,w,0.056]);
+        we_m_hose() translate([-0.018,0,-h+0.045]) we_boxc([0.018,w*0.94,0.055]);
+    }
+}
+
+module we_scout_whip(section, collision = "none")
+{
+    gk_flatten() we_m_hose()
+        translate([0,0,-0.003]) cylinder(r1=0.021-section*0.002,r2=0.019-section*0.002,h=0.361,$fn=8);
+}
+
+module we_part_chassis(collision = "none", code = "SF-11", lamps = 56)
+{
+    for (s=[-1,1]) translate([-4.87,s*1.55,1.83]) we_mudflap(0.62,1.23);
     we_cab_left("heavy", code);
     we_cab_right("heavy", code);
     gk_flatten()
@@ -1701,9 +1738,7 @@ module we_weather_snow(model = "heavy", collision = "none")
                        i * (small ? 0.14 : model == "light" ? 0.195 : 0.208),
                        small ? 0.953 : model == "light" ? 0.972 : 1.455])
                 we_boxc([small ? 0.18 : 0.25,we_rndr(i+28,0.11,0.22),we_rndr(i+39,0.051,0.153)]);
-        for (sy = [-1,1], ax = small ? [-1.76,1.76] : model == "light" ? [-3.8,-1.55] : [-3.8,-1.55,3.8])
-            translate([ax,sy * (small ? 1.13 : 1.56),small ? 1.36 : model == "light" ? 1.84 : 1.75])
-                we_boxc([small ? 0.81 : 1.13,0.38,0.09]);
+        // Tyre snow follows the individual wheel meshes in FWheelTracks.
     }
 }
 
@@ -1743,7 +1778,7 @@ module we_veh_transport(id = "cn171_373", slot = 0, speed = 6.2, fleet = true, c
     }
     else
     {
-        code = model == "light" ? "LT-06" : id == "cn171_stranded" ? "CN171-07" : str("CN171-",11+slot);
+        code = model == "light" ? "LT-06" : (id == "cn171_stranded" || id == "s1_cn171_07") ? "SF-07" : str("SF-",11+slot);
         if (model == "light") we_light_body();
         else we_part_chassis(collision = "none", code = code, lamps = lamps);
         we_part_flint_core(collision = "none", code = code);
@@ -1781,6 +1816,7 @@ module we_rescue_marker(collision = "none")
 
 module we_light_body(collision = "none", winch = true)
 {
+    for (s=[-1,1]) translate([-4.87,s*1.55,1.81]) we_mudflap(0.71,1.35);
     we_cab_left("light", "LT-06");
     we_cab_right("light", "LT-06");
     gk_flatten()
@@ -1941,7 +1977,6 @@ module we_scout_recovery()
         {
             for (x=[-1.76,1.76],d=[-1,1])
                 translate([x+d*0.706,s*1.125,1.197]) rotate([0,-d*38,0]) we_boxc([0.145,0.39,0.48]);
-            translate([-2.48,s*1.04,0.68]) we_boxc([0.066,0.46,0.56]);
             translate([2.646,s*0.81,1.26]) rotate([0,90,0]) cylinder(r=0.218,h=0.096,$fn=24);
             translate([-2.61,s*0.863,1.26]) gk_round_box([0.117,0.42,0.292],r=0.05,segs=2);
         }
@@ -1962,12 +1997,13 @@ module we_scout_recovery()
     we_m_metal([0.23,0.25,0.26]) for (z=[1.038,1.435])
         translate([2.688,0,z]) we_boxc([0.071,1.16,0.035]);
     we_m_hose() translate([-2.608,0,1.265]) gk_round_box([0.085,1.18,0.406],r=0.04,segs=2);
-    we_m_paint([0.92,0.86,0.7]) translate([-2.647,0,1.27]) rotate([90,0,-90])
-        linear_extrude(height=0.017) text("SC-04",size=0.224,halign="center",valign="center",$fn=8);
+    translate([-2.65,0,1.27]) rotate([90,0,-90]) _we_snowline_badge(0.304);
 }
 
 module we_scout_body(collision = "none")
 {
+    for (s=[-1,1]) translate([-2.51,s*1.04,1.04]) we_mudflap(0.46,0.65);
+    for (i=[0:3]) translate([-1.43,0.88,2.54+i*0.355]) we_scout_whip(section=i);
     we_cab_left("scout", "SC-04");
     we_cab_right("scout", "SC-04");
     gk_flatten()
@@ -2026,7 +2062,7 @@ module we_scout_body(collision = "none")
                 for (x=[-1.76,1.76]) translate([x,s*1.13,1.36]) we_boxc([1.5,0.41,0.13]);
                 translate([-0.41,s*1.09,1.12]) we_boxc([0.035,0.04,0.84]);
             }
-            translate([-1.43,0.88,2.54]) cylinder(r=0.018,h=1.42,$fn=8);
+            translate([-1.43,0.88,2.50]) cylinder(r=0.049,h=0.09,$fn=10);
         }
         for (s=[-1,1])
         {
@@ -2176,9 +2212,6 @@ module we_tk_chassis()
     }
     we_m_chrome()
         translate([0.95, 1.59, 0.98]) we_boxc([0.2, 0.04, 0.06]);
-    we_m_hose([0.04, 0.04, 0.045])
-        for (sy = [-1, 1])
-            translate([-3.58, sy * 1.22, 0.9]) we_boxc([0.04, 0.56, 1.1]);
 }
 
 // 油罐车驾驶室：圆角橙色装甲壳（掏出轮拱、黑色轮眉），带框风挡与侧窗、雨刷、后视镜、格栅、车灯、遮阳檐、气喇叭
@@ -2238,7 +2271,7 @@ module we_tk_cab()
             translate([4.1, sy * 0.92, 1.5]) we_boxc([0.04, 0.3, 0.2]);
 }
 
-// 油罐：错缝橙漆罐身 + 两端碟形封头、白色反光带、深色加强箍、顶部格栅走台与鞍座、三个人孔、折叠护栏、后爬梯、
+// 油罐：橙漆罐身 + 两端碟形封头、白色反光带、深色加强箍、顶部格栅走台与鞍座、三个人孔、折叠护栏、后爬梯、
 //   尾部卸油阀、两侧危险品菱形标牌
 module we_tk_tank()
 {
@@ -2365,7 +2398,7 @@ module we_part_portal_gate(collision = "none")
 {
     gk_flatten()
     {
-        // 主装甲钢门体（错缝装甲板 + 磕碰露钢 + 极寒挂霜）
+        // 主装甲钢门体（装甲板 + 磕碰露钢 + 极寒挂霜）
         we_m_plate(we_STEELD(), s = 2.4, rows = 4, cols = 3, chip = 0.08, frost = 0.10, seed = 101)
         {
             we_slab([14.2, 1.35, 10.6]);
@@ -2530,7 +2563,7 @@ module we_bldg_relay_pad()
             for (k = [1 : 3])
                 rotate([0, 0, k * 45 + 22.5]) translate([0, 15.2, 0.48]) gk_round_box([3.2, 0.55, 0.42], r = 0.05, segs = 1);
 
-        // 东北侧中继通信控制掩体舱（装甲错缝壳 + 斜面观察窗 + 防爆门 + 空调机组 + 屋顶通讯碟 + 检修梯）
+        // 东北侧中继通信控制掩体舱（装甲外壳 + 斜面观察窗 + 防爆门 + 空调机组 + 屋顶通讯碟 + 检修梯）
         translate([10.5, 9.5, 0.45]) rotate([0, 0, -35])
         {
             we_m_conc(we_CONCD(), s = 2.4)
@@ -3248,7 +3281,7 @@ module we_mega_bwe(scale_k = 1.0, boom_pitch = 26, slew = 0, wheel_spin = -10, s
                         translate([sx * 15.5, sy, 3.3]) rotate([0, sx * a, 0]) translate([sx * 3.32, 0, 0])
                             we_boxc([0.36, 5.8, 1.05]);
                 }
-                // 履带侧装甲护裙 + 支腿承力箱柱 + 斜撑翼板（错缝装甲板 PBR）
+                // 履带侧装甲护裙 + 支腿承力箱柱 + 斜撑翼板（装甲板 PBR）
                 we_m_plate(we_STEELD(), s = 4.5, rows = 2, cols = 4, chip = 0.08, frost = 0.02, seed = sy > 0 ? 171 : 173)
                 {
                     translate([0, sy + (sy > 0 ? 2.65 : -2.65), 4.6]) we_boxc([28.0, 0.45, 2.2]);
@@ -4545,7 +4578,7 @@ module we_sky_station_wheel(anim_spin = 5, anim_phase = 0, anim_axis = "z", coll
 //   anim_route 为空时是整件压平的静态车；给了路线（SCAD 世界坐标 [x, y, z, ...] 的闭合折线）就沿路线行驶：
 //   放在场景根部、原点即可（游戏每帧按路线摆位），5 根轮轴拆成独立节点随里程滚动，车身碰撞体随车走。
 //   anim_ground = "terrain" 时轮底贴地形（堆场）；坑内路线用折线自带的 z。
-//   车身拆成 we_hl_* 几块（与运载车的 we_cn_* 同一套材质：错缝装甲板、油污铁件、带框玻璃与灯、花纹胎），
+//   车身拆成 we_hl_* 几块（与运载车的 we_cn_* 同一套材质：装甲板、油污铁件、带框玻璃与灯、花纹胎），
 //   都在本 module 的 gk_flatten 里合并成一个节点。
 module we_veh_ore_hauler(seed = 1, loaded = true, anim_route = [], anim_speed = 6.0, anim_phase = 0, anim_base = 9.0,
                          anim_ground = "")

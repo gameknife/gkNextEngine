@@ -543,7 +543,7 @@ namespace NextWandering
         const char* modeLabel = "CINEMA";
         if (snapshot.ModeName == "freecam") modeLabel = "FREECAM (F9)";
         else if (snapshot.ModeName == "foot") modeLabel = "ROAM ON FOOT (FROZEN)";
-        else if (snapshot.ModeName == "drive") modeLabel = northSample ? "R8-04  /  8x8" : "CN171-11 8x8 DRIVE";
+        else if (snapshot.ModeName == "drive") modeLabel = northSample ? "R8-04  /  8x8" : "SF-11 8x8 DRIVE";
 
         const std::string header = fmt::format(
             "NEXTWANDERING  |  {}  |  BEAT {}/{}  |  {:05.2f}s / {:.0f}s{}",

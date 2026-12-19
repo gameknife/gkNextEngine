@@ -40,6 +40,7 @@ namespace Vulkan
         ESwapChainOutputMode OutputMode() const { return outputMode_; }
         uint32_t HDROutputMode() const { return static_cast<uint32_t>(outputMode_); }
         bool IsHDR() const { return outputMode_ != ESwapChainOutputMode::SDR; }
+        bool SupportsHDR() const { return supportsHDR_; }
         VkImageUsageFlags ImageUsage() const { return imageUsage_; }
         bool SupportsUsage(VkImageUsageFlagBits usage) const { return (imageUsage_ & usage) != 0; }
 
@@ -81,6 +82,7 @@ namespace Vulkan
         std::vector<VkImage> images_;
         std::vector<std::unique_ptr<ImageView>> imageViews_;
         ESwapChainOutputMode outputMode_{ESwapChainOutputMode::SDR};
+        bool supportsHDR_ = false;
     };
 
 }

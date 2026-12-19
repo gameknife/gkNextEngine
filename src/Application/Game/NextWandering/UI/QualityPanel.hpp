@@ -24,8 +24,13 @@ namespace NextWandering
         float GpuMs() const { return gpuMs_; }
 
     private:
+        enum class EPage { General, Lighting, Lens, Hdr, Count };
+        void SelectPage(EPage page);
         bool Set(NextEngine& engine, const char* cvar, double value);
 
+        EPage page_ = EPage::General;
+        bool draggingWhite_ = false;
+        bool confirm_ = false;
         bool open_ = false;
         bool dirty_ = false;
         int selectedRow_ = 0;

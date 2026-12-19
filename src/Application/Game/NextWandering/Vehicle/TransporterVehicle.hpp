@@ -170,6 +170,9 @@ namespace NextWandering
         // Wheel hub centres in world space as of the last tick. Unlike the contact point, which
         // slides across the tread as the tyre rolls over facets, a hub follows a smooth path.
         const std::array<glm::vec3, kWheelCount>& WheelCenters() const { return wheelCenters_; }
+        const Assets::Node* RenderWheel(int slot) const { return orderedWheels_[slot].get(); }
+        static constexpr float scoutWheelRadius = 0.578f;
+        static constexpr float scoutWheelWidth = 0.394f;
         const FNextVehicleTelemetry& Telemetry() const { return telemetry_; }
         uint32_t PoseRevision() const { return poseRevision_; }
 
@@ -182,6 +185,10 @@ namespace NextWandering
 
     private:
         void ApplyVisuals(NextPhysics* physics) const;
+        void TickAttachments(float dt);
+        void PoseAttachments() const;
+        // Left/right flap hinges, then fore-aft and lateral antenna bend (radians).
+        glm::vec4 bend_{0.f}, bendRate_{0.f};
 
         FPayload payload_;
         FLoadTransfer transfer_;
@@ -189,6 +196,7 @@ namespace NextWandering
         glm::vec3 ride_{0.f}, rideRate_{0.f};
         glm::quat rideRotation_{1.f, 0.f, 0.f, 0.f};
         glm::vec3 rideOffset_{0.f};
+        float snowSettle_ = 0.f;
         FTruckSetup setup_;
         bool expedition_ = false;
         float damage_ = 0.f;

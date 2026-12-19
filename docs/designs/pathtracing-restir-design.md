@@ -119,6 +119,7 @@ spatial gate 除 ObjectId/normal/depth 外还要求 material index 相同，避�
 
 | CVar | 默认 | 说明 |
 |---|---|---|
+| `r.pt.reference` | false | 把 PathTracing 变成对比参考：每个到达的表面按漫反射 lobe 抽一次光源（太阳 + 一盏注册光，`Common.LambertDirectRadiance`），该 lobe 不再计注册发光体的命中；高光与玻璃 lobe 逃逸时看得到太阳盘；俄罗斯轮盘赌（带补偿）结束路径，不查 SHARC、不用 ReSTIR、不走 `SecondaryDirectMode` / 早退 / 探针终止。默认模式下第一次弹射的表面不抽太阳、TerminateIfLit 丢掉被照亮表面的间接光，偏暗；比较其他渲染器时用这个模式 |
 | `r.restir.enable` | false | ReSTIR 总开关；关闭时使用经典单样本 light NEE |
 | `r.restir.candidates` | 8 | 初始候选数（时域健康时 2 即接近同质量） |
 | `r.restir.temporal` / `mClamp` | true / 160 | 时域复用 / M 上限 |

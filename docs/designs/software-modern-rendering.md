@@ -236,11 +236,16 @@ shader 和着色/compose 重复加权。
 
 Engine 注册默认值是：`r.gtao.enable=true`、`quality=1`、`radius=1.0`、`strength=1.0`、
 `thickness=0.5`、`debugMode=0`。strength 是 visibility 的指数，物理上就是 1。默认值曾是 5，依据是与 PT
-对比时 1 偏亮，但那时的 PT 参考本身偏暗（面光源记录没有落在 half 精度的发光网格上、渐进累积历史是 fp16，
-两处都已修）。与修正后的 PT（无 SHARC、16 次弹射）按 32 像素分块比较
-线性亮度，平均 |log2| 误差：1 → 0.207、2 → 0.208、3 → 0.216、5 → 0.237（playground、Cornell、
-MaterialShowcase 1 最好；GIBootcamp 与 conf_room 5 略好，但那里的偏差不来自遮蔽强度）。用户配置和
-application override 可以改变实际值，因此排障时应读取当前 CVar，不要只看 `UserSettings` 成员初始化器。
+对比时 1 偏亮，但那时的 PT 参考本身偏暗（见下文"与参考对比"）。与 `r.pt.reference` 按 32 像素分块比较线性
+亮度，Cornell / conf_room / GIBootcamp / playground 的平均 |log2| 误差之和：0.5 → 0.547、1 → 0.556、
+2 → 0.615；0.5 在三个场景略好、conf_room 略差，差别在噪声量级，保持 1。用户配置和 application override
+可以改变实际值，因此排障时应读取当前 CVar，不要只看 `UserSettings` 成员初始化器。
+
+**与参考对比**用 `r.pt.reference true`、`r.bounces 16`、渐进累积 1500 帧的 PathTracing：每个表面都抽一次
+光源，俄罗斯轮盘赌结束路径，不查 SHARC、不用 ReSTIR、不在探针上终止。默认的 PathTracing 是实时路径
+追踪器，不能当参考：第一次弹射到达的表面从不抽太阳，之后 `SecondaryDirectMode` TerminateIfLit 在第一个
+被照亮的表面结束路径、丢掉那个表面自己的间接光——Cornell 天花板暗 12%，GIBootcamp 整体暗 9%、阴影里暗
+得更多。2026-12-19 之前计划与提交里记录的 PT 对比数值都来自它。
 
 `r.ssr.enable`（默认开）、`r.ssr.steps`（32）、`r.ssr.maxRoughness`（0.6）控制反射；关掉时间接高光
 完全来自探针或天空。

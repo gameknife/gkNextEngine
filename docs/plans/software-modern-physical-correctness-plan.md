@@ -1,10 +1,10 @@
 ---
 title: "SoftwareModern 物理正确性与效率改进计划"
 category: plan
-status: 实施中（SM-1～SM-12、SM-15、SM-16 已完成，SM-13、SM-14 部分完成）
+status: 实施中（SM-1～SM-12、SM-14～SM-16 已完成；余 SM-13、SM-18、SM-19）
 owner: engine/rendering
 created: 2026-12-17
-last_updated: 2026-12-18
+last_updated: 2026-12-19
 ---
 
 # SoftwareModern 物理正确性与效率改进计划
@@ -14,24 +14,32 @@ SoftwareTracing 终止项）在可见性、探针 GI 辐射度量、BRDF 与环�
 现行契约见 [SoftwareModern 渲染家族与 GTAO](../designs/software-modern-rendering.md) 与
 [GI 缓存与体素资源](../designs/gi-cache-architecture.md)；全部完成后把仍成立的结论并入这两篇，本文删除。
 
-## 1. 基线（2026-12-17，RTX 4070）
+## 1. 基线（2026-12-19，RTX 4070）
 
-PathTracing 参考曾有两处偏暗，SM-14 已修：面光源记录与 half 精度的发光网格不重合，掠射方向的阴影射线
-打中光源自己（Cornell 后墙上沿整条没有直接光）；渐进累积的历史是 fp16，1500 帧后 Cornell 后墙暗了 19%。
-**此前记录的所有 PT 对比数值都偏暗**，下表是修正后重测的。对比间接光用 `r.sharc.queryMinBounce 99`、
-`r.bounces 16` 的 PT（默认从第一次弹射起查询 SHARC，低估多次弹射）；`r.bounces 0` 是主表面直接光。
-CornellBox.proc，1500 帧，按区域取线性亮度：
+参考是 `r.pt.reference true`、`r.bounces 16`、渐进累积 1500 帧的 PathTracing（SM-14）。默认的 PathTracing
+偏暗：第一次弹射到达的表面从不抽太阳，TerminateIfLit 丢掉被照亮表面的间接光。**2026-12-19 之前记录的 PT
+对比数值都来自它**，下文保留的旧数字按当时的参考理解。CornellBox.proc，按区域取线性亮度：
 
-| 区域 | PT | PT 仅直接光 | SoftwareModern |
-|---|---|---|---|
-| 天花板（只有间接光） | 0.228 | 0.001 | 0.275 |
-| 后墙上沿（与灯几乎同高） | 0.293 | 0.165 | 0.274 |
-| 后墙 | 0.487 | 0.347 | 0.488 |
-| 地板 | 0.486 | 0.382 | 0.462 |
-| 球下阴影 | 0.013 | 0.001 | 0.005 |
+| 区域 | 参考 | 旧 PT | SoftwareModern | PathTracingLite |
+|---|---|---|---|---|
+| 天花板（只有间接光） | 0.258 | 0.228 | 0.278 | 0.259 |
+| 后墙上沿（与灯几乎同高） | 0.320 | 0.292 | 0.317 | 0.325 |
+| 后墙 | 0.512 | 0.487 | 0.511 | 0.514 |
+| 地板 | 0.501 | 0.485 | 0.463 | 0.493 |
+| 球下阴影 | 0.016 | 0.013 | 0.009 | 0.018 |
 
-conf_room 1080p 整帧：PT 27.6 ms，SoftwareModern 6.34 ms（SM-5 起含体素局部光阴影），NoAmbient 4.41 ms，
-GTAO ≈0.6 ms。PathTracingLite 的探针终止路径另有偏暗，留给 SM-14。
+32 像素分块线性亮度对参考（均值比，平均 |log2|）：
+
+| 场景 | 旧 PT | SoftwareModern | PathTracingLite | SoftwareTracing |
+|---|---|---|---|---|
+| Cornell | 0.975× 0.058 | 0.979× 0.092 | 0.999× 0.010 | 0.967× 0.150 |
+| conf_room | 0.993× 0.047 | 1.068× 0.215 | 0.992× 0.056 | 0.916× 0.325 |
+| GIBootcamp | 0.908× 0.291 | 0.991× 0.081 | 0.994× 0.022 | 0.973× 0.103 |
+| playground | 0.999× 0.002 | 0.956× 0.168 | 0.973× 0.049 | 0.790× 0.342 |
+| MaterialShowcase | 0.997× 0.005 | 0.877× 0.192 | 0.991× 0.075 | 0.972× 0.203 |
+
+conf_room 1080p 整帧：PT 27.6 ms，SoftwareModern 4.53 ms（SM-15），NoAmbient 4.41 ms，GTAO ≈0.6 ms，
+PathTracingLite 6.04 ms，SoftwareTracing 8.16 ms（SM-14 起终止点多一段体素光源阴影）。
 
 ## 2. 任务
 
@@ -81,8 +89,12 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
   `Common.GetAreaLightVisibleUV` 露出的矩形并乘它占灯面的比例，`kCacheVersion` 加一。墙面因此与硬件烘焙一致
   （左墙 0.691 / 硬件 0.680，后墙 0.322 / 0.324），Cornell 暗四分位 −0.24 → −0.17；但体素烘焙本来就偏亮的
   天花板更亮（Cornell 0.313 → 0.340，硬件 0.275，PT 0.228），conf_room 分块误差反而 0.288 → 0.318，所以没有
-  合入。先查清体素烘焙比硬件烘焙多出的间接光（只有间接光的天花板 +14%），再一起做。完成标准：conf_room
-  体素烘焙与硬件烘焙的分块误差相差 0.02 以内。
+  合入。先查清体素烘焙比硬件烘焙多出的间接光（只有间接光的天花板 +14%），再一起做（那次的 PT 数值来自旧参考，
+  重测时对 `r.pt.reference`：Cornell 参考天花板 0.258，硬件烘焙下 PathTracingLite 0.259）。同一个问题也落在
+  SoftwareTracing 上：它的主表面光源阴影和 SM-14 加的终止点光源采样都走体素 DDA，conf_room 的格栅灯对它
+  永远被吊顶体素挡住，终止点那段 DDA 每帧白花 2.5 ms（1080p，5.6 → 8.2 ms）。体素光源可见度改用
+  SoftwareModern 的做法（停在灯所在层之前、距离场锥追踪）可以同时省下这段时间。完成标准：conf_room 体素烘焙
+  与硬件烘焙的分块误差相差 0.02 以内，SoftwareTracing 回到 6 ms 以内且对参考不变差。
 - ~~SM-7 间接高光~~ 已完成：间接高光进独立通道（`RT_SINGLE_SPECULAR`），探针项乘 GTAO 推出的高光遮蔽；
   半分辨率追踪 + 全分辨率 resolve 的屏幕空间反射替换屏幕上看得到的部分，约 0.6 ms。conf_room 金球 0.152 →
   0.185（PT 0.196）。屏幕外的反射仍只有探针：可以在 SSR 失败后沿体素 DDA 再走一段、在命中处取探针，作为后续。
@@ -115,15 +127,22 @@ conf_room / GIBootcamp 与 PT 做 A/B 截图（`assets/agentscripts/softwaremode
   像素射线与同一三角形平面的交点求 UV 导数，经 `FetchGBuffer` 传给采样，`SampleGrad`（其他调用方传零导数，
   行为不变）；(3) 法线贴图按 mip 过滤后的长度把方差交给 SM-12 的加宽（Toksvig）。完成标准：conf_room 桌面
   颗粒与 PT 一致，SurfaceBuild 不变慢。
-- **SM-13 探针漏光与可见度**：`r.gtao.strength` 默认值已改回 1——与修正后的 PT 分块比较，1 的平均误差最小
-  （见设计文档"CVar 与调试"），SM-4 时"物体脚下偏亮"是有偏参考造成的，playground 与 Cornell 暗四分位
-  的偏差现在只有 −0.05 / −0.04 log2。只有间接光的天花板一直偏亮约 20%：Cornell 0.275（PT 0.228），
-  conf_room 0.212（PT 0.178）。基线表里原先的 0.223 是 SM-14 修正面光源记录之前的截图，那时 PT 和
-  SoftwareModern 的墙顶都缺直接光。剩下的偏差不在遮蔽强度上：GIBootcamp 敞口盒子的内后墙亮 26%
-  （PT 0.399，SoftwareModern 0.504，盒底一致），太阳阴影亮 7–13%。天空 HDR 的能量并不集中（峰值 20° 内只占
-  朝上辐照度的 22%），所以不是天空可见度缺方向。先查盒子后墙：探针角点的 clearance 漏光测试对这面墙是否
-  生效、盒顶面光源的 SM-6 积分在开口盒里是否偏亮。
-- **SM-14 PT 参考模式**：已修两处让参考偏暗的缺陷：`LightObjects::Transform` 把面光源角点按 GPUVertex 的
-  half 精度取整，使记录落在发光网格上；渐进累积历史固定为 RGBA32F。剩余：`r.pt.reference` 关闭探针终止与
-  提前退出，改为带补偿的俄罗斯轮盘赌，次级弹射对所有光源做 NEE，作为对比用的无偏参考；查明 PathTracingLite
-  偏暗。
+- **SM-13 探针漏光与可见度**：对 SM-14 的参考重新评估后，立项时的两条大偏差都来自旧 PT：GIBootcamp
+  敞口盒子内后墙"亮 26%"、太阳阴影"亮 7–13%"是旧 PT 缺第一次弹射的太阳（对参考 SoftwareModern 整体
+  0.991×、暗四分位 −0.02）；Cornell 天花板"亮 20%"实际是 +8%（0.278 / 0.258）。`r.gtao.strength` 对参考
+  扫 0.5 / 1 / 2，四个场景误差和 0.547 / 0.556 / 0.615，保持 1。探针数据本身是对的：PathTracingLite 在第二个
+  顶点读同一批探针，Cornell 与参考差 1%；SoftwareModern 的偏差出在主表面直接读探针（插值位置与 GTAO）。剩余：
+  (1) conf_room 暗处偏亮（暗四分位 +0.18；右下椅子与桌下地面 +50%），查探针穿过椅子、桌板这类薄物体的漏光；
+  (2) MaterialShowcase 未注册发光球的近场偏暗且呈探针格子形状（地面暗、整体 0.877×），0.25 m 探针插值表示
+  不了 1/d² 的近场，考虑对未注册发光体在主表面做一次屏幕空间/体素的近场补光，或把它们注册为光源；
+  (3) Cornell 地板间接光低约 30%（0.463，参考 0.501，直接光两者一致）；(4) GIBootcamp 盒子内后墙顶边一排亮点、
+  盒内物体下有暗颗粒（体素阴影，见 SM-16 余项）。完成标准：conf_room 暗四分位偏差与 MaterialShowcase 均值
+  都进 ±0.05 log2，其他场景不变差。
+- ~~SM-14 PT 参考模式~~ 已完成：先修了两处让参考偏暗的缺陷（面光源角点按 half 精度取整落到发光网格上；
+  渐进累积历史改为 RGBA32F）。再加 `r.pt.reference`：每个到达的表面按漫反射 lobe 抽一次光源，该 lobe 不再计
+  注册发光体的命中，高光与玻璃 lobe 逃逸时看得到太阳盘，俄罗斯轮盘赌结束路径，不查 SHARC、不用 ReSTIR。
+  PathTracingLite / SoftwareTracing 偏暗的原因是探针终止项读 `SkyEmissiveDirect`——注册发光体在整个球面上的
+  平均，正对小光源的表面只拿到四分之一；终止项改为面 + 天空可见度，再在终止点按自己的 tracer 抽一次光源
+  （与烘焙在命中点算的相同，`Common.LambertDirectRadiance`）。PathTracingLite 对参考 Cornell 0.150 → 0.010、
+  conf_room 0.282 → 0.056、GIBootcamp 0.275 → 0.022，+0.4 ms；SoftwareTracing 0.192 → 0.150、0.412 → 0.325、
+  0.276 → 0.103，+2.5 ms（见 SM-19）。

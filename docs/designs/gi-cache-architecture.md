@@ -40,9 +40,13 @@ RGB9E5 是单个 32-bit radiance 值的编码选择，不是块压缩。它保�
 天空可见度 × 天空 SH），所以每轮多一次弹射，滑动平均收敛到全部弹射。命中发光体时按材质判断是否有光源以它
 为发光体：有则计入 `SkyEmissiveDirect`，否则作为方向性 radiance 计入面。
 
-消费方按自己是否已经计算注册光源与天空选择读法：SoftwareModern 只读面与可见度；PathTracing 的探针终止、
-VoxelTracing 与探针 tracer 用 `interpolateAmbientCubesRadiance`，在面上加 `SkyEmissiveDirect` 与
-`可见度 × SampleSkyDiffuse`。改变任一通道含义都要 bump `AmbientBakeCache.cpp` 的 `kCacheVersion`。
+消费方按自己是否已经计算注册光源与天空选择读法：SoftwareModern 只读面与可见度；路径在探针上终止时
+（PathTracingLite、SoftwareTracing 的第一次弹射之后，`FPathTracingRenderer.ApplyTerminalRadiance`）用
+`interpolateAmbientCubesBounceRadiance`（面 + `可见度 × SampleSkyDiffuse`），再在终止点按自己的 tracer
+做一次 `Common.LambertDirectRadiance`（太阳 + 一盏光，带阴影）——与烘焙在每个命中点算的和相同。
+`SkyEmissiveDirect` 是球面平均：一个正对小光源的表面实际收到的是它的 4 倍，背对光源的表面则不该收到，
+所以终止项不用它；只有自己不算直接光的 VoxelTracing 与探针 tracer 还用 `interpolateAmbientCubesRadiance`
+（面 + `SkyEmissiveDirect` + 天空）。改变任一通道含义都要 bump `AmbientBakeCache.cpp` 的 `kCacheVersion`。
 
 ## Ambient arena
 

@@ -120,9 +120,11 @@ public struct FPathTracingRenderer{
 
     // Does this light's surface contain the point, for this material index? Area emitters test
     // point-on-quad; point emitters test their radius. includePoint selects whether analytic point
-    // lights participate (area-only vs any emitter).
+    // lights participate (area-only vs any emitter). tolerance is how far off the surface the
+    // tracer's hit may lie (IRayTracer.EmitterHitTolerance): a voxel hit that failed the exact
+    // test would add the light a second time on top of its light sample.
     bool MatchesRegisteredEmitter(uint lightIndex, float3 position, uint materialIndex,
-                                  bool includePoint, bool areaOnly)
+                                  bool includePoint, bool areaOnly, float tolerance)
     {
         LightObject light = Bindless.GetGpuscene().Lights[lightIndex];
         if (light.lightMatIdx != materialIndex)
@@ -131,20 +133,22 @@ public struct FPathTracingRenderer{
         }
         if (light.lightType == LightTypeArea)
         {
-            return IsPointOnAreaLight(position, light, EPS10);
+            return IsPointOnAreaLight(position, light, tolerance, tolerance);
         }
         return !areaOnly && includePoint && light.lightType == LightTypePoint &&
-               light.p0.w > 0.0f && distance(position, light.p0.xyz) <= light.p0.w + EPS10;
+               light.p0.w > 0.0f && distance(position, light.p0.xyz) <= light.p0.w + tolerance;
     }
 
     bool FindRegisteredEmitterIn(Common.FLightCell cell, float3 position, uint materialIndex,
-                                 bool includePoint, bool areaOnly, out uint outLightIndex)
+                                 bool includePoint, bool areaOnly, float tolerance,
+                                 out uint outLightIndex)
     {
         outLightIndex = 0u;
         for (uint slot = 0u; slot < cell.Count; ++slot)
         {
             const uint lightIndex = cell.GetLightIndex(slot);
-            if (MatchesRegisteredEmitter(lightIndex, position, materialIndex, includePoint, areaOnly))
+            if (MatchesRegisteredEmitter(lightIndex, position, materialIndex, includePoint, areaOnly,
+                                         tolerance))
             {
                 outLightIndex = lightIndex;
                 return true;
@@ -161,11 +165,11 @@ public struct FPathTracingRenderer{
     // The hit point's own cell answers virtually every query - a light is all but guaranteed to be
     // in the cell its surface occupies - and the full-list scan is the rare correctness backstop.
     bool FindRegisteredEmitter(float3 position, uint materialIndex, bool includePoint,
-                               bool areaOnly, out uint outLightIndex)
+                               bool areaOnly, float tolerance, out uint outLightIndex)
     {
         const Common.FLightCell cell = Common.GetLightCell(position);
         if (FindRegisteredEmitterIn(cell, position, materialIndex, includePoint, areaOnly,
-                                    outLightIndex))
+                                    tolerance, outLightIndex))
         {
             return true;
         }
@@ -174,21 +178,23 @@ public struct FPathTracingRenderer{
             return false;
         }
         return FindRegisteredEmitterIn(Common.GetGlobalLightCell(), position, materialIndex,
-                                       includePoint, areaOnly, outLightIndex);
+                                       includePoint, areaOnly, tolerance, outLightIndex);
     }
 
-    bool IsRegisteredEmitterHit(float3 position, uint materialIndex, bool includePoint)
+    bool IsRegisteredEmitterHit(float3 position, uint materialIndex, bool includePoint,
+                                float tolerance)
     {
         uint lightIndex;
-        return FindRegisteredEmitter(position, materialIndex, includePoint, false, lightIndex);
+        return FindRegisteredEmitter(position, materialIndex, includePoint, false, tolerance,
+                                     lightIndex);
     }
 
     bool GetRegisteredAreaLightPdf(float3 position, uint materialIndex, float3 shadingPosition,
-                                   out float pdfOmega)
+                                   float tolerance, out float pdfOmega)
     {
         pdfOmega = 0.0f;
         uint lightIndex;
-        if (!FindRegisteredEmitter(position, materialIndex, false, true, lightIndex))
+        if (!FindRegisteredEmitter(position, materialIndex, false, true, tolerance, lightIndex))
         {
             return false;
         }
@@ -267,7 +273,8 @@ public struct FPathTracingRenderer{
         {
             float lightPdf = 0.0f;
             if (GetRegisteredAreaLightPdf(reflectedHit.Position, reflectedHit.MaterialIndex,
-                                          context.Position, lightPdf))
+                                          context.Position,
+                                          tracer.EmitterHitTolerance(reflectedHit.Position), lightPdf))
             {
                 if (isDelta)
                 {
@@ -317,7 +324,8 @@ public struct FPathTracingRenderer{
                                     transmittedHit, transmittedNode, traceColor, hitDistance))
                 {
                     if (IsRegisteredEmitterHit(transmittedHit.Position,
-                                               transmittedHit.MaterialIndex, false))
+                                               transmittedHit.MaterialIndex, false,
+                                               tracer.EmitterHitTolerance(transmittedHit.Position)))
                     {
                         result += (1.0f - fresnel) * FetchEmitterRadiance(transmittedHit);
                     }
@@ -523,7 +531,8 @@ public struct FPathTracingRenderer{
                 ? suppressSpecularEmitter
                 : (suppressDiffuseEmitter && !dielectricTransmission);
             if (coveredByDirectEstimator &&
-                IsRegisteredEmitterHit(inVertex.Position, inVertex.MaterialIndex, true))
+                IsRegisteredEmitterHit(inVertex.Position, inVertex.MaterialIndex, true,
+                                       tracer.EmitterHitTolerance(inVertex.Position)))
             {
                 // The same primary diffuse-light path is already represented by light NEE.
                 rayColor = float4(0, 0, 0, 0);

@@ -63,6 +63,9 @@ public interface IRayTracer
                                     float minimumNormalOffset);
     bool TraceAreaLightSegment(float3 rayOrigin, float3 rayTarget, float epsilon,
                                uint targetLightIndex);
+    // How far from an emitter's true surface a hit this tracer reports on it may lie. Triangle
+    // tracers land on the surface; a voxel walk reports where it entered the emitter's cell.
+    float EmitterHitTolerance(float3 position);
     // Where secondary rays from a primary vertex rebuilt out of the visibility sample at pixel
     // should start. position sits surfaceOffset in front of the drawn surface along viewDirection,
     // and normal is that surface's normal. A tracer whose geometry can differ from what the raster

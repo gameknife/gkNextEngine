@@ -213,6 +213,12 @@ public struct FHiVoxelDDARayTracer : IRayTracer
                u >= -0.5f && u <= 1.5f && v >= -0.5f && v <= 1.5f;
     }
 
+    // The hit is the entry face of the emitter's voxel plus the distance field's sub-cell offset,
+    // the same tolerance IsTargetAreaLightHit grants a shadow ray that ends on the light.
+    public float EmitterHitTolerance(float3 position)
+    {
+        return max(GetAmbientCubeUnitAtPosition(position) * 2.5f, EPS10);
+    }
     public bool TraceAreaLightSegment(float3 rayOrigin, float3 rayTarget, float epsilon,
                                       uint targetLightIndex)
     {
@@ -447,6 +453,10 @@ public struct FAmbientCubeRayTracer : IRayTracer
     {
         return false;
     }
+    public float EmitterHitTolerance(float3 position)
+    {
+        return EPS10;
+    }
 
     public bool TraceRay(float3 rayOrigin, float3 rayDir, float maxDistance, inout Vertex outVertex, inout NodeProxy outNode, inout float4 inoutRayColor, out float outHitDist)
     {
@@ -486,6 +496,10 @@ public struct FAmbientCubeRayTracerIndirect : IRayTracer
     {
         return false;
     }
+    public float EmitterHitTolerance(float3 position)
+    {
+        return EPS10;
+    }
 
     public bool TraceRay(float3 rayOrigin, float3 rayDir, float maxDistance, inout Vertex outVertex, inout NodeProxy outNode, inout float4 inoutRayColor, out float outHitDist)
     {
@@ -496,6 +510,14 @@ public struct FAmbientCubeRayTracerIndirect : IRayTracer
     }
 }
 public bool IsPointOnAreaLight(float3 position, LightObject light, float planeTolerance)
+{
+    return IsPointOnAreaLight(position, light, planeTolerance, 0.0f);
+}
+
+// edgeTolerance widens the rectangle by that many world units on every side, for tracers whose
+// hits on an emitter are only accurate to a cell (IRayTracer.EmitterHitTolerance).
+public bool IsPointOnAreaLight(float3 position, LightObject light, float planeTolerance,
+                               float edgeTolerance)
 {
     const float3 edge1 = light.p1.xyz - light.p0.xyz;
     const float3 edge3 = light.p3.xyz - light.p0.xyz;
@@ -515,7 +537,9 @@ public bool IsPointOnAreaLight(float3 position, LightObject light, float planeTo
     const float u = (d11 * d20 - d01 * d21) / denominator;
     const float v = (d00 * d21 - d01 * d20) / denominator;
     const float planeDistance = abs(dot(relative, light.normal_area.xyz)) * rsqrt(normalLengthSquared);
-    return u >= -EPS && u <= 1.0f + EPS && v >= -EPS && v <= 1.0f + EPS &&
+    const float uMargin = EPS + edgeTolerance * rsqrt(d00);
+    const float vMargin = EPS + edgeTolerance * rsqrt(d11);
+    return u >= -uMargin && u <= 1.0f + uMargin && v >= -vMargin && v <= 1.0f + vMargin &&
            planeDistance <= planeTolerance;
 }
 
@@ -604,6 +628,11 @@ public struct FMaskedHardwareRayTracer<let visibilityMask : uint, let sunMask : 
         q.TraceRayInline(Bindless.GetGpuscene().GetTLAS(), rayFlags, visibilityMask, ray);
         q.Proceed();
         return q.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
+    }
+
+    public float EmitterHitTolerance(float3 position)
+    {
+        return EPS10;
     }
 
     // The primary vertex comes from the visibility buffer, so it lies on the LOD level the raster
@@ -755,6 +784,11 @@ public struct FSoftwareRayTracer : IRayTracer
                                       uint targetLightIndex)
     {
         return DDARayTracer.TraceAreaLightSegment(rayOrigin, rayTarget, epsilon, targetLightIndex);
+    }
+    // Screen-space hits sit on the depth buffer; the voxel walk's are the looser bound.
+    public float EmitterHitTolerance(float3 position)
+    {
+        return DDARayTracer.EmitterHitTolerance(position);
     }
     public bool TraceRay(float3 rayOrigin, float3 rayDir, float maxDistance, inout Vertex outVertex, inout NodeProxy outNode, inout float4 inoutRayColor, out float outHitDist)
     {

@@ -432,7 +432,12 @@ private:
         static constexpr uint32_t TargetFrames = 1024;
         bool enabled = false;
         uint32_t accumulatedFrames = 0;
+        // The primary view's history generation and the probes' publish revision the accumulation
+        // belongs to.
+        uint64_t historyGeneration = 0;
+        uint64_t ambientRevision = 0;
     };
+    bool SyncProgressiveAccumulationWithHistory();
 
     // Deferred and accumulated screenshot state
     struct FScreenShotState

@@ -1076,6 +1076,7 @@ bool NextEngine::Tick(bool forcingDelta)
             {
                 renderer_->RequestScreenShotCapture();
             }
+            SyncProgressiveAccumulationWithHistory();
             renderer_->DrawFrame();
             drawFrameMs = ElapsedMs(t0, FTimingClock::now());
         }
@@ -1093,7 +1094,9 @@ bool NextEngine::Tick(bool forcingDelta)
             RequestExit(0);
         }
 
-        if (progressiveRender_.enabled)
+        // History invalidated during this frame (a renderer switch, a swapchain rebuild): the next
+        // frame starts a new mean instead of adding to this one.
+        if (progressiveRender_.enabled && !(renderer_ && SyncProgressiveAccumulationWithHistory()))
         {
             progressiveRender_.accumulatedFrames =
                 std::min(progressiveRender_.accumulatedFrames + 1, FProgressiveRenderState::TargetFrames);
@@ -1456,6 +1459,25 @@ void NextEngine::SetProgressiveRendering(bool enable)
 void NextEngine::ResetProgressiveRenderingAccumulation()
 {
     progressiveRender_.accumulatedFrames = 0;
+}
+
+// The accumulation is a mean over frames of one picture, and it stops once it reaches its target.
+// Whatever invalidates the primary view's temporal history (a renderer switch, a camera cut, a
+// scene change) or finishes the probes (a renderer that needs them is switched to and bakes them)
+// changes that picture; a mean that kept going would keep showing the old one, and after the
+// target the new frames would not show at all. Returns true when the accumulation was restarted.
+bool NextEngine::SyncProgressiveAccumulationWithHistory()
+{
+    const uint64_t generation = renderer_->PrimaryView().State().historyGeneration;
+    const uint64_t ambientRevision = scene_ ? scene_->GetCPUAccelerationStructure().AmbientPublishRevision() : 0;
+    if (generation == progressiveRender_.historyGeneration && ambientRevision == progressiveRender_.ambientRevision)
+    {
+        return false;
+    }
+    progressiveRender_.historyGeneration = generation;
+    progressiveRender_.ambientRevision = ambientRevision;
+    progressiveRender_.accumulatedFrames = 0;
+    return true;
 }
 
 bool NextEngine::SetReferenceMode(const bool enabled)

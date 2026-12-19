@@ -855,6 +855,7 @@ bool FCPUAccelerationStructure::TryRestoreAmbientBakeCache(Scene& scene, Vulkan:
     totalVoxelTasks_ = 0;
     completedVoxelTasks_.store(0, std::memory_order_release);
     scene.MarkAmbientCacheRestored();
+    ++ambientPublishRevision_;
 
     const double elapsedMs =
         std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - restoreStart).count();
@@ -1341,6 +1342,7 @@ void FCPUAccelerationStructure::CompleteAmbientBakeBatch(const FAmbientBakeBatch
     if (!cpuBrickTable.bakeIdle)
     {
         cpuBrickTable.bakeIdle = true;
+        ++ambientPublishRevision_;
         // Converged. The GPU may still have the last dispatches in flight, so the readback waits a
         // few frames rather than happening here on the render path. Every frame waits on the
         // previous submit's fence before recording, so two frames on, this frame's bake dispatches

@@ -343,6 +343,9 @@ public:
     // Advances the voxel pipeline. Cheap when idle; called every frame.
     bool Tick(Assets::Scene& scene, Vulkan::DeviceMemory* arenaMemory);
     bool HasPendingWork() const;
+    // Bumps each time the probes reach a new finished state (a bake converges, a cache restores).
+    // Progressive accumulation restarts on it: frames lit by half-baked probes are not the answer.
+    uint64_t AmbientPublishRevision() const { return ambientPublishRevision_; }
 
     FProbeBakeProgress GetProbeBakeProgress() const;
 
@@ -484,6 +487,7 @@ private:
     std::atomic<uint32_t> completedVoxelTasks_{0};
     glm::vec3 ambientFocus_{0.0f};
     uint64_t brickTableGeneration_ = 1;
+    uint64_t ambientPublishRevision_ = 0;
     bool ambientBakeActiveLogged_ = false;
 
     std::vector<std::pair<glm::vec3, glm::vec3>> pendingAmbientDirtyBounds_;

@@ -61,6 +61,13 @@ public struct FPathTracingRenderer{
     //   1 = DirectTerminateIfLit : terminate the path once it sees direct light (cache provides indirect)
     //   2 = None                 : no secondary direct lighting (direct already fed to the cache)
     public uint SecondaryDirectMode = 0;
+    // Comparison reference (r.pt.reference): every surface the path reaches samples its direct
+    // light, that surface's diffuse lobe then no longer counts the registered emitters it hits, and
+    // Russian roulette with compensation ends the path instead of the probe terminal, the early exit
+    // or SecondaryDirectMode. Without it the realtime modes drop light: the first bounce surface
+    // never samples the sun, and TerminateIfLit ends a path at the first lit surface, losing that
+    // surface's own indirect light.
+    public bool Reference = false;
 
     [mutating]
     public FDirectLighting EvaluateDirectLighting(IDirectIlluminator directIllum, Vertex vertex,
@@ -75,14 +82,22 @@ public struct FPathTracingRenderer{
         return direct;
     }
 
-    // Radiance applied when a path is forced to terminate on a surface.
-    // Returns the terminal radiance; the caller multiplies it into RayColor and,
-    // when ambient-cube terminal is active, feeds it to the cache as a miss.
-    float4 ApplyTerminalRadiance(Vertex vertex)
+    // Radiance applied when a path is forced to terminate on a surface: what that surface reflects
+    // per unit albedo, the probes' bounce light and visible sky plus one sample of its direct light
+    // (sun and a registered emitter, shadowed by this renderer's tracer) -- the same sum the bake
+    // forms at each of its own ray hits. Returns the terminal radiance; the caller multiplies it
+    // into RayColor and, when ambient-cube terminal is active, feeds it to the cache as a miss.
+    [mutating]
+    float4 ApplyTerminalRadiance(IRayTracer tracer, Vertex vertex)
     {
         if (UseAmbientCubeTerminal)
         {
-            float4 terminal = interpolateAmbientCubesRadiance(vertex.Position, vertex.Normal);
+            const float3 normal = normalize(vertex.Normal);
+            float4 terminal = interpolateAmbientCubesBounceRadiance(vertex.Position, normal);
+            const float lightSelector = RandomFloat(RandomSeed_);
+            const float2 lightUv = RandomFloat2(RandomSeed_);
+            terminal.rgb += Common.LambertDirectRadiance(tracer, vertex.Position, normal,
+                                                         lightSelector, lightUv);
             // The terminal is the path's remaining indirect energy, so it takes the same artistic
             // multiplier as a SHARC cache hit (see FSharcQueryCache.TryQueryRadiance).
             terminal.rgb *= Bindless.GetGpuscene().Camera[0].IndirectIntensity;
@@ -93,10 +108,11 @@ public struct FPathTracingRenderer{
 
     // Terminate a path on the local ambient cube: fold the terminal radiance into the
     // throughput and, when the ambient-cube terminal is active, feed it to the cache as a miss.
-    void ApplyAmbientTerminal<TCache : IRadianceCache>(inout TCache cache, Vertex vertex,
-                                                       inout float4 rayColor)
+    [mutating]
+    void ApplyAmbientTerminal<TCache : IRadianceCache>(IRayTracer tracer, inout TCache cache,
+                                                       Vertex vertex, inout float4 rayColor)
     {
-        const float4 terminalRadiance = ApplyTerminalRadiance(vertex);
+        const float4 terminalRadiance = ApplyTerminalRadiance(tracer, vertex);
         rayColor *= terminalRadiance;
         if (UseAmbientCubeTerminal)
         {
@@ -340,6 +356,46 @@ public struct FPathTracingRenderer{
         return result;
     }
 
+    // The reference's light sample at a surface the path has reached, per unit throughput:
+    // RayColor already carries the surface's albedo, and ScatterAndTrace picks the diffuse lobe with
+    // probability 1 - specProb, which is also that lobe's weight. Glass has no diffuse lobe, and its
+    // light comes through ScatterAndTrace's own hits. Returns false for a surface seen from behind,
+    // which ends the path dark rather than in ScatterAndTrace's grey leak fill.
+    [mutating]
+    bool ReferenceSurfaceDirect(IRayTracer tracer, Vertex vertex, float3 rayDir, out float3 direct)
+    {
+        direct = float3(0, 0, 0);
+        const Material mat = Bindless.GetGpuscene().GetMaterial(vertex.MaterialIndex);
+        if (mat.MaterialModel == MaterialDielectric)
+        {
+            return true;
+        }
+        const float dotValue = dot(rayDir, vertex.Normal);
+        if (dotValue > 0.0f)
+        {
+            return false;
+        }
+        float metalness = mat.Metalness;
+        if (mat.MRATextureId >= 0)
+        {
+            metalness = Common.SampleSurfaceMaterial(mat, vertex).Metalness;
+        }
+        float specProb = lerp(Schlick(-dotValue, mat.RefractionIndex), 1.0f, metalness);
+        if (mat.MaterialModel == MaterialLambertian)
+        {
+            specProb = 0.0f;
+        }
+        const float diffuseWeight = 1.0f - saturate(specProb);
+        if (diffuseWeight > 0.0f)
+        {
+            const float lightSelector = RandomFloat(RandomSeed_);
+            const float2 lightUv = RandomFloat2(RandomSeed_);
+            direct = diffuseWeight * Common.LambertDirectRadiance(
+                tracer, vertex.Position, normalize(vertex.Normal), lightSelector, lightUv);
+        }
+        return true;
+    }
+
     // Scatter off the current surface (choosing a diffuse / GGX / metal / dielectric lobe)
     // and trace the next segment. inVertex/rayDir/rayColor/randomSeed are threaded inout;
     // the bounce outcome is returned. RNG draw order defines the sampling and must be kept.
@@ -490,7 +546,14 @@ public struct FPathTracingRenderer{
         if (!traceHit)
         {
             // Miss: escaped into the sky.
-            const float4 skyColor = Common.SampleSkyRadiance(traceDir, 0.0f);
+            float4 skyColor = Common.SampleSkyRadiance(traceDir, 0.0f);
+            // The sky has no sun disc. Past the primary nothing samples the sun for a specular or
+            // glass lobe, so in the reference such a ray that escapes toward it sees it here.
+            if (Reference && !suppressSpecularEmitter &&
+                (chanceGGX || mat.MaterialModel == MaterialDielectric))
+            {
+                skyColor.rgb += Common.EvaluateAnalyticSunDisk(traceDir);
+            }
             rayColor *= skyColor;
             result.hitMiss = true;
             result.terminalRadiance = skyColor.rgb;
@@ -599,6 +662,8 @@ public struct FPathTracingRenderer{
 
             // Record the primary vertex as the path start.
             bool pathContinue = RecordSurfaceHit(directIllum, cache, wantsDirect, vertexStart, direction);
+            // Light gathered along the way, by the reference's per-surface light samples.
+            float3 pathRadiance = float3(0, 0, 0);
 
             for (uint b = 0; b < maxBounces && pathContinue; ++b)
             {
@@ -607,7 +672,7 @@ public struct FPathTracingRenderer{
                     SobolEnd();
                 }
                 const float3 rayColorBefore = RayColor.rgb;
-                const bool suppressDiffuseEmitter = (b == 0) || wantsDirect;
+                const bool suppressDiffuseEmitter = (b == 0) || wantsDirect || Reference;
                 const bool suppressSpecularEmitter = (b == 0);
                 FBounceResult bounce = ScatterAndTrace(tracer, vertexStart, direction, RayColor,
                                                        RandomSeed_, suppressDiffuseEmitter,
@@ -642,6 +707,35 @@ public struct FPathTracingRenderer{
                     break;
                 }
 
+                if (Reference)
+                {
+                    float3 direct;
+                    if (!ReferenceSurfaceDirect(tracer, vertexStart, direction, direct))
+                    {
+                        RayColor.rgb = float3(0, 0, 0);
+                        break;
+                    }
+                    pathRadiance += RayColor.rgb * direct;
+                    // The last allowed bounce, or Russian roulette from the second surface on.
+                    if (b + 1u >= maxBounces)
+                    {
+                        RayColor.rgb = float3(0, 0, 0);
+                        break;
+                    }
+                    if (b >= 1u)
+                    {
+                        const float survival =
+                            clamp(max(RayColor.r, max(RayColor.g, RayColor.b)), 0.05f, 0.95f);
+                        if (RandomFloat(RandomSeed_) >= survival)
+                        {
+                            RayColor.rgb = float3(0, 0, 0);
+                            break;
+                        }
+                        RayColor.rgb /= survival;
+                    }
+                    continue;
+                }
+
                 float4 cachedRadiance = float4(0, 0, 0, 0);
                 if (cache.TryQueryRadiance(vertexStart, bounce.hitReflect, bounce.hitMetal, b + 1u, bounce.hitDist, cachedRadiance))
                 {
@@ -656,7 +750,7 @@ public struct FPathTracingRenderer{
                     {
                         if (!FuzzyTracing)
                         {
-                            ApplyAmbientTerminal(cache, vertexStart, RayColor);
+                            ApplyAmbientTerminal(tracer, cache, vertexStart, RayColor);
                         }
                         break;
                     }
@@ -707,7 +801,7 @@ public struct FPathTracingRenderer{
                         }
                         else
                         {
-                            ApplyAmbientTerminal(cache, vertexStart, RayColor);
+                            ApplyAmbientTerminal(tracer, cache, vertexStart, RayColor);
                         }
                         break;
                     }
@@ -715,6 +809,7 @@ public struct FPathTracingRenderer{
             }
 
             SobolEnd();
+            RayColor.rgb += pathRadiance;
 
             if (hitMetal)
             {

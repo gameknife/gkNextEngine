@@ -219,6 +219,7 @@ namespace NextCVar
         GK_CVAR_FLOAT("r.sharc.updateSampleRatio", settings, SharcUpdateSampleRatio, 0.25f, ECVarFlags::Archive, "Fraction of pixels used by SHARC update pass");
         GK_CVAR_INT("r.sharc.debugMode", settings, SharcDebugMode, 0, ECVarFlags::Archive, "SHARC debug mode (0=off,1=cache hit,2=cache miss,3=occupancy,4=radiance mosaic,5=stale/sample/frame heatmap)");
         GK_CVAR_UINT("r.sharc.queryMinBounce", settings, SharcQueryMinBounce, 1, ECVarFlags::Archive, "Minimum bounce index for SHARC query");
+        GK_CVAR_BOOL("r.pt.reference", settings, PathTracingReference, false, ECVarFlags::None, "PathTracing as an unbiased reference: no SHARC query, no ReSTIR, light sampling at every bounce, Russian roulette up to r.bounces; for comparing other renderers against");
         GK_CVAR_FLOAT("r.sharc.queryRoughnessMin", settings, SharcQueryRoughnessMin, 0.35f, ECVarFlags::Archive, "Minimum material roughness for SHARC query");
         GK_CVAR_FLOAT("r.sharc.sceneScale", settings, SharcSceneScale, 100.0f, ECVarFlags::Archive, "Official SHARC hash grid world-space scene scale; higher values produce smaller voxels");
         GK_CVAR_FLOAT("r.sharc.levelBias", settings, SharcLevelBias, 0.0f, ECVarFlags::Archive, "Official SHARC hash grid LOD bias");

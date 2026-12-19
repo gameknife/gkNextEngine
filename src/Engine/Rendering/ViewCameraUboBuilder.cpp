@@ -115,6 +115,7 @@ namespace Vulkan
             ubo.LightObjectMaxShadowedLights = 0;
             ubo.LightObjectShadowSteps = 4;
             ubo.LightObjectVoxelShadow = false;
+            ubo.PathTracingReference = 0;
             // Thumbnails render off the primary camera's grid anchor, so disable the grid for them
             // and let every light query take the global-CDF fallback.
             ubo.LightGridCascadeCount = 0;

@@ -313,6 +313,10 @@ public struct ALIGN_16 UniformBufferObject
     // SoftwareModern traces the ranked LightObjects' shadows through the ambient-cube voxels.
     // A uint, not a bool, for the reason CheckerboardSparseLighting gives.
     public uint LightObjectVoxelShadow;
+
+    // r.pt.reference: PathTracing renders the unbiased comparison reference
+    // (FPathTracingRenderer.Reference). A uint for the same reason.
+    public uint PathTracingReference;
 };
 
 // reserved2's low bits are outline state; the upper UNORM16 stores 1 - main opacity.

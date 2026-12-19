@@ -772,6 +772,24 @@ public float4 interpolateAmbientCubesStable<T : IAmbientCubeSampler>(float3 inPo
 // average, and the visible fraction of the sky. a = sky visibility. For renderers that light
 // neither the registered emitters nor the sky themselves at this point: the path tracer's probe
 // terminal and the voxel / probe tracers.
+// The bounce light and the visible sky arriving at a surface, per unit albedo, without the direct
+// light of the sun and the registered emitters: a path that ends on the probes samples that itself
+// (Common.LambertDirectRadiance). SkyEmissiveDirect cannot stand in for it -- it is the emitters'
+// mean over the whole sphere, a quarter of what a surface facing a small light receives, and it
+// lights surfaces that face away.
+public float4 interpolateAmbientCubesBounceRadiance(float3 inPos, float3 normal)
+{
+    float4 debugColor;
+    if (TryAmbientCubeDebugView(inPos, debugColor))
+    {
+        return debugColor;
+    }
+    float4 unused;
+    float4 probe = gatherAmbientCubes<FacesAmbientCubeSampler>(inPos, normal, false, 0u, false, false, normal, unused);
+    probe.rgb += Common.SampleSkyDiffuse(normal) * probe.a;
+    return probe;
+}
+
 public float4 interpolateAmbientCubesRadiance(float3 inPos, float3 normal)
 {
     float4 debugColor;

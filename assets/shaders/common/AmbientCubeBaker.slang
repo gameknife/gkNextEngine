@@ -103,57 +103,6 @@ bool AmbientBakeIsRegisteredEmitter(float3 position, uint materialIndex)
     return Common.IsRegisteredEmitterMaterial(position, materialIndex);
 }
 
-// Direct light reflected by a Lambertian surface at `position` per unit albedo (irradiance / pi):
-// the sun, and one finite light drawn from the light grid, each shadowed by the bake tracer.
-float3 AmbientBakeHitDirect(IRayTracer tracer, float3 position, float3 normal, float lightSelector,
-                            float2 lightUv)
-{
-    GPUScene scene = Bindless.GetGpuscene();
-    const UniformBufferObject camera = scene.Camera[0];
-    float3 irradiance = float3(0.0f);
-    if (camera.HasSun)
-    {
-        const float3 L = normalize(camera.SunDirection.xyz);
-        const float NoL = dot(normal, L);
-        if (NoL > 0.0f)
-        {
-            const float3 origin = tracer.GetAreaLightShadowOrigin(position, normal, position + L, EPS2);
-            if (!tracer.TraceOcclusion(origin, L))
-            {
-                irradiance += camera.SunColor.rgb * NoL;
-            }
-        }
-    }
-
-    uint lightIndex;
-    float lightPdf;
-    if (camera.LightCount > 0u && scene.SoftMeshShader.Lights != 0 &&
-        Common.SelectLightAt(position, lightSelector, lightIndex, lightPdf))
-    {
-        const LightObject light = scene.Lights[lightIndex];
-        float3 L;
-        float3 incident;
-        float3 lightPosition;
-        if (Common.GetLightSampleMeasure(light) > 0.0f &&
-            Common.EvaluateLightIncident(lightIndex, Common.CanonicalizeLightUV(light, lightUv),
-                                         position, L, incident, lightPosition))
-        {
-            const float NoL = dot(normal, L);
-            if (NoL > 0.0f)
-            {
-                const float3 origin =
-                    tracer.GetAreaLightShadowOrigin(position, normal, lightPosition, EPS2);
-                const float3 target = Common.GetLightVisibilityTarget(lightIndex, origin, lightPosition);
-                if (!tracer.TraceAreaLightSegment(origin, target, EPS, lightIndex))
-                {
-                    irradiance += incident * (NoL / lightPdf);
-                }
-            }
-        }
-    }
-    return irradiance * M_1_PI;
-}
-
 // One probe update's worth of rays, before it is blended into the probe.
 struct FProbeBakeSample
 {
@@ -223,7 +172,7 @@ public struct FGpuProbeGenerator : IProbeGenerator
                 {
                     const float3 normal = normalize(hitVertex.Normal);
                     const uint lightSeed = AmbientBakeHash(passScramble ^ (i * 0x9e3779b9u + 0x632be5abu));
-                    const float3 direct = AmbientBakeHitDirect(
+                    const float3 direct = Common.LambertDirectRadiance(
                         tracer, hitVertex.Position, normal, AmbientBakeHash01(lightSeed),
                         float2(AmbientBakeHash01(lightSeed ^ 0x85ebca6bu),
                                AmbientBakeHash01(lightSeed ^ 0xc2b2ae35u)));

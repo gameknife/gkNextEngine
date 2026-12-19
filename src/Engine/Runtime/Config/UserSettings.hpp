@@ -204,6 +204,8 @@ struct UserSettings final
     float SharcUpdateSampleRatio = 0.25f;
     int SharcDebugMode = 0;
     uint32_t SharcQueryMinBounce = 1;
+    // PathTracing as a comparison reference rather than a realtime renderer (r.pt.reference).
+    bool PathTracingReference = false;
     float SharcQueryRoughnessMin = 0.35f;
     float SharcSceneScale = 100.0f;
     float SharcLevelBias = 0.0f;

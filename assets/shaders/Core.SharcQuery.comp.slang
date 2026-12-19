@@ -28,10 +28,13 @@ void main(uint3 DTid : SV_DispatchThreadID)
     renderer.ForceExitAfterFirst = false;
     renderer.UseAmbientCubeTerminal = false;
     renderer.SecondaryDirectMode = 1;
+    renderer.Reference = Bindless.GetGpuscene().Camera->PathTracingReference != 0u;
     renderer.Init(pixel);
 
-    // ReSTIR is primary-view-only (see Core.PathTracing.comp.slang).
-    const bool restirActive = RestirIsAvailable() && Bindless.GetGpuscene().CustomData0 == 0;
+    // ReSTIR is primary-view-only (see Core.PathTracing.comp.slang). The reference keeps to plain
+    // light sampling: ReSTIR reuses samples across pixels and frames.
+    const bool restirActive = RestirIsAvailable() && Bindless.GetGpuscene().CustomData0 == 0 &&
+                              !renderer.Reference;
     dIlluminator.RestirPrimary = restirActive;
 
     uint2 screenSize = renderer.GetSize();

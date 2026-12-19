@@ -308,6 +308,7 @@ Assets::UniformBufferObject NextEngine::GetUniformBufferObject(const VkOffset2D 
     ubo.LightObjectShadowSteps =
         std::clamp(config_.userSettings.LightObjectShadowSteps, 4u, 12u);
     ubo.LightObjectVoxelShadow = config_.userSettings.LightObjectVoxelShadow;
+    ubo.PathTracingReference = config_.userSettings.PathTracingReference ? 1u : 0u;
 
     // The light grid anchors to the camera, but the anchor is uploaded rather than re-derived in
     // each shader: the build pass and every query must agree on cell boundaries to the bit, and a

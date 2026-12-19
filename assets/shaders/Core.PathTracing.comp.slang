@@ -26,11 +26,13 @@ void main(uint3 DTid : SV_DispatchThreadID)
     renderer.FuzzyTracing = false;
     renderer.ForceExitAfterFirst = false;
     renderer.SecondaryDirectMode = 0;
+    renderer.Reference = Bindless.GetGpuscene().Camera->PathTracingReference != 0u;
     renderer.Init(pixel);
 
     // ReSTIR is primary-view-only: reservoirs are sized for the primary extent, so the
     // recorded view bank base gates every non-primary view off the buffers.
-    const bool restirActive = RestirIsAvailable() && Bindless.GetGpuscene().CustomData0 == 0;
+    const bool restirActive = RestirIsAvailable() && Bindless.GetGpuscene().CustomData0 == 0 &&
+                              !renderer.Reference;
     dIlluminator.RestirPrimary = restirActive;
 
     if( !renderer.PrimaryHit(rayCaster) )

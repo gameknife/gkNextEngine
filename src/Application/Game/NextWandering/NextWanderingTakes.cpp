@@ -90,9 +90,10 @@ void NextWanderingGameInstance::LoadTake(int index, const std::string& sceneOver
     shotClock_.SetForcedTime(forcedShotTime_);
     shotClock_.SetDecorLockToShot(plumeLockToShot_);
     ResolveShotMusic();
-    liveWatcher_.Open(sceneOverride.empty() ? config_.ScenePath : sceneOverride);
-    SPDLOG_INFO("[NextWandering] loading take '{}' ('{}', live={})", takeId_, liveWatcher_.LoadPath(), liveWatcher_.IsLive());
-    if (switching)
+    liveWatcher_.Open(sceneOverride.empty() ? config_.TakeScene(startShift) : sceneOverride);
+    SPDLOG_INFO("[NextWandering] loading take '{}' ('{}', {}, live={})", takeId_, liveWatcher_.LoadPath(),
+                startShift ? "shift" : "film", liveWatcher_.IsLive());
+    if (switching && !startShift)
     {
         PushToast(IsAntarcticTake() ? "长镜头二：南极竖井" : "长镜头一：行星发动机");
     }

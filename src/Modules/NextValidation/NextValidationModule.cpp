@@ -429,6 +429,35 @@ namespace
                 if (query == "ambient.brickCacheHits") return static_cast<int64_t>(scroll.brickCache.hits);
                 if (query == "ambient.lastScrollRestoredBricks")
                     return static_cast<int64_t>(scroll.lastScrollRestoredBricks);
+
+                // Bake speed and cache churn (the NextWandering dev panel shows the same numbers).
+                const Assets::CPU::FAmbientPipelineStats pipeline = acceleration.GetAmbientPipelineStats();
+                const Vulkan::FAmbientBakeGpuStats gpu = engine_.GetRenderer().GetAmbientBakeGpuStats();
+                if (query == "ambient.fullBakeActive") return pipeline.fullBake.active;
+                if (query == "ambient.fullBakeVoxelMs") return pipeline.fullBake.voxelMilliseconds;
+                if (query == "ambient.fullBakePublishMs") return pipeline.fullBake.publishMilliseconds;
+                if (query == "ambient.fullBakeConvergeMs") return pipeline.fullBake.convergeMilliseconds;
+                if (query == "ambient.diskCache") return std::string(Assets::CPU::ToString(pipeline.fullBake.diskCache));
+                if (query == "ambient.lastVoxelJobMs") return pipeline.lastJob.totalMilliseconds;
+                if (query == "ambient.lastScrollPublishMs") return pipeline.churn.lastScrollPublishMilliseconds;
+                if (query == "ambient.lastScrollConvergeMs") return pipeline.churn.lastScrollConvergeMilliseconds;
+                if (query == "ambient.lastScrollEnteredBricks")
+                    return static_cast<int64_t>(pipeline.churn.lastScrollEnteredBricks);
+                if (query == "ambient.lastScrollCapturedBricks")
+                    return static_cast<int64_t>(pipeline.churn.lastScrollCapturedBricks);
+                if (query == "ambient.lastScrollCachedWithoutSlot")
+                    return static_cast<int64_t>(pipeline.churn.lastScrollCachedWithoutSlot);
+                if (query == "ambient.poolResets") return static_cast<int64_t>(pipeline.churn.poolResets);
+                if (query == "ambient.slotsCleared") return static_cast<int64_t>(pipeline.churn.slotsCleared);
+                if (query == "ambient.requeuedBricks") return static_cast<int64_t>(pipeline.churn.requeuedBricks);
+                if (query == "ambient.overflowBricks")
+                {
+                    int64_t overflow = 0;
+                    for (const auto& cascade : pipeline.cascades) overflow += cascade.overflowBricks;
+                    return overflow;
+                }
+                if (query == "ambient.gpuBakeMs") return gpu.lastBakeMilliseconds;
+                if (query == "ambient.groupsPerFrame") return static_cast<int64_t>(gpu.groupsPerFrame);
             }
             if (query.rfind("cvar.", 0) == 0)
             {

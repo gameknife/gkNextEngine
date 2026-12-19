@@ -341,7 +341,124 @@ namespace NextWandering
             }
             ImGui::Dummy(ImVec2(0.0f, 3.0f));
         }
+
+        // "--" for a milestone not reached yet; seconds past one.
+        std::string FormatMs(double ms)
+        {
+            if (ms <= 0.0)
+            {
+                return "--";
+            }
+            if (ms >= 1000.0)
+            {
+                return fmt::format("{:.2f} s", ms / 1000.0);
+            }
+            return fmt::format("{:.0f} ms", ms);
+        }
+
+        std::string FormatPct(uint64_t done, uint64_t total)
+        {
+            return total > 0 ? fmt::format("{:.1f}%", 100.0 * static_cast<double>(done) / static_cast<double>(total))
+                             : std::string("--");
+        }
+
+        const char* JobKindLabel(Assets::CPU::EAmbientVoxelJobKind kind)
+        {
+            switch (kind)
+            {
+            case Assets::CPU::EAmbientVoxelJobKind::FullBake: return "整图烘焙";
+            case Assets::CPU::EAmbientVoxelJobKind::Scroll: return "窗口滚动";
+            case Assets::CPU::EAmbientVoxelJobKind::GeometryChange: return "几何变化";
+            default: return "无";
+            }
+        }
+
+        const char* DiskCacheLabel(Assets::CPU::EAmbientDiskCacheResult result)
+        {
+            switch (result)
+            {
+            case Assets::CPU::EAmbientDiskCacheResult::Hit: return "命中";
+            case Assets::CPU::EAmbientDiskCacheResult::Miss: return "未命中";
+            case Assets::CPU::EAmbientDiskCacheResult::Mismatch: return "网格不符";
+            default: return "未使用";
+            }
+        }
+
+        // Label/value pairs laid out two per row.
+        void DrawKeyValueGrid(const char* id, const std::vector<std::pair<std::string, std::string>>& rows)
+        {
+            ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(6.0f, 2.0f));
+            if (ImGui::BeginTable(id, 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerV))
+            {
+                ImGui::TableSetupColumn("k0", ImGuiTableColumnFlags_WidthFixed, 112.0f);
+                ImGui::TableSetupColumn("v0", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+                ImGui::TableSetupColumn("k1", ImGuiTableColumnFlags_WidthFixed, 112.0f);
+                ImGui::TableSetupColumn("v1", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+                for (size_t i = 0; i < rows.size(); ++i)
+                {
+                    if (i % 2 == 0)
+                    {
+                        ImGui::TableNextRow();
+                    }
+                    ImGui::TableNextColumn();
+                    ImGui::TextColored(ToImVec4(Ui::Col::TextDim), "%s", rows[i].first.c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(rows[i].second.c_str());
+                }
+                ImGui::EndTable();
+            }
+            ImGui::PopStyleVar();
+        }
     }
+
+    struct FAmbientPanelState
+    {
+        // The current renderer bakes ambient cubes (SoftwareModern, SoftwareTracing, VoxelTracing,
+        // PathTracingLite); PathTracing uses SHARC and NoAmbient has none.
+        bool enabled = false;
+        bool hasGrid = false;
+        std::string rendererName;
+        Assets::CPU::FProbeBakeProgress voxelProgress;
+        Assets::CPU::FAmbientBakeQueueStats queue;
+        Vulkan::FAmbientBakeGpuStats gpu;
+
+        // Full detail only.
+        Assets::CPU::FAmbientScrollStats scroll;
+        Assets::CPU::FAmbientPipelineStats pipeline;
+        Assets::CPU::FAmbientGridConfig grid;
+        uint32_t poolBricksPerCascade = 0;
+        uint32_t cascadeCapacity = 0;
+        uint32_t publishPasses = 0;
+        uint32_t brickCacheBudgetMB = 0;
+        bool dynamicUpdate = false;
+        bool diskCacheEnabled = false;
+        uint64_t arenaCubeBytes = 0;
+        uint64_t arenaVoxelBytes = 0;
+        uint64_t arenaPongBytes = 0;
+        uint64_t cpuGiBytes = 0;
+
+        // 0.25 s samples: 40 s of history.
+        static constexpr int kHistoryCount = 160;
+        std::array<float, kHistoryCount> bakeMsHistory{};
+        std::array<float, kHistoryCount> pendingHistory{};
+        std::array<float, kHistoryCount> unpublishedHistory{};
+        int historyCursor = 0;
+        int historyFilled = 0;
+
+        bool Baking() const { return queue.pendingBricks > 0u; }
+        bool Voxelizing() const
+        {
+            return voxelProgress.stage == Assets::CPU::EProbeBakeStage::VoxelData ||
+                   voxelProgress.stage == Assets::CPU::EProbeBakeStage::DistanceField;
+        }
+    };
+
+    FDevPerfPanel::FDevPerfPanel()
+        : ambient_(std::make_unique<FAmbientPanelState>())
+    {
+    }
+
+    FDevPerfPanel::~FDevPerfPanel() = default;
 
     void FDevPerfPanel::SetExpanded(bool expanded)
     {
@@ -354,6 +471,8 @@ namespace NextWandering
         {
             // Force immediate full memory + VMA breakdown refresh on open.
             lastFullMemSampleTime_ = -10.0;
+            lastAmbientSampleTime_ = -10.0;
+            lastAmbientDetailTime_ = -10.0;
         }
     }
 
@@ -740,6 +859,118 @@ namespace NextWandering
         }
     }
 
+    void FDevPerfPanel::SampleAmbient(NextEngine& engine, bool fullDetail)
+    {
+        FAmbientPanelState& s = *ambient_;
+        Vulkan::VulkanBaseRenderer& renderer = engine.GetRenderer();
+        Assets::Scene& scene = engine.GetScene();
+        const Assets::CPU::FCPUAccelerationStructure& acceleration = scene.GetCPUAccelerationStructure();
+
+        s.rendererName = Vulkan::GetRendererName(renderer.CurrentLogicRendererType());
+        s.gpu = renderer.GetAmbientBakeGpuStats();
+        s.enabled = s.gpu.enabled;
+        s.voxelProgress = acceleration.GetProbeBakeProgress();
+        s.queue = acceleration.GetAmbientBakeQueueStats();
+        s.hasGrid = acceleration.TryGetAmbientGridConfig(s.grid);
+
+        // The timestamp keeps the last measured bake once the queue empties; an idle bake costs 0.
+        const bool bakeRunning = s.enabled && (s.queue.pendingBricks > 0u || s.gpu.batchActive);
+        s.bakeMsHistory[s.historyCursor] = bakeRunning ? static_cast<float>(s.gpu.lastBakeMilliseconds) : 0.0f;
+        s.pendingHistory[s.historyCursor] = static_cast<float>(s.queue.pendingBricks);
+        s.unpublishedHistory[s.historyCursor] = static_cast<float>(s.queue.unpublishedBricks);
+        s.historyCursor = (s.historyCursor + 1) % FAmbientPanelState::kHistoryCount;
+        s.historyFilled = std::min(s.historyFilled + 1, FAmbientPanelState::kHistoryCount);
+
+        if (!fullDetail)
+        {
+            return;
+        }
+
+        const Runtime::Config::UserSettings& settings = engine.GetUserSettings();
+        s.scroll = acceleration.GetAmbientScrollStats();
+        s.pipeline = acceleration.GetAmbientPipelineStats();
+        s.poolBricksPerCascade = scene.AmbientPoolBricksPerCascade();
+        s.cascadeCapacity = scene.AmbientCubeCascadeCapacity();
+        s.publishPasses = settings.AmbientCubePublishPasses;
+        s.brickCacheBudgetMB = settings.AmbientCubeBrickCacheMB;
+        s.dynamicUpdate = settings.AmbientCubeDynamicUpdate;
+        s.diskCacheEnabled = settings.AmbientCubeDiskCache;
+        if (s.cascadeCapacity > 0u)
+        {
+            // Arena layout: cube pool at 0, then dense voxels, then the one-cascade pong scratch.
+            s.arenaCubeBytes = scene.AmbientVoxelsByteOffset();
+            s.arenaVoxelBytes = scene.AmbientCubesPongByteOffset() - scene.AmbientVoxelsByteOffset();
+            s.arenaPongBytes = scene.AmbientBrickTableByteOffset() - scene.AmbientCubesPongByteOffset();
+        }
+        else
+        {
+            s.arenaCubeBytes = s.arenaVoxelBytes = s.arenaPongBytes = 0;
+        }
+        s.cpuGiBytes = snapshot_.ramCategories[static_cast<size_t>(ERamCategory::CpuGiVoxel)].bytes;
+    }
+
+    std::string FDevPerfPanel::BuildAmbientReport() const
+    {
+        const FAmbientPanelState& s = *ambient_;
+        std::string out = "\n## Ambient GI (AmbientCube / Voxel)\n";
+        if (!s.enabled)
+        {
+            out += fmt::format("Renderer {} does not bake ambient cubes\n", s.rendererName);
+            return out;
+        }
+        const auto& p = s.pipeline;
+        const auto& fb = p.fullBake;
+        out += fmt::format("Queue: allocated {} | pending {} | unpublished {} | passes {}/{} ({})\n",
+                           s.queue.allocatedBricks, s.queue.pendingBricks, s.queue.unpublishedBricks,
+                           s.queue.completedPasses, s.queue.totalPasses,
+                           FormatPct(s.queue.completedPasses, s.queue.totalPasses));
+        out += fmt::format("Full bake #{}: voxels {} | all published {} | converged {} | {} bricks | {} batches | "
+                           "disk cache {} ({:016x}, restore {}){}\n",
+                           p.churn.fullBakes, FormatMs(fb.voxelMilliseconds), FormatMs(fb.publishMilliseconds),
+                           FormatMs(fb.convergeMilliseconds), fb.allocatedBricks, fb.bakeBatches,
+                           Assets::CPU::ToString(fb.diskCache), fb.diskCacheKey, FormatMs(fb.diskRestoreMilliseconds),
+                           fb.active ? " [in progress]" : "");
+        out += fmt::format("GPU bake ({}): {:.2f} ms last | {} groups/frame (target {} fps) | {:.2f} us/group | "
+                           "non-bake {:.2f} ms | pong full {} / partial {} (last {})\n",
+                           s.gpu.hardware ? "hw" : "sw", s.gpu.lastBakeMilliseconds, s.gpu.groupsPerFrame,
+                           s.gpu.targetFps, s.gpu.millisecondsPerGroup * 1000.0, s.gpu.nonBakeMilliseconds,
+                           s.gpu.fullPongCopies, s.gpu.partialPongCopies, FormatBytes(s.gpu.lastPongCopyBytes));
+        const auto& job = p.lastJob;
+        out += fmt::format("Last voxel job ({}): {} bricks, {} tasks | voxelize {} | distance field {} | commit {} | "
+                           "total {}\n",
+                           Assets::CPU::ToString(job.kind), job.bricks, job.tasks, FormatMs(job.voxelizeMilliseconds),
+                           FormatMs(job.distanceFieldMilliseconds), FormatMs(job.commitMilliseconds),
+                           FormatMs(job.totalMilliseconds));
+        const auto& c = p.churn;
+        out += fmt::format("Scroll: {} jobs | last entered {} / captured {} / restored {} / cached-no-slot {} | "
+                           "publish {}{} | converge {}{}\n",
+                           s.scroll.scrollCount, c.lastScrollEnteredBricks, c.lastScrollCapturedBricks,
+                           s.scroll.lastScrollRestoredBricks, c.lastScrollCachedWithoutSlot,
+                           FormatMs(c.lastScrollPublishMilliseconds), c.scrollPublishPending ? " (pending)" : "",
+                           FormatMs(c.lastScrollConvergeMilliseconds), c.scrollConvergePending ? " (pending)" : "");
+        out += fmt::format("Brick cache: {} bricks ({} / budget {} MB) | hits {} | stores {} | evictions {}\n",
+                           s.scroll.brickCache.entries, FormatBytes(s.scroll.brickCache.bytes), s.brickCacheBudgetMB,
+                           s.scroll.brickCache.hits, s.scroll.brickCache.stores, s.scroll.brickCache.evictions);
+        out += fmt::format("Churn: pool resets {} (GPU clears {}) | slots cleared {} (last {}) | requeued {} | "
+                           "dirty boxes {} | revoxels {} | table gen {} | publish rev {}\n",
+                           c.poolResets, s.gpu.poolClears, c.slotsCleared, c.lastCommitSlotsCleared,
+                           c.requeuedBricks, c.dirtyBoxes, s.scroll.dirtyRevoxelCount, c.brickTableRebuilds,
+                           c.publishRevision);
+        out += fmt::format("Arena: cubes {} | voxels {} | pong {} | pool {}/{} bricks per cascade\n",
+                           FormatBytes(s.arenaCubeBytes), FormatBytes(s.arenaVoxelBytes), FormatBytes(s.arenaPongBytes),
+                           s.poolBricksPerCascade, static_cast<uint32_t>(Assets::GPU_SCENE_AMBIENT_BRICKS_PER_CASCADE));
+        for (size_t i = 0; i < p.cascades.size(); ++i)
+        {
+            const auto& cs = p.cascades[i];
+            out += fmt::format("- C{} {:.3f} m (shell {}): wanted {} | allocated {} | overflow {} | unpublished {} | "
+                               "pending {} | {} | origin ({:.0f}, {:.0f}, {:.0f})\n",
+                               i, cs.unit, cs.shellCells, cs.candidateBricks, cs.allocatedBricks, cs.overflowBricks,
+                               cs.unpublishedBricks, cs.pendingBricks, FormatPct(cs.completedPasses, cs.totalPasses),
+                               cs.origin.x, cs.origin.y, cs.origin.z);
+        }
+        return out;
+    }
+
     std::string FDevPerfPanel::BuildClipboardReport() const
     {
         const FPerfSnapshot& s = snapshot_;
@@ -785,6 +1016,7 @@ namespace NextWandering
         {
             out += fmt::format("- {}: {} ({} allocs)\n", vc.name, FormatBytes(vc.bytes), vc.count);
         }
+        out += BuildAmbientReport();
         return out;
     }
 
@@ -813,6 +1045,18 @@ namespace NextWandering
             {
                 SampleMemory(engine, gameStats, false);
                 lastQuickMemSampleTime_ = now;
+            }
+            // Ambient history keeps a fixed cadence so the curves read in seconds; the per-cascade walk
+            // and the pipeline counters only matter while the drawer shows them.
+            if (now - lastAmbientSampleTime_ >= 0.25)
+            {
+                const bool detail = expanded_ && now - lastAmbientDetailTime_ >= 0.5;
+                SampleAmbient(engine, detail);
+                lastAmbientSampleTime_ = now;
+                if (detail)
+                {
+                    lastAmbientDetailTime_ = now;
+                }
             }
         }
 
@@ -856,6 +1100,33 @@ namespace NextWandering
             deltaStr = fmt::format(" {}", FormatSignedBytes(ramDelta));
         }
 
+        // Ambient GI bake state, only for renderers that bake ambient cubes.
+        const FAmbientPanelState& amb = *ambient_;
+        std::string giStr;
+        ImU32 giCol = Ui::Col::Secondary;
+        if (amb.enabled)
+        {
+            if (amb.Voxelizing())
+            {
+                giStr = amb.voxelProgress.totalVoxelGroups > 0
+                    ? fmt::format("GI 体素 {}/{}", amb.voxelProgress.completedVoxelGroups, amb.voxelProgress.totalVoxelGroups)
+                    : std::string("GI 体素");
+                giCol = Ui::Col::Nav;
+            }
+            else if (amb.Baking())
+            {
+                giStr = fmt::format("GI {}{}", FormatPct(amb.queue.completedPasses, amb.queue.totalPasses),
+                                    amb.queue.unpublishedBricks > 0 ? fmt::format(" 未发布{}", amb.queue.unpublishedBricks)
+                                                                    : std::string());
+                giCol = amb.queue.unpublishedBricks > 0 ? Ui::Col::Amber : Ui::Col::Text;
+            }
+            else
+            {
+                giStr = "GI " ICON_FA_CHECK;
+                giCol = Ui::Col::Ok;
+            }
+        }
+
         ImFont* font = ImGui::GetFont();
         const float fontSize = ImGui::GetFontSize() * fontScale;
         const auto measure = [&](const std::string& s) -> float
@@ -871,6 +1142,10 @@ namespace NextWandering
         if (!deltaStr.empty())
         {
             barWidth += measure(deltaStr) + 4.0f;
+        }
+        if (!giStr.empty())
+        {
+            barWidth += sepW + measure(giStr);
         }
         barWidth = std::min(barWidth, vp->Size.x - 24.0f);
 
@@ -962,6 +1237,11 @@ namespace NextWandering
                                      : (ramDelta > 0 ? Ui::Col::Amber : Ui::Col::Ok);
                 drawSeg(deltaStr, deltaCol);
             }
+            if (!giStr.empty())
+            {
+                drawSep();
+                drawSeg(giStr, giCol);
+            }
 
             if (hovered && !expanded_)
             {
@@ -984,6 +1264,254 @@ namespace NextWandering
 
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(3);
+    }
+
+    void FDevPerfPanel::DrawAmbientSection()
+    {
+        const FAmbientPanelState& s = *ambient_;
+        const auto& p = s.pipeline;
+        const auto& fb = p.fullBake;
+        const auto& churn = p.churn;
+
+        std::string hint;
+        if (!s.enabled)
+        {
+            hint = fmt::format("{} 不烘焙 Ambient Cube", s.rendererName);
+        }
+        else if (s.Voxelizing())
+        {
+            hint = fmt::format("{} · 体素化 {}/{}", JobKindLabel(p.runningJob), s.voxelProgress.completedVoxelGroups,
+                               s.voxelProgress.totalVoxelGroups);
+        }
+        else if (s.Baking())
+        {
+            hint = fmt::format("烘焙中 {} · 未发布 {}", FormatPct(s.queue.completedPasses, s.queue.totalPasses),
+                               s.queue.unpublishedBricks);
+        }
+        else if (s.voxelProgress.stage == Assets::CPU::EProbeBakeStage::CacheSave)
+        {
+            hint = "已收敛 · 写磁盘缓存";
+        }
+        else
+        {
+            hint = "已收敛";
+        }
+        DrawSectionHeader(ICON_FA_CUBES, "环境光 GI · Ambient Cube / Voxel", hint.c_str());
+        if (!s.enabled)
+        {
+            ImGui::TextColored(ToImVec4(Ui::Col::TextDim),
+                               "切到 SoftModern / 软件追踪 / 轻量路径追踪后显示烘焙与缓存指标（路径追踪用 SHARC）。");
+            return;
+        }
+
+        const float availW = ImGui::GetContentRegionAvail().x;
+        constexpr float cardGap = 8.0f;
+        const float cardW = (availW - cardGap * 3.0f) / 4.0f;
+
+        // Card 1: where the pipeline is.
+        {
+            std::string main = "已收敛";
+            ImU32 col = Ui::Col::Ok;
+            if (s.Voxelizing())
+            {
+                main = s.voxelProgress.stage == Assets::CPU::EProbeBakeStage::DistanceField ? "距离场" : "体素化";
+                col = Ui::Col::Nav;
+            }
+            else if (s.Baking())
+            {
+                main = s.queue.unpublishedBricks > 0 ? "发布中" : "收敛中";
+                col = s.queue.unpublishedBricks > 0 ? Ui::Col::Amber : Ui::Col::Text;
+            }
+            DrawMetricCard("烘焙状态", main,
+                           fmt::format("遍数 {} ({}/{})", FormatPct(s.queue.completedPasses, s.queue.totalPasses),
+                                       Utilities::metricFormatter(static_cast<double>(s.queue.completedPasses), ""),
+                                       Utilities::metricFormatter(static_cast<double>(s.queue.totalPasses), "")),
+                           cardW, col, col);
+        }
+        ImGui::SameLine(0.0f, cardGap);
+        // Card 2: GPU cost of the bake.
+        {
+            const bool running = s.queue.pendingBricks > 0u || s.gpu.batchActive;
+            DrawMetricCard(s.gpu.hardware ? "GPU Bake (HW)" : "GPU Bake (SW)",
+                           running ? fmt::format("{:.2f} ms", s.gpu.lastBakeMilliseconds) : std::string("空闲"),
+                           fmt::format("{} grp/帧 · {:.2f} us/grp", s.gpu.groupsPerFrame,
+                                       s.gpu.millisecondsPerGroup * 1000.0),
+                           cardW, Ui::Col::Amber, running ? Ui::Col::Amber : Ui::Col::TextDim);
+        }
+        ImGui::SameLine(0.0f, cardGap);
+        // Card 3: the last full bake.
+        {
+            std::string main;
+            if (fb.restoredFromDisk)
+            {
+                main = fmt::format("磁盘 {}", FormatMs(fb.diskRestoreMilliseconds));
+            }
+            else if (fb.convergeMilliseconds > 0.0)
+            {
+                main = FormatMs(fb.convergeMilliseconds);
+            }
+            else if (fb.active)
+            {
+                main = "进行中";
+            }
+            else
+            {
+                main = "--";
+            }
+            DrawMetricCard(fmt::format("整图烘焙 #{}", churn.fullBakes).c_str(), main,
+                           fmt::format("体素 {} · 发布 {}", FormatMs(fb.voxelMilliseconds),
+                                       FormatMs(fb.publishMilliseconds)),
+                           cardW, Ui::Col::Nav, fb.restoredFromDisk ? Ui::Col::Ok : Ui::Col::Text);
+        }
+        ImGui::SameLine(0.0f, cardGap);
+        // Card 4: allocation against the pool.
+        {
+            uint32_t overflow = 0;
+            for (const auto& cascade : p.cascades)
+            {
+                overflow += cascade.overflowBricks;
+            }
+            const uint32_t poolTotal = s.poolBricksPerCascade * static_cast<uint32_t>(p.cascades.size());
+            DrawMetricCard("Brick 分配", fmt::format("{} / {}", s.queue.allocatedBricks, poolTotal),
+                           fmt::format("溢出 {} · 待烘 {}", overflow, s.queue.pendingBricks),
+                           cardW, overflow > 0 ? Ui::Col::Danger : Ui::Col::Ok,
+                           overflow > 0 ? Ui::Col::Amber : Ui::Col::Text);
+        }
+
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        if (ImGui::BeginTable("##AmbientCharts", 2, ImGuiTableFlags_SizingStretchSame))
+        {
+            ImGui::TableNextColumn();
+            const float budgetMs = s.gpu.targetFps > 0 ? 1000.0f / static_cast<float>(s.gpu.targetFps) : 16.67f;
+            DrawSparklineChart("GPU Bake 耗时 (近 40s)", s.bakeMsHistory.data(), s.historyFilled, s.historyCursor,
+                               FAmbientPanelState::kHistoryCount, 40.0f, Ui::Col::Amber, budgetMs * 0.25f, "1/4 帧预算",
+                               fmt::format("{:.2f} ms", s.Baking() ? s.gpu.lastBakeMilliseconds : 0.0));
+            ImGui::TableNextColumn();
+            // Brick counts: auto-ranged like the memory chart (reference 0), labels in bricks.
+            DrawSparklineChart("待烘 / 未发布 Brick (橙=待烘, 红=未发布)", s.pendingHistory.data(), s.historyFilled,
+                               s.historyCursor, FAmbientPanelState::kHistoryCount, 40.0f, Ui::Col::Nav,
+                               static_cast<float>(std::max(1u, s.queue.allocatedBricks)), "已分配",
+                               fmt::format("{} / {}", s.queue.pendingBricks, s.queue.unpublishedBricks),
+                               s.unpublishedHistory.data(), WithAlpha(Ui::Col::Danger, 0.85f));
+            ImGui::EndTable();
+        }
+
+        // Per cascade.
+        if (!p.cascades.empty())
+        {
+            ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(6.0f, 3.0f));
+            if (ImGui::BeginTable("##AmbientCascades", 9,
+                                  ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_BordersOuter |
+                                  ImGuiTableFlags_SizingStretchProp))
+            {
+                ImGui::TableSetupColumn("级", ImGuiTableColumnFlags_WidthFixed, 26.0f);
+                ImGui::TableSetupColumn("体素", ImGuiTableColumnFlags_WidthFixed, 56.0f);
+                ImGui::TableSetupColumn("需求", ImGuiTableColumnFlags_WidthFixed, 44.0f);
+                ImGui::TableSetupColumn("分配/池", ImGuiTableColumnFlags_WidthFixed, 76.0f);
+                ImGui::TableSetupColumn("溢出", ImGuiTableColumnFlags_WidthFixed, 40.0f);
+                ImGui::TableSetupColumn("未发布", ImGuiTableColumnFlags_WidthFixed, 48.0f);
+                ImGui::TableSetupColumn("待烘", ImGuiTableColumnFlags_WidthFixed, 44.0f);
+                ImGui::TableSetupColumn("收敛", ImGuiTableColumnFlags_WidthFixed, 50.0f);
+                ImGui::TableSetupColumn("窗口原点", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+                ImGui::TableHeadersRow();
+                for (size_t i = 0; i < p.cascades.size(); ++i)
+                {
+                    const auto& cs = p.cascades[i];
+                    ImGui::TableNextRow();
+                    ImGui::TableSetColumnIndex(0);
+                    ImGui::Text("C%zu", i);
+                    ImGui::TableSetColumnIndex(1);
+                    DrawRightAligned(fmt::format("{:.2f} m", cs.unit), Ui::Col::Secondary);
+                    ImGui::TableSetColumnIndex(2);
+                    DrawRightAligned(fmt::format("{}", cs.candidateBricks));
+                    ImGui::TableSetColumnIndex(3);
+                    DrawRightAligned(fmt::format("{}/{}", cs.allocatedBricks, s.poolBricksPerCascade),
+                                     cs.allocatedBricks >= s.poolBricksPerCascade ? Ui::Col::Amber : Ui::Col::Text);
+                    ImGui::TableSetColumnIndex(4);
+                    DrawRightAligned(fmt::format("{}", cs.overflowBricks),
+                                     cs.overflowBricks > 0 ? Ui::Col::Danger : Ui::Col::TextDim);
+                    ImGui::TableSetColumnIndex(5);
+                    DrawRightAligned(fmt::format("{}", cs.unpublishedBricks),
+                                     cs.unpublishedBricks > 0 ? Ui::Col::Amber : Ui::Col::TextDim);
+                    ImGui::TableSetColumnIndex(6);
+                    DrawRightAligned(fmt::format("{}", cs.pendingBricks),
+                                     cs.pendingBricks > 0 ? Ui::Col::Text : Ui::Col::TextDim);
+                    ImGui::TableSetColumnIndex(7);
+                    DrawRightAligned(FormatPct(cs.completedPasses, cs.totalPasses),
+                                     cs.pendingBricks == 0 ? Ui::Col::Ok : Ui::Col::Secondary);
+                    ImGui::TableSetColumnIndex(8);
+                    ImGui::TextColored(ToImVec4(Ui::Col::TextDim), "(%.0f, %.0f, %.0f)", cs.origin.x, cs.origin.y,
+                                       cs.origin.z);
+                }
+                ImGui::EndTable();
+            }
+            ImGui::PopStyleVar();
+        }
+
+        // Pipeline: timings of the voxel jobs, the bake controller and the disk cache.
+        ImGui::Dummy(ImVec2(0.0f, 2.0f));
+        ImGui::TextColored(ToImVec4(Ui::Col::Secondary), ICON_FA_STOPWATCH "  管线耗时");
+        const auto& job = p.lastJob;
+        const auto& scrollJob = p.lastScrollJob;
+        DrawKeyValueGrid("##AmbientPipelineKv", {
+            {"当前体素任务", p.runningJob == Assets::CPU::EAmbientVoxelJobKind::None
+                                 ? std::string("空闲")
+                                 : fmt::format("{} {}/{}", JobKindLabel(p.runningJob),
+                                               s.voxelProgress.completedVoxelGroups,
+                                               s.voxelProgress.totalVoxelGroups)},
+            {"上次任务", fmt::format("{} {} brick / {} 任务", JobKindLabel(job.kind), job.bricks, job.tasks)},
+            {"体素化 / 距离场", fmt::format("{} / {}", FormatMs(job.voxelizeMilliseconds),
+                                           FormatMs(job.distanceFieldMilliseconds))},
+            {"提交 / 合计", fmt::format("{} / {}", FormatMs(job.commitMilliseconds), FormatMs(job.totalMilliseconds))},
+            {"上次滚动任务", fmt::format("{} brick · {}", scrollJob.bricks, FormatMs(scrollJob.totalMilliseconds))},
+            {"滚动: 发布 / 收敛", fmt::format("{} / {}",
+                                            churn.scrollPublishPending ? std::string("进行中")
+                                                                       : FormatMs(churn.lastScrollPublishMilliseconds),
+                                            churn.scrollConvergePending ? std::string("进行中")
+                                                                        : FormatMs(churn.lastScrollConvergeMilliseconds))},
+            {"整图: 体素/发布/收敛", fmt::format("{} / {} / {}", FormatMs(fb.voxelMilliseconds),
+                                               FormatMs(fb.publishMilliseconds), FormatMs(fb.convergeMilliseconds))},
+            {"整图批次 / brick", fmt::format("{} / {}", fb.bakeBatches, fb.allocatedBricks)},
+            {"Bake 调度", fmt::format("目标 {} fps · 本帧外 {:.2f} ms", s.gpu.targetFps, s.gpu.nonBakeMilliseconds)},
+            {"当前批次", s.gpu.batchActive ? fmt::format("C{} · {} brick · 第 {} 组", s.gpu.batchCascade,
+                                                        s.gpu.batchBricks, s.gpu.batchNextGroup)
+                                           : std::string("--")},
+            {"磁盘缓存", s.diskCacheEnabled
+                             ? fmt::format("{} · 恢复 {}", DiskCacheLabel(fb.diskCache), FormatMs(fb.diskRestoreMilliseconds))
+                             : std::string("已关闭")},
+            {"缓存写入", fb.saveInFlight ? std::string("进行中")
+                                         : fmt::format("回读 {} · 压缩写 {}", FormatMs(fb.saveReadbackMilliseconds),
+                                                       FormatMs(fb.saveWriteMilliseconds))},
+        });
+        if (fb.diskCacheKey != 0)
+        {
+            ImGui::TextColored(ToImVec4(Ui::Col::TextDim), "磁盘缓存 key %016llx（跨启动不变才会命中）",
+                               static_cast<unsigned long long>(fb.diskCacheKey));
+        }
+
+        // Stability: everything that throws baked radiance away.
+        ImGui::Dummy(ImVec2(0.0f, 2.0f));
+        ImGui::TextColored(ToImVec4(Ui::Col::Secondary), ICON_FA_SHIELD_HALVED "  缓存稳定性");
+        const auto& cache = s.scroll.brickCache;
+        DrawKeyValueGrid("##AmbientChurnKv", {
+            {"滚动次数", fmt::format("{} · 几何重体素化 {}", s.scroll.scrollCount, s.scroll.dirtyRevoxelCount)},
+            {"上次滚动", fmt::format("进入 {} · 回读 {} · 恢复 {}", churn.lastScrollEnteredBricks,
+                                    churn.lastScrollCapturedBricks, s.scroll.lastScrollRestoredBricks)},
+            {"有缓存无 slot", fmt::format("{}", churn.lastScrollCachedWithoutSlot)},
+            {"Brick 缓存", fmt::format("{} 块 · {} / {} MB", cache.entries, FormatCompactBytes(cache.bytes),
+                                      s.brickCacheBudgetMB)},
+            {"缓存命中/存/淘汰", fmt::format("{} / {} / {}", cache.hits, cache.stores, cache.evictions)},
+            {"池重置 (GPU 清空)", fmt::format("{} ({})", churn.poolResets, s.gpu.poolClears)},
+            {"Slot 清零", fmt::format("累计 {} · 上次 {}", churn.slotsCleared, churn.lastCommitSlotsCleared)},
+            {"几何重排 brick", fmt::format("{} · 脏盒 {}{}", churn.requeuedBricks, churn.dirtyBoxes,
+                                          s.dynamicUpdate ? "" : " (已关)")},
+            {"Brick 表代数", fmt::format("{} · 发布修订 {}", churn.brickTableRebuilds, churn.publishRevision)},
+            {"Pong 拷贝", fmt::format("整级 {} · 增量 {} · 上次 {}", s.gpu.fullPongCopies, s.gpu.partialPongCopies,
+                                     FormatCompactBytes(s.gpu.lastPongCopyBytes))},
+            {"Arena 显存", fmt::format("Cube {} · Voxel {} · Pong {}", FormatCompactBytes(s.arenaCubeBytes),
+                                      FormatCompactBytes(s.arenaVoxelBytes), FormatCompactBytes(s.arenaPongBytes))},
+            {"CPU 体素内存", FormatCompactBytes(s.cpuGiBytes)},
+        });
     }
 
     void FDevPerfPanel::DrawExpandedDrawer(const FPerfSnapshot& snap)
@@ -1183,6 +1711,9 @@ namespace NextWandering
                     }
                     ImGui::EndTable();
                 }
+
+                // ---- Section 1b: Ambient GI (AmbientCube / Voxel) ----------------------------
+                DrawAmbientSection();
 
                 // ---- Section 2: Categorized RAM Breakdown -------------------------------------
                 const uint64_t procRef = usePrivateAsRamBase_

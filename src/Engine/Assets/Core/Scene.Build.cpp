@@ -864,7 +864,7 @@ namespace Assets
 
     void Scene::TryStartLevelVoxelBake()
     {
-        if (!levelVoxelBakePending_ || !enableCpuAcceleration_ || !ambientArenaBufferMemory_)
+        if (!levelVoxelBakePending_ || levelVoxelBakeHeld_ || !enableCpuAcceleration_ || !ambientArenaBufferMemory_)
         {
             return;
         }
@@ -872,6 +872,12 @@ namespace Assets
         const auto& renderer = NextEngine::GetInstance()->GetRenderer();
         if (renderer.ActiveRendererRequirements().NeedsVoxelGeometry())
         {
+            // The bake voxelizes the CPU snapshot, which the game has usually moved on from by now.
+            if (!cpuAccelerationStructure_->RefreshSnapshotForFullBake(*this))
+            {
+                return;
+            }
+            cpuBvhDirty_ = false;
             levelVoxelBakePending_ = !cpuAccelerationStructure_->AsyncProcessFull(*this, ambientArenaBufferMemory_.get());
         }
     }

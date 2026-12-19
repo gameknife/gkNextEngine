@@ -14,7 +14,8 @@
 
 ## 2. 数据流
 
-单一触发点仍是 `Scene::RebuildMeshBuffer` → `FCPUAccelerationStructure::AsyncProcessFull`
+单一触发点仍是 `Scene::RebuildMeshBuffer` → `FCPUAccelerationStructure::AsyncProcessFull`（加载时等游戏第一次
+tick 后再开始，窗口和 key 才按游戏放好的相机与节点计算）
 （[Scene.Build.cpp](../../src/Engine/Assets/Core/Scene.Build.cpp)）。
 
 ```

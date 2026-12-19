@@ -126,7 +126,7 @@ roll 随转弯带正负倾角（下坑最深处约 +10°，贴南支撑臂上升
 | --- | --- |
 | C++ 目标 | `src/Application/Game/NextWandering/`（`gk_add_application(NextWandering SOURCES ... MODULES ${GK_STANDARD_RUNTIME_MODULES} ScadLoader LINK NextGameplay)`） |
 | 配置文件 | `assets/configs/nextwandering/gameplay.json`（8×8 悬挂/扭矩曲线、四态冰雪摩擦阻力表、分动箱齿比、绞盘拉力与射程、大气预设） |
-| 关卡 | `assets/scad/source/wandering/longtake_surface.scad` |
+| 关卡 | `assets/scad/source/wandering/n017_level.scad`（长镜头 `longtake_surface.scad` 在它上面叠宇宙层与机位） |
 | 组件库 | `assets/scad/lib/kit_wandering.scad`（前缀 `we_`） |
 | 角色 Rig | `assets/scad/characters/we_suit.scad`（防寒服 rig） |
 | 单元测试 | `src/Tests/Test_NextWandering.cpp`（`[NextWandering]`：样条插值、分动箱状态机与差速锁互锁规则、四态地表判定与绞盘选点单测） |

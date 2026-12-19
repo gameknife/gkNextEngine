@@ -1,5 +1,6 @@
 {
   "scene": "assets/scad/source/wandering/longtake_surface.scad",
+  "level": "assets/scad/source/wandering/n017_level.scad",
   "playerRig": "assets/scad/characters/we_suit.scad",
   "shot": {
     "pathName": "longtake",
@@ -88,6 +89,7 @@
       "_comment": "Second long take: memorial plaza -> summit radome -> the underground engine construction site -> Earth. Root keys above are the first take (surface).",
       "id": "antarctic",
       "scene": "assets/scad/source/wandering/longtake_antarctic.scad",
+      "level": "assets/scad/source/wandering/s1_level.scad",
       "music": "longtake2.wav",
       "shot": {
         "pathName": "antarctic",
@@ -95,7 +97,6 @@
         "beatTimes": [0.0, 8.0, 14.0, 21.0, 27.0, 35.0, 39.0, 52.0, 57.5, 67.5]
       },
       "contracts": "assets/configs/nextwandering/contracts_antarctic.json",
-      "roamStart": "base",
       "bounds": {
         "_comment": "S-1 expedition: the basin south of the plaza up to the shaft plateau (engine XZ: x east, z = -SCAD y). Below floorY anywhere, or below pit.floorY within pit.radius of the shaft axis, a truck or the suit went over an edge and is winched back to the nearest garage.",
         "min": [-2100.0, -4700.0],

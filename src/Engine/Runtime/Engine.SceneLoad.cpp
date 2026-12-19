@@ -324,6 +324,10 @@ void NextEngine::LoadScene(const FSceneLoadRequest& request)
                     services_.physics->OnSceneStarted();
                 }
 
+                // The game places its camera in OnSceneLoaded and its next tick; until then the render
+                // camera is the previous scene's. (Scene loads wait for pipeline warm-up, so the game
+                // does tick right after this load.)
+                scene_->HoldLevelVoxelBake();
                 scene_->Reload(*ctx.nodes, *ctx.models, *ctx.materials, *ctx.lights, *ctx.tracks);
                 scene_->GetEnvSettings() = *ctx.cameraState;
                 scene_->PostLoad(*ctx.skeletons);

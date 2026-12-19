@@ -79,6 +79,36 @@ namespace Vulkan
         uint32_t completedDispatchGroups = 0;
         uint32_t totalDispatchGroups = 0;
     };
+
+    // The GPU half of the ambient cube bake: the dispatch controller and what it last measured.
+    struct FAmbientBakeGpuStats
+    {
+        // The current renderer bakes ambient cubes at all.
+        bool enabled = false;
+        // Ray-query bake (hw-lightbake) rather than the voxel DDA one (sw-lightbake).
+        bool hardware = false;
+        bool batchActive = false;
+        uint32_t targetFps = 0;
+        // Controller budget for the next frame, and what the last measured frame dispatched.
+        uint32_t groupsPerFrame = 0;
+        uint32_t lastDispatchedGroups = 0;
+        // Bake dispatch of the last measured frame, its cost per 64-probe group, and the rest of
+        // that frame's GPU time.
+        double lastBakeMilliseconds = 0.0;
+        double millisecondsPerGroup = 0.0;
+        double nonBakeMilliseconds = 0.0;
+        uint32_t batchCascade = 0;
+        uint32_t batchBricks = 0;
+        uint32_t batchNextGroup = 0;
+        // Ping -> pong sync before the last dispatch, and how often it had to copy a whole cascade.
+        uint64_t lastPongCopyBytes = 0;
+        uint64_t fullPongCopies = 0;
+        uint64_t partialPongCopies = 0;
+        uint64_t dispatches = 0;
+        uint64_t dispatchedGroups = 0;
+        // GPU clear passes over the whole cube pool.
+        uint64_t poolClears = 0;
+    };
     class FActiveRenderViewScope;
     class FrameSubmission;
     class RayTracingSceneBackend;
@@ -367,6 +397,7 @@ namespace Vulkan
         FRendererRequirements RegisteredRendererRequirements() const;
         bool ShouldSkipAmbientCubeUpdates() const;
         FAmbientBakeProgress GetAmbientBakeProgress();
+        FAmbientBakeGpuStats GetAmbientBakeGpuStats() const;
         FGpuFrameTiming GetGpuFrameTiming() const;
         FGpuFrameTiming GetMotionBlurGpuTiming() const;
         bool WasMotionBlurApplied() const { return frame_.motionBlurApplied; }
@@ -596,6 +627,11 @@ namespace Vulkan
             bool batchActive = false;
             AmbientBake::FPongSyncState pong;
             VkDeviceSize lastPongCopyBytes = 0;
+            uint64_t fullPongCopies = 0;
+            uint64_t partialPongCopies = 0;
+            uint64_t dispatches = 0;
+            uint64_t dispatchedGroups = 0;
+            uint64_t poolClears = 0;
             VkQueryPool timingQueryPool = VK_NULL_HANDLE;
             uint32_t timestampValidBits = 0;
             double timestampPeriodNanoseconds = 0.0;

@@ -210,6 +210,11 @@ namespace Assets
         bool EndUpdateNodes();
         bool GPUUpdateNodes();
         void TryStartLevelVoxelBake();
+        // A loaded level's full voxel bake opens its windows around the camera the frame renders
+        // from, and that camera is the game's only once it has ticked: the engine holds the bake
+        // from the commit of a scene until the game's first tick after OnSceneLoaded.
+        void HoldLevelVoxelBake() { levelVoxelBakeHeld_ = true; }
+        void ReleaseLevelVoxelBake() { levelVoxelBakeHeld_ = false; }
         FGroundMarkAtlas& EditGroundMarks();
         uint64_t GroundMarkAddress() const;
         void UploadGroundMarks(const Vulkan::Device& device);
@@ -469,6 +474,7 @@ namespace Assets
         bool cpuBvhDirty_ = false;
         // Set by Reload(). The first renderer that needs voxels starts the full bake.
         bool levelVoxelBakePending_ = false;
+        bool levelVoxelBakeHeld_ = false;
         bool ambientCacheRestored_ = false;
         bool sceneDirty_ = true;
         bool materialDirty_ = true;

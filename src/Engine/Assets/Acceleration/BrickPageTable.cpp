@@ -192,6 +192,28 @@ FAmbientBakeQueueStats FCPUBrickTable::QueueStats(uint32_t publishPasses) const
     return stats;
 }
 
+FAmbientBakeQueueStats FCPUBrickTable::CascadeQueueStats(uint32_t cascade, uint32_t publishPasses) const
+{
+    FAmbientBakeQueueStats stats;
+    const size_t first = static_cast<size_t>(cascade) * Assets::GPU_SCENE_AMBIENT_BRICKS_PER_CASCADE;
+    const size_t last = std::min({first + Assets::GPU_SCENE_AMBIENT_BRICKS_PER_CASCADE, brickTable.size(),
+                                  bakePasses.size()});
+    for (size_t index = first; index < last; ++index)
+    {
+        if (brickTable[index] == Assets::GPU_SCENE_AMBIENT_BRICK_INVALID)
+        {
+            continue;
+        }
+        const uint32_t passes = std::min<uint32_t>(bakePasses[index], kAmbientBakeConvergencePasses);
+        ++stats.allocatedBricks;
+        stats.completedPasses += passes;
+        stats.totalPasses += kAmbientBakeConvergencePasses;
+        stats.pendingBricks += passes < kAmbientBakeConvergencePasses ? 1u : 0u;
+        stats.unpublishedBricks += passes < publishPasses ? 1u : 0u;
+    }
+    return stats;
+}
+
 bool FCPUBrickTable::SelectBakeBatch(const std::vector<FCPUProbeBaker>& bakers, uint32_t maxBricks,
                                      uint32_t publishPasses, const glm::vec3& focus, FAmbientBakeBatch& outBatch) const
 {

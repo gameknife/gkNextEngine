@@ -102,7 +102,9 @@ group，滚进来的区域会长期停在粗级。`ambient.*` agent 查询和 De
 3. 上传：只上传输出盒覆盖的 brick，每个是连续的 4 KB。
 4. 分配：`FCPUBrickTable::UpdateData` 重新分类，换主人的 slot 清零。
 
-加载时的整图烘焙就是"所有 brick 进入"这一条路径。
+加载时的整图烘焙就是"所有 brick 进入"这一条路径。它在加载后游戏第一次 tick 之后才开始（`Scene::HoldLevelVoxelBake`，
+游戏在 `OnSceneLoaded` 和第一帧里才放相机、挪车），开始前等 runtime 快照重建空闲，再同步重建一次 CPU 快照
+（`RefreshSnapshotForFullBake`），否则开局挪走的节点会在烘完后作为几何变化把整个窗口重排重烘。
 
 几何变化走同一条管线：CPU 快照重建时（`Scene::MarkDirty` 之后，最多每 30 帧一次；逐帧移动只调
 `MarkTransformDirty`，不触发）`BuildSnapshot` 比较前后快照，把新增、删除、移动的实例的新旧包围盒记进
@@ -150,7 +152,7 @@ DDA 在 `inSolid` 里把格子里的表面近似成过 +X / +Y / +Z 三个截距
 - `sys.ambientCubeFollow = 1`：贴合场景。比例按场景水平尺寸自适应（夹在 1.5 ~ 4），使最粗一级以
   180 格（两侧各留吸附误差 4 格 + 插值余量 2 格）盖住全图；各级 XZ 居中、Y 底面落在场景最低点下方一格，
   原点吸附到该级 brick 的整数倍。不能盖住整个场景的级别跟随焦点滚动：焦点 XZ 为当前渲染相机，Y 为相机
-  正下方的地面；窗口夹在场景包围盒内，偏差达到 2 个 brick 才滚动（见下方"窗口滚动"）。NextDayz 桌面端
+  正下方的地面（整图烘焙的初始窗口也按它放，不用场景包围盒中心：带地球、星空的场景中心落在空处）；窗口夹在场景包围盒内，偏差达到 2 个 brick 才滚动（见下方"窗口滚动"）。NextDayz 桌面端
   默认开启并用 5 级。
 
 shading 必须读 bakers 实际采用的布局（`TryGetAmbientGridConfig`），不能读待生效的设置，否则在重烘焙

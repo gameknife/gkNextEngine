@@ -210,10 +210,23 @@ TEST_CASE("NextWandering takes: both long takes load, and a scene path picks its
     CHECK(config.FindTakeByScene("assets/scad/source/wandering/longtake_surface.scad") == surface);
     CHECK(config.FindTakeByScene("assets/models/playground.glb") < 0);
 
+    // A shift plays the take's level, never its film: the films add the camera path and the
+    // film-only layers to the level, and a level is matched only as a level.
+    CHECK(config.FindTakeByLevel("assets/scad/source/wandering/n017_level.scad") == surface);
+    CHECK(config.FindTakeByLevel("P:/elsewhere/s1_level.scad") == antarctic);
+    CHECK(config.FindTakeByLevel("assets/scad/source/wandering/longtake_surface.scad") < 0);
+    CHECK(config.FindTakeByScene("assets/scad/source/wandering/s1_level.scad") < 0);
+    config.SelectTake(antarctic);
+    CHECK(config.TakeScene(true) == "assets/scad/source/wandering/s1_level.scad");
+    CHECK(config.TakeScene(false) == "assets/scad/source/wandering/longtake_antarctic.scad");
+    config.SelectTake(surface);
+
     for (const NextWandering::FTakeConfig& take : config.Takes)
     {
         INFO("take " << take.Id);
         CHECK_FALSE(take.ScenePath.empty());
+        CHECK_FALSE(take.LevelPath.empty());
+        CHECK(take.LevelPath != take.ScenePath);
         CHECK_FALSE(take.Shot.PathName.empty());
         REQUIRE_FALSE(take.Shot.BeatTimes.empty());
         CHECK(take.Shot.BeatTimes.front() == 0.0f);

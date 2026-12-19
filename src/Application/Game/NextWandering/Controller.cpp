@@ -158,7 +158,7 @@ void NextWanderingGameInstance::PollController(float dt)
     if (mode_ == EMode::Shot)
     {
         if (a) tap(SDLK_SPACE);
-        if (y) tap(SDLK_F8);
+        if (b) tap(SDLK_ESCAPE);
         if (left || right) tap(left ? SDLK_LEFT : SDLK_RIGHT);
         return;
     }

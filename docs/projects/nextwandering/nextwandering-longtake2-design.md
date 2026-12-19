@@ -23,7 +23,7 @@ last_updated: 2026-12-09
 | --- | --- |
 | 复刻对象 | 宣传片 4:20.83–5:39 的 78 s 长镜头：雪原纪念碑人群 → 掠过雪原与车队 → 爬上岩壁 → 山顶 03 号雷达站 → 翻过山脊看到巨型竖井与挖掘机 → 越过井口垂直俯视井壁城市 → 急速拉升穿云 → 地球极光与晨昏线 → 夜面 → 南极发动机阵列点火 → 地球远去 |
 | 与第一段的关系 | 同一个 `NextWandering` 程序里的第二个"镜头"（take）。场景、镜头路径、节拍、阶段时间轴、大气与调色导演各自独立；运行时用 `nw.take`（`surface` / `antarctic`）或长镜头模式下的 `PageUp` / `PageDown` 切换，切换即重载场景 |
-| 场景文件 | `assets/scad/source/wandering/longtake_antarctic.scad`（镜头路径名 `antarctic`），布局与高度场由 `tools/nextwandering/antarctic_map.py` 生成 `antarctic_layout.scad` + `.hmap` |
+| 场景文件 | `assets/scad/source/wandering/longtake_antarctic.scad`（镜头路径名 `antarctic`），`include` 南线关卡 `s1_level.scad`，只加镜头专用的广场摆设、地球层和机位；布局与高度场由 `tools/nextwandering/antarctic_map.py` 生成 `antarctic_layout.scad` + `.hmap` |
 | 资产 | 新 kit `assets/scad/lib/kit_wandering_antarctic.scad`（前缀 `wa_`），`use <kit_wandering.scad>` 复用 `we_m_*` 材质与 CN171 运载车 |
 | 层切换 | 与第一段同一套：地面层 1:1，地球层是缩比地球；在 57.5 s 的极光粉色光幕里把地面层换成地球层，镜头轨道一条到底 |
 | 地球尺度 | 地球层 1:1000（`EARTH_R = 6371`，1 单位 = 1 km，球体顶点在半精度上限内）；球心放在竖井正上方 `SWAP_ALT − R − 110`，换层时刻（57.5 s，地面层镜头在 35 km 高）镜头正好在南极点上空 110 单位（= 110 km），轨道不跳变；南极点朝 SCAD +Z。地表是程序球 + Blue Marble 贴图（`ConfigureEarthSurface(-90, 20)`） |

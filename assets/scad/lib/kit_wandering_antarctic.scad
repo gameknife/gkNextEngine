@@ -4,7 +4,7 @@
 // 纯零件库：只含 module/function 定义，无顶层几何。命名空间前缀 "wa_"，常量一律零参 function。
 // 与 kit_wandering.scad 共用材质与随机数（we_m_* / we_rnd*），场景需同时 use 两个 kit。
 //
-// 布局约定（SCAD 米制，x 东、y 北、z 上）见 assets/scad/source/wandering/longtake_antarctic.scad。
+// 布局约定（SCAD 米制，x 东、y 北、z 上）见 assets/scad/source/wandering/s1_level.scad。
 // 货运地图站点建筑（吊装门机、排土场、热融站、监测站、变电站、井口护栏）在第 9 节。
 // 矿区机械与台地建筑共用的细节件（履带、护栏、斜梯、窗带、百叶、机房、输送带、斗轮）在第 4 节开头；
 // 大量实例化的件里，材质印花只用固定 seed（每组印花参数各烘一张纹理）。

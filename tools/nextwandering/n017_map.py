@@ -285,7 +285,7 @@ PULLOUTS = {
 }
 
 # Site furniture in the site's frame (local +x along the pad's rotation): (kind, lx, ly, yaw, seed).
-# Kinds map to scene modules (nw_prop in longtake_surface.scad); radius = road clearance check.
+# Kinds map to scene modules (nw_prop in n017_level.scad); radius = road clearance check.
 PROP_RADIUS = dict(hut=4, container=4, barrels=2, fence=9, mast=2, dome=9, drill=8, block=11, bell=5, lamp=1,
                    radio=3, ne_tower=7, boulder=3, stranded=7, fuel_tanker=7, fuel_station=6,
                    glacier_lit=8, tower_lit=7, shelter=4, crates=3)

@@ -991,6 +991,12 @@ bool NextEngine::Tick(bool forcingDelta)
                 SCOPED_CPU_TIMER("game tick");
                 gameInstance_->OnTick(frameState_.deltaSeconds);
             }
+            if (scene_)
+            {
+                // The renderer starts a held level bake after this frame's GPU fence, around the
+                // camera this tick placed (Scene::HoldLevelVoxelBake).
+                scene_->ReleaseLevelVoxelBake();
+            }
 
             {
                 SCOPED_CPU_TIMER("ticked tasks");

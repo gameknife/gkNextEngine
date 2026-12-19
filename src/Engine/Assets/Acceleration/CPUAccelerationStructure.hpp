@@ -225,6 +225,7 @@ struct FCPUBrickTable
     void UploadGPU(Vulkan::DeviceMemory& deviceMemory, size_t tableByteOffset) const;
 
     FAmbientBakeQueueStats QueueStats(uint32_t publishPasses) const;
+    FAmbientBakeQueueStats CascadeQueueStats(uint32_t cascade, uint32_t publishPasses) const;
     bool SelectBakeBatch(const std::vector<FCPUProbeBaker>& bakers, uint32_t maxBricks, uint32_t publishPasses,
                          const glm::vec3& focus, FAmbientBakeBatch& outBatch) const;
     void CompleteBakeBatch(const FAmbientBakeBatch& batch);
@@ -267,6 +268,122 @@ struct FAmbientScrollStats
     // Bricks the last scroll commit restored from the cache rather than leaving to the bake.
     uint32_t lastScrollRestoredBricks = 0;
 };
+
+// What started a voxel job.
+enum class EAmbientVoxelJobKind : uint8_t
+{
+    None,
+    FullBake,
+    Scroll,
+    GeometryChange,
+};
+
+// One voxel job, timed in wall clock from StartVoxelJob. The stages are polled once per Tick, so a
+// stage reads at least one frame even when its tasks finished sooner.
+struct FAmbientVoxelJobTiming
+{
+    EAmbientVoxelJobKind kind = EAmbientVoxelJobKind::None;
+    uint32_t bricks = 0;
+    uint32_t tasks = 0;
+    // Start -> every voxelization (and brick capture) task done.
+    double voxelizeMilliseconds = 0.0;
+    // Voxelization done -> every distance-field task done.
+    double distanceFieldMilliseconds = 0.0;
+    // FinishVoxelJob on the game thread: upload, reclassify, slot clears, cache commit.
+    double commitMilliseconds = 0.0;
+    double totalMilliseconds = 0.0;
+};
+
+enum class EAmbientDiskCacheResult : uint8_t
+{
+    // No full bake has looked at the disk cache yet, or it is turned off.
+    Unused,
+    Hit,
+    Miss,
+    // A file with the key exists but its grid or pool no longer matches.
+    Mismatch,
+};
+
+// The most recent full bake, from AsyncProcessFull to an empty queue. Zero means "not reached yet".
+struct FAmbientFullBakeTimeline
+{
+    bool active = false;
+    bool restoredFromDisk = false;
+    uint64_t diskCacheKey = 0;
+    EAmbientDiskCacheResult diskCache = EAmbientDiskCacheResult::Unused;
+    double diskRestoreMilliseconds = 0.0;
+    // Start -> the voxel job committed (voxelize + distance field + commit).
+    double voxelMilliseconds = 0.0;
+    // Start -> no allocated brick below the publish threshold.
+    double publishMilliseconds = 0.0;
+    // Start -> every allocated brick at kAmbientBakeConvergencePasses.
+    double convergeMilliseconds = 0.0;
+    uint32_t allocatedBricks = 0;
+    // GPU bake batches completed since the start.
+    uint64_t bakeBatches = 0;
+    // Disk cache write after convergence (off the game thread).
+    bool saveInFlight = false;
+    double saveReadbackMilliseconds = 0.0;
+    double saveWriteMilliseconds = 0.0;
+};
+
+// Per cascade: what the activation rule wanted, what got a slot and how far its bake is.
+struct FAmbientCascadeStats
+{
+    float unit = 0.0f;
+    glm::vec3 origin{0.0f};
+    uint32_t shellCells = 0;
+    uint32_t candidateBricks = 0;
+    uint32_t allocatedBricks = 0;
+    uint32_t overflowBricks = 0;
+    uint32_t pendingBricks = 0;
+    uint32_t unpublishedBricks = 0;
+    uint64_t completedPasses = 0;
+    uint64_t totalPasses = 0;
+};
+
+// Lifetime counters of everything that throws baked radiance away or rebuilds the table, for judging
+// how stable the cube cache is while the camera moves and the scene changes.
+struct FAmbientChurnStats
+{
+    uint32_t fullBakes = 0;
+    // Whole cube pool back to zero passes (the GPU clear pass: scene set, lighting change).
+    uint32_t poolResets = 0;
+    uint64_t brickTableRebuilds = 0;
+    // Slots zeroed because their owner changed (scroll, reclassification).
+    uint64_t slotsCleared = 0;
+    uint32_t lastCommitSlotsCleared = 0;
+    // Bricks put back into the queue because geometry changed under them.
+    uint64_t requeuedBricks = 0;
+    // Geometry-change boxes received from snapshot rebuilds.
+    uint64_t dirtyBoxes = 0;
+    uint64_t publishRevision = 0;
+    // Last scroll commit: bricks that entered a window, the published ones read back on the way out,
+    // and entering bricks the brick cache held but the pool had no slot for -- the restore only looks
+    // at bricks that got a slot, so those are lost (gi-cache-architecture.md).
+    uint32_t lastScrollEnteredBricks = 0;
+    uint32_t lastScrollCapturedBricks = 0;
+    uint32_t lastScrollCachedWithoutSlot = 0;
+    // Scroll commit -> every brick published again / the bake queue empty (0 while still pending).
+    double lastScrollPublishMilliseconds = 0.0;
+    double lastScrollConvergeMilliseconds = 0.0;
+    bool scrollPublishPending = false;
+    bool scrollConvergePending = false;
+};
+
+struct FAmbientPipelineStats
+{
+    EAmbientVoxelJobKind runningJob = EAmbientVoxelJobKind::None;
+    FAmbientVoxelJobTiming lastJob;
+    FAmbientVoxelJobTiming lastScrollJob;
+    FAmbientFullBakeTimeline fullBake;
+    FAmbientChurnStats churn;
+    std::vector<FAmbientCascadeStats> cascades;
+    bool followScene = false;
+};
+
+const char* ToString(EAmbientVoxelJobKind kind);
+const char* ToString(EAmbientDiskCacheResult result);
 
 // UI-facing state for the CPU half of the ambient GI bake pipeline. Voxel work is counted in
 // voxelization tasks (a few bricks each); the distance field runs once every task of the job is done.
@@ -321,6 +438,11 @@ public:
 
     void InitBVH(Assets::Scene& scene);
     void RebuildBVHOnly(Assets::Scene& scene);
+    // Before a level's full bake: bring the snapshot up to date with every node the game moved or hid
+    // since the scene was committed, synchronously. Runtime rebuilds run every 30 frames on a worker,
+    // and a change they find after the bake has started comes back as a dirty-region job over the
+    // whole window. Returns false, doing nothing, while such a rebuild is in flight.
+    bool RefreshSnapshotForFullBake(Assets::Scene& scene);
     void PollBVHBuild();
 
     SnapshotPtr AcquireSnapshot() const;
@@ -358,6 +480,9 @@ public:
     void ResetAmbientBakePasses();
     FAmbientBakeQueueStats GetAmbientBakeQueueStats() const;
     FAmbientScrollStats GetAmbientScrollStats() const;
+    // Stage timings, the last full bake's timeline, per-cascade allocation and cache churn. Walks the
+    // brick table once per cascade: meant for a panel refreshing a few times a second.
+    FAmbientPipelineStats GetAmbientPipelineStats() const;
     FCPUMemoryStats GetMemoryStats() const;
 
     // The grid the current voxel/cube data was produced with. False until the bakers exist, which is
@@ -414,6 +539,10 @@ private:
     void FinishVoxelJob(Assets::Scene& scene, Vulkan::DeviceMemory& arenaMemory);
     bool HasProbeVoxelizationWork() const;
     glm::vec3 ResolveAmbientFocus(const Assets::Scene& scene) const;
+    static glm::vec3 RenderCameraPosition(const Assets::Scene& scene);
+    static glm::vec3 DropAmbientFocusToGround(const FCPUTLASSnapshot& snapshot, glm::vec3 focus, float maxDrop);
+    // Full-bake and scroll publish/converge milestones, checked after every completed batch.
+    void NoteAmbientBakeProgress(const FAmbientBakeQueueStats& stats);
 
     // Ambient bake disk cache. The key is computed once per full bake from the scene's initial
     // structure; a hit replaces the whole bake, a miss arms the write that happens after the GPU
@@ -480,6 +609,17 @@ private:
     };
     std::vector<FVoxelJobCascade> voxelJob_;
     std::chrono::steady_clock::time_point voxelJobStart_{};
+    std::chrono::steady_clock::time_point voxelStageStart_{};
+    FAmbientVoxelJobTiming runningJobTiming_;
+    FAmbientVoxelJobTiming lastJobTiming_;
+    FAmbientVoxelJobTiming lastScrollJobTiming_;
+    FAmbientFullBakeTimeline fullBakeTimeline_;
+    std::chrono::steady_clock::time_point fullBakeStart_{};
+    FAmbientChurnStats churn_;
+    std::chrono::steady_clock::time_point lastScrollCommit_{};
+    // Written by the cache-save worker, read by the panel.
+    std::atomic<double> ambientCacheSaveReadbackMs_{0.0};
+    std::atomic<double> ambientCacheSaveWriteMs_{0.0};
     uint32_t scrollCount_ = 0;
     double lastScrollMilliseconds_ = 0.0;
     std::vector<uint32_t> voxelJobTasks_;

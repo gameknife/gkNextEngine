@@ -176,7 +176,7 @@ CN171 的料斗 `x -4.85..0.72`（车长方向）分 4 个货位，每个约 1.4
 - 地点的位置和半径来自场景里的 `nw_site(id, kind, r)`：它同时画出地面上的虚线圆框，
   玩家看到的圈就是判定圈。每个交付 / 装货点都要有压平的作业台（生成器 `SITES` 的 pad），否则停在圈里的车会溜坡。
 - 货物道具 `nw_cargo(type, home, idx)`、世界状态 `nw_state(contract, when)` 和车库、仓库、装车站等共用建筑在
-  `kit_wandering_haul.scad`（两段镜头共用）；地点摆件 `nw_prop(kind, seed, site)` 在 `longtake_surface.scad`。
+  `kit_wandering_haul.scad`（两段镜头共用）；地点摆件 `nw_prop(kind, seed, site)` 在 `n017_level.scad`。
 - 结构表面：带 `deck = true` 元数据的节点（新钢桥）的碰撞体按压实路面算，不再落到地形的黑冰上。
 - 作业边界：`gameplay.json` 的 `bounds`。
 

@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -11,6 +12,10 @@ class NextEngine;
 
 namespace NextWandering
 {
+    // Ambient cube / voxel pipeline state the panel samples (defined in DevPerfPanel.cpp so this
+    // header stays free of the acceleration-structure and renderer headers).
+    struct FAmbientPanelState;
+
     struct FGameMemorySummary
     {
         uint64_t estimatedBytes = 0;
@@ -26,6 +31,11 @@ namespace NextWandering
     class FDevPerfPanel final
     {
     public:
+        FDevPerfPanel();
+        ~FDevPerfPanel();
+        FDevPerfPanel(const FDevPerfPanel&) = delete;
+        FDevPerfPanel& operator=(const FDevPerfPanel&) = delete;
+
         void SetVisible(bool visible) { visible_ = visible; }
         bool IsVisible() const { return visible_; }
 
@@ -151,12 +161,16 @@ namespace NextWandering
 
         void SampleFrame(NextEngine& engine);
         void SampleMemory(NextEngine& engine, const FGameMemorySummary& gameStats, bool fullDetail);
+        // fullDetail adds the per-cascade walk, pipeline timings and churn counters.
+        void SampleAmbient(NextEngine& engine, bool fullDetail);
         void PinBaseline();
         void ClearBaseline();
         std::string BuildClipboardReport() const;
+        std::string BuildAmbientReport() const;
 
         void DrawTopBar(const FPerfSnapshot& snap);
         void DrawExpandedDrawer(const FPerfSnapshot& snap);
+        void DrawAmbientSection();
 
         bool visible_ = true;
         bool expanded_ = false;
@@ -183,5 +197,9 @@ namespace NextWandering
         std::array<float, kRamHistoryCount> ramWsMbHistory_{};
         int ramHistoryCursor_ = 0;
         int ramHistoryFilled_ = 0;
+
+        std::unique_ptr<FAmbientPanelState> ambient_;
+        double lastAmbientSampleTime_ = -10.0;
+        double lastAmbientDetailTime_ = -10.0;
     };
 }

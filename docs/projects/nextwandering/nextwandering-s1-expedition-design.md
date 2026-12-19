@@ -148,8 +148,7 @@ SCAD 坐标（x 东，y 北，z 上，米）。
 
 ## 7. 代码改动
 
-- `gameplay.json` 的 `antarctic`：`bounds` 扩到可玩区（SCAD x −2100..2700，y −820..4700），`map` 同步，
-  `roamStart` 改 `base`。坠落判定拆成两档：`floorY` −200 管全图，`bounds.pit`（井轴、半径 2100 m、450 m）
+- `gameplay.json` 的 `antarctic`：`bounds` 扩到可玩区（SCAD x −2100..2700，y −820..4700），`map` 同步。坠落判定拆成两档：`floorY` −200 管全图，`bounds.pit`（井轴、半径 2100 m、450 m）
   只管竖井——盆地只有 15–30 m，原来全图一刀切的 450 会把整片盆地当成井口。
 - **多车库**：合同文件的 `garage` 是主车库（`base`：车库车位、改装 `K`、默认停车站），`garages` 列出
   所有救援车库（`["base", "garage"]`）。`B` 救援、坠井吊回送往最近的车库，有 `nw_garage` 车库的就停进

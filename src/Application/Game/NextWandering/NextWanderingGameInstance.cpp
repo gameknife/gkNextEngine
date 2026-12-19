@@ -1037,7 +1037,13 @@ void NextWanderingGameInstance::OnInit()
         return;
     }
 
-    // An explicit scene picks its matching take, with nw.take as the fallback for custom scenes.
+    // An explicit level starts a shift on its take; an explicit film plays it. Custom scenes play
+    // as the nw.take film.
+    if (const int byLevel = config_.FindTakeByLevel(scene); byLevel >= 0)
+    {
+        LoadTake(byLevel, scene, true);
+        return;
+    }
     const int byScene = config_.FindTakeByScene(scene);
     int take = byScene >= 0 ? byScene : config_.FindTake(takeId_);
     if (take < 0)
@@ -1429,83 +1435,6 @@ void NextWanderingGameInstance::UpdateDriveMouseMode()
     }
 }
 
-void NextWanderingGameInstance::EnterFootRoam()
-{
-    if (!sceneReady_)
-    {
-        return;
-    }
-    ClearInputState();
-    // Trucks the player parked earlier go back to where they were left.
-    convoy_.Update(shotClock_.ShotTime(), -1, true);
-
-    // Place the winter-suit scout beside the truck they drove last (the lead transporter the first
-    // time) so the 8x8 CN171-11 rig and the towering Planetary Engine are in view at once.
-    glm::vec3 spawnPos(0.0f, 0.0f, 180.0f);
-    float spawnYaw = 0.0f;
-    int spawnTruck = (playerTruckIdx_ >= 0 && static_cast<size_t>(playerTruckIdx_) < convoy_.Count()) ? playerTruckIdx_ : 0;
-    if (playerTruckIdx_ < 0 && !config_.RoamStart.empty())
-    {
-        // The take's haul starts at a site of its own (the S-1 garage, not the film's plaza): land
-        // beside the truck parked nearest it.
-        if (const NextWandering::FSiteMarker* site = haul_.FindSite(config_.RoamStart))
-        {
-            float dist = 0.0f;
-            if (const int nearest = FindNearestTruck(site->Position, 1.0e6f, dist); nearest >= 0)
-            {
-                spawnTruck = nearest;
-            }
-        }
-    }
-    if (convoy_.Count() > 0)
-    {
-        const NextWandering::FConvoyPose lead = convoy_.CurrentPose(spawnTruck);
-        const glm::vec3 rigForward = lead.Rotation * glm::vec3(1.0f, 0.0f, 0.0f);
-        auto step = haul_.Book().Setup(spawnTruck).CabStep();
-        step.z = -step.z - 0.55f;
-        spawnPos = lead.Position + lead.Rotation * step;
-        spawnYaw = std::atan2(-rigForward.x, -rigForward.z);
-    }
-    else
-    {
-        spawnPos = activeCamera_.Position;
-        spawnPos.x = std::clamp(spawnPos.x, -420.0f, 420.0f);
-        spawnPos.z = std::clamp(spawnPos.z, -420.0f, 420.0f);
-    }
-    spawnPos.y = levelIndex_.SampleGroundHeight(spawnPos.x, spawnPos.z, spawnPos.y);
-
-    cameraHandoff_.Begin(activeCamera_, 0.65f);
-    suitPlayer_.Spawn(GetEngine().GetPhysicsEngine(), spawnPos, spawnYaw);
-    mode_ = EMode::Foot;
-    PushToast("镜头已定格 · 着陆勘路", 3.2f);
-    PushToast("按 Esc 查看操作说明", 3.2f);
-}
-
-int NextWanderingGameInstance::FindNearestTruck(const glm::vec3& worldPos, float maxDistance, float& outDistance) const
-{
-    // The convoy only knows the pose a truck had before the player took it; the live one is the
-    // vehicle's own.
-    const int active = ActiveTruck();
-    int best = -1;
-    float bestDist = maxDistance;
-    for (int i = 0; i < static_cast<int>(convoy_.Count()); ++i)
-    {
-        if (!IsFleetTruck(i))
-        {
-            continue;
-        }
-        const glm::vec3 p = (i == active) ? vehicle_.GroundPosition() : convoy_.CurrentPose(i).Position;
-        const float d = glm::length(p - worldPos);
-        if (d <= bestDist)
-        {
-            bestDist = d;
-            best = i;
-        }
-    }
-    outDistance = bestDist;
-    return best;
-}
-
 void NextWanderingGameInstance::ParkActiveTruck()
 {
     const int idx = ActiveTruck();
@@ -1658,24 +1587,6 @@ void NextWanderingGameInstance::TryBoardNearestTransporter()
     {
         BeginCabAccess(idx, true);
     }
-}
-
-void NextWanderingGameInstance::ReturnToShotLossless()
-{
-    if (!sceneReady_ || mode_ == EMode::Shot)
-    {
-        return;
-    }
-    // The truck in play stays where it was left for the next roam; the film moves every truck as
-    // a pure function of shotTime again.
-    ParkActiveTruck();
-    suitPlayer_.Despawn();
-    convoy_.Update(shotClock_.ShotTime(), -1, false);
-
-    ClearInputState();
-    cameraHandoff_.Begin(activeCamera_, 0.65f);
-    orbitalMap_.Reset();
-    mode_ = EMode::Shot;
 }
 
 void NextWanderingGameInstance::HaulInteract(bool returnCargo)
@@ -2441,19 +2352,23 @@ std::optional<float> NextWanderingGameInstance::CameraObstacle(glm::vec3 origin,
 
 void NextWanderingGameInstance::ApplyDebugWarp(const std::string& siteId)
 {
-    // "#x,y,z>tx,ty,tz": the free camera at a SCAD point looking at another, from the film or the
-    // free camera, so a script can frame any corner of the map for a screenshot.
+    // "#x,y,z>tx,ty,tz": the free camera at a SCAD point looking at another, so a script can frame
+    // any corner of the map for a screenshot. From a shift the truck or suit waits where it is, and
+    // F9 goes back to it.
     if (!siteId.empty() && siteId[0] == '#')
     {
         glm::vec3 eye(0.0f);
         glm::vec3 target(0.0f);
         const int read = std::sscanf(siteId.c_str() + 1, "%f,%f,%f>%f,%f,%f", &eye.x, &eye.y, &eye.z, &target.x,
                                      &target.y, &target.z);
-        if (read < 6 || mode_ == EMode::Drive || mode_ == EMode::Foot)
+        if (read < 6 || access_.truck >= 0)
         {
-            SPDLOG_WARN("[NextWandering] nw.debugWarp '{}': needs '#x,y,z>tx,ty,tz' from the film or the free camera",
-                        siteId);
+            SPDLOG_WARN("[NextWandering] nw.debugWarp '{}': needs '#x,y,z>tx,ty,tz', outside the cab ladder", siteId);
             return;
+        }
+        if (mode_ != EMode::FreeCam)
+        {
+            freeCamReturn_ = mode_ == EMode::Drive || mode_ == EMode::Foot ? mode_ : EMode::Shot;
         }
         const auto toEngine = [](const glm::vec3& p) { return glm::vec3(p.x, p.z, -p.y); };
         NextWandering::FCameraSample cam = activeCamera_;
@@ -4209,7 +4124,7 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
     }
     if constexpr (NextWandering::northSample)
     {
-        if (!sceneReady_ || key == SDLK_F8 || key == SDLK_F9 || key == SDLK_E) return true;
+        if (!sceneReady_ || key == SDLK_F9 || key == SDLK_E) return true;
         if (!review_.Open() && (key == SDLK_M || key == SDLK_ESCAPE))
         {
             if (down && !repeat)
@@ -4433,20 +4348,6 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
         return true;
     }
 
-    // F8: Freeze-Roam <-> Lossless Return to Shot
-    if (key == SDLK_F8)
-    {
-        if (mode_ == EMode::Shot)
-        {
-            EnterFootRoam();
-        }
-        else
-        {
-            ReturnToShotLossless();
-        }
-        return true;
-    }
-
     // PageUp / PageDown: the other work area or cinematic take.
     if ((key == SDLK_PAGEUP || key == SDLK_PAGEDOWN) && (mode_ == EMode::Shot || workLive_) && config_.Takes.size() > 1)
     {
@@ -4462,17 +4363,18 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
         if (mode_ == EMode::Shot)
         {
             freeCam_.SyncFromSample(activeCamera_);
+            freeCamReturn_ = EMode::Shot;
             mode_ = EMode::FreeCam;
             PushToast("进入自由调镜相机 (F9退出 / K记录关键帧)");
         }
         else if (mode_ == EMode::FreeCam)
         {
-            mode_ = EMode::Shot;
-            PushToast("返回长镜头轨道");
+            mode_ = freeCamReturn_;
+            if (mode_ == EMode::Shot) PushToast("返回长镜头轨道");
         }
         return true;
     }
-    if (key == SDLK_K && mode_ == EMode::FreeCam)
+    if (key == SDLK_K && mode_ == EMode::FreeCam && freeCamReturn_ == EMode::Shot)
     {
         std::string line;
         if (freeCam_.AppendKeyframeToScad(liveWatcher_.LoadPath(), config_.Shot.PathName, shotClock_.ShotTime(), line))
@@ -4597,6 +4499,16 @@ bool NextWanderingGameInstance::HandleKey(SDL_Event& event)
     // Shot mode playback controls
     if (mode_ == EMode::Shot)
     {
+        if (key == SDLK_ESCAPE && sceneReady_ && !startShift_ && !NextWandering::northSample)
+        {
+            // A film has no ground to land on: a shift starts from the title screen on its level.
+            sceneReady_ = false;
+            menuConfirmNewGame_ = false;
+            LoadMenuScene();
+            orbitalMap_.Reset();
+            hud_.ClearNotices();
+            return true;
+        }
         if (key == SDLK_SPACE)
         {
             shotClock_.TogglePause();
@@ -4645,7 +4557,6 @@ bool NextWanderingGameInstance::OnMapKey(SDL_Keycode key, bool down, bool repeat
     case SDLK_ESCAPE: ToggleOrbitalMap(); return true;
     case SDLK_J: CycleTrackedContract(); return true;
     case SDLK_H: showHud_ = !showHud_; return true;
-    case SDLK_F8: ReturnToShotLossless(); return true;
     case SDLK_BACKSPACE: mapConsole_.Selected.clear(); return true;
     case SDLK_F: MoveMapSelection(0); return true;
     case SDLK_UP: MoveMapSelection(-1); return true;

@@ -116,7 +116,6 @@ private:
     void UpdateDriveMouseMode();
     bool HandleKey(SDL_Event& event);
 
-    void EnterFootRoam();
     void TryBoardNearestTransporter();
     std::optional<float> CameraObstacle(glm::vec3 origin, glm::vec3 direction, float range, int ignoredTruck);
     void BeginCabAccess(int truck, bool boarding);
@@ -143,7 +142,6 @@ private:
     };
     FCabAccess access_;
     float cabSide_ = -1.0f;
-    void ReturnToShotLossless();
     bool IsShotPlaying() const;
     void UpdateShotStageVisuals(float shotTime, float dt);
     // Second take (NextWanderingTakes.cpp): layers, light and plasma for the antarctic long take.
@@ -189,7 +187,6 @@ private:
     // switching trucks parks the old one where it stands.
     int ActiveTruck() const { return vehicle_.IsActive() ? vehicle_.TransporterIndex() : -1; }
     int NearbyAccess(bool rear, float& distance) const;
-    int FindNearestTruck(const glm::vec3& worldPos, float maxDistance, float& outDistance) const;
     bool BoardTruck(int index);
     void ParkActiveTruck();
     void ReleaseWinch();
@@ -474,6 +471,8 @@ private:
     std::string mapHover_;                       // marker under the cursor on the map
 
     EMode mode_ = EMode::Shot;
+    // The mode F9 leaves the free camera for: the film, or the truck / suit a debug '#' warp left.
+    EMode freeCamReturn_ = EMode::Shot;
     NextWandering::FCameraSample activeCamera_{};
     std::string shotMusicPath_;
     float previousShotTime_ = 0.0f;

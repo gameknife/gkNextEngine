@@ -121,6 +121,19 @@ namespace NextWandering
         return -1;
     }
 
+    int FConfig::FindTakeByLevel(const std::string& scenePath) const
+    {
+        const std::string name = FileNameOf(scenePath);
+        for (size_t i = 0; i < Takes.size(); ++i)
+        {
+            if (!name.empty() && FileNameOf(Takes[i].LevelPath) == name)
+            {
+                return static_cast<int>(i);
+            }
+        }
+        return -1;
+    }
+
     void FConfig::SelectTake(int index)
     {
         if (index < 0 || index >= static_cast<int>(Takes.size()))
@@ -130,12 +143,12 @@ namespace NextWandering
         const FTakeConfig& take = Takes[static_cast<size_t>(index)];
         ActiveTake = index;
         ScenePath = take.ScenePath;
+        LevelPath = take.LevelPath;
         Shot = take.Shot;
         Music = take.Music;
         Bounds = take.Bounds;
         Contracts = take.Contracts;
         Map = take.Map;
-        RoamStart = take.RoamStart;
     }
 
     const std::string& FConfig::TakeId() const
@@ -158,6 +171,7 @@ namespace NextWandering
         {
             const nlohmann::json root = nlohmann::json::parse(bytes.begin(), bytes.end());
             ScenePath = root.value("scene", ScenePath);
+            LevelPath = root.value("level", LevelPath);
             PlayerRigPath = root.value("playerRig", PlayerRigPath);
 
             if (root.contains("shot") && root["shot"].is_object())
@@ -260,17 +274,16 @@ namespace NextWandering
             {
                 ReadMapArea(root["map"], Map);
             }
-            RoamStart = root.value("roamStart", RoamStart);
 
             // The root keys are the first take; `takes` adds the others, each starting from it.
             Takes.clear();
             FTakeConfig surface{};
             surface.ScenePath = ScenePath;
+            surface.LevelPath = LevelPath;
             surface.Shot = Shot;
             surface.Bounds = Bounds;
             surface.Contracts = Contracts;
             surface.Map = Map;
-            surface.RoamStart = RoamStart;
             Takes.push_back(surface);
             if (root.contains("takes") && root["takes"].is_array())
             {
@@ -283,6 +296,8 @@ namespace NextWandering
                     FTakeConfig take = surface;
                     take.Id = t.value("id", take.Id);
                     take.ScenePath = t.value("scene", take.ScenePath);
+                    // A take with a film of its own but no level plays its shift in the film scene.
+                    take.LevelPath = t.value("level", t.contains("scene") ? std::string{} : take.LevelPath);
                     take.Music = t.value("music", take.Music);
                     if (t.contains("shot") && t["shot"].is_object())
                     {
@@ -297,7 +312,6 @@ namespace NextWandering
                     {
                         ReadMapArea(t["map"], take.Map);
                     }
-                    take.RoamStart = t.value("roamStart", take.RoamStart);
                     if (FindTake(take.Id) < 0)
                     {
                         Takes.push_back(std::move(take));

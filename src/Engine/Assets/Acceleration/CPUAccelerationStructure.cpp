@@ -75,6 +75,33 @@ namespace
         maxBounds = glm::max(maxBounds, bounds.max);
     }
 
+    double MillisecondsSince(std::chrono::steady_clock::time_point start)
+    {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    }
+
+}
+
+const char* ToString(EAmbientVoxelJobKind kind)
+{
+    switch (kind)
+    {
+    case EAmbientVoxelJobKind::FullBake: return "full bake";
+    case EAmbientVoxelJobKind::Scroll: return "scroll";
+    case EAmbientVoxelJobKind::GeometryChange: return "geometry change";
+    default: return "none";
+    }
+}
+
+const char* ToString(EAmbientDiskCacheResult result)
+{
+    switch (result)
+    {
+    case EAmbientDiskCacheResult::Hit: return "hit";
+    case EAmbientDiskCacheResult::Miss: return "miss";
+    case EAmbientDiskCacheResult::Mismatch: return "mismatch";
+    default: return "unused";
+    }
 }
 
 using namespace Assets;
@@ -111,16 +138,33 @@ FAmbientGridConfig FCPUAccelerationStructure::ResolveAmbientGridConfig(
     }
     if (inputs.hasSceneBounds)
     {
-        // Until the near cascades follow the camera they hold the ground at the middle of the map:
-        // a block terrain's skirt can reach far below the surface, so the box floor is no anchor.
-        const glm::vec3 center = 0.5f * (inputs.sceneMin + inputs.sceneMax);
-        const float drop = inputs.sceneMax.y - inputs.sceneMin.y + 2.0f;
-        const RayCastResult ground = RayCastInSnapshot(*snapshot, glm::vec3(center.x, inputs.sceneMax.y + 1.0f, center.z),
-                                                       glm::vec3(0.0f, -1.0f, 0.0f), true, drop);
-        if (ground.Hit)
+        // The windows open where the scroll logic would move them: around the camera this frame
+        // renders from, dropped onto the geometry below it by at most the coarsest window's height
+        // (ResolveAmbientFocus). A full bake then lights what is on screen and no scroll follows it;
+        // placed anywhere else (the box centre of a map whose box holds a planet lies kilometres
+        // from any ground) it bakes empty space and the first scroll redoes the whole window.
+        // The fit of each axis clamps the window into the box, so a camera outside it is harmless.
+        // Before any camera is set (a scene committed at startup) there is no position to use: the
+        // windows then hold the ground at the middle of the map until the first scroll.
+        const glm::vec3 camera = RenderCameraPosition(scene);
+        if (!glm::any(glm::isnan(camera)) && !glm::any(glm::isinf(camera)))
         {
+            const auto provisional = ResolveAmbientCascadeLayout(inputs);
+            const float drop = static_cast<float>(CUBE_SIZE_Z) * provisional.units[provisional.cascadeCount - 1u];
             inputs.hasFocus = true;
-            inputs.focus = glm::vec3(center.x, ground.HitPoint.y, center.z);
+            inputs.focus = DropAmbientFocusToGround(*snapshot, camera, drop);
+        }
+        else
+        {
+            // A block terrain's skirt can reach far below the surface, so the box floor is no anchor.
+            const glm::vec3 center = 0.5f * (inputs.sceneMin + inputs.sceneMax);
+            const glm::vec3 top(center.x, inputs.sceneMax.y + 1.0f, center.z);
+            const glm::vec3 ground = DropAmbientFocusToGround(*snapshot, top, inputs.sceneMax.y - inputs.sceneMin.y + 2.0f);
+            if (ground.y < top.y)
+            {
+                inputs.hasFocus = true;
+                inputs.focus = ground;
+            }
         }
     }
     config.layout = ResolveAmbientCascadeLayout(inputs);
@@ -460,6 +504,7 @@ void FCPUAccelerationStructure::MergeAmbientDirtyBounds(const FCPUTLASBuildResul
     {
         EvictAmbientBrickCache(boxMin, boxMax);
     }
+    churn_.dirtyBoxes += result.ambientDirtyBounds.size();
     pendingAmbientDirtyBounds_.insert(pendingAmbientDirtyBounds_.end(), result.ambientDirtyBounds.begin(),
                                       result.ambientDirtyBounds.end());
     // Many scattered changes (a level streamed in) collapse into their union: one larger job costs
@@ -480,6 +525,26 @@ void FCPUAccelerationStructure::MergeAmbientDirtyBounds(const FCPUTLASBuildResul
 void FCPUAccelerationStructure::RebuildBVHOnly(Scene& scene)
 {
     RequestRuntimeBuild(scene);
+}
+
+bool FCPUAccelerationStructure::RefreshSnapshotForFullBake(Scene& scene)
+{
+    // AsyncProcessFull waits for the same tasks; refreshing before them would only be repeated.
+    if (!Tasks::TaskCoordinator::GetInstance()->IsAllParralledTaskComplete())
+    {
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(buildMutex_);
+        if (buildInFlight_ || completedBuildResult_)
+        {
+            return false;
+        }
+    }
+    const auto start = std::chrono::steady_clock::now();
+    UpdateBVH(scene);
+    SPDLOG_INFO("[AmbientBake] snapshot refreshed for the full bake in {:.1f} ms", MillisecondsSince(start));
+    return true;
 }
 
 RayCastResult FCPUAccelerationStructure::RayCastInCPU(vec3 rayOrigin, vec3 rayDir)
@@ -718,6 +783,13 @@ bool FCPUAccelerationStructure::AsyncProcessFull(Assets::Scene& scene, Vulkan::D
     const Runtime::Config::UserSettings& settings = NextEngine::GetInstance()->GetUserSettings();
     InitCascadeBakers(settings, scene);
 
+    ++churn_.fullBakes;
+    fullBakeTimeline_ = {};
+    fullBakeTimeline_.active = true;
+    fullBakeStart_ = std::chrono::steady_clock::now();
+    ambientCacheSaveReadbackMs_.store(0.0, std::memory_order_relaxed);
+    ambientCacheSaveWriteMs_.store(0.0, std::memory_order_relaxed);
+
     ambientCacheKey_ = 0;
     ambientCacheWriteArmed_ = false;
     ambientCachePendingSave_ = false;
@@ -738,6 +810,7 @@ bool FCPUAccelerationStructure::AsyncProcessFull(Assets::Scene& scene, Vulkan::D
         keyInputs.hardwareBake =
             NextEngine::GetInstance()->GetRenderer().SupportsRayTracing() && !GOption->ForceSoftGen;
         ambientCacheKey_ = ComputeAmbientBakeKey(scene, keyInputs);
+        fullBakeTimeline_.diskCacheKey = ambientCacheKey_;
 
         if (ambientCacheKey_ != 0 && TryRestoreAmbientBakeCache(scene, voxelGpuMemory, ambientCacheKey_))
         {
@@ -780,6 +853,7 @@ bool FCPUAccelerationStructure::TryRestoreAmbientBakeCache(Scene& scene, Vulkan:
 
     const auto restoreStart = std::chrono::high_resolution_clock::now();
     FAmbientBakeCachePayload payload;
+    fullBakeTimeline_.diskCache = EAmbientDiskCacheResult::Miss;
     if (!LoadAmbientBakeCache(key, payload))
     {
         return false;
@@ -798,6 +872,7 @@ bool FCPUAccelerationStructure::TryRestoreAmbientBakeCache(Scene& scene, Vulkan:
         payload.poolBricksPerCascade != poolBricksPerCascade)
     {
         SPDLOG_INFO("Ambient bake cache {:016x} ignored: grid does not match the current scene", key);
+        fullBakeTimeline_.diskCache = EAmbientDiskCacheResult::Mismatch;
         return false;
     }
     for (uint32_t cascadeIndex = 0; cascadeIndex < cascadeCount; ++cascadeIndex)
@@ -861,6 +936,16 @@ bool FCPUAccelerationStructure::TryRestoreAmbientBakeCache(Scene& scene, Vulkan:
         std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - restoreStart).count();
     SPDLOG_INFO("Ambient bake cache hit {:016x}: restored {} cascades, {} active bricks in {:.2f}ms",
                 key, cascadeCount, cpuBrickTable.activeBricksLastBuild, elapsedMs);
+
+    fullBakeTimeline_.active = false;
+    fullBakeTimeline_.restoredFromDisk = true;
+    fullBakeTimeline_.diskCache = EAmbientDiskCacheResult::Hit;
+    fullBakeTimeline_.diskRestoreMilliseconds = elapsedMs;
+    const double sinceStart = MillisecondsSince(fullBakeStart_);
+    fullBakeTimeline_.voxelMilliseconds = sinceStart;
+    fullBakeTimeline_.publishMilliseconds = sinceStart;
+    fullBakeTimeline_.convergeMilliseconds = sinceStart;
+    fullBakeTimeline_.allocatedBricks = cpuBrickTable.activeBricksLastBuild;
     return true;
 }
 
@@ -942,6 +1027,8 @@ void FCPUAccelerationStructure::FlushPendingAmbientBakeCacheSave(Scene& scene, V
             const double writeMs =
                 std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - writeStart)
                     .count();
+            ambientCacheSaveReadbackMs_.store(readbackMs, std::memory_order_relaxed);
+            ambientCacheSaveWriteMs_.store(writeMs, std::memory_order_relaxed);
             if (saved)
             {
                 SPDLOG_INFO("Ambient bake cache written {:016x} (readback {:.0f}ms, compress+write {:.0f}ms, "
@@ -972,6 +1059,17 @@ void FCPUAccelerationStructure::StartVoxelJob(Scene& scene, Vulkan::DeviceMemory
     totalVoxelTasks_ = 0;
     completedVoxelTasks_.store(0, std::memory_order_release);
     voxelJobStart_ = std::chrono::steady_clock::now();
+    voxelStageStart_ = voxelJobStart_;
+    runningJobTiming_ = {};
+    runningJobTiming_.kind = fullProbeBakePending_ ? EAmbientVoxelJobKind::FullBake
+                           : std::any_of(voxelJob_.begin(), voxelJob_.end(),
+                                         [](const FVoxelJobCascade& job) { return job.scrolls; })
+                               ? EAmbientVoxelJobKind::Scroll
+                               : EAmbientVoxelJobKind::GeometryChange;
+    for (const FVoxelJobCascade& job : voxelJob_)
+    {
+        runningJobTiming_.bricks += static_cast<uint32_t>(job.bricks.size());
+    }
     StartAmbientBrickCapture(scene, arenaMemory);
     for (uint32_t cascadeIndex = 0; cascadeIndex < voxelJob_.size() && cascadeIndex < GetActiveCascadeCount();
          ++cascadeIndex)
@@ -1004,6 +1102,7 @@ void FCPUAccelerationStructure::StartVoxelJob(Scene& scene, Vulkan::DeviceMemory
             voxelJobTasks_.push_back(taskId);
         }
     }
+    runningJobTiming_.tasks = totalVoxelTasks_;
     voxelJobStage_ = EVoxelJobStage::Voxelizing;
 }
 
@@ -1058,6 +1157,8 @@ void FCPUAccelerationStructure::FinishVoxelJob(Scene& scene, Vulkan::DeviceMemor
     // with the old one's radiance; their zero sample count keeps them unpublished until rebaked.
     cpuBrickTable.UpdateData(cascadeBakers, scene.AmbientCubeCascadeCapacity(), scene.AmbientPoolBricksPerCascade(),
                              ambientFocus_, scrolled ? &enteredBricks : nullptr);
+    churn_.lastCommitSlotsCleared = static_cast<uint32_t>(cpuBrickTable.slotsToClear.size());
+    churn_.slotsCleared += cpuBrickTable.slotsToClear.size();
     if (!cpuBrickTable.slotsToClear.empty())
     {
         void* mapped = arenaMemory.Map(scene.AmbientCubesByteOffset(), scene.AmbientVoxelsByteOffset());
@@ -1076,10 +1177,22 @@ void FCPUAccelerationStructure::FinishVoxelJob(Scene& scene, Vulkan::DeviceMemor
         const auto captureCommitStart = std::chrono::steady_clock::now();
         CommitAmbientBrickCapture();
         lastScrollRestoredBricks_ = RestoreEnteringAmbientBricks(scene, arenaMemory, enteredBricks);
+        churn_.lastScrollCapturedBricks = static_cast<uint32_t>(captured);
+        churn_.lastScrollEnteredBricks = 0;
+        for (const std::vector<uint32_t>& bricks : enteredBricks)
+        {
+            churn_.lastScrollEnteredBricks += static_cast<uint32_t>(bricks.size());
+        }
+        lastScrollCommit_ = std::chrono::steady_clock::now();
+        churn_.lastScrollPublishMilliseconds = 0.0;
+        churn_.lastScrollConvergeMilliseconds = 0.0;
+        churn_.scrollPublishPending = true;
+        churn_.scrollConvergePending = true;
         const FAmbientBrickCacheStats cacheStats = ambientBrickCache_.Stats();
-        SPDLOG_INFO("[AmbientBricks] scroll: {} bricks kept, {} restored from the brick cache ({:.1f} ms); "
-                    "cache {} bricks, {} hits, {} evictions",
-                    captured, lastScrollRestoredBricks_,
+        SPDLOG_INFO("[AmbientBricks] scroll: {} bricks entered, {} kept, {} restored from the brick cache "
+                    "({} cached but without a slot, {:.1f} ms); cache {} bricks, {} hits, {} evictions",
+                    churn_.lastScrollEnteredBricks, captured, lastScrollRestoredBricks_,
+                    churn_.lastScrollCachedWithoutSlot,
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - captureCommitStart).count(),
                     cacheStats.entries, cacheStats.hits, cacheStats.evictions);
     }
@@ -1104,8 +1217,9 @@ void FCPUAccelerationStructure::FinishVoxelJob(Scene& scene, Vulkan::DeviceMemor
             {
                 continue;
             }
-            cpuBrickTable.RequeueBricks(cascadeIndex, requeueBricks[cascadeIndex],
-                                        scene.AmbientPoolBricksPerCascade(), publishPasses);
+            churn_.requeuedBricks += cpuBrickTable.RequeueBricks(cascadeIndex, requeueBricks[cascadeIndex],
+                                                                 scene.AmbientPoolBricksPerCascade(), publishPasses)
+                                         .size();
         }
     }
     // Refresh once per voxel commit, including scrolls restored entirely from cached bricks.
@@ -1137,6 +1251,10 @@ void FCPUAccelerationStructure::ClearAllTasks()
     voxelJobTasks_.clear();
     totalVoxelTasks_ = 0;
     completedVoxelTasks_.store(0, std::memory_order_release);
+    runningJobTiming_ = {};
+    fullBakeTimeline_.active = false;
+    churn_.scrollPublishPending = false;
+    churn_.scrollConvergePending = false;
 
     fullProbeBakePending_ = true;
     ambientBakeActiveLogged_ = false;
@@ -1156,30 +1274,45 @@ void FCPUAccelerationStructure::ClearAllTasks()
     blasSet_.reset();
 }
 
-glm::vec3 FCPUAccelerationStructure::ResolveAmbientFocus(const Scene& scene) const
+glm::vec3 FCPUAccelerationStructure::RenderCameraPosition(const Scene& scene)
 {
     // The camera actually rendering this frame: a game instance may drive it independently of the
     // scene's own (file) camera, which is only the fallback.
     const NextEngine* engine = NextEngine::GetInstance();
     const Assets::Camera camera = engine != nullptr ? engine->GetActiveRenderCamera() : scene.GetRenderCamera();
-    glm::vec3 focus = glm::vec3(glm::inverse(camera.ModelView)[3]);
+    return glm::vec3(glm::inverse(camera.ModelView)[3]);
+}
 
+glm::vec3 FCPUAccelerationStructure::DropAmbientFocusToGround(const FCPUTLASSnapshot& snapshot, glm::vec3 focus,
+                                                              float maxDrop)
+{
     // Anchor to the same geometry that voxelization sees. Render-only floors can receive GI even
-    // when gameplay ray casts ignore them. Limit the drop to the coarsest window's height.
-    const SnapshotPtr snapshot = AcquireBakeSnapshot();
-    if (committedAmbientGrid_.layout.followScene && snapshot && !snapshot->instances.empty())
+    // when gameplay ray casts ignore them.
+    if (snapshot.instances.empty())
     {
-        const auto& layout = committedAmbientGrid_.layout;
-        const float drop = static_cast<float>(CUBE_SIZE_Z) * layout.units[layout.cascadeCount - 1u];
-        tinybvh::Ray ray(tinybvh::bvhvec3(focus.x, focus.y, focus.z),
-                         tinybvh::bvhvec3(0.0f, -1.0f, 0.0f), drop);
-        snapshot->tlas.Intersect(ray);
-        if (ray.hit.t < drop)
-        {
-            focus.y -= ray.hit.t;
-        }
+        return focus;
+    }
+    tinybvh::Ray ray(tinybvh::bvhvec3(focus.x, focus.y, focus.z), tinybvh::bvhvec3(0.0f, -1.0f, 0.0f), maxDrop);
+    snapshot.tlas.Intersect(ray);
+    if (ray.hit.t < maxDrop)
+    {
+        focus.y -= ray.hit.t;
     }
     return focus;
+}
+
+glm::vec3 FCPUAccelerationStructure::ResolveAmbientFocus(const Scene& scene) const
+{
+    // Limit the drop to the coarsest window's height.
+    const glm::vec3 focus = RenderCameraPosition(scene);
+    const SnapshotPtr snapshot = AcquireBakeSnapshot();
+    if (!committedAmbientGrid_.layout.followScene || !snapshot)
+    {
+        return focus;
+    }
+    const auto& layout = committedAmbientGrid_.layout;
+    return DropAmbientFocusToGround(*snapshot, focus,
+                                    static_cast<float>(CUBE_SIZE_Z) * layout.units[layout.cascadeCount - 1u]);
 }
 
 bool FCPUAccelerationStructure::Tick(Scene& scene, Vulkan::DeviceMemory* arenaMemory)
@@ -1206,6 +1339,8 @@ bool FCPUAccelerationStructure::Tick(Scene& scene, Vulkan::DeviceMemory* arenaMe
     case EVoxelJobStage::Voxelizing:
         if (tasks->IsAllTaskComplete(voxelJobTasks_))
         {
+            runningJobTiming_.voxelizeMilliseconds = MillisecondsSince(voxelStageStart_);
+            voxelStageStart_ = std::chrono::steady_clock::now();
             // One distance-field task per touched cascade, over the boxes whose occupancy changed.
             voxelJobTasks_.clear();
             for (uint32_t cascadeIndex = 0; cascadeIndex < voxelJob_.size(); ++cascadeIndex)
@@ -1235,7 +1370,25 @@ bool FCPUAccelerationStructure::Tick(Scene& scene, Vulkan::DeviceMemory* arenaMe
     case EVoxelJobStage::DistanceField:
         if (tasks->IsAllTaskComplete(voxelJobTasks_))
         {
+            runningJobTiming_.distanceFieldMilliseconds = MillisecondsSince(voxelStageStart_);
+            const auto commitStart = std::chrono::steady_clock::now();
             FinishVoxelJob(scene, *arenaMemory);
+            runningJobTiming_.commitMilliseconds = MillisecondsSince(commitStart);
+            runningJobTiming_.totalMilliseconds = MillisecondsSince(voxelJobStart_);
+            lastJobTiming_ = runningJobTiming_;
+            if (runningJobTiming_.kind == EAmbientVoxelJobKind::Scroll)
+            {
+                lastScrollJobTiming_ = runningJobTiming_;
+            }
+            if (runningJobTiming_.kind == EAmbientVoxelJobKind::FullBake && fullBakeTimeline_.active)
+            {
+                fullBakeTimeline_.voxelMilliseconds = MillisecondsSince(fullBakeStart_);
+                fullBakeTimeline_.allocatedBricks = cpuBrickTable.activeBricksLastBuild;
+            }
+            runningJobTiming_ = {};
+            // A commit can finish a milestone by itself: an empty grid, or a scroll the brick cache
+            // restored entirely.
+            NoteAmbientBakeProgress(GetAmbientBakeQueueStats());
             voxelUploadCompleted = true;
         }
         break;
@@ -1333,7 +1486,13 @@ bool FCPUAccelerationStructure::AcquireAmbientBakeBatch(Scene& scene, uint32_t m
 void FCPUAccelerationStructure::CompleteAmbientBakeBatch(const FAmbientBakeBatch& batch)
 {
     cpuBrickTable.CompleteBakeBatch(batch);
-    if (cpuBrickTable.QueueStats(0u).pendingBricks != 0u)
+    if (fullBakeTimeline_.active)
+    {
+        ++fullBakeTimeline_.bakeBatches;
+    }
+    const FAmbientBakeQueueStats queue = GetAmbientBakeQueueStats();
+    NoteAmbientBakeProgress(queue);
+    if (queue.pendingBricks != 0u)
     {
         return;
     }
@@ -1353,8 +1512,42 @@ void FCPUAccelerationStructure::CompleteAmbientBakeBatch(const FAmbientBakeBatch
     }
 }
 
+void FCPUAccelerationStructure::NoteAmbientBakeProgress(const FAmbientBakeQueueStats& stats)
+{
+    // The full bake's milestones count only once its voxels have landed: before that the table is
+    // the previous scene's (or empty).
+    if (fullBakeTimeline_.active && fullBakeTimeline_.voxelMilliseconds > 0.0)
+    {
+        if (fullBakeTimeline_.publishMilliseconds <= 0.0 && stats.unpublishedBricks == 0u)
+        {
+            fullBakeTimeline_.publishMilliseconds = MillisecondsSince(fullBakeStart_);
+        }
+        if (stats.pendingBricks == 0u)
+        {
+            fullBakeTimeline_.convergeMilliseconds = MillisecondsSince(fullBakeStart_);
+            fullBakeTimeline_.active = false;
+            SPDLOG_INFO("[AmbientBake] full bake: voxels {:.0f} ms, all published {:.0f} ms, converged {:.0f} ms "
+                        "({} bricks, {} batches, disk cache {})",
+                        fullBakeTimeline_.voxelMilliseconds, fullBakeTimeline_.publishMilliseconds,
+                        fullBakeTimeline_.convergeMilliseconds, fullBakeTimeline_.allocatedBricks,
+                        fullBakeTimeline_.bakeBatches, ToString(fullBakeTimeline_.diskCache));
+        }
+    }
+    if (churn_.scrollPublishPending && stats.unpublishedBricks == 0u)
+    {
+        churn_.lastScrollPublishMilliseconds = MillisecondsSince(lastScrollCommit_);
+        churn_.scrollPublishPending = false;
+    }
+    if (churn_.scrollConvergePending && stats.pendingBricks == 0u)
+    {
+        churn_.lastScrollConvergeMilliseconds = MillisecondsSince(lastScrollCommit_);
+        churn_.scrollConvergePending = false;
+    }
+}
+
 void FCPUAccelerationStructure::ResetAmbientBakePasses()
 {
+    ++churn_.poolResets;
     cpuBrickTable.ResetBakePasses();
     // The cube pool was cleared because the lighting changed (environment, sun): what the cache holds
     // was lit the old way.
@@ -1553,6 +1746,7 @@ void FCPUAccelerationStructure::CommitAmbientBrickCapture()
 uint32_t FCPUAccelerationStructure::RestoreEnteringAmbientBricks(
     Scene& scene, Vulkan::DeviceMemory& arenaMemory, const std::vector<std::vector<uint32_t>>& enteredBricks)
 {
+    churn_.lastScrollCachedWithoutSlot = 0;
     if (ambientBrickCache_.Stats().entries == 0u)
     {
         return 0u;
@@ -1573,14 +1767,17 @@ uint32_t FCPUAccelerationStructure::RestoreEnteringAmbientBricks(
         {
             const size_t entry = tableBase + storageBrick;
             const uint32_t slot = cpuBrickTable.brickTable[entry];
-            if (slot == GPU_SCENE_AMBIENT_BRICK_INVALID)
-            {
-                continue;
-            }
             const glm::ivec3 worldBrick =
                 originBrick + AmbientWindowBrick(AmbientBrickFromLinearIndex(storageBrick), wrap);
             if (!ambientBrickCache_.Contains(cascade, worldBrick))
             {
+                continue;
+            }
+            if (slot == GPU_SCENE_AMBIENT_BRICK_INVALID)
+            {
+                // Cached but the pool had no slot for it: this commit cannot restore it, and nothing
+                // looks at the cache again when it gets a slot later.
+                ++churn_.lastScrollCachedWithoutSlot;
                 continue;
             }
             if (cubes == nullptr)
@@ -1701,6 +1898,49 @@ FAmbientBakeQueueStats FCPUAccelerationStructure::GetAmbientBakeQueueStats() con
 {
     const uint32_t publishPasses = NextEngine::GetInstance()->GetUserSettings().AmbientCubePublishPasses;
     return cpuBrickTable.QueueStats(publishPasses);
+}
+
+FAmbientPipelineStats FCPUAccelerationStructure::GetAmbientPipelineStats() const
+{
+    FAmbientPipelineStats stats;
+    stats.runningJob = voxelJobStage_ != EVoxelJobStage::Idle ? runningJobTiming_.kind : EAmbientVoxelJobKind::None;
+    stats.lastJob = lastJobTiming_;
+    stats.lastScrollJob = lastScrollJobTiming_;
+    stats.fullBake = fullBakeTimeline_;
+    stats.fullBake.saveInFlight = ambientCachePendingSave_ || ambientCacheSaveInFlight_.load(std::memory_order_acquire);
+    stats.fullBake.saveReadbackMilliseconds = ambientCacheSaveReadbackMs_.load(std::memory_order_relaxed);
+    stats.fullBake.saveWriteMilliseconds = ambientCacheSaveWriteMs_.load(std::memory_order_relaxed);
+    stats.churn = churn_;
+    stats.churn.brickTableRebuilds = brickTableGeneration_;
+    stats.churn.publishRevision = ambientPublishRevision_;
+    stats.followScene = hasCommittedAmbientGrid_ && committedAmbientGrid_.layout.followScene;
+
+    const uint32_t publishPasses = NextEngine::GetInstance()->GetUserSettings().AmbientCubePublishPasses;
+    const uint32_t cascadeCount = GetActiveCascadeCount();
+    stats.cascades.resize(cascadeCount);
+    for (uint32_t cascade = 0; cascade < cascadeCount; ++cascade)
+    {
+        FAmbientCascadeStats& out = stats.cascades[cascade];
+        const FCPUProbeBaker& baker = cascadeBakers[cascade];
+        out.unit = baker.UNIT_SIZE;
+        out.origin = hasCommittedAmbientGrid_ ? committedAmbientGrid_.layout.origins[cascade] : baker.CUBE_OFFSET;
+        out.shellCells = ResolveAmbientBrickShellCells(baker.UNIT_SIZE);
+        if (cascade < cpuBrickTable.candidateBricksPerCascade.size())
+        {
+            out.candidateBricks = cpuBrickTable.candidateBricksPerCascade[cascade];
+        }
+        if (cascade < cpuBrickTable.overflowBricksPerCascade.size())
+        {
+            out.overflowBricks = cpuBrickTable.overflowBricksPerCascade[cascade];
+        }
+        const FAmbientBakeQueueStats queue = cpuBrickTable.CascadeQueueStats(cascade, publishPasses);
+        out.allocatedBricks = queue.allocatedBricks;
+        out.pendingBricks = queue.pendingBricks;
+        out.unpublishedBricks = queue.unpublishedBricks;
+        out.completedPasses = queue.completedPasses;
+        out.totalPasses = queue.totalPasses;
+    }
+    return stats;
 }
 
 FCPUMemoryStats FCPUAccelerationStructure::GetMemoryStats() const

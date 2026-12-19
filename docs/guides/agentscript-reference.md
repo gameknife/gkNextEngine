@@ -182,6 +182,13 @@ Windows 上显示缩放不是 100% 时两者不同（125% 下 1280×720 的窗�
   `ambient.scrollCount`、`ambient.lastScrollMs`、`ambient.voxelJobActive`、`ambient.dirtyRevoxelCount`、
   `ambient.brickCacheEntries`、`ambient.brickCacheHits`、`ambient.lastScrollRestoredBricks`。
   `ambient.cameraCovered` 表示实际渲染相机是否落在已提交探针网格的采样范围内。
+  烘焙速度与缓存稳定性：最近一次整图烘焙 `ambient.fullBakeActive`、`ambient.fullBakeVoxelMs`（体素管线提交）、
+  `ambient.fullBakePublishMs`（全部发布）、`ambient.fullBakeConvergeMs`（队列清空），均从开始烘焙算起，未到达为 0；
+  `ambient.diskCache`（`unused` / `hit` / `miss` / `mismatch`）、`ambient.lastVoxelJobMs`、
+  `ambient.lastScrollPublishMs` / `ambient.lastScrollConvergeMs`（滚动提交到 brick 全部发布 / 烘焙队列清空）、
+  `ambient.lastScrollEnteredBricks`（上次滚动进入窗口的 brick）、`ambient.lastScrollCapturedBricks`（离开窗口时
+  读回存进 brick 缓存的）、`ambient.lastScrollCachedWithoutSlot`（缓存里有、但池子没给 slot 而没能恢复的）、`ambient.poolResets`、`ambient.slotsCleared`、
+  `ambient.requeuedBricks`、`ambient.overflowBricks`、`ambient.gpuBakeMs`、`ambient.groupsPerFrame`。
 - **CVar**：`cvar.<名字>`，例如 `cvar.r.rendererType`。**返回字符串**，见上面的比较说明
 - **游戏**：`game.<名字>`，由 `GameInstance::RegisterAgentQueries` 注册，注册时不带 `game.` 前缀
 

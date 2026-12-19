@@ -358,6 +358,7 @@ namespace Vulkan
         vkCmdPushConstants(commandBuffer, ambient_.clearCache->PipelineLayout().Handle(),
                            VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(Assets::GPUScene), &gpuScene);
         vkCmdDispatch(commandBuffer, groupCount, 1, 1);
+        ++ambient_.poolClears;
         // The pool changed under the pong copy; the next bake copies its cascade in full.
         ambient_.pong.valid = false;
         // Every cube is back to the sky prior with zero samples: every allocated brick bakes again.
@@ -473,6 +474,7 @@ namespace Vulkan
         {
             ambient_.lastPongCopyBytes += region.size;
         }
+        ++(fullPongCopy ? ambient_.fullPongCopies : ambient_.partialPongCopies);
         if (!copyRegions.empty())
         {
             vkCmdCopyBuffer(commandBuffer, cubeBuffer, pongBuffer, static_cast<uint32_t>(copyRegions.size()),
@@ -513,6 +515,8 @@ namespace Vulkan
                                 kAmbientBakeStartQuery);
         }
         vkCmdDispatch(commandBuffer, dispatchGroupCount, 1, 1);
+        ++ambient_.dispatches;
+        ambient_.dispatchedGroups += dispatchGroupCount;
         if (ambient_.timingFrameActive)
         {
             vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, ambient_.timingQueryPool,
@@ -544,6 +548,33 @@ namespace Vulkan
         progress.completedDispatchGroups = static_cast<uint32_t>(std::min<uint64_t>(stats.completedPasses, UINT32_MAX));
         progress.active = stats.pendingBricks > 0u;
         return progress;
+    }
+
+    FAmbientBakeGpuStats VulkanBaseRenderer::GetAmbientBakeGpuStats() const
+    {
+        FAmbientBakeGpuStats stats;
+        stats.enabled = ActiveRendererRequirements().requestAmbientCube && !ShouldSkipAmbientCubeUpdates();
+        stats.hardware = caps_.supportRayTracing && !GOption->ForceSoftGen;
+        stats.batchActive = ambient_.batchActive;
+        stats.targetFps = NextEngine::GetInstance()->GetUserSettings().AmbientCubeBakeTargetFps;
+        stats.groupsPerFrame = ambient_.groupsPerFrame;
+        stats.lastDispatchedGroups = ambient_.lastDispatchedGroups;
+        stats.lastBakeMilliseconds = ambient_.lastBakeMilliseconds;
+        stats.millisecondsPerGroup = ambient_.smoothedMillisecondsPerGroup;
+        stats.nonBakeMilliseconds = ambient_.smoothedNonBakeMilliseconds;
+        if (ambient_.batchActive)
+        {
+            stats.batchCascade = ambient_.batch.cascade;
+            stats.batchBricks = static_cast<uint32_t>(ambient_.batch.bricks.size());
+            stats.batchNextGroup = ambient_.batchNextGroup;
+        }
+        stats.lastPongCopyBytes = ambient_.lastPongCopyBytes;
+        stats.fullPongCopies = ambient_.fullPongCopies;
+        stats.partialPongCopies = ambient_.partialPongCopies;
+        stats.dispatches = ambient_.dispatches;
+        stats.dispatchedGroups = ambient_.dispatchedGroups;
+        stats.poolClears = ambient_.poolClears;
+        return stats;
     }
 
     FGpuFrameTiming VulkanBaseRenderer::GetGpuFrameTiming() const

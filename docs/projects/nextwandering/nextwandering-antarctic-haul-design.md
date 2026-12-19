@@ -66,7 +66,7 @@ CN171 驾驶员：把渣土拉上东台地，把环片、变压器、保温管�
 
 工区系统（全图卡片）：掘进出渣、井壁衬砌、井口供电、热融保障、车队救援、井壁监测。
 
-## 4. 场景（`longtake_antarctic.scad` 第 4.7 节）
+## 4. 场景（`s1_level.scad` 第 4.7 节）
 
 - 与第一段共用的件在 `kit_wandering_haul.scad`：判定圈、货物、`nw_state`、车库、仓库、装车站、加油岛、绞盘桩。
 - 这张图自己的站点建筑在 `kit_wandering_antarctic.scad` 第 9 节：`wa_rim_gantry`（跨过井沿矿道、主梁挑到

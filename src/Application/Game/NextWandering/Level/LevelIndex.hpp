@@ -68,7 +68,7 @@ namespace NextWandering
         float Phase = 0.0f;
     };
 
-    // Haul map markers (longtake_surface.scad Layer 1e).
+    // Haul map markers (n017_level.scad Layer 1e).
     struct FSiteMarker
     {
         std::string Id;

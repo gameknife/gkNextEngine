@@ -153,12 +153,15 @@ namespace NextWandering
         float PitBelowY = -5.0f;
     };
 
-    // One long take: its scene, camera path, beats, music and walkable area. The film has two:
+    // One work area and its long take: the level a shift plays, the film scene that adds the
+    // camera path and the film-only layers to it, beats, music and walkable area. There are two:
     // "surface" (the root keys of gameplay.json) and "antarctic" (the `takes` array).
     struct FTakeConfig
     {
         std::string Id = "surface";
         std::string ScenePath = "assets/scad/source/wandering/longtake_surface.scad";
+        // The gameplay level a shift loads ("level"); empty plays the shift in ScenePath.
+        std::string LevelPath;
         FShotConfig Shot{};
         // Local music file (next to the executable's writable data, never shipped).
         std::string Music = "longtake.wav";
@@ -166,14 +169,13 @@ namespace NextWandering
         // The haul map played when the take is paused (Tab): contracts, sites and cargo.
         std::string Contracts = "assets/configs/nextwandering/contracts.json";
         FMapAreaConfig Map{};
-        // Site id whose nearest truck the player first lands beside; empty = the lead convoy truck.
-        std::string RoamStart;
     };
 
     struct FConfig
     {
         // Active take; SelectTake copies a take's values into these.
         std::string ScenePath = "assets/scad/source/wandering/longtake_surface.scad";
+        std::string LevelPath;
         std::string PlayerRigPath = "assets/scad/characters/we_suit.scad";
         std::string Music = "longtake.wav";
         FShotConfig Shot{};
@@ -184,14 +186,17 @@ namespace NextWandering
         FBoundsConfig Bounds{};
         std::string Contracts = "assets/configs/nextwandering/contracts.json";
         FMapAreaConfig Map{};
-        std::string RoamStart;
         std::vector<FTakeConfig> Takes;
         int ActiveTake = 0;
 
         bool Load(const std::string& assetPath);
         int FindTake(const std::string& id) const;
-        // Take whose scene is `scenePath` (compared by file name, so --scene may be any path form).
+        // Take whose film scene is `scenePath` (compared by file name, so --scene may be any path form).
         int FindTakeByScene(const std::string& scenePath) const;
+        // Take whose gameplay level is `scenePath`, compared the same way.
+        int FindTakeByLevel(const std::string& scenePath) const;
+        // The scene LoadTake opens for the active take: its level for a shift, else its film.
+        const std::string& TakeScene(bool shift) const { return shift && !LevelPath.empty() ? LevelPath : ScenePath; }
         void SelectTake(int index);
         const std::string& TakeId() const;
     };

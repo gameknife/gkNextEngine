@@ -273,8 +273,19 @@ namespace Assets
         // An emitter hidden from straight in front is behind a lens or diffuser the probe cannot
         // see through; it is left whole. Order: the u = 0 edge (p0-p3), u = 1, v = 0 (p0-p1),
         // v = 1, as Common.GetAreaLightVisibleUV reads them.
-        glm::vec4 MeasureLightHousing(const CPU::FCPUTLASSnapshot& snapshot, const LightObject& light)
+        //
+        // The walls only hide the emitter from a receiver past its edges. The louvres inside it
+        // hide part of it from every receiver, the ones right below too: a rib of width w and height
+        // d across the u axis hides (w + d * |tan theta_u|) / length_u of it. outGrille holds that
+        // model, measured first with rays that stay over the emitter so that the walls do not count:
+        // the fraction hidden straight in front and, per axis, its growth with the tangent of the
+        // view up to 50 degrees, packed as 10-bit fractions (Common.GetAreaLightGrilleTransmission).
+        // The walls are then fitted to what the louvres leave, so that the two together reproduce
+        // the measured views past each edge.
+        glm::vec4 MeasureLightHousing(const CPU::FCPUTLASSnapshot& snapshot, const LightObject& light,
+                                      uint32_t& outGrille)
         {
+            outGrille = 0u;
             // Strata along the side's axis resolve a band a few centimetres wide on a metre-long
             // emitter; across it two rows are enough.
             constexpr int alongCount = 16;
@@ -308,6 +319,82 @@ namespace Assets
             {
                 return glm::vec4(0.0f);
             }
+
+            // Louvres: rays from a grid over the emitter, reaching grilleHeight in front of it and
+            // counted only where they stay over the emitter up to there.
+            constexpr float grilleHeight = 0.1f;
+            constexpr float grilleAngles[] = {glm::radians(30.0f), glm::radians(50.0f)};
+            int frontBlocked = 0;
+            for (int i = 0; i < alongCount; ++i)
+            {
+                for (int j = 0; j < alongCount; ++j)
+                {
+                    frontBlocked += CPU::FCPUAccelerationStructure::RayCastInSnapshot(
+                                        snapshot, gridPoint(i, j), normal, true, grilleHeight).Hit ? 1 : 0;
+                }
+            }
+            const float grilleFront = float(frontBlocked) / float(alongCount * alongCount);
+            float grilleSlope[2] = {0.0f, 0.0f};
+            for (int axis = 0; axis < 2; ++axis)
+            {
+                const float length = glm::length(edges[axis]);
+                if (!std::isfinite(length) || length < 1.0e-3f)
+                {
+                    continue;
+                }
+                const glm::vec3 axisDirection = edges[axis] / length;
+                float numerator = 0.0f;
+                float denominator = 0.0f;
+                for (const float angle : grilleAngles)
+                {
+                    const float tangent = std::tan(angle);
+                    const float run = grilleHeight * tangent;
+                    int blocked = 0;
+                    int counted = 0;
+                    for (int sign = -1; sign <= 1; sign += 2)
+                    {
+                        const glm::vec3 direction =
+                            normal * std::cos(angle) + axisDirection * (float(sign) * std::sin(angle));
+                        // Every stratum across the axis, four along the other.
+                        for (int i = 0; i < alongCount; ++i)
+                        {
+                            const float s = (i + 0.5f) / alongCount;
+                            if ((sign > 0 ? 1.0f - s : s) * length < run)
+                            {
+                                continue;
+                            }
+                            for (int j = 0; j < alongCount; j += 4)
+                            {
+                                const glm::vec3 origin = axis == 0 ? gridPoint(i, j) : gridPoint(j, i);
+                                blocked += CPU::FCPUAccelerationStructure::RayCastInSnapshot(
+                                               snapshot, origin, direction, true, grilleHeight / std::cos(angle))
+                                               .Hit ? 1 : 0;
+                                ++counted;
+                            }
+                        }
+                    }
+                    if (counted == 0)
+                    {
+                        continue;
+                    }
+                    numerator += (float(blocked) / float(counted) - grilleFront) * tangent;
+                    denominator += tangent * tangent;
+                }
+                grilleSlope[axis] = denominator > 0.0f ? std::max(numerator / denominator, 0.0f) : 0.0f;
+            }
+            const auto quantize = [](float value)
+            {
+                return static_cast<uint32_t>(std::lround(std::clamp(value, 0.0f, 1.0f) * 1023.0f));
+            };
+            outGrille = quantize(grilleFront) | (quantize(grilleSlope[0]) << 10u) | (quantize(grilleSlope[1]) << 20u);
+            // Beyond the steepest view measured the model is not extrapolated; shading clamps the
+            // tangent the same way (kGrilleMaxTangent in Common.GetAreaLightGrilleTransmission).
+            const float grilleMaxTangent = std::tan(grilleAngles[1]);
+            const auto grilleHidden = [&](int axis, float tangent)
+            {
+                return std::min(grilleFront + grilleSlope[axis] * std::min(tangent, grilleMaxTangent), 0.99f);
+            };
+
             glm::vec4 walls(0.0f);
             for (int side = 0; side < 4; ++side)
             {
@@ -343,7 +430,12 @@ namespace Assets
                                            snapshot, origin, direction, true, reach).Hit ? 1 : 0;
                         }
                     }
-                    const float hidden = float(blocked) / float(alongCount * acrossCount);
+                    // What the walls hide of the part the louvres leave.
+                    const float measured = float(blocked) / float(alongCount * acrossCount);
+                    const float hidden =
+                        measured >= 1.0f
+                            ? 1.0f
+                            : std::max(1.0f - (1.0f - measured) / (1.0f - grilleHidden(side / 2, tangent)), 0.0f);
                     if (hidden >= 1.0f)
                     {
                         // Fully hidden: the wall is at least this high; steeper views still count.
@@ -374,8 +466,8 @@ namespace Assets
         }
     }
 
-    // Writes each area light's housing into the uploaded record (two halves each in p1.w and
-    // p3.w, which nothing else reads). The cache is keyed by a light's corners, so a light that
+    // Writes each area light's housing into the uploaded record (the walls as two halves each in
+    // p1.w and p3.w, the louvres in p0.w; nothing else reads them for an area light). The cache is keyed by a light's corners, so a light that
     // moves is a new light every frame: it is measured only after it has held still for
     // kSettleFrames, and is lit whole until then. A light is measured again on the next few BVH
     // builds after it appears, which brings in a housing instanced with it but not yet built, and
@@ -413,7 +505,7 @@ namespace Assets
                 if (housing.measurements == 0 || !sameMeshes ||
                     (newBuild && housing.measurements < kMeasurementsPerLight))
                 {
-                    housing.walls = MeasureLightHousing(*snapshot, light);
+                    housing.walls = MeasureLightHousing(*snapshot, light, housing.grille);
                     housing.measurements = sameMeshes ? housing.measurements + 1 : 1;
                     housing.blasSet = blasSet;
                     housing.snapshotRevision = snapshot->sceneRevision;
@@ -422,6 +514,7 @@ namespace Assets
             }
             light.p1.w = std::bit_cast<float>(glm::packHalf2x16(glm::vec2(housing.walls.x, housing.walls.y)));
             light.p3.w = std::bit_cast<float>(glm::packHalf2x16(glm::vec2(housing.walls.z, housing.walls.w)));
+            light.p0.w = std::bit_cast<float>(housing.grille);
         }
         if (lightHousings_.size() > 2 * lights.size() + 64)
         {

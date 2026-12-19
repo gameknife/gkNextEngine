@@ -226,8 +226,9 @@ public struct FHiVoxelDDARayTracer : IRayTracer
         return max(GetAmbientCubeUnitAtPosition(position) * 2.5f, EPS10);
     }
     // A voxel walk sees neither the housing of a recessed light nor the emitter apart from the surface
-    // it is mounted in. The housing is the analytic one shading uses (Common.GetAreaLightVisibleUV):
-    // a light point it hides from the receiver is blocked. The walk stops where the segment enters the
+    // it is mounted in. The housing is the analytic one shading uses (Common.GetAreaLightVisibleUV,
+    // GetAreaLightGrilleTransmission): a light point its walls hide from the receiver is blocked,
+    // and so is a fixed part of the emitter, as large as what its louvres hide from there. The walk stops where the segment enters the
     // emitter's layer -- a mounting surface cannot shadow its own light -- and, as TraceRay starts
     // two cells out, it is shortened by those cells instead of running past the light.
     public bool TraceAreaLightSegment(float3 receiver, float3 rayOrigin, float3 rayTarget, float epsilon,
@@ -268,6 +269,13 @@ public struct FHiVoxelDDARayTracer : IRayTracer
                     const float2 lightUv = float2((du * vv - dv * uv) / determinant,
                                                   (dv * uu - du * uv) / determinant);
                     if (any(lightUv < visibleMin - 1e-4f) || any(lightUv > visibleMax + 1e-4f))
+                    {
+                        return true;
+                    }
+                    // Diagonal stripes over the emitter: light points fall in them with the hidden
+                    // fraction's probability, however the sampler spreads them.
+                    const float hidden = 1.0f - Common.GetAreaLightGrilleTransmission(light, receiver);
+                    if (frac(dot(lightUv, float2(17.0f, 29.0f))) < hidden)
                     {
                         return true;
                     }

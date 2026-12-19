@@ -96,6 +96,35 @@ namespace Common
     // starts where the line over the wall's top lands, at a factor h / (h - d) of the receiver's
     // offset from the edge. The walls are separable because they stand on the rectangle's edges.
     // Renderers that trace the scene see the housing itself and must not use this.
+    // The part of the emitter its louvres leave visible from `position`, over the whole emitter
+    // (Scene::MeasureLightHousing): p0.w packs, as 10-bit fractions, the part hidden straight in
+    // front and its growth with the tangent of the view along u and along v, up to the steepest view
+    // measured. The view is taken from the emitter's centre. Like the walls, only for renderers that
+    // do not trace the housing.
+    public float GetAreaLightGrilleTransmission(LightObject light, float3 position)
+    {
+        const uint packed = asuint(light.p0.w);
+        if (light.lightType != LightTypeArea || packed == 0u || (packed >> 30u) != 0u)
+        {
+            return 1.0f;
+        }
+        const float front = float(packed & 1023u) * (1.0f / 1023.0f);
+        const float2 slope = float2(float((packed >> 10u) & 1023u), float((packed >> 20u) & 1023u)) * (1.0f / 1023.0f);
+        const float3 edgeU = light.p1.xyz - light.p0.xyz;
+        const float3 edgeV = light.p3.xyz - light.p0.xyz;
+        const float3 offset = position - (light.p0.xyz + 0.5f * (edgeU + edgeV));
+        const float height = dot(offset, normalize(light.normal_area.xyz));
+        if (height <= EPS)
+        {
+            return 1.0f;
+        }
+        // tan 50 degrees, the steepest view the measurement takes.
+        const float kGrilleMaxTangent = 1.19175f;
+        const float2 tangent =
+            min(abs(float2(dot(offset, normalize(edgeU)), dot(offset, normalize(edgeV)))) / height, kGrilleMaxTangent);
+        return saturate(1.0f - front - dot(slope, tangent));
+    }
+
     public bool GetAreaLightVisibleUV(uint lightIndex, float3 position, out float2 uvMin, out float2 uvMax)
     {
         return GetAreaLightVisibleUV(Bindless.GetGpuscene().Lights[lightIndex], position, uvMin, uvMax);
@@ -278,8 +307,13 @@ namespace Common
             return false;
         }
 
-        // Only the part of the emitter the receiver sees past its housing.
+        // Only the part of the emitter the receiver sees past its housing and through its louvres.
         if (!GetAreaLightVisibleUV(light, position, uvMin, uvMax))
+        {
+            return false;
+        }
+        const float grille = GetAreaLightGrilleTransmission(light, position);
+        if (grille <= 0.0f)
         {
             return false;
         }
@@ -346,7 +380,7 @@ namespace Common
         {
             vectorIrradiance = -vectorIrradiance;
         }
-        radiance = lightMaterial.Diffuse.rgb;
+        radiance = lightMaterial.Diffuse.rgb * grille;
         return solidAngle > 1e-7f && any(radiance > float3(0.0f));
     }
 

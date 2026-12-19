@@ -345,6 +345,8 @@ namespace Assets
         struct FLightHousing
         {
             glm::vec4 walls = glm::vec4(0.0f);
+            // Louvre model, packed as LightObject::p0.w (see MeasureLightHousing).
+            uint32_t grille = 0;
             std::weak_ptr<const Assets::CPU::FCPUBLASSet> blasSet;
             uint64_t snapshotRevision = 0;
             uint64_t firstSeen = 0;

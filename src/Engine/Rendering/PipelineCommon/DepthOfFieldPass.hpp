@@ -23,7 +23,7 @@ namespace Vulkan
 
         void Execute(VkCommandBuffer commandBuffer, uint32_t sourceIndex, VkExtent2D sourceExtent,
                      const Assets::UniformBufferObject& camera, bool sourceIsUpscaled,
-                     float maxCoCPixels, float anamorphicSqueeze);
+                     float maxCoCPixels, float anamorphicSqueeze, bool lowQuality);
         const RenderImage& Output() const { return *output_; }
 
     private:
@@ -32,7 +32,7 @@ namespace Vulkan
         const VkExtent2D halfExtent_;
         std::unique_ptr<PipelineCommon::ZeroBindCustomPushConstantPipeline> pipeline_;
         std::unique_ptr<RenderImage> halfCoC_;
-        std::unique_ptr<RenderImage> nearDilate_;
+        std::unique_ptr<RenderImage> blurScratch_;
         std::unique_ptr<RenderImage> output_;
         bool initialized_ = false;
     };

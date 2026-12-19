@@ -26,6 +26,7 @@ struct UserSettings final
     int32_t UpscalerType = 4;
     float NativeTAAUHistoryWeight = 0.97f;
     float NativeTAAUSharpness = 0.25f;
+    bool NativeTAAULowQuality = false;
     float FsrShadingChangeScale = 0.40f;
     float FsrVelocityFactor = 0.35f;
     bool TemporalUpscalerPostFilter = false;
@@ -99,6 +100,7 @@ struct UserSettings final
     // spacing. Higher lambda pulls cascade 0 closer to the camera and sharpens near shadows.
     float SunShadowDistance = Assets::defaultSunShadowDistance;
     float SunShadowSplitLambda = Assets::defaultSunShadowSplitLambda;
+    bool SunShadowLowQuality = false;
     // Hardware ray tracing traces each instance at the level the main view picked for it, so a
     // primary hit from the visibility buffer lies exactly on the traced surface. Off pins every
     // TLAS instance to LOD0 (the reference for what traced LOD costs or saves).
@@ -133,6 +135,7 @@ struct UserSettings final
     float AtmosphereSkyViewLutScale = 1.0f;
     int AtmosphereDebugMode = 0;
     bool AtmosphereVolumetricShadow = false;
+    bool AtmosphereLowQuality = false;
 
     float PaperWhiteNit;
     bool AutoExposure = false;
@@ -143,6 +146,7 @@ struct UserSettings final
     float AutoExposureSpeedToLight = 3.0f;
     float AutoExposureCompensationEV = 0.0f;
     bool BloomEnable = false;
+    bool BloomLowQuality = false;
     float BloomIntensity = 0.18f;
     float BloomThreshold = 1.15f;
     float BloomAnamorphicIntensity = 0.0f;
@@ -155,6 +159,7 @@ struct UserSettings final
     float PostLensDirt = 0.0f;
     bool PostDither = false;
     bool DepthOfFieldEnable = false;
+    bool DepthOfFieldLowQuality = false;
     float DepthOfFieldAnamorphicSqueeze = 1.0f;
     float DepthOfFieldMaxCoC = 14.0f;
     bool MotionBlurEnable = false;

@@ -192,8 +192,18 @@ Assets::UniformBufferObject NextEngine::GetUniformBufferObject(const VkOffset2D 
             const uint32_t priorityCascadeMask =
                 viewState.sunShadowDirtyMask |
                 (Assets::Scene::kSunShadowCascadeMask & ~viewState.sunShadowInitializedMask);
-            const uint32_t activeCascadeMask =
-                Assets::Scene::BuildSunShadowCascadeUpdateMask(frameIndex, priorityCascadeMask);
+            uint32_t activeCascadeMask = Assets::Scene::BuildSunShadowCascadeUpdateMask(frameIndex, priorityCascadeMask);
+            if (config_.userSettings.SunShadowLowQuality && !GOption->ReferenceMode)
+            {
+                // Near shadows refresh every other frame. Far maps keep their last matching
+                // projection until their turn; a new scene or lighting/layout change refreshes all.
+                constexpr uint32_t schedule[] = {0, 1, 0, 2, 0, 1, 0, 3};
+                const bool refreshAll = viewState.sunShadowInitializedMask != Assets::Scene::kSunShadowCascadeMask ||
+                    splitsChanged || (bool)viewState.previousUniformBuffer.HasSun != hasSun ||
+                    viewState.previousUniformBuffer.SunDirection != sunDirection || viewState.resetHistory;
+                activeCascadeMask = refreshAll ? Assets::Scene::kSunShadowCascadeMask
+                    : 1u << schedule[frameIndex % std::size(schedule)];
+            }
 
             for (uint32_t cascade = 0; cascade < Assets::Scene::kSunShadowCascadeCount; ++cascade)
             {

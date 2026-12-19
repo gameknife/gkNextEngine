@@ -24,9 +24,8 @@ import (
 
 const (
 	preset = "ios-device"
-	// artifactConfiguration must match the configuration of the `ios-device`
-	// build preset in CMakePresets.json, which decides which manifest CMake
-	// generates for the bundle gnb launches.
+	// Build and read the same optimized Xcode configuration.
+	// A configure preset alone leaves Xcode at its Debug default.
 	artifactConfiguration = "RelWithDebInfo"
 	// wrapperDirName keeps the Designed-for-iPad wrappers beside the raw bundle
 	// without colliding with the CMake output layout.
@@ -84,6 +83,7 @@ func Build(repoRoot, cmakePath, teamID, app string, quiet bool, opts cmakerun.Bu
 		console.Warn("failed to generate iOS icons for %s: %v", resolved.Target, err)
 	}
 	opts.Targets = []string{resolved.Target}
+	opts.Configuration = artifactConfiguration
 	if quiet {
 		opts.BuildToolArgs = append(opts.BuildToolArgs, "-quiet")
 	}

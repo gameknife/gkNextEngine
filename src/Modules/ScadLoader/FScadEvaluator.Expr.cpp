@@ -63,9 +63,9 @@ namespace Assets::Scad::EvalDetail
             {
                 Warn("undefvar", "undefined variable '" + source->str + "'");
             }
-            else if (base->type == Value::Type::Vec && index >= 0.0 && index < static_cast<double>(base->vec.size()))
+            else if (base->type == Value::Type::Vec && index >= 0.0 && index < static_cast<double>(base->Elements().size()))
             {
-                return base->vec[static_cast<size_t>(index)];
+                return base->Elements()[static_cast<size_t>(index)];
             }
             return Value();
         }
@@ -99,7 +99,7 @@ namespace Assets::Scad::EvalDetail
     void Evaluator::BindingValues(const Value& v, std::vector<Value>& out)
     {
         if (v.type == Value::Type::Range) EnumerateRange(v, out);
-        else if (v.type == Value::Type::Vec) out = v.vec;
+        else if (v.type == Value::Type::Vec) out = v.Elements();
         else out.push_back(v);
     }
 
@@ -162,7 +162,7 @@ namespace Assets::Scad::EvalDetail
         {
             if (e->list.empty()) return;
             const Value v = EvalExpr(e->list[0]);
-            if (v.type == Value::Type::Vec) out.insert(out.end(), v.vec.begin(), v.vec.end());
+            if (v.type == Value::Type::Vec) out.insert(out.end(), v.Elements().begin(), v.Elements().end());
             else if (v.type == Value::Type::Range) { std::vector<Value> vv; EnumerateRange(v, vv); out.insert(out.end(), vv.begin(), vv.end()); }
             else out.push_back(v);
             return;
@@ -246,8 +246,8 @@ namespace Assets::Scad::EvalDetail
     Value Evaluator::ScaleVec(const Value& v, double s)
     {
         std::vector<Value> out;
-        out.reserve(v.vec.size());
-        for (const Value& c : v.vec)
+        out.reserve(v.Elements().size());
+        for (const Value& c : v.Elements())
         {
             out.push_back(c.type == Value::Type::Vec ? ScaleVec(c, s) : Value::MakeNumber(c.AsNumber(0.0) * s));
         }
@@ -257,12 +257,12 @@ namespace Assets::Scad::EvalDetail
     Value Evaluator::AddVec(const Value& a, const Value& b, double sign)
     {
         std::vector<Value> out;
-        const size_t n = std::min(a.vec.size(), b.vec.size());
+        const size_t n = std::min(a.Elements().size(), b.Elements().size());
         out.reserve(n);
         for (size_t i = 0; i < n; ++i)
         {
-            const Value& x = a.vec[i];
-            const Value& y = b.vec[i];
+            const Value& x = a.Elements()[i];
+            const Value& y = b.Elements()[i];
             if (x.type == Value::Type::Vec && y.type == Value::Type::Vec)
             {
                 out.push_back(AddVec(x, y, sign));
@@ -278,8 +278,8 @@ namespace Assets::Scad::EvalDetail
     Value Evaluator::NegateVec(const Value& v)
     {
         std::vector<Value> out;
-        out.reserve(v.vec.size());
-        for (const Value& c : v.vec)
+        out.reserve(v.Elements().size());
+        for (const Value& c : v.Elements())
         {
             out.push_back(c.type == Value::Type::Vec ? NegateVec(c) : Value::MakeNumber(-c.AsNumber(0.0)));
         }
@@ -309,10 +309,10 @@ namespace Assets::Scad::EvalDetail
         case Value::Type::Vec:
         {
             std::string s = "[";
-            for (size_t i = 0; i < v.vec.size(); ++i)
+            for (size_t i = 0; i < v.Elements().size(); ++i)
             {
                 if (i) s += ", ";
-                s += ValueToString(v.vec[i]);
+                s += ValueToString(v.Elements()[i]);
             }
             return s + "]";
         }
@@ -341,13 +341,13 @@ namespace Assets::Scad::EvalDetail
         case Value::Type::Bool: return a.boolean == b.boolean;
         case Value::Type::Str: return a.str == b.str;
         case Value::Type::Vec:
-            if (a.vec.size() != b.vec.size())
+            if (a.Elements().size() != b.Elements().size())
             {
                 return false;
             }
-            for (size_t i = 0; i < a.vec.size(); ++i)
+            for (size_t i = 0; i < a.Elements().size(); ++i)
             {
-                if (!ValuesEqual(a.vec[i], b.vec[i]))
+                if (!ValuesEqual(a.Elements()[i], b.Elements()[i]))
                 {
                     return false;
                 }
@@ -398,7 +398,7 @@ namespace Assets::Scad::EvalDetail
             // silently folding the vector to its AsNumber() (0) used to yield
             // -inf, which then poisoned every vertex derived from it.
             const std::vector<Value>& args =
-                (a.size() == 1 && a[0].type == Value::Type::Vec) ? a[0].vec : a;
+                (a.size() == 1 && a[0].type == Value::Type::Vec) ? a[0].Elements() : a;
             double m = wantMax ? -std::numeric_limits<double>::infinity()
                                : std::numeric_limits<double>::infinity();
             for (const Value& v : args)
@@ -435,7 +435,7 @@ namespace Assets::Scad::EvalDetail
         if (name == "atan2") return Value::MakeNumber(std::atan2(num(0), num(1)) / kDeg2Rad);
         if (name == "len")
         {
-            if (!a.empty() && a[0].type == Value::Type::Vec) return Value::MakeNumber(static_cast<double>(a[0].vec.size()));
+            if (!a.empty() && a[0].type == Value::Type::Vec) return Value::MakeNumber(static_cast<double>(a[0].Elements().size()));
             if (!a.empty() && a[0].type == Value::Type::Str) return Value::MakeNumber(static_cast<double>(a[0].str.size()));
             return Value::MakeNumber(0.0);
         }
@@ -444,7 +444,7 @@ namespace Assets::Scad::EvalDetail
             if (!a.empty() && a[0].type == Value::Type::Vec)
             {
                 double s = 0.0;
-                for (const Value& c : a[0].vec) s += c.AsNumber(0.0) * c.AsNumber(0.0);
+                for (const Value& c : a[0].Elements()) s += c.AsNumber(0.0) * c.AsNumber(0.0);
                 return Value::MakeNumber(std::sqrt(s));
             }
             return Value::MakeNumber(0.0);
@@ -454,7 +454,7 @@ namespace Assets::Scad::EvalDetail
             std::vector<Value> out;
             for (const Value& v : a)
             {
-                if (v.type == Value::Type::Vec) out.insert(out.end(), v.vec.begin(), v.vec.end());
+                if (v.type == Value::Type::Vec) out.insert(out.end(), v.Elements().begin(), v.Elements().end());
                 else out.push_back(v);
             }
             return MakeVector(std::move(out));

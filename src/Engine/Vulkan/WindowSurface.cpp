@@ -482,6 +482,13 @@ VkExtent2D Window::FramebufferSize() const
     }
     int width, height;
     SDL_GetWindowSizeInPixels(window_, &width, &height);
+#if IOS
+    if (config_.MaxDrawableHeight > 0 && height > static_cast<int>(config_.MaxDrawableHeight))
+    {
+        const auto scaledWidth = std::lround(static_cast<double>(width) * config_.MaxDrawableHeight / height);
+        return {static_cast<uint32_t>(std::max(1L, scaledWidth)), config_.MaxDrawableHeight};
+    }
+#endif
     return VkExtent2D{ static_cast<uint32_t>(width), static_cast<uint32_t>(height) };
 }
 

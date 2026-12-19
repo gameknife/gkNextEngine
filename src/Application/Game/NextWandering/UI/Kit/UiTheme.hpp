@@ -63,7 +63,13 @@ namespace NextWandering::Ui
     ImFont* Font(EFont role);
     float BaseSize(EFont role);
 
-    // Per-frame UI scale: viewport height / 1080, clamped.
+#if IOS
+    inline constexpr float interfaceMagnification = 1.25f;
+#else
+    inline constexpr float interfaceMagnification = 1.0f;
+#endif
+
+    // Fit the UI to the logical viewport and apply the platform magnification.
     void BeginFrame(const ImGuiViewport* viewport);
     float Scale();
     inline float Px(float referencePixels) { return referencePixels * Scale(); }

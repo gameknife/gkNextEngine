@@ -285,14 +285,14 @@ namespace ScadLibrary
                 return false;
             }
             points.clear();
-            for (const Value& point : literal->vec)
+            for (const Value& point : literal->Elements())
             {
-                if (point.type != Value::Type::Vec || point.vec.size() < 2 || !point.vec[0].IsNumber() ||
-                    !point.vec[1].IsNumber())
+                if (point.type != Value::Type::Vec || point.Elements().size() < 2 || !point.Elements()[0].IsNumber() ||
+                    !point.Elements()[1].IsNumber())
                 {
                     return false;
                 }
-                points.emplace_back(point.vec[0].num, point.vec[1].num);
+                points.emplace_back(point.Elements()[0].num, point.Elements()[1].num);
             }
             return true;
         }
@@ -306,17 +306,17 @@ namespace ScadLibrary
                 return false;
             }
             const std::optional<Value> literal = LiteralValue(*expression);
-            if (!literal || literal->type != Value::Type::Vec || literal->vec.size() < count)
+            if (!literal || literal->type != Value::Type::Vec || literal->Elements().size() < count)
             {
                 return false;
             }
             for (size_t index = 0; index < count; ++index)
             {
-                if (!literal->vec[index].IsNumber())
+                if (!literal->Elements()[index].IsNumber())
                 {
                     return false;
                 }
-                values[index] = literal->vec[index].num;
+                values[index] = literal->Elements()[index].num;
             }
             return true;
         }
@@ -333,7 +333,7 @@ namespace ScadLibrary
             {
                 return false;
             }
-            const std::vector<Value>& values = literal->vec;
+            const std::vector<Value>& values = literal->Elements();
             const auto number = [&](size_t index, double& destination)
             {
                 if (index >= values.size())
@@ -359,7 +359,7 @@ namespace ScadLibrary
                     return false;
                 }
                 rule.biomes.clear();
-                for (const Value& biome : values[4].vec)
+                for (const Value& biome : values[4].Elements())
                 {
                     if (biome.type == Value::Type::Str)
                     {
@@ -742,11 +742,11 @@ namespace ScadLibrary
                     const std::optional<Value> regionValue =
                         regionExpression != nullptr ? LiteralValue(*regionExpression) : std::nullopt;
                     parsed = parsed && regionValue && regionValue->type == Value::Type::Vec &&
-                        (regionValue->vec.size() == 3 || regionValue->vec.size() >= 4);
+                        (regionValue->Elements().size() == 3 || regionValue->Elements().size() >= 4);
                     if (parsed)
                     {
-                        for (size_t index = 0; index < std::min<size_t>(4, regionValue->vec.size()); ++index)
-                            parsed = parsed && regionValue->vec[index].IsNumber();
+                        for (size_t index = 0; index < std::min<size_t>(4, regionValue->Elements().size()); ++index)
+                            parsed = parsed && regionValue->Elements()[index].IsNumber();
                     }
                     parsed = parsed && ReadScatterFilter(statement, rule) &&
                         ReadBool(statement, 5, "rot", rule.randomRotation, true) &&
@@ -759,17 +759,17 @@ namespace ScadLibrary
                         parsed = parsed && ReadFixedVector(statement, 8, "scale", 2, scaleRange);
                     }
                     rule.scaleRange = {scaleRange[0], scaleRange[1]};
-                    if (parsed && regionValue->vec.size() == 3)
+                    if (parsed && regionValue->Elements().size() == 3)
                     {
                         rule.circularRegion = true;
-                        rule.regionCenter = {regionValue->vec[0].num, regionValue->vec[1].num};
-                        rule.regionRadius = std::max(0.1, regionValue->vec[2].num);
+                        rule.regionCenter = {regionValue->Elements()[0].num, regionValue->Elements()[1].num};
+                        rule.regionRadius = std::max(0.1, regionValue->Elements()[2].num);
                     }
                     else if (parsed)
                     {
                         rule.circularRegion = false;
-                        rule.region = {regionValue->vec[0].num, regionValue->vec[1].num, regionValue->vec[2].num,
-                                       regionValue->vec[3].num};
+                        rule.region = {regionValue->Elements()[0].num, regionValue->Elements()[1].num, regionValue->Elements()[2].num,
+                                       regionValue->Elements()[3].num};
                     }
                     break;
                 }

@@ -82,7 +82,7 @@ float3 CompositeVolumetricHeightFog(
 
     const float3 camForward = normalize(mul(camera.ModelViewInverse, float4(0.0f, 0.0f, -1.0f, 0.0f)).xyz);
     const float jitter = VolumetricJitter(pixel, camera.TotalFrames);
-    static const uint kSteps = 16u;
+    const uint kSteps = params.LowQuality > 0.5f ? 6u : 16u;
     const float span = tEnd - tStart;
 
     float3 scatter = float3(0.0f);
@@ -113,7 +113,7 @@ float3 CompositeVolumetricHeightFog(
                 const float groundMask =
                     (1.0f - smoothstep(0.0f, 8.0f, max(h, 0.0f))) * smoothstep(-10.0f, -1.0f, h);
                 const float3 np = (pos - wind * params.FogWindTime) * 0.065f;
-                const float n = CloudNoise(np) * 0.65f +
+                const float n = params.LowQuality > 0.5f ? CloudNoise(np) : CloudNoise(np) * 0.65f +
                     CloudNoise(np * 2.3f + float3(5.2f, 1.7f, 9.1f)) * 0.35f;
                 density *= max(0.25f, 1.0f + groundMask * params.GroundBlizzardStrength * (n * 1.55f - 0.45f));
             }
@@ -186,7 +186,7 @@ float3 EvaluateVolumetricSpotCones(
             continue;
         }
 
-        static const uint kConeSteps = 8u;
+        const uint kConeSteps = params.LowQuality > 0.5f ? 4u : 8u;
         const float dt = (t1 - t0) / float(kConeSteps);
         const float innerCos = lerp(spot.CosHalfAngle, 1.0f, 0.62f);
         float3 coneAccum = float3(0.0f);
@@ -316,7 +316,9 @@ float3 CompositeLocalClouds(FAtmosphereParams params, UniformBufferObject camera
     const bool hasFog = (params.Flags & ATMOSPHERE_FLAG_HEIGHT_FOG) != 0;
     const float frontFog = hasFog ? HeightFogTransmittance(params, origin, direction, start, false) : 1.0f;
     const float endFog = hasFog ? HeightFogTransmittance(params, origin, direction, end, false) : 1.0f;
-    const uint stepCount = uint(clamp(ceil((end - start) / 8.0f), 8.0f, 64.0f));
+    const uint stepCount = params.LowQuality > 0.5f
+        ? uint(clamp(ceil((end - start) / 16.0f), 4.0f, 24.0f))
+        : uint(clamp(ceil((end - start) / 8.0f), 8.0f, 64.0f));
     const float stepSize = (end - start) / float(stepCount);
     // Share extinction and source radiance over the overlap with height fog. The entry and exit
     // transmittance retain the analytic fog on either side of the cloud bounds.
@@ -350,8 +352,10 @@ float3 CompositeLocalClouds(FAtmosphereParams params, UniformBufferObject camera
             {
                 continue;
             }
-            const float sunDepth = 24.0f * CloudExtinction(cloud, localPosition + sunDirection * 12.0f) +
-                64.0f * CloudExtinction(cloud, localPosition + sunDirection * 56.0f);
+            const float sunDepth = params.LowQuality > 0.5f
+                ? 64.0f * CloudExtinction(cloud, localPosition + sunDirection * 24.0f)
+                : 24.0f * CloudExtinction(cloud, localPosition + sunDirection * 12.0f) +
+                    64.0f * CloudExtinction(cloud, localPosition + sunDirection * 56.0f);
             const float3 sunlight = camera.SunColor.rgb * phase * (0.025f + 0.30f * exp(-sunDepth));
             float3 cloudRadiance;
             if (cloud.PlanetRadius > 0.0f)

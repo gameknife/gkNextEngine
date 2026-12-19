@@ -12,7 +12,7 @@ namespace Assets::Scad
         case Type::Bool: return boolean;
         case Type::Number: return num != 0.0;
         case Type::Str: return !str.empty();
-        case Type::Vec: return !vec.empty();
+        case Type::Vec: return !Elements().empty();
         case Type::Range: return true;
         default: return false;
         }
@@ -28,9 +28,9 @@ namespace Assets::Scad
     bool Value::AsVec3(glm::dvec3& out) const
     {
         if (type != Type::Vec) return false;
-        for (size_t i = 0; i < vec.size() && i < 3; ++i)
+        for (size_t i = 0; i < Elements().size() && i < 3; ++i)
         {
-            out[static_cast<int>(i)] = vec[i].AsNumber(out[static_cast<int>(i)]);
+            out[static_cast<int>(i)] = Elements()[i].AsNumber(out[static_cast<int>(i)]);
         }
         return true;
     }
@@ -38,9 +38,9 @@ namespace Assets::Scad
     bool Value::AsVec4(glm::dvec4& out) const
     {
         if (type != Type::Vec) return false;
-        for (size_t i = 0; i < vec.size() && i < 4; ++i)
+        for (size_t i = 0; i < Elements().size() && i < 4; ++i)
         {
-            out[static_cast<int>(i)] = vec[i].AsNumber(out[static_cast<int>(i)]);
+            out[static_cast<int>(i)] = Elements()[i].AsNumber(out[static_cast<int>(i)]);
         }
         return true;
     }

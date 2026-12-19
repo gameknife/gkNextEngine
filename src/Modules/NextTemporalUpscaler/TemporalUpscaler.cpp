@@ -38,6 +38,7 @@ namespace Modules::NextTemporalUpscaler
             float compressionScale = 1.0f;
             // Sparse checkerboard colour: 0 = dense, otherwise the shaded parity's frame phase + 1.
             uint32_t sparsePhasePlusOne = 0;
+            uint32_t lowQuality = 0;
         };
         static_assert(sizeof(FPushConstants) == 64);
 
@@ -234,6 +235,7 @@ namespace Modules::NextTemporalUpscaler
                 constants.previousJitter = previousJitter_;
                 constants.reset = inputs.reset || !historyValid_ || exposureChanged ? 1u : 0u;
                 constants.sharpness = std::clamp(inputs.nativeTemporalSharpness, 0.0f, 1.0f);
+                constants.lowQuality = inputs.nativeTemporalLowQuality ? 1u : 0u;
                 constants.historyWeight = std::clamp(
                     inputs.nativeTemporalHistoryWeight, 0.5f, 0.98f);
                 constants.nearPlane = std::max(inputs.camera.nearPlane, 1.0e-4f);

@@ -43,7 +43,8 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
         distance = min(distance, groundDistance);
     }
 
-    const uint stepCount = Atmosphere.STEPS_SKY_VIEW;
+    const bool lowQuality = params.LowQuality > 0.5f;
+    const uint stepCount = lowQuality ? Atmosphere.STEPS_SKY_VIEW / 2u : Atmosphere.STEPS_SKY_VIEW;
     const float stepLength = max(distance, 0.0f) / float(stepCount);
     float3 transmittance = float3(1.0f);
     float3 radiance = float3(0.0f);
@@ -60,7 +61,8 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
         const float sunDistance = Atmosphere.RaySphereNearest(samplePosition, sunDirection, params.TopRadius);
         const float3 sunTransmittance = sunDistance > 0.0f
             ? Atmosphere.IntegrateTransmittance(
-                params, samplePosition, sunDirection, sunDistance, Atmosphere.STEPS_SKY_VIEW_SUN)
+                params, samplePosition, sunDirection, sunDistance,
+                lowQuality ? Atmosphere.STEPS_SKY_VIEW_SUN / 2u : Atmosphere.STEPS_SKY_VIEW_SUN)
             : float3(0.0f);
         const float3 source =
             params.RayleighScattering * rayleighDensity * rayleighPhase +

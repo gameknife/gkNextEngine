@@ -48,12 +48,13 @@ namespace NextWandering
             uint32_t UpscaleMode;
             float LodThreshold;
             bool VolumetricShadow;
+            bool LowCostEffects;
         };
         constexpr std::array<FPreset, 4> kPresets{{
-            {"流畅", 1, 4, 0.10f, 2, 128.0f, false},
-            {"均衡", 2, 6, 0.15f, 2, 96.0f, true},
-            {"高", 2, 8, 0.25f, 1, 64.0f, true},
-            {"极致", 4, 8, 0.25f, 0, 32.0f, true},
+            {"流畅", 1, 4, 0.10f, 2, 128.0f, false, true},
+            {"均衡", 2, 6, 0.15f, 2, 96.0f, true, false},
+            {"高", 2, 8, 0.25f, 1, 64.0f, true, false},
+            {"极致", 4, 8, 0.25f, 0, 32.0f, true, false},
         }};
 
         bool Same(double a, double b)
@@ -77,7 +78,10 @@ namespace NextWandering
                 ? s.NumberOfSamples == 1 && s.LowHistorySampleScale == p.LowHistoryScale &&
                   s.NumberOfBounces == p.Bounces && (!pathTracing || Same(s.SharcUpdateSampleRatio, p.SharcUpdateRatio))
                 : Same(s.LodBaseThreshold, p.LodThreshold) && s.AtmosphereVolumetricShadow == p.VolumetricShadow;
-            return matchingQuality && (!upscaling || s.SuperResolution == p.UpscaleMode);
+            return matchingQuality && (!upscaling || s.SuperResolution == p.UpscaleMode) &&
+                s.NativeTAAULowQuality == p.LowCostEffects && s.BloomLowQuality == p.LowCostEffects &&
+                s.SunShadowLowQuality == p.LowCostEffects && s.AtmosphereLowQuality == p.LowCostEffects &&
+                s.DepthOfFieldLowQuality == p.LowCostEffects;
         }
 
         const char* UpscalerName(EUpscalerType type)
@@ -267,7 +271,7 @@ namespace NextWandering
                         settings.PostFilmGrain});
 
         // Keep the controls close to the left edge and expose the rest of the live scene.
-        const float u = std::min(vp->Size.x / 1920.0f, vp->Size.y / 1080.0f);
+        const float u = std::min(vp->Size.x / 1920.0f, vp->Size.y / 1080.0f) * interfaceMagnification;
         const float fontScale = u / Scale();
         const float rowFontScale = 1.22f * fontScale;
         const float left = vp->Pos.x + 48.0f * u;
@@ -389,6 +393,11 @@ namespace NextWandering
             }
             if (upscaling && settings.SuperResolution != preset.UpscaleMode)
                 Set(engine, "r.upscaler.qualityMode", preset.UpscaleMode);
+            Set(engine, "r.taau.lowQuality", preset.LowCostEffects);
+            Set(engine, "r.bloom.lowQuality", preset.LowCostEffects);
+            Set(engine, "r.dof.lowQuality", preset.LowCostEffects);
+            Set(engine, "r.shadow.lowQuality", preset.LowCostEffects);
+            Set(engine, "r.atmosphere.lowQuality", preset.LowCostEffects);
             return false;
         }
         const std::string_view cvar = row.CVar;

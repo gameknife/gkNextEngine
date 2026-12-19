@@ -956,9 +956,9 @@ namespace Assets::Scad
             {
                 bool flat = true;
                 std::string element;
-                for (size_t index = 0; index < value.vec.size() && flat; ++index)
+                for (size_t index = 0; index < value.Elements().size() && flat; ++index)
                 {
-                    flat = SerializeScadMetadataElement(value.vec[index], element);
+                    flat = SerializeScadMetadataElement(value.Elements()[index], element);
                     if (flat)
                     {
                         if (index > 0)

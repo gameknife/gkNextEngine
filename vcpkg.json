@@ -114,6 +114,17 @@
     }
   ],
   "features": {
+    "ios-tracy": {
+      "description": "Enable the on-demand Tracy profiling client on iOS",
+      "dependencies": [
+        {
+          "name": "tracy",
+          "default-features": false,
+          "features": ["on-demand"],
+          "platform": "ios"
+        }
+      ]
+    },
     "avif": {
       "description": "Enable AVIF image format support",
       "dependencies": [

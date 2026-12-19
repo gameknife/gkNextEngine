@@ -1548,13 +1548,13 @@ namespace ScadLibrary
             case Value::Type::Vec:
                 {
                     std::string result = "[";
-                    for (size_t index = 0; index < value.vec.size(); ++index)
+                    for (size_t index = 0; index < value.Elements().size(); ++index)
                     {
                         if (index > 0)
                         {
                             result += ", ";
                         }
-                        result += ScadValueSource(value.vec[index]);
+                        result += ScadValueSource(value.Elements()[index]);
                     }
                     result += "]";
                     return result;

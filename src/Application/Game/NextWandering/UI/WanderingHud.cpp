@@ -233,7 +233,7 @@ namespace NextWandering
         BeginFrame(vp);
         const float w = vp->Size.x, h = vp->Size.y;
         if (w < 200 || h < 150) return result;
-        const float u = std::min(w / 1920.0f, h / 1080.0f);
+        const float u = std::min(w / 1920.0f, h / 1080.0f) * interfaceMagnification;
         const float left = vp->Pos.x + std::max(72.0f * u, w * 0.055f);
         const float top = vp->Pos.y + h * 0.15f;
         ImGui::SetNextWindowPos(vp->Pos);

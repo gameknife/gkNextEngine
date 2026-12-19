@@ -102,6 +102,7 @@ namespace NextCVar
                             ECVarFlags::Archive,
                             "Sun cascade split spacing: 1 = logarithmic (sharpest near camera), 0 = uniform",
                             0.0, 1.0);
+        GK_CVAR_BOOL("r.shadow.lowQuality", settings, SunShadowLowQuality, false, ECVarFlags::Archive, "Refresh one cached sun shadow cascade per frame");
         GK_CVAR_BOOL("r.lod.rayTracing", settings, RayTracingLod, true, ECVarFlags::Archive,
                      "Hardware ray tracing uses the LOD the main view picked per instance (0 = always trace LOD0)");
         GK_CVAR_UINT_RANGE("r.lod.rayTracingBias", settings, RayTracingLodBias, 0, ECVarFlags::Archive,
@@ -126,10 +127,12 @@ namespace NextCVar
         GK_CVAR_FLOAT_RANGE("r.atmosphere.skyViewLutScale", settings, AtmosphereSkyViewLutScale, 1.0f, ECVarFlags::Archive, "Sky-view LUT resolution scale", 0.25, 2.0);
         GK_CVAR_INT_RANGE("r.atmosphere.debugMode", settings, AtmosphereDebugMode, 0, ECVarFlags::None, "Atmosphere debug mode (0=off,1=in-scatter,2=transmittance,3=sky LUT)", 0, 3);
         GK_CVAR_BOOL("r.atmosphere.volumetricShadow", settings, AtmosphereVolumetricShadow, false, ECVarFlags::Archive, "Enable 4-cascade sun CSM shadowed volumetric height fog (God Rays) and Mie forward scattering");
+        GK_CVAR_BOOL("r.atmosphere.lowQuality", settings, AtmosphereLowQuality, false, ECVarFlags::Archive, "Reduce atmosphere LUT and volumetric fog raymarch steps");
         GK_CVAR_UINT_CB("r.upscaler.qualityMode", settings, SuperResolution, 5, ECVarFlags::Archive, "Upscaler quality mode (0=Quality,1=Balanced,2=Performance,3=Ultra Performance,4=Native/DLAA,5=Auto)", std::bind(ApplyUpscalerIfPossible, engine));
         GK_CVAR_INT_CB("r.upscaler.type", settings, UpscalerType, 4, ECVarFlags::Archive, "Upscaler type (0=None,1=DLSS,2=DLSS Ray Reconstruction,3=FidelityFX FSR,4=Native TAAU,5=SGSR2)", std::bind(ApplyUpscalerIfPossible, engine));
         GK_CVAR_FLOAT_RANGE("r.taau.historyWeight", settings, NativeTAAUHistoryWeight, 0.97f, ECVarFlags::Archive, "Native TAAU stable-history blend weight", 0.5, 0.98);
         GK_CVAR_FLOAT_RANGE("r.taau.sharpness", settings, NativeTAAUSharpness, 0.25f, ECVarFlags::Archive, "Native TAAU display-resolution adaptive sharpening", 0.0, 1.0);
+        GK_CVAR_BOOL("r.taau.lowQuality", settings, NativeTAAULowQuality, false, ECVarFlags::Archive, "Use inexpensive bilinear current and history reconstruction for native TAAU");
         GK_CVAR_FLOAT_RANGE("r.fsr.shadingChangeScale", settings, FsrShadingChangeScale, 0.40f, ECVarFlags::Archive, "FidelityFX FSR 3.1 shading-change sensitivity (SDK default 1.0; lower keeps Monte Carlo noise from shrinking the history clip box)", 0.0, 2.0);
         GK_CVAR_FLOAT_RANGE("r.fsr.velocityFactor", settings, FsrVelocityFactor, 0.35f, ECVarFlags::Archive, "FidelityFX FSR 3.1 velocity factor (SDK default 1.0; lower keeps more history under slow camera motion)", 0.0, 1.0);
         GK_CVAR_BOOL("r.upscaler.postFilter", settings, TemporalUpscalerPostFilter, false, ECVarFlags::Archive, "Apply display-resolution bilateral noise and firefly suppression after supported temporal upscalers");
@@ -166,6 +169,7 @@ namespace NextCVar
         GK_CVAR_FLOAT_RANGE("r.exposure.speedToLight", settings, AutoExposureSpeedToLight, 3.0f, ECVarFlags::Archive, "Adaptation rate when entering light (1/s)", 0.05, 20.0);
         GK_CVAR_FLOAT_RANGE("r.exposure.compensationEV", settings, AutoExposureCompensationEV, 0.0f, ECVarFlags::Archive, "Auto exposure brightness bias in stops", -4.0, 4.0);
         GK_CVAR_BOOL("r.bloom", settings, BloomEnable, false, ECVarFlags::Archive, "Enable linear HDR dual-filter bloom before tone mapping");
+        GK_CVAR_BOOL("r.bloom.lowQuality", settings, BloomLowQuality, false, ECVarFlags::Archive, "Use quarter-resolution bloom without anamorphic streaks");
         GK_CVAR_FLOAT_RANGE("r.bloom.intensity", settings, BloomIntensity, 0.18f, ECVarFlags::Archive, "Linear HDR bloom blend intensity", 0.0, 2.0);
         GK_CVAR_FLOAT_RANGE("r.bloom.threshold", settings, BloomThreshold, 1.15f, ECVarFlags::Archive, "Bloom luminance threshold relative to display white", 0.0, 50.0);
         GK_CVAR_FLOAT_RANGE("r.bloom.anamorphicIntensity", settings, BloomAnamorphicIntensity, 0.0f, ECVarFlags::Archive, "Anamorphic horizontal lens streak intensity (0=off)", 0.0, 2.0);
@@ -178,6 +182,7 @@ namespace NextCVar
         GK_CVAR_FLOAT_RANGE("r.post.lensDirt", settings, PostLensDirt, 0.0f, ECVarFlags::Archive, "Procedural optical lens dirt and frost bloom diffraction mask intensity (0=off)", 0.0, 2.0);
         GK_CVAR_BOOL("r.post.dither", settings, PostDither, false, ECVarFlags::Archive, "Enable triangular blue-noise dithering for 8-bit SDR output to eliminate banding");
         GK_CVAR_BOOL("r.dof.enable", settings, DepthOfFieldEnable, false, ECVarFlags::Archive, "Enable post-upscale anamorphic oval bokeh depth of field");
+        GK_CVAR_BOOL("r.dof.lowQuality", settings, DepthOfFieldLowQuality, false, ECVarFlags::Archive, "Gather depth of field at half resolution with depth-guided compositing");
         GK_CVAR_FLOAT_RANGE("r.dof.anamorphicSqueeze", settings, DepthOfFieldAnamorphicSqueeze, 1.0f, ECVarFlags::Archive, "Anamorphic bokeh vertical squeeze ratio (1.0=circular, 1.8=anamorphic oval)", 0.5, 3.0);
         GK_CVAR_FLOAT_RANGE("r.dof.maxCoC", settings, DepthOfFieldMaxCoC, 14.0f, ECVarFlags::Archive, "Maximum depth of field blur radius in output pixels at 1080p", 2.0, 32.0);
         GK_CVAR_BOOL("r.motionBlur", settings, MotionBlurEnable, false, ECVarFlags::Archive, "Enable post-upscale camera and object motion blur in the main view");

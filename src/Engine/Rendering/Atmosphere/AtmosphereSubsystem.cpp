@@ -271,6 +271,7 @@ namespace Rendering::Atmosphere
         params.AerialPerspectiveMaxDistance = std::max(source.AerialPerspectiveMaxDistance, 1.0f);
         params.SkyLuminanceScale = std::max(source.SkyLuminanceScale, 0.0f);
         params.Flags = 0;
+        params.LowQuality = renderer_.FrameSettings().userSettings.AtmosphereLowQuality ? 1.0f : 0.0f;
         const bool enabled = Enabled();
         // Flags and the params address must agree: ParamsAddress() already reports zero when the
         // master switch is off, and a pass that still saw ATMOSPHERE_FLAG_SKY here would dispatch
@@ -466,6 +467,7 @@ namespace Rendering::Atmosphere
         {
             return;
         }
+        SCOPED_GPU_TIMER("atmosphere aerial perspective");
         TransitionImage(commandBuffer, *volume, aerialPerspectiveSlot,
                         Vulkan::PipelineCommon::ERenderStage::Compute,
                         Vulkan::PipelineCommon::EResourceAccess::ShaderWrite,

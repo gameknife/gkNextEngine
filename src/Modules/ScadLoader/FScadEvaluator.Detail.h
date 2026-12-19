@@ -524,13 +524,13 @@ namespace Assets::Scad
                 }
                 case Value::Type::Vec:
                 {
-                    if (v.vec.size() > 16)
+                    if (v.Elements().size() > 16)
                     {
                         return false;
                     }
-                    const uint32_t len = static_cast<uint32_t>(v.vec.size());
+                    const uint32_t len = static_cast<uint32_t>(v.Elements().size());
                     appendBytes(&len, sizeof(len));
-                    for (const Value& elem : v.vec)
+                    for (const Value& elem : v.Elements())
                     {
                         if (!AppendValueToKey(elem, out, depth + 1))
                         {
@@ -1162,7 +1162,7 @@ namespace Assets::Scad
                     const Value paletteValue = Arg(inst, "palette", 1);
                     if (paletteValue.IsVec())
                     {
-                        for (const Value& entry : paletteValue.vec)
+                        for (const Value& entry : paletteValue.Elements())
                         {
                             glm::dvec3 rgb(0.0);
                             if (entry.AsVec3(rgb))

@@ -454,18 +454,33 @@ commandBuffer, gpuScene, 0, indirectDrawBatchCount, maxSceneTriangles);
             ? PrimaryView().State()
             : ActiveRenderView().State();
         uint32_t activeCascadeMask = viewState.sunShadowCascadeUpdateMask;
-        const bool sameCameraFamily = sharedPrimaryShadow || (shadowCameraFamilyCache_.valid &&
+        const bool sameScene = shadowCameraFamilyCache_.valid &&
             shadowCameraFamilyCache_.scene == &scene &&
-            shadowCameraFamilyCache_.sceneGeneration == SceneGeneration() &&
-            std::memcmp(&shadowCameraFamilyCache_.cascades, &viewState.cachedSunCascades,
-                        sizeof(Assets::CascadeShadowSetup)) == 0);
+            shadowCameraFamilyCache_.sceneGeneration == SceneGeneration();
+        const bool sameCascades = sameScene && std::memcmp(&shadowCameraFamilyCache_.cascades,
+            &viewState.cachedSunCascades, sizeof(Assets::CascadeShadowSetup)) == 0;
+        bool sameCameraFamily = sharedPrimaryShadow || sameCascades;
+        if (!sameCameraFamily && sameScene && FrameSettings().userSettings.SunShadowLowQuality)
+        {
+            // Selected cascades are about to be redrawn. Compare only maps which will be reused.
+            sameCameraFamily = true;
+            for (uint32_t cascade = 0; cascade < Assets::Scene::kSunShadowCascadeCount; ++cascade)
+            {
+                if ((activeCascadeMask & (1u << cascade)) == 0u &&
+                    shadowCameraFamilyCache_.cascades.viewProjection[cascade] != viewState.cachedSunCascades.viewProjection[cascade])
+                {
+                    sameCameraFamily = false;
+                    break;
+                }
+            }
+        }
         if (!sameCameraFamily)
         {
             // A shared shadow image set currently contains another camera family's cascades.
             // Refresh every image so matrices and sampled maps cannot be mixed.
             activeCascadeMask = Assets::Scene::kSunShadowCascadeMask;
         }
-        else if (shadowCameraFamilyCache_.renderedFrame == static_cast<uint64_t>(FrameCount()))
+        else if ((sharedPrimaryShadow || sameCascades) && shadowCameraFamilyCache_.renderedFrame == static_cast<uint64_t>(FrameCount()))
         {
             // Reference views with the same camera family reuse the set rendered earlier this frame.
             activeCascadeMask = 0;

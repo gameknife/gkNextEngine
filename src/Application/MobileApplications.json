@@ -155,6 +155,14 @@
             "iosBundleId": "gknext.nextastrobot"
         },
         {
+            "target": "NextWandering",
+            "directory": "Game/NextWandering",
+            "label": "NextWandering",
+            "platforms": ["ios"],
+            "androidId": "com.gknext.nextwandering",
+            "iosBundleId": "gknext.nextwandering"
+        },
+        {
             "target": "TruckerDemo",
             "directory": "Game/TruckerDemo",
             "label": "TruckerDemo",

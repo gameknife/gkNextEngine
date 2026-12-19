@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.26)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND GK_ENABLE_TRACY)
+    list(APPEND VCPKG_MANIFEST_FEATURES ios-tracy)
+    list(REMOVE_DUPLICATES VCPKG_MANIFEST_FEATURES)
+endif()
+
 project(gkNextRenderer LANGUAGES CXX C)
 
 set(GK_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -51,10 +56,6 @@ else()
     set(GK_ENABLE_TRACY_DEFAULT ON)
 endif()
 option(GK_ENABLE_TRACY "Enable Tracy CPU/GPU profiling client" ${GK_ENABLE_TRACY_DEFAULT})
-if(IOS AND GK_ENABLE_TRACY)
-    message(STATUS "Tracy is not supported on iOS; disabling GK_ENABLE_TRACY")
-    set(GK_ENABLE_TRACY OFF CACHE BOOL "Enable Tracy CPU/GPU profiling client" FORCE)
-endif()
 set(GK_LIVEPP_ROOT "$ENV{LIVEPP_ROOT}" CACHE PATH
     "Path to the Live++ root directory (the directory containing API/ and Agent/)")
 if(WIN32)

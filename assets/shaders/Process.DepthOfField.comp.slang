@@ -1,10 +1,12 @@
 import Shader.Bindless;
 import Shader.SurfaceBuffer;
 
-// Post-upscale anamorphic oval bokeh Depth of Field (3 modes in one pipeline):
-//   Mode 0: Half-res HDR color + signed CoC prefilter (output -> RT_DOF_HALF_COC)
-//   Mode 1: Foreground (negative CoC) neighborhood dilation (RT_DOF_HALF_COC -> RT_DOF_NEAR_DILATE)
-//   Mode 2: Full-res two-layer Vogel spiral anamorphic gather + composite (-> RT_DOF_OUTPUT)
+// Post-upscale depth of field. Low quality gathers at half resolution and uses a depth-guided composite.
+static const uint kPrefilter = 0u;
+static const uint kForegroundDilation = 1u;
+// Mode 2 is the full-resolution two-layer composite.
+static const uint kHalfGather = 3u;
+static const uint kHalfComposite = 4u;
 struct PushConstants
 {
     uint _ViewHdr_SwapChainIndex;
@@ -97,6 +99,37 @@ float Luminance(float3 c)
     return dot(max(c, float3(0.0f)), float3(0.2126f, 0.7152f, 0.0722f));
 }
 
+float4 GatherHalfBlur(RWTexture2D<float4> halfTex, int2 pixel, int2 halfSize)
+{
+    const float4 center = halfTex[pixel];
+    if (abs(center.a) < 1.25f)
+    {
+        return center;
+    }
+
+    // Fixed disk offsets avoid per-pixel trigonometry. CoC is measured in output pixels.
+    static const float2 taps[] = {
+        float2(0.40f, 0.0f), float2(-0.40f, 0.0f), float2(0.0f, 0.40f), float2(0.0f, -0.40f),
+        float2(0.92f, 0.38f), float2(-0.92f, -0.38f), float2(-0.38f, 0.92f), float2(0.38f, -0.92f),
+        float2(0.38f, 0.92f), float2(-0.38f, -0.92f), float2(-0.92f, 0.38f), float2(0.92f, -0.38f),
+    };
+    const float squeeze = sqrt(max(pushConsts.AnamorphicSqueeze, 0.5f));
+    const float2 radius = 0.5f * abs(center.a) * float2(1.0f / squeeze, squeeze);
+    const float depthSide = center.a < 0.0f ? -1.0f : 1.0f;
+    float3 color = center.rgb;
+    float weightSum = 1.0f;
+    [unroll]
+    for (int i = 0; i < 12; ++i)
+    {
+        const int2 tapPixel = clamp(pixel + int2(round(taps[i] * radius)), int2(0, 0), halfSize - 1);
+        const float4 tap = halfTex[tapPixel];
+        const float weight = smoothstep(0.5f, 2.5f, tap.a * depthSide);
+        color += tap.rgb * weight;
+        weightSum += weight;
+    }
+    return float4(color / weightSum, center.a);
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void main(uint3 dispatchThreadId : SV_DispatchThreadID)
@@ -108,7 +141,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
     const int2 sourceSize = int2(pushConsts.SourceWidth, pushConsts.SourceHeight);
     const int2 renderSize = int2(pushConsts.RenderWidth, pushConsts.RenderHeight);
 
-    if (pushConsts.Mode == 0u)
+    if (pushConsts.Mode == kPrefilter)
     {
         // Mode 0: Half-res color + signed CoC prefilter.
         if (any(pixel >= halfSize))
@@ -118,9 +151,6 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
         let colorTex = Bindless.GetStorageTexture<float4>(int(pushConsts.SourceIndex));
         let depthTex = Bindless.GetStorageTexture<float>(Bindless.ViewRT(viewBase, Bindless.RT_PREV_DEPTHBUFFER));
         let halfOut = Bindless.GetStorageTexture<float4>(Bindless.RT_DOF_HALF_COC);
-
-        const float2 baseUv = (float2(pixel * 2) + 0.5f) / float2(outputSize);
-        const float2 stepUv = 1.0f / float2(outputSize);
 
         float3 colorSum = float3(0.0f);
         float weightSum = 0.0f;
@@ -132,8 +162,10 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
             [unroll]
             for (int dx = 0; dx <= 1; ++dx)
             {
-                const float2 uv = saturate(baseUv + float2(float(dx), float(dy)) * stepUv);
-                const float3 c = max(SampleBilinear(colorTex, sourceSize, uv).rgb, float3(0.0f));
+                const int2 tapPixel = min(pixel * 2 + int2(dx, dy), outputSize - 1);
+                const float2 uv = (float2(tapPixel) + 0.5f) / float2(outputSize);
+                const float3 c = max(all(sourceSize == outputSize) ? colorTex[tapPixel].rgb
+                    : SampleBilinear(colorTex, sourceSize, uv).rgb, float3(0.0f));
                 const float coc = ComputeSignedCoC(depthTex[GuidePixel(uv, renderSize)]);
                 const float w = 1.0f / (1.0f + Luminance(c) * 0.25f);
                 colorSum += c * w;
@@ -150,7 +182,18 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
         return;
     }
 
-    if (pushConsts.Mode == 1u)
+    if (pushConsts.Mode == kHalfGather)
+    {
+        if (all(pixel < halfSize))
+        {
+            let halfTex = Bindless.GetStorageTexture<float4>(Bindless.RT_DOF_HALF_COC);
+            let blurOut = Bindless.GetStorageTexture<float4>(Bindless.RT_DOF_NEAR_DILATE);
+            blurOut[pixel] = GatherHalfBlur(halfTex, pixel, halfSize);
+        }
+        return;
+    }
+
+    if (pushConsts.Mode == kForegroundDilation)
     {
         // Mode 1: Foreground negative CoC dilation over a neighborhood matching MaxCoC.
         if (any(pixel >= halfSize))
@@ -192,6 +235,21 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
         ? colorTex[pixel]
         : SampleBilinear(colorTex, sourceSize, uv);
     const float centerCoC = ComputeSignedCoC(depthTex[GuidePixel(uv, renderSize)]);
+    if (pushConsts.Mode == kHalfComposite)
+    {
+        // Keep in-focus edges sharp even where the half-res buffer contains blurred neighbors.
+        float4 result = centerFull;
+        if (abs(centerCoC) > 1.25f)
+        {
+            const float4 blur = SampleBilinear(dilateTex, halfSize, uv);
+            const float sameSide = smoothstep(0.0f, 1.25f, centerCoC < 0.0f ? -blur.a : blur.a);
+            const float mixAmount = sameSide * smoothstep(1.25f, 3.5f, abs(centerCoC));
+            result.rgb = lerp(centerFull.rgb, blur.rgb, mixAmount);
+        }
+        outputTex[pixel] = result;
+        return;
+    }
+
     const float dilatedFgCoC = SampleBilinear(dilateTex, halfSize, uv).x;
 
     // In-focus zone with no nearby out-of-focus foreground: lossless full-res pass-through.

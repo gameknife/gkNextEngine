@@ -166,8 +166,8 @@ namespace Assets::Scad::EvalDetail
 
         const auto isVec3 = [](const Value& value)
         {
-            return value.type == Value::Type::Vec && value.vec.size() == 3 &&
-                   std::all_of(value.vec.begin(), value.vec.end(), [](const Value& coordinate)
+            return value.type == Value::Type::Vec && value.Elements().size() == 3 &&
+                   std::all_of(value.Elements().begin(), value.Elements().end(), [](const Value& coordinate)
                    {
                        return coordinate.IsNumber() && std::isfinite(coordinate.num);
                    });
@@ -179,19 +179,19 @@ namespace Assets::Scad::EvalDetail
             return triangles;
         }();
         TriSoup soup;
-        soup.reserve(boxes.vec.size() * unitCube.size());
-        for (const Value& box : boxes.vec)
+        soup.reserve(boxes.Elements().size() * unitCube.size());
+        for (const Value& box : boxes.Elements())
         {
-            if (box.type != Value::Type::Vec || box.vec.size() != 3 ||
-                !std::all_of(box.vec.begin(), box.vec.end(), isVec3))
+            if (box.type != Value::Type::Vec || box.Elements().size() != 3 ||
+                !std::all_of(box.Elements().begin(), box.Elements().end(), isVec3))
             {
                 Warn("gk_box_batch", "gk_box_batch(): expected numeric position, rotation and scale vectors");
                 continue;
             }
             glm::dvec3 position, rotation, scale;
-            box.vec[0].AsVec3(position);
-            box.vec[1].AsVec3(rotation);
-            box.vec[2].AsVec3(scale);
+            box.Elements()[0].AsVec3(position);
+            box.Elements()[1].AsVec3(rotation);
+            box.Elements()[2].AsVec3(scale);
             const glm::dmat4 translated = xform * glm::translate(glm::dmat4(1.0), position);
             const glm::dmat4 rotated = translated * EulerRotation(rotation);
             const glm::dmat4 transformed = rotated * glm::scale(glm::dmat4(1.0), scale);
@@ -248,7 +248,7 @@ namespace Assets::Scad::EvalDetail
                 facesVal = Arg(inst, "triangles", -1);
             if (ptsVal.type == Value::Type::Vec)
             {
-                for (const Value& p : ptsVal.vec)
+                for (const Value& p : ptsVal.Elements())
                 {
                     glm::dvec3 v(0.0);
                     p.AsVec3(v);
@@ -257,12 +257,12 @@ namespace Assets::Scad::EvalDetail
             }
             if (facesVal.type == Value::Type::Vec)
             {
-                for (const Value& f : facesVal.vec)
+                for (const Value& f : facesVal.Elements())
                 {
                     std::vector<int> face;
                     if (f.type == Value::Type::Vec)
                     {
-                        for (const Value& iv : f.vec)
+                        for (const Value& iv : f.Elements())
                         {
                             face.push_back(static_cast<int>(iv.AsNumber(0.0)));
                         }
@@ -310,7 +310,7 @@ namespace Assets::Scad::EvalDetail
             const Value pointsVal = Arg(inst, "points", 0);
             if (pointsVal.IsVec())
             {
-                for (const Value& p : pointsVal.vec)
+                for (const Value& p : pointsVal.Elements())
                 {
                     glm::dvec3 v(0.0);
                     if (p.AsVec3(v))
@@ -326,7 +326,7 @@ namespace Assets::Scad::EvalDetail
             const Value radiiVal = Arg(inst, "radii", 1);
             if (radiiVal.IsVec())
             {
-                for (const Value& v : radiiVal.vec)
+                for (const Value& v : radiiVal.Elements())
                     radii.push_back(v.AsNumber(0.05));
                 if (radii.size() != points.size())
                 {
@@ -467,15 +467,15 @@ namespace Assets::Scad::EvalDetail
         glm::dvec4 waterColor(0.0, 0.0, 0.0, 1.0);
         ScadMaterialProperties waterMaterial;
         const Value waterArg = Arg(inst, "water", -1);
-        if (waterArg.IsVec() && !waterArg.vec.empty())
+        if (waterArg.IsVec() && !waterArg.Elements().empty())
         {
             hasWaterMaterial = true;
-            hasWaterColor = waterArg.vec[0].IsVec() && waterArg.vec[0].AsVec4(waterColor);
+            hasWaterColor = waterArg.Elements()[0].IsVec() && waterArg.Elements()[0].AsVec4(waterColor);
             waterMaterial.explicitParameters = true;
             waterMaterial.roughness = static_cast<float>(
-                std::clamp(waterArg.vec.size() > 1 ? waterArg.vec[1].AsNumber(1.0) : 1.0, 0.0, 1.0));
+                std::clamp(waterArg.Elements().size() > 1 ? waterArg.Elements()[1].AsNumber(1.0) : 1.0, 0.0, 1.0));
             waterMaterial.metalness = static_cast<float>(
-                std::clamp(waterArg.vec.size() > 2 ? waterArg.vec[2].AsNumber(0.0) : 0.0, 0.0, 1.0));
+                std::clamp(waterArg.Elements().size() > 2 ? waterArg.Elements()[2].AsNumber(0.0) : 0.0, 0.0, 1.0));
         }
         else if (waterArg.type != Value::Type::Undef)
         {
@@ -828,23 +828,23 @@ namespace Assets::Scad::EvalDetail
                 if (pts.type == Value::Type::Vec)
                 {
                     std::vector<glm::dvec2> all;
-                    all.reserve(pts.vec.size());
-                    for (const Value& p : pts.vec)
+                    all.reserve(pts.Elements().size());
+                    for (const Value& p : pts.Elements())
                     {
                         glm::dvec3 v(0.0);
                         p.AsVec3(v);
                         all.push_back(Apply2D(m, glm::dvec2(v.x, v.y)));
                     }
                     const Value paths = Arg(c, "paths", 1);
-                    if (paths.type == Value::Type::Vec && !paths.vec.empty())
+                    if (paths.type == Value::Type::Vec && !paths.Elements().empty())
                     {
                         // Each path is an index loop into points (outer + holes).
-                        for (const Value& path : paths.vec)
+                        for (const Value& path : paths.Elements())
                         {
                             if (path.type != Value::Type::Vec)
                                 continue;
                             std::vector<glm::dvec2> ring;
-                            for (const Value& iv : path.vec)
+                            for (const Value& iv : path.Elements())
                             {
                                 const int idx = static_cast<int>(iv.AsNumber(0.0));
                                 if (idx >= 0 && idx < static_cast<int>(all.size()))
@@ -987,14 +987,14 @@ namespace Assets::Scad::EvalDetail
         if (m.type != Value::Type::Vec)
             return glm::dmat4(1.0);
         glm::dmat4 out(1.0);
-        for (size_t row = 0; row < m.vec.size() && row < 4; ++row)
+        for (size_t row = 0; row < m.Elements().size() && row < 4; ++row)
         {
-            const Value& r = m.vec[row];
+            const Value& r = m.Elements()[row];
             if (r.type != Value::Type::Vec)
                 continue;
-            for (size_t col = 0; col < r.vec.size() && col < 4; ++col)
+            for (size_t col = 0; col < r.Elements().size() && col < 4; ++col)
             {
-                out[static_cast<int>(col)][static_cast<int>(row)] = r.vec[col].AsNumber(0.0);
+                out[static_cast<int>(col)][static_cast<int>(row)] = r.Elements()[col].AsNumber(0.0);
             }
         }
         return out;

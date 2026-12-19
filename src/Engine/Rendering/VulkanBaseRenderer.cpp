@@ -3484,7 +3484,7 @@ namespace Vulkan
             }, "depth of field guides");
             const float maxCoC = settings.DepthOfFieldMaxCoC * (static_cast<float>(outputExtent.height) / 1080.0f);
             depthOfField_->Execute(commandBuffer, inputIndex, inputExtent, outputUbo, sourceIsUpscaled,
-                                   maxCoC, settings.DepthOfFieldAnamorphicSqueeze);
+                                   maxCoC, settings.DepthOfFieldAnamorphicSqueeze, settings.DepthOfFieldLowQuality);
             inputIndex = Assets::Bindless::RT_DOF_OUTPUT;
             inputExtent = outputExtent;
         }
@@ -4303,6 +4303,7 @@ namespace Vulkan
             std::max(NextEngine::GetInstance()->GetDeltaSeconds() * 1000.0, 0.001));
         inputs.nativeTemporalHistoryWeight = settings.NativeTAAUHistoryWeight;
         inputs.nativeTemporalSharpness = settings.NativeTAAUSharpness;
+        inputs.nativeTemporalLowQuality = settings.NativeTAAULowQuality;
         inputs.fsrShadingChangeScale = settings.FsrShadingChangeScale;
         inputs.fsrVelocityFactor = settings.FsrVelocityFactor;
         inputs.renderExtent = swapChain.RenderExtent();

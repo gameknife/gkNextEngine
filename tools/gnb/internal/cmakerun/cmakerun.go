@@ -14,6 +14,7 @@ import (
 
 type BuildOptions struct {
 	Targets       []string
+	Configuration string
 	ConfigureArgs []string
 	Clean         bool
 	Reconfigure   bool
@@ -98,6 +99,9 @@ func ConfigureWithCMake(repoRoot string, cmakePath string, preset string, config
 
 func makeBuildArgs(buildDir string, opts BuildOptions) []string {
 	args := []string{"--build", buildDir}
+	if opts.Configuration != "" {
+		args = append(args, "--config", opts.Configuration)
+	}
 	if len(opts.Targets) > 0 {
 		args = append(args, "--target")
 		args = append(args, opts.Targets...)

@@ -119,8 +119,8 @@ namespace Assets::Scad
             break;
         case Value::Type::Vec:
             e.kind = FTexExpr::EKind::List;
-            e.items.reserve(value.vec.size());
-            for (const Value& item : value.vec) e.items.push_back(ToTexExpr(item));
+            e.items.reserve(value.Elements().size());
+            for (const Value& item : value.Elements()) e.items.push_back(ToTexExpr(item));
             break;
         default:
             break;

@@ -58,7 +58,7 @@ public struct ATMOS_ALIGN_16 FAtmosphereParams
     public float AerialPerspectiveMaxDistance;
     public float SkyLuminanceScale;
     public uint Flags;
-    public float Pad0;
+    public float LowQuality;
 
     public float3 FogInscatteringColor; public float FogDensity;
     public float FogHeightFalloff;      public float FogBaseHeight;

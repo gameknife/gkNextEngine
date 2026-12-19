@@ -323,6 +323,14 @@ namespace NextUI
         if (sdlPlatformBackendInitialized_)
         {
             ImGui_ImplSDL3_NewFrame();
+#if IOS
+            auto& io = ImGui::GetIO();
+            if (io.DisplaySize.x > 0.0f && io.DisplaySize.y > 0.0f)
+            {
+                const auto extent = engine_.GetRenderer().SwapChain().Extent();
+                io.DisplayFramebufferScale = ImVec2(extent.width / io.DisplaySize.x, extent.height / io.DisplaySize.y);
+            }
+#endif
         }
         else
         {

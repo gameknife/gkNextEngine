@@ -353,8 +353,14 @@ NextWanderingGameInstance::NextWanderingGameInstance(Vulkan::WindowConfig& confi
     : NextGameInstanceBase(config, options, engine)
 {
     config.Title = "SNOWLINE FREIGHT  |  雪地运输";
+#if IOS
+    options.Fullscreen = true;
+    config.Resizable = false;
+    config.MaxDrawableHeight = 1080;
+#else
     config.Width = 1280;
     config.Height = 720;
+#endif
     config.ForceSDR = false;
     config.HideTitleBar = false;
 }
@@ -362,14 +368,21 @@ NextWanderingGameInstance::NextWanderingGameInstance(Vulkan::WindowConfig& confi
 void NextWanderingGameInstance::ConfigureCVars(NextCVar::FCVarSystem& cvars)
 {
     std::string error;
-    // DLSS Ray Reconstruction requires PathTracing.
-    cvars.SetDefaultFromString("r.rendererType", "0", &error);
     using Rendering::Upscaler::EUpscalerType;
-#if defined(__APPLE__)
-    constexpr auto defaultUpscaler = EUpscalerType::NativeTAAU;
-#else
-    constexpr auto defaultUpscaler = EUpscalerType::DLSSRayReconstruction;
+    auto defaultRenderer = Vulkan::ERT_PathTracing;
+    auto defaultUpscaler = EUpscalerType::DLSSRayReconstruction;
+#if IOS || ANDROID
+    defaultRenderer = Vulkan::ERT_SoftwareModern;
+    defaultUpscaler = EUpscalerType::NativeTAAU;
+    cvars.SetDefaultFromString("r.taau.lowQuality", "true", &error);
+    cvars.SetDefaultFromString("r.bloom.lowQuality", "true", &error);
+    cvars.SetDefaultFromString("r.dof.lowQuality", "true", &error);
+    cvars.SetDefaultFromString("r.shadow.lowQuality", "true", &error);
+    cvars.SetDefaultFromString("r.atmosphere.lowQuality", "true", &error);
+#elif defined(__APPLE__)
+    defaultUpscaler = EUpscalerType::NativeTAAU;
 #endif
+    cvars.SetDefaultFromString("r.rendererType", std::to_string(static_cast<int32_t>(defaultRenderer)), &error);
     cvars.SetDefaultFromString("r.upscaler.type", std::to_string(static_cast<int32_t>(defaultUpscaler)), &error);
     cvars.SetDefaultFromString("r.upscaler.qualityMode", "1", &error);
     // One path per pixel: Ray Reconstruction denoises it fully, and the path tracer is the whole

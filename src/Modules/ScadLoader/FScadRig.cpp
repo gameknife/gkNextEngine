@@ -378,7 +378,7 @@ namespace Assets
                     clip.name = clipName;
                     std::map<int32_t, size_t> channelByBone;
 
-                    for (const Scad::Value& row : value.vec)
+                    for (const Scad::Value& row : value.Elements())
                     {
                         ParseClipRow(clip, channelByBone, row);
                     }
@@ -389,30 +389,30 @@ namespace Assets
 
             void ParseClipRow(FRigClip& clip, std::map<int32_t, size_t>& channelByBone, const Scad::Value& row)
             {
-                if (!row.IsVec() || row.vec.empty())
+                if (!row.IsVec() || row.Elements().empty())
                 {
                     Warn(fmt::format("clip '{}': malformed row; ignored", clip.name));
                     return;
                 }
 
                 // Metadata row: ["loop", bool]
-                if (row.vec.size() == 2 && row.vec[0].type == Scad::Value::Type::Str && row.vec[0].str == "loop")
+                if (row.Elements().size() == 2 && row.Elements()[0].type == Scad::Value::Type::Str && row.Elements()[0].str == "loop")
                 {
-                    clip.loop = row.vec[1].IsTruthy();
+                    clip.loop = row.Elements()[1].IsTruthy();
                     return;
                 }
 
-                if (row.vec.size() != 3 ||
-                    row.vec[0].type != Scad::Value::Type::Str ||
-                    row.vec[1].type != Scad::Value::Type::Str ||
-                    !row.vec[2].IsVec())
+                if (row.Elements().size() != 3 ||
+                    row.Elements()[0].type != Scad::Value::Type::Str ||
+                    row.Elements()[1].type != Scad::Value::Type::Str ||
+                    !row.Elements()[2].IsVec())
                 {
                     Warn(fmt::format("clip '{}': channel row must be [bone, channel, keys]; ignored", clip.name));
                     return;
                 }
 
-                const std::string& boneName = row.vec[0].str;
-                const std::string& channelName = row.vec[1].str;
+                const std::string& boneName = row.Elements()[0].str;
+                const std::string& channelName = row.Elements()[1].str;
                 const int32_t boneIndex = asset_.FindBone(boneName);
                 if (boneIndex < 0)
                 {
@@ -437,17 +437,17 @@ namespace Assets
                 FRigChannel& channel = clip.channels[found->second];
 
                 float lastTime = -1.0f;
-                for (const Scad::Value& key : row.vec[2].vec)
+                for (const Scad::Value& key : row.Elements()[2].Elements())
                 {
-                    if (!key.IsVec() || key.vec.size() < 2 || !key.vec[0].IsNumber())
+                    if (!key.IsVec() || key.Elements().size() < 2 || !key.Elements()[0].IsNumber())
                     {
                         Warn(fmt::format("clip '{}': malformed key on bone '{}'; key skipped",
                                          clip.name, boneName));
                         continue;
                     }
-                    const float time = static_cast<float>(key.vec[0].num);
+                    const float time = static_cast<float>(key.Elements()[0].num);
                     glm::dvec3 v(0.0);
-                    if (!key.vec[1].AsVec3(v))
+                    if (!key.Elements()[1].AsVec3(v))
                     {
                         Warn(fmt::format("clip '{}': key value on bone '{}' is not a vec3; key skipped",
                                          clip.name, boneName));

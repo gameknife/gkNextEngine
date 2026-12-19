@@ -936,9 +936,9 @@ namespace Assets::Scad
         // ------------------------------------------------------------------
         bool ReadVec2(const Value& v, glm::dvec2& out)
         {
-            if (v.type != Value::Type::Vec || v.vec.size() < 2) return false;
-            out.x = v.vec[0].AsNumber(out.x);
-            out.y = v.vec[1].AsNumber(out.y);
+            if (v.type != Value::Type::Vec || v.Elements().size() < 2) return false;
+            out.x = v.Elements()[0].AsNumber(out.x);
+            out.y = v.Elements()[1].AsNumber(out.y);
             return true;
         }
 
@@ -946,7 +946,7 @@ namespace Assets::Scad
         {
             if (v.type != Value::Type::Vec) return false;
             out.clear();
-            for (const Value& p : v.vec)
+            for (const Value& p : v.Elements())
             {
                 glm::dvec2 q(0.0);
                 if (!ReadVec2(p, q)) return false;
@@ -1262,26 +1262,26 @@ namespace Assets::Scad
         outError.clear();
         outSpec = FTerrainSpec();
 
-        if (value.type != Value::Type::Vec || value.vec.size() < 8)
+        if (value.type != Value::Type::Vec || value.Elements().size() < 8)
         {
             outError = "TERR must be a list [\"gkterr1\", size, cells, seed, base, waterLevel, palette, features]";
             return false;
         }
-        const Value& tag = value.vec[0];
+        const Value& tag = value.Elements()[0];
         if (tag.type != Value::Type::Str || tag.str != "gkterr1")
         {
             outError = "TERR[0] must be the version tag \"gkterr1\"";
             return false;
         }
 
-        if (!ReadVec2(value.vec[1], outSpec.size) || outSpec.size.x <= 0.0 || outSpec.size.y <= 0.0)
+        if (!ReadVec2(value.Elements()[1], outSpec.size) || outSpec.size.x <= 0.0 || outSpec.size.y <= 0.0)
         {
             outError = "TERR size must be [sizeX, sizeY] with positive values";
             return false;
         }
 
         glm::dvec2 cellsRaw(50.0, 50.0);
-        if (!ReadVec2(value.vec[2], cellsRaw))
+        if (!ReadVec2(value.Elements()[2], cellsRaw))
         {
             outError = "TERR cells must be [cellsX, cellsY]";
             return false;
@@ -1295,32 +1295,32 @@ namespace Assets::Scad
             outWarnings.push_back("cells clamped to [4..256] per axis");
         }
 
-        outSpec.seed = static_cast<uint64_t>(static_cast<int64_t>(value.vec[3].AsNumber(0.0)));
+        outSpec.seed = static_cast<uint64_t>(static_cast<int64_t>(value.Elements()[3].AsNumber(0.0)));
 
-        const Value& base = value.vec[4];
+        const Value& base = value.Elements()[4];
         if (base.type == Value::Type::Vec)
         {
-            if (!base.vec.empty()) outSpec.baseHeight = base.vec[0].AsNumber(0.0);
-            if (base.vec.size() > 1) outSpec.relief = std::max(0.0, base.vec[1].AsNumber(1.0));
-            if (base.vec.size() > 2) outSpec.roughness = Clamp01(base.vec[2].AsNumber(0.5));
+            if (!base.Elements().empty()) outSpec.baseHeight = base.Elements()[0].AsNumber(0.0);
+            if (base.Elements().size() > 1) outSpec.relief = std::max(0.0, base.Elements()[1].AsNumber(1.0));
+            if (base.Elements().size() > 2) outSpec.roughness = Clamp01(base.Elements()[2].AsNumber(0.5));
             // Optional 4th element: the colour ramp's relief. Absent means
             // "derive it from this terrain", which is what every hand-written
             // TERR does and what a single tile wants.
-            if (base.vec.size() > 3) outSpec.paletteSpan = std::max(0.0, base.vec[3].AsNumber(0.0));
+            if (base.Elements().size() > 3) outSpec.paletteSpan = std::max(0.0, base.Elements()[3].AsNumber(0.0));
         }
         else if (base.IsNumber())
         {
             outSpec.baseHeight = base.num;
         }
 
-        const Value& water = value.vec[5];
+        const Value& water = value.Elements()[5];
         if (water.IsNumber())
         {
             outSpec.hasWaterLevel = true;
             outSpec.waterLevel = water.num;
         }
 
-        const Value& palette = value.vec[6];
+        const Value& palette = value.Elements()[6];
         if (palette.type == Value::Type::Str && !palette.str.empty())
         {
             if (FindPalette(palette.str))
@@ -1333,28 +1333,28 @@ namespace Assets::Scad
             }
         }
 
-        const Value& features = value.vec[7];
+        const Value& features = value.Elements()[7];
         if (features.type != Value::Type::Vec)
         {
             outError = "TERR features must be a list";
             return false;
         }
-        for (const Value& fv : features.vec)
+        for (const Value& fv : features.Elements())
         {
-            if (fv.type != Value::Type::Vec || fv.vec.empty() || fv.vec[0].type != Value::Type::Str)
+            if (fv.type != Value::Type::Vec || fv.Elements().empty() || fv.Elements()[0].type != Value::Type::Str)
             {
                 outWarnings.push_back("feature entries must start with a type string; skipped one");
                 continue;
             }
-            const std::string& kind = fv.vec[0].str;
+            const std::string& kind = fv.Elements()[0].str;
             FTerrainFeature f;
-            auto num = [&](size_t i, double d) { return i < fv.vec.size() ? fv.vec[i].AsNumber(d) : d; };
+            auto num = [&](size_t i, double d) { return i < fv.Elements().size() ? fv.Elements()[i].AsNumber(d) : d; };
             bool ok = true;
 
             if (kind == "mountain" || kind == "plateau")
             {
                 f.type = kind == "mountain" ? FTerrainFeature::EType::Mountain : FTerrainFeature::EType::Plateau;
-                ok = fv.vec.size() >= 4 && ReadVec2(fv.vec[1], f.at);
+                ok = fv.Elements().size() >= 4 && ReadVec2(fv.Elements()[1], f.at);
                 f.radius = num(2, 0.0);
                 f.height = num(3, 0.0);
                 f.rugged = Clamp01(num(4, 0.0));
@@ -1363,7 +1363,7 @@ namespace Assets::Scad
             else if (kind == "lake")
             {
                 f.type = FTerrainFeature::EType::Lake;
-                ok = fv.vec.size() >= 4 && ReadVec2(fv.vec[1], f.at);
+                ok = fv.Elements().size() >= 4 && ReadVec2(fv.Elements()[1], f.at);
                 f.radius = num(2, 0.0);
                 f.depth = num(3, 0.0);
                 ok = ok && f.radius > 0.0 && f.depth > 0.0;
@@ -1371,7 +1371,7 @@ namespace Assets::Scad
             else if (kind == "ridge")
             {
                 f.type = FTerrainFeature::EType::Ridge;
-                ok = fv.vec.size() >= 4 && ReadPoints(fv.vec[1], f.pts);
+                ok = fv.Elements().size() >= 4 && ReadPoints(fv.Elements()[1], f.pts);
                 f.width = num(2, 0.0);
                 f.height = num(3, 0.0);
                 ok = ok && f.width > 0.0;
@@ -1379,77 +1379,77 @@ namespace Assets::Scad
             else if (kind == "river")
             {
                 f.type = FTerrainFeature::EType::River;
-                ok = fv.vec.size() >= 4 && ReadPoints(fv.vec[1], f.pts);
+                ok = fv.Elements().size() >= 4 && ReadPoints(fv.Elements()[1], f.pts);
                 f.width = num(2, 0.0);
                 f.depth = num(3, 0.0);
                 ok = ok && f.width > 0.0 && f.depth > 0.0;
                 // Optional "dry": the same channel, no water in it.
-                if (ok && fv.vec.size() >= 5 && fv.vec[4].type == Value::Type::Str)
+                if (ok && fv.Elements().size() >= 5 && fv.Elements()[4].type == Value::Type::Str)
                 {
-                    f.dry = fv.vec[4].str == "dry";
-                    if (!f.dry) outWarnings.push_back("river option '" + fv.vec[4].str + "' unknown (expected \"dry\")");
+                    f.dry = fv.Elements()[4].str == "dry";
+                    if (!f.dry) outWarnings.push_back("river option '" + fv.Elements()[4].str + "' unknown (expected \"dry\")");
                 }
             }
             else if (kind == "road" || kind == "road_overlay")
             {
                 f.type = kind == "road" ? FTerrainFeature::EType::Road : FTerrainFeature::EType::RoadOverlay;
-                ok = fv.vec.size() >= 3 && ReadPoints(fv.vec[1], f.pts);
+                ok = fv.Elements().size() >= 3 && ReadPoints(fv.Elements()[1], f.pts);
                 f.width = num(2, 0.0);
                 ok = ok && f.width > 0.0;
-                if (fv.vec.size() > 3 && fv.vec[3].IsVec())
+                if (fv.Elements().size() > 3 && fv.Elements()[3].IsVec())
                 {
-                    for (const Value& alert : fv.vec[3].vec)
+                    for (const Value& alert : fv.Elements()[3].Elements())
                         if (alert.IsNumber()) f.roadAlerts.push_back(alert.num);
                 }
             }
             else if (kind == "pad")
             {
                 f.type = FTerrainFeature::EType::Pad;
-                ok = fv.vec.size() >= 3 && ReadVec2(fv.vec[1], f.at) && ReadVec2(fv.vec[2], f.size);
+                ok = fv.Elements().size() >= 3 && ReadVec2(fv.Elements()[1], f.at) && ReadVec2(fv.Elements()[2], f.size);
                 f.rot = num(3, 0.0);
                 ok = ok && f.size.x > 0.0 && f.size.y > 0.0;
                 // Optional trailing operands, in any order: a number is the
                 // blend apron, a string is the rendered surface.
-                for (size_t i = 4; ok && i < fv.vec.size(); ++i)
+                for (size_t i = 4; ok && i < fv.Elements().size(); ++i)
                 {
-                    if (fv.vec[i].type == Value::Type::Str)
+                    if (fv.Elements()[i].type == Value::Type::Str)
                     {
-                        if (fv.vec[i].str == "loose_snow")
+                        if (fv.Elements()[i].str == "loose_snow")
                         {
                             f.looseSnow = true;
                             continue;
                         }
-                        f.biome = PaintableBiome(fv.vec[i].str);
-                        if (f.biome < 0) outWarnings.push_back("pad surface '" + fv.vec[i].str + "' unknown (using pad)");
+                        f.biome = PaintableBiome(fv.Elements()[i].str);
+                        if (f.biome < 0) outWarnings.push_back("pad surface '" + fv.Elements()[i].str + "' unknown (using pad)");
                     }
-                    else if (fv.vec[i].IsNumber())
+                    else if (fv.Elements()[i].IsNumber())
                     {
-                        f.apron = std::clamp(fv.vec[i].num, 0.5, 60.0);
+                        f.apron = std::clamp(fv.Elements()[i].num, 0.5, 60.0);
                     }
                 }
             }
             else if (kind == "paint")
             {
                 f.type = FTerrainFeature::EType::Paint;
-                ok = fv.vec.size() >= 3 && ReadPoints(fv.vec[1], f.pts) && f.pts.size() >= 3 &&
-                     fv.vec[2].type == Value::Type::Str;
+                ok = fv.Elements().size() >= 3 && ReadPoints(fv.Elements()[1], f.pts) && f.pts.size() >= 3 &&
+                     fv.Elements()[2].type == Value::Type::Str;
                 if (ok)
                 {
-                    f.biome = PaintableBiome(fv.vec[2].str);
+                    f.biome = PaintableBiome(fv.Elements()[2].str);
                     if (f.biome < 0 || f.biome == static_cast<int>(ETerrainBiome::Bed))
                     {
-                        outWarnings.push_back("paint biome '" + fv.vec[2].str + "' unknown; skipped");
+                        outWarnings.push_back("paint biome '" + fv.Elements()[2].str + "' unknown; skipped");
                         continue;
                     }
-                    f.snowBed = f.biome == static_cast<int>(ETerrainBiome::Road) && fv.vec.size() >= 4 &&
-                                fv.vec[3].type == Value::Type::Str && fv.vec[3].str == "snow_bed";
+                    f.snowBed = f.biome == static_cast<int>(ETerrainBiome::Road) && fv.Elements().size() >= 4 &&
+                                fv.Elements()[3].type == Value::Type::Str && fv.Elements()[3].str == "snow_bed";
                     // Optional ["alt", period, angleDeg]: parallel bands.
-                    if (fv.vec.size() >= 4 && fv.vec[3].type == Value::Type::Vec && fv.vec[3].vec.size() >= 2 &&
-                        fv.vec[3].vec[0].type == Value::Type::Str)
+                    if (fv.Elements().size() >= 4 && fv.Elements()[3].type == Value::Type::Vec && fv.Elements()[3].Elements().size() >= 2 &&
+                        fv.Elements()[3].Elements()[0].type == Value::Type::Str)
                     {
-                        f.stripeBiome = PaintableBiome(fv.vec[3].vec[0].str);
-                        f.stripePeriod = std::max(0.0, fv.vec[3].vec[1].AsNumber(0.0));
-                        f.stripeAngle = fv.vec[3].vec.size() > 2 ? fv.vec[3].vec[2].AsNumber(0.0) : 0.0;
+                        f.stripeBiome = PaintableBiome(fv.Elements()[3].Elements()[0].str);
+                        f.stripePeriod = std::max(0.0, fv.Elements()[3].Elements()[1].AsNumber(0.0));
+                        f.stripeAngle = fv.Elements()[3].Elements().size() > 2 ? fv.Elements()[3].Elements()[2].AsNumber(0.0) : 0.0;
                         if (f.stripeBiome < 0 || f.stripePeriod <= 0.0)
                         {
                             outWarnings.push_back("paint stripes need [biome, period>0, angle]; drawn solid");
@@ -1463,9 +1463,9 @@ namespace Assets::Scad
             {
                 f.type = FTerrainFeature::EType::Hmap;
                 size_t tail = 2; // first index after the source operand(s)
-                if (fv.vec.size() >= 2 && fv.vec[1].type == Value::Type::Str)
+                if (fv.Elements().size() >= 2 && fv.Elements()[1].type == Value::Type::Str)
                 {
-                    f.path = fv.vec[1].str;
+                    f.path = fv.Elements()[1].str;
                     std::string err;
                     f.grid = LoadHeightGridCached(f.path, err);
                     if (!f.grid)
@@ -1474,11 +1474,11 @@ namespace Assets::Scad
                         continue;
                     }
                 }
-                else if (fv.vec.size() >= 3 && fv.vec[1].type == Value::Type::Vec &&
-                         fv.vec[2].type == Value::Type::Vec)
+                else if (fv.Elements().size() >= 3 && fv.Elements()[1].type == Value::Type::Vec &&
+                         fv.Elements()[2].type == Value::Type::Vec)
                 {
                     glm::dvec2 dims(0.0, 0.0);
-                    if (!ReadVec2(fv.vec[1], dims))
+                    if (!ReadVec2(fv.Elements()[1], dims))
                     {
                         outWarnings.push_back("inline hmap needs [cols, rows]; skipped");
                         continue;
@@ -1488,7 +1488,7 @@ namespace Assets::Scad
                     grid->rows = static_cast<int>(std::lround(dims.y));
                     const size_t need = static_cast<size_t>(std::max(0, grid->cols)) *
                                         static_cast<size_t>(std::max(0, grid->rows));
-                    if (grid->cols < 2 || grid->rows < 2 || fv.vec[2].vec.size() < need)
+                    if (grid->cols < 2 || grid->rows < 2 || fv.Elements()[2].Elements().size() < need)
                     {
                         outWarnings.push_back("inline hmap grid does not match [cols, rows]; skipped");
                         continue;
@@ -1501,7 +1501,7 @@ namespace Assets::Scad
                     uint64_t hash = 1469598103934665603ull;
                     for (size_t i = 0; i < need; ++i)
                     {
-                        const double v = fv.vec[2].vec[i].AsNumber(0.0);
+                        const double v = fv.Elements()[2].Elements()[i].AsNumber(0.0);
                         grid->values[i] = static_cast<float>(v);
                         uint32_t bits = 0;
                         const float fv32 = grid->values[i];
@@ -1518,9 +1518,9 @@ namespace Assets::Scad
                     continue;
                 }
 
-                if (tail < fv.vec.size() && fv.vec[tail].type == Value::Type::Str)
+                if (tail < fv.Elements().size() && fv.Elements()[tail].type == Value::Type::Str)
                 {
-                    const std::string& mode = fv.vec[tail].str;
+                    const std::string& mode = fv.Elements()[tail].str;
                     if (mode == "add")
                     {
                         f.hmapAdd = true;

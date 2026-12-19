@@ -4,7 +4,7 @@ Tracy and Superluminal are the profiling sinks. The existing `SCOPED_CPU_TIMER` 
 
 ## Build and launch on desktop
 
-The development default is `GK_ENABLE_TRACY=ON`; iOS is always off. Release jobs explicitly use `--tracy=off`.
+Desktop development builds enable Tracy by default. Release jobs explicitly use `--tracy=off`.
 
 ```bash
 gnb build --reconfigure                 # development client enabled
@@ -27,6 +27,20 @@ gnb tracy --android --serial <device-serial>
 ```
 
 `gnb tracy --android` installs and launches the `relwithdebinfo` APK, forwards the Android `tcp:8086` endpoint with adb, and launches the matching desktop GUI. UDP discovery does not cross adb; enter `127.0.0.1:8086` in the Tracy connection dialog. To profile multiple devices, use `--port <host-port>`; it maps that local port to the APK's fixed 8086 endpoint. The APK has the `INTERNET` permission required by Tracy. `release` is not suitable for symbol-rich call stacks.
+
+## iOS
+
+Tracy is off by default. Build a separate signed profiling bundle with `GK_ENABLE_TRACY=ON` and use USB forwarding to connect the host capture tool to the device.
+
+```bash
+cmake --preset ios-device -B out/build/ios-tracy -DGK_ENABLE_TRACY=ON -DGK_MOBILE_APP=NextWandering -DIOS_DEVELOPMENT_TEAM=<TEAM_ID>
+cmake --build out/build/ios-tracy --config Debug --target NextWandering -- -allowProvisioningUpdates
+xcrun devicectl device install app --device <UDID> out/build/ios-tracy/bin/NextWandering.app
+xcrun devicectl device process launch --device <UDID> gknext.nextwandering
+iproxy -s 127.0.0.1 -u <UDID> 18086:8086
+```
+
+With forwarding running, connect the Tracy GUI to `127.0.0.1:18086` or record a trace with `external/tracy/tracy-capture -a 127.0.0.1 -p 18086 -s 10 -o out/ios-menu.tracy`. Use the same build configuration as the baseline when comparing timings.
 
 ## Troubleshooting
 

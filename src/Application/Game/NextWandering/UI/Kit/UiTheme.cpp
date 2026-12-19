@@ -158,7 +158,7 @@ namespace NextWandering::Ui
 
     void BeginFrame(const ImGuiViewport* viewport)
     {
-        GScale = viewport ? std::clamp(viewport->Size.y / 1080.0f, 0.75f, 1.6f) : 1.0f;
+        GScale = viewport ? std::clamp(viewport->Size.y / 1080.0f, 0.75f, 1.6f) * interfaceMagnification : 1.0f;
     }
 
     float Scale()

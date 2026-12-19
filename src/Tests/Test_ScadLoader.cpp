@@ -1208,8 +1208,8 @@ TEST_CASE("Scad vector arithmetic and equality follow OpenSCAD for nested vector
     {
         glm::dvec3 v(0.0);
         REQUIRE(result.topLevelVariables.count(name) == 1);
-        REQUIRE(result.topLevelVariables.at(name).vec.size() == 2);
-        REQUIRE(result.topLevelVariables.at(name).vec[index].AsVec3(v));
+        REQUIRE(result.topLevelVariables.at(name).Elements().size() == 2);
+        REQUIRE(result.topLevelVariables.at(name).Elements()[index].AsVec3(v));
         return v;
     };
     CHECK(row("mixed", 0) == glm::dvec3(2.0, 3.0, 4.0));
@@ -1243,35 +1243,35 @@ TEST_CASE("Scad scene eval exports nested lists and generated keys", "[Unit][Sca
     REQUIRE(result.topLevelVariables.count("anim_walk") == 1);
     const Value& walk = result.topLevelVariables.at("anim_walk");
     REQUIRE(walk.IsVec());
-    REQUIRE(walk.vec.size() == 2);
+    REQUIRE(walk.Elements().size() == 2);
 
-    const Value& channelRow = walk.vec[0];
+    const Value& channelRow = walk.Elements()[0];
     REQUIRE(channelRow.IsVec());
-    REQUIRE(channelRow.vec.size() == 3);
-    CHECK(channelRow.vec[0].str == "bone_leg_l");
-    CHECK(channelRow.vec[1].str == "rot");
-    const Value& keys = channelRow.vec[2];
+    REQUIRE(channelRow.Elements().size() == 3);
+    CHECK(channelRow.Elements()[0].str == "bone_leg_l");
+    CHECK(channelRow.Elements()[1].str == "rot");
+    const Value& keys = channelRow.Elements()[2];
     REQUIRE(keys.IsVec());
-    REQUIRE(keys.vec.size() == 2);
-    CHECK(keys.vec[1].vec[0].num == Catch::Approx(0.4));
+    REQUIRE(keys.Elements().size() == 2);
+    CHECK(keys.Elements()[1].Elements()[0].num == Catch::Approx(0.4));
     glm::dvec3 rot(0.0);
-    REQUIRE(keys.vec[1].vec[1].AsVec3(rot));
+    REQUIRE(keys.Elements()[1].Elements()[1].AsVec3(rot));
     CHECK(rot.x == Catch::Approx(-35.0));
 
-    const Value& loopRow = walk.vec[1];
+    const Value& loopRow = walk.Elements()[1];
     REQUIRE(loopRow.IsVec());
-    CHECK(loopRow.vec[0].str == "loop");
-    CHECK(loopRow.vec[1].type == Value::Type::Bool);
-    CHECK_FALSE(loopRow.vec[1].boolean);
+    CHECK(loopRow.Elements()[0].str == "loop");
+    CHECK(loopRow.Elements()[1].type == Value::Type::Bool);
+    CHECK_FALSE(loopRow.Elements()[1].boolean);
 
     // List-comprehension generated keys: t = 0, 0.5, 1.0
     REQUIRE(result.topLevelVariables.count("anim_idle") == 1);
-    const Value& idleKeys = result.topLevelVariables.at("anim_idle").vec[0].vec[2];
+    const Value& idleKeys = result.topLevelVariables.at("anim_idle").Elements()[0].Elements()[2];
     REQUIRE(idleKeys.IsVec());
-    REQUIRE(idleKeys.vec.size() == 3);
-    CHECK(idleKeys.vec[1].vec[0].num == Catch::Approx(0.5));
+    REQUIRE(idleKeys.Elements().size() == 3);
+    CHECK(idleKeys.Elements()[1].Elements()[0].num == Catch::Approx(0.5));
     glm::dvec3 idleRot(0.0);
-    REQUIRE(idleKeys.vec[1].vec[1].AsVec3(idleRot));
+    REQUIRE(idleKeys.Elements()[1].Elements()[1].AsVec3(idleRot));
     CHECK(idleRot.x == Catch::Approx(2.0 * std::sin(0.5 * kPi)).margin(1e-6));
 }
 

@@ -15,6 +15,16 @@ namespace Vulkan
 {
     namespace
     {
+        // Matches the mode constants in Process.DepthOfField.comp.slang.
+        enum class DepthOfFieldMode : uint32_t
+        {
+            Prefilter,
+            ForegroundDilation,
+            Composite,
+            HalfGather,
+            HalfComposite,
+        };
+
         // Matches Process.DepthOfField.comp.slang after the 16-byte view header.
         struct FDepthOfFieldConstants
         {
@@ -27,7 +37,7 @@ namespace Vulkan
             uint32_t outputHeight;
             uint32_t halfWidth;
             uint32_t halfHeight;
-            uint32_t mode;
+            DepthOfFieldMode mode;
             float focusDistance;
             float aperture;
             float projY;
@@ -46,23 +56,24 @@ namespace Vulkan
     DepthOfFieldPass::DepthOfFieldPass(const SwapChain& swapChain, Assets::GlobalTexturePool& texturePool)
         : renderExtent_(swapChain.RenderExtent()),
           outputExtent_(swapChain.OutputExtent()),
-          halfExtent_{std::max(1u, outputExtent_.width / 2u), std::max(1u, outputExtent_.height / 2u)},
+          halfExtent_{(outputExtent_.width + 1u) / 2u, (outputExtent_.height + 1u) / 2u},
           pipeline_(std::make_unique<PipelineCommon::ZeroBindCustomPushConstantPipeline>(
               swapChain, "assets/shaders/Process.DepthOfField.comp.slang.spv",
               static_cast<uint32_t>(sizeof(FDepthOfFieldConstants)))),
           halfCoC_(std::make_unique<RenderImage>(
               swapChain.Device(), halfExtent_, VK_FORMAT_R16G16B16A16_SFLOAT,
               VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_STORAGE_BIT, false, "DoF half-res CoC")),
-          nearDilate_(std::make_unique<RenderImage>(
+          blurScratch_(std::make_unique<RenderImage>(
               swapChain.Device(), halfExtent_, VK_FORMAT_R16G16B16A16_SFLOAT,
-              VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_STORAGE_BIT, false, "DoF foreground dilate")),
+              VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_STORAGE_BIT, false, "DoF half-res scratch")),
           output_(std::make_unique<RenderImage>(
               swapChain.Device(), outputExtent_, VK_FORMAT_R16G16B16A16_SFLOAT,
               VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
               false, "DoF output"))
     {
         texturePool.BindStorageTexture(Assets::Bindless::RT_DOF_HALF_COC, halfCoC_->GetImageView());
-        texturePool.BindStorageTexture(Assets::Bindless::RT_DOF_NEAR_DILATE, nearDilate_->GetImageView());
+        // Half-resolution gather uses the foreground-dilation slot for its half-resolution blur.
+        texturePool.BindStorageTexture(Assets::Bindless::RT_DOF_NEAR_DILATE, blurScratch_->GetImageView());
         texturePool.BindStorageTexture(Assets::Bindless::RT_DOF_OUTPUT, output_->GetImageView());
     }
 
@@ -70,12 +81,12 @@ namespace Vulkan
 
     void DepthOfFieldPass::Execute(VkCommandBuffer commandBuffer, uint32_t sourceIndex, VkExtent2D sourceExtent,
                                    const Assets::UniformBufferObject& camera, bool sourceIsUpscaled,
-                                   float maxCoCPixels, float anamorphicSqueeze)
+                                   float maxCoCPixels, float anamorphicSqueeze, bool lowQuality)
     {
         SCOPED_GPU_TIMER("depth of field");
         constexpr VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         const VkImage halfImage = halfCoC_->GetImage().Handle();
-        const VkImage dilateImage = nearDilate_->GetImage().Handle();
+        const VkImage scratchImage = blurScratch_->GetImage().Handle();
         const VkImage outputImage = output_->GetImage().Handle();
 
         const auto transitionWrite = [&](VkImage image)
@@ -108,7 +119,7 @@ namespace Vulkan
         FDepthOfFieldConstants constants{
             sourceIndex, sourceExtent.width, sourceExtent.height,
             renderExtent_.width, renderExtent_.height, outputExtent_.width, outputExtent_.height,
-            halfExtent_.width, halfExtent_.height, 0u,
+            halfExtent_.width, halfExtent_.height, DepthOfFieldMode::Prefilter,
             std::max(camera.FocusDistance, 0.05f),
             std::max(camera.Aperture, 0.0f),
             projY,
@@ -120,24 +131,31 @@ namespace Vulkan
         };
 
         // Pass 0: Half-res HDR + signed CoC prefilter.
-        transitionWrite(halfImage);
-        pipeline_->BindPipeline(commandBuffer, &constants);
-        vkCmdDispatch(commandBuffer, (halfExtent_.width + 7u) / 8u, (halfExtent_.height + 7u) / 8u, 1u);
-        transitionRead(halfImage);
+        {
+            SCOPED_GPU_TIMER("DoF CoC prefilter");
+            transitionWrite(halfImage);
+            pipeline_->BindPipeline(commandBuffer, &constants);
+            vkCmdDispatch(commandBuffer, (halfExtent_.width + 7u) / 8u, (halfExtent_.height + 7u) / 8u, 1u);
+            transitionRead(halfImage);
+        }
 
-        // Pass 1: Foreground CoC dilation.
-        transitionWrite(dilateImage);
-        constants.mode = 1u;
-        pipeline_->BindPipeline(commandBuffer, &constants);
-        vkCmdDispatch(commandBuffer, (halfExtent_.width + 7u) / 8u, (halfExtent_.height + 7u) / 8u, 1u);
-        transitionRead(dilateImage);
+        {
+            SCOPED_GPU_TIMER(lowQuality ? "DoF half-resolution gather" : "DoF foreground dilation");
+            constants.mode = lowQuality ? DepthOfFieldMode::HalfGather : DepthOfFieldMode::ForegroundDilation;
+            transitionWrite(scratchImage);
+            pipeline_->BindPipeline(commandBuffer, &constants);
+            vkCmdDispatch(commandBuffer, (halfExtent_.width + 7u) / 8u, (halfExtent_.height + 7u) / 8u, 1u);
+            transitionRead(scratchImage);
+        }
 
-        // Pass 2: Full-res two-layer anamorphic Vogel bokeh gather & composite.
-        transitionWrite(outputImage);
-        constants.mode = 2u;
-        pipeline_->BindPipeline(commandBuffer, &constants);
-        vkCmdDispatch(commandBuffer, (outputExtent_.width + 7u) / 8u, (outputExtent_.height + 7u) / 8u, 1u);
-        transitionRead(outputImage);
+        {
+            SCOPED_GPU_TIMER(lowQuality ? "DoF composite" : "DoF full-resolution gather and composite");
+            constants.mode = lowQuality ? DepthOfFieldMode::HalfComposite : DepthOfFieldMode::Composite;
+            transitionWrite(outputImage);
+            pipeline_->BindPipeline(commandBuffer, &constants);
+            vkCmdDispatch(commandBuffer, (outputExtent_.width + 7u) / 8u, (outputExtent_.height + 7u) / 8u, 1u);
+            transitionRead(outputImage);
+        }
 
         initialized_ = true;
     }

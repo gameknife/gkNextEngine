@@ -31,6 +31,7 @@ struct PushConstants
     // Only the colour is sparse - depth and motion come from the full-rate Primary Surface, so
     // disocclusion, dilation and the surface slope estimate are unaffected.
     uint sparsePhasePlusOne;
+    uint lowQuality;
 };
 
 [[vk::push_constant]]
@@ -115,6 +116,13 @@ float CatmullWeight(float distance)
 float4 SampleCurrentCatmullRom(float2 position)
 {
     const int2 base = int2(floor(position));
+    // Sparse checkerboard requires renormalised reconstruction over the larger footprint.
+    if (constants.lowQuality != 0u && constants.sparsePhasePlusOne == 0u)
+    {
+        const float2 f = frac(position);
+        return lerp(lerp(LoadCurrent(base), LoadCurrent(base + int2(1, 0)), f.x),
+                    lerp(LoadCurrent(base + int2(0, 1)), LoadCurrent(base + int2(1, 1)), f.x), f.y);
+    }
     float4 result = 0.0;
     float weightSum = 0.0;
     [unroll]
@@ -144,6 +152,14 @@ float4 SampleHistoryCatmullRom(float2 uv)
 {
     const float2 position = uv * float2(constants.outputSize) - 0.5;
     const int2 base = int2(floor(position));
+    if (constants.lowQuality != 0u)
+    {
+        const float2 f = frac(position);
+        return lerp(lerp(historyColorRead.Load(ClampOutputPixel(base)),
+                         historyColorRead.Load(ClampOutputPixel(base + int2(1, 0))), f.x),
+                    lerp(historyColorRead.Load(ClampOutputPixel(base + int2(0, 1))),
+                         historyColorRead.Load(ClampOutputPixel(base + int2(1, 1))), f.x), f.y);
+    }
     float4 result = 0.0;
     float weightSum = 0.0;
     [unroll]

@@ -143,7 +143,6 @@ namespace Assets
             double num = 0.0;
             bool boolean = false;
             std::string str;
-            std::vector<Value> vec;
             // Evaluator-local immutable value identity. Copies retain it so
             // expensive native decoders can memoize by provenance. Values
             // created outside the evaluator leave it at zero and use the
@@ -178,7 +177,7 @@ namespace Assets
             {
                 Value r;
                 r.type = Type::Vec;
-                r.vec = std::move(v);
+                r.elements_ = std::make_shared<const std::vector<Value>>(std::move(v));
                 return r;
             }
             static Value MakeRange(double b, double s, double e)
@@ -191,6 +190,14 @@ namespace Assets
                 return r;
             }
 
+            // SCAD vectors are immutable. Passing a terrain specification or a
+            // scatter list to a module shares the underlying data.
+            const std::vector<Value>& Elements() const
+            {
+                static const std::vector<Value> empty;
+                return elements_ ? *elements_ : empty;
+            }
+
             bool IsNumber() const { return type == Type::Number; }
             bool IsVec() const { return type == Type::Vec; }
 
@@ -199,6 +206,9 @@ namespace Assets
             // Reads a vec2/vec3/vec4-like value into out (missing components stay as provided).
             bool AsVec3(glm::dvec3& out) const;
             bool AsVec4(glm::dvec4& out) const;
+
+        private:
+            std::shared_ptr<const std::vector<Value>> elements_;
         };
 
         // ------------------------------------------------------------------

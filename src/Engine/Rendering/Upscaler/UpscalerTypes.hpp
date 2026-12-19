@@ -298,6 +298,7 @@ namespace Rendering::Upscaler
         float frameTimeDeltaMilliseconds = 16.6667f;
         float nativeTemporalHistoryWeight = 0.97f;
         float nativeTemporalSharpness = 0.25f;
+        bool nativeTemporalLowQuality = false;
         // FidelityFX FSR 3.1 overrides (fShadingChangeScale, fVelocityFactor). The SDK defaults
         // are 1.0; lower values stop 1-2 spp Monte Carlo noise from reading as shading change.
         float fsrShadingChangeScale = 1.0f;

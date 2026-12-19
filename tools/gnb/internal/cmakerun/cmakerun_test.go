@@ -36,8 +36,8 @@ func TestMakeBuildArgs(t *testing.T) {
 
 	t.Run("forwards generator arguments", func(t *testing.T) {
 		buildDir := filepath.Join("out", "build", "ios-device")
-		got := makeBuildArgs(buildDir, BuildOptions{BuildToolArgs: []string{"-quiet"}})
-		want := []string{"--build", buildDir, "--parallel", "--", "-quiet"}
+		got := makeBuildArgs(buildDir, BuildOptions{Configuration: "RelWithDebInfo", BuildToolArgs: []string{"-quiet"}})
+		want := []string{"--build", buildDir, "--config", "RelWithDebInfo", "--parallel", "--", "-quiet"}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("makeBuildArgs() = %#v, want %#v", got, want)
 		}

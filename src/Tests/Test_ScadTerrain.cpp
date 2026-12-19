@@ -302,13 +302,17 @@ TEST_CASE("ScadTerrain decode: rejects malformed TERR", "[Unit][Scad][ScadTerrai
     CHECK_FALSE(ScadTerrain::DecodeSpec(NumV(42), spec, err, warnings));
     CHECK_FALSE(err.empty());
 
-    Value badTag = MakeTestSpecValue();
-    badTag.vec[0] = StrV("gkterr999");
+    auto badTagElements = MakeTestSpecValue().Elements();
+    badTagElements[0] = StrV("gkterr999");
+    const Value badTag = VecV(std::move(badTagElements));
     CHECK_FALSE(ScadTerrain::DecodeSpec(badTag, spec, err, warnings));
 
     // Unknown features are skipped with a warning, not fatal.
-    Value unknownFeature = MakeTestSpecValue();
-    unknownFeature.vec[7].vec.push_back(VecV({StrV("volcano"), PtV(0, 0), NumV(10), NumV(5)}));
+    auto unknownFeatureElements = MakeTestSpecValue().Elements();
+    auto features = unknownFeatureElements[7].Elements();
+    features.push_back(VecV({StrV("volcano"), PtV(0, 0), NumV(10), NumV(5)}));
+    unknownFeatureElements[7] = VecV(std::move(features));
+    const Value unknownFeature = VecV(std::move(unknownFeatureElements));
     warnings.clear();
     REQUIRE(ScadTerrain::DecodeSpec(unknownFeature, spec, err, warnings));
     CHECK(warnings.size() == 1);
@@ -518,8 +522,9 @@ TEST_CASE("ScadTerrain decode: matches the C++ mirror spec", "[Unit][Scad][ScadT
 
 TEST_CASE("ScadTerrain decode: clamps cells with a warning", "[Unit][Scad][ScadTerrain]")
 {
-    Value v = MakeTestSpecValue();
-    v.vec[2] = PtV(4000, 2);
+    auto elements = MakeTestSpecValue().Elements();
+    elements[2] = PtV(4000, 2);
+    const Value v = VecV(std::move(elements));
     FTerrainSpec spec;
     std::string err;
     std::vector<std::string> warnings;

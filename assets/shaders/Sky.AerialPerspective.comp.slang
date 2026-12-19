@@ -32,7 +32,8 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
         (float(dispatchThreadId.z) + 0.5f) / float(size.z) * params.AerialPerspectiveMaxDistance;
     const float distanceKm = distanceWorld / max(params.WorldUnitsPerKm, 1.0e-3f);
 
-    const uint stepCount = Atmosphere.STEPS_AERIAL;
+    const bool lowQuality = params.LowQuality > 0.5f;
+    const uint stepCount = lowQuality ? Atmosphere.STEPS_AERIAL / 2u : Atmosphere.STEPS_AERIAL;
     const float stepLength = distanceKm / float(stepCount);
     const float3 sunDirection = normalize(camera.SunDirection.xyz);
     const float cosTheta = dot(worldDirection, sunDirection);
@@ -50,7 +51,8 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
         const float sunDistance = Atmosphere.RaySphereNearest(samplePosition, sunDirection, params.TopRadius);
         const float3 sunTransmittance = sunDistance > 0.0f
             ? Atmosphere.IntegrateTransmittance(
-                params, samplePosition, sunDirection, sunDistance, Atmosphere.STEPS_AERIAL_SUN)
+                params, samplePosition, sunDirection, sunDistance,
+                lowQuality ? Atmosphere.STEPS_AERIAL_SUN / 2u : Atmosphere.STEPS_AERIAL_SUN)
             : float3(0.0f);
         const float3 source =
             params.RayleighScattering * rayleighDensity * rayleighPhase +

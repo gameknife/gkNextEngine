@@ -87,14 +87,16 @@ SwapChain::SwapChain(const class Device& device, const VkPresentModeKHR presentM
     physicalDevice_(device.PhysicalDevice()),
     device_(device)
 {
-    const auto details = QuerySwapChainSupport(device.PhysicalDevice(), device.Surface().Handle());
+    const auto& surface = device.Surface();
+    const auto& window = surface.Instance().Window();
+#if IOS
+    window.ApplyDrawableSizeLimit();
+#endif
+    const auto details = QuerySwapChainSupport(device.PhysicalDevice(), surface.Handle());
     if (details.Formats.empty() || details.PresentModes.empty())
     {
         throw std::runtime_error("empty swap chain support");
     }
-
-    const auto& surface = device.Surface();
-    const auto& window = surface.Instance().Window();
 
     const auto surfaceFormat = ChooseSwapSurfaceFormat(details.Formats, forceSDR);
     const auto actualPresentMode = ChooseSwapPresentMode(details.PresentModes, presentMode);

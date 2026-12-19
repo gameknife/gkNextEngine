@@ -7,8 +7,13 @@
 #include "Modules/ScadLoader/FScadShared.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
+#if IOS
+#include <locale>
+#include <sstream>
+#else
+#include <charconv>
+#endif
 
 namespace NextWandering
 {
@@ -39,8 +44,15 @@ namespace NextWandering
                     token.remove_prefix(1);
                 }
                 float value = 0.0f;
+#if IOS
+                // Floating-point from_chars requires iOS 26. SCAD numbers use a decimal point.
+                std::istringstream number{std::string(token)};
+                number.imbue(std::locale::classic());
+                if (number >> std::noskipws >> value)
+#else
                 const auto [ptr, ec] = std::from_chars(token.data(), token.data() + token.size(), value);
                 if (ec == std::errc() && ptr != token.data())
+#endif
                 {
                     out.push_back(value);
                 }

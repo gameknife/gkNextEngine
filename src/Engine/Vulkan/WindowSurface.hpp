@@ -40,6 +40,8 @@ struct WindowConfig final
     bool HeadlessSurface {};
     // Optional path to the window icon. If empty, the engine infers it from the application identity.
     std::string IconPath;
+    // Optional iOS drawable height limit in pixels. Zero uses the native density.
+    uint32_t MaxDrawableHeight {};
 };
 
 // ============================================================================
@@ -71,6 +73,9 @@ public:
     float PixelDensity() const;
     VkExtent2D FramebufferSize() const;
     VkExtent2D WindowSize() const;
+#if IOS
+    void ApplyDrawableSizeLimit() const;
+#endif
 
     // GLFW instance properties (i.e. not bound to a window handler).
     std::vector<const char*> GetRequiredInstanceExtensions() const;

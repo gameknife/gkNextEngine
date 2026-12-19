@@ -55,6 +55,7 @@ target_link_libraries(gkNextEngine PRIVATE
 target_link_libraries(gkNextEngine PUBLIC spdlog::spdlog)
 
 if(IOS)
+    target_sources(gkNextEngine PRIVATE Vulkan/WindowSurfaceIOS.mm)
     target_link_libraries(gkNextEngine PRIVATE ${MOLTENVK_LIBRARY})
 elseif(WIN32 AND WITH_STREAMLINE)
     target_link_directories(gkNextEngine PRIVATE ${STREAMLINE_LIB_DIR})

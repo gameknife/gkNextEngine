@@ -149,8 +149,8 @@ namespace Vulkan
 
         std::array<VkExtent2D, kMipCount> activeExtents{};
         uint32_t activeMips = 0;
-        uint32_t curW = sourceExtent.width;
-        uint32_t curH = sourceExtent.height;
+        uint32_t curW = settings.BloomLowQuality ? std::max(1u, sourceExtent.width / 2u) : sourceExtent.width;
+        uint32_t curH = settings.BloomLowQuality ? std::max(1u, sourceExtent.height / 2u) : sourceExtent.height;
         for (uint32_t i = 0; i < kMipCount; ++i)
         {
             curW = std::max(1u, curW / 2u);
@@ -225,7 +225,7 @@ namespace Vulkan
 
         // 1b. Optional horizontal-only anamorphic streak chain fed from prefiltered mip 0
         // (before tent upsample blends broad bloom back into mip 0).
-        if (allowAnamorphic && settings.BloomAnamorphicIntensity > 0.0f)
+        if (allowAnamorphic && !settings.BloomLowQuality && settings.BloomAnamorphicIntensity > 0.0f)
         {
             EnsureAnamorphicImages(texturePool);
             if (anamorphicAllocated_)

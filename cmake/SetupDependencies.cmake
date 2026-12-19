@@ -41,7 +41,7 @@ find_package(xxHash CONFIG REQUIRED)
 find_package(spdlog REQUIRED)
 find_package(draco CONFIG REQUIRED)
 
-if(GK_ENABLE_TRACY AND NOT IOS)
+if(GK_ENABLE_TRACY)
     find_package(Tracy CONFIG QUIET)
     if(NOT TARGET Tracy::TracyClient)
         message(STATUS "Tracy package not found; disabling GK_ENABLE_TRACY")

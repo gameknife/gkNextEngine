@@ -130,7 +130,7 @@ public void RestirSpatialShade(uint3 dispatchThreadId, IRayTracer tracer)
                 reconstructionOffset);
             const float3 visibilityTarget = Common.GetLightVisibilityTarget(
                 center.LightIndex, shadowOrigin, centerLightPosition);
-            if (tracer.TraceAreaLightSegment(shadowOrigin, visibilityTarget, EPS,
+            if (tracer.TraceAreaLightSegment(context.Position, shadowOrigin, visibilityTarget, EPS,
                                              center.LightIndex))
             {
                 center.WeightW = 0.0f;
@@ -222,7 +222,7 @@ public void RestirSpatialShade(uint3 dispatchThreadId, IRayTracer tracer)
             const float3 visibilityTarget = Common.GetLightVisibilityTarget(
                 combined.LightIndex, shadowOrigin, lightPosition);
             if (!alreadyVerified &&
-                tracer.TraceAreaLightSegment(shadowOrigin, visibilityTarget, EPS,
+                tracer.TraceAreaLightSegment(context.Position, shadowOrigin, visibilityTarget, EPS,
                                              combined.LightIndex))
             {
                 combined.WeightW = 0.0f;

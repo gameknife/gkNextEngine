@@ -28,7 +28,9 @@ namespace
     // hashed directly below and need no bump.
     // 6: probe faces hold cosine-weighted bounce (direct light at the hit + recursive gather),
     //    SkyEmissiveDirect only registered emitters, the sky only through visibility.
-    constexpr uint32_t kCacheVersion = 6u;
+    // 7: the voxel bake's hits lie on the plane through the voxel's corner distances, and its light
+    //    segments stop short of an area light's layer and see the analytic housing.
+    constexpr uint32_t kCacheVersion = 7u;
 
     // Streaming XXH64 so a multi-million-vertex scene never needs a staging byte buffer.
     class FHashStream

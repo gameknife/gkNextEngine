@@ -395,7 +395,7 @@ namespace Common
                     const float3 origin =
                         tracer.GetAreaLightShadowOrigin(position, normal, lightPosition, EPS2);
                     const float3 target = Common.GetLightVisibilityTarget(lightIndex, origin, lightPosition);
-                    if (!tracer.TraceAreaLightSegment(origin, target, EPS, lightIndex))
+                    if (!tracer.TraceAreaLightSegment(position, origin, target, EPS, lightIndex))
                     {
                         irradiance += incident * (NoL / lightPdf);
                     }
@@ -949,7 +949,7 @@ public struct FTracingDirectIlluminator<TTracer : IRayTracer, TSun : ISunShadowP
             BSDFShadowOrigin(context), context.Normal, lightPosition, EPS2);
         const float3 visibilityTarget =
             Common.GetLightVisibilityTarget(lightIndex, shadowOrigin, lightPosition);
-        if (!tracer.TraceAreaLightSegment(shadowOrigin, visibilityTarget, EPS, lightIndex))
+        if (!tracer.TraceAreaLightSegment(context.Position, shadowOrigin, visibilityTarget, EPS, lightIndex))
         {
             if (includeDiffuse)
             {
@@ -1000,7 +1000,7 @@ public struct FTracingDirectIlluminator<TTracer : IRayTracer, TSun : ISunShadowP
             context.Position, context.Normal, L, material.Reserved3);
         const float3 shadowOrigin = tracer.GetAreaLightShadowOrigin(origin, -context.Normal, lightPosition, EPS2);
         const float3 target = Common.GetLightVisibilityTarget(lightIndex, shadowOrigin, lightPosition);
-        if (!tracer.TraceAreaLightSegment(shadowOrigin, target, EPS, lightIndex))
+        if (!tracer.TraceAreaLightSegment(context.Position, shadowOrigin, target, EPS, lightIndex))
             directLighting.DiffuseDemodulated += incident * (weight * M_1_PI / lightPdf);
     }
 
@@ -1054,7 +1054,7 @@ public struct FTracingDirectIlluminator<TTracer : IRayTracer, TSun : ISunShadowP
 
             const float3 shadowOrigin = tracer.GetAreaLightShadowOrigin(
                 BSDFShadowOrigin(context), context.Normal, lightPosition, EPS2);
-            if (tracer.TraceAreaLightSegment(shadowOrigin, lightPosition, EPS, lightIndex))
+            if (tracer.TraceAreaLightSegment(context.Position, shadowOrigin, lightPosition, EPS, lightIndex))
             {
                 continue;
             }

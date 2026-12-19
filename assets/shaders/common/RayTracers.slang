@@ -15,6 +15,10 @@ implementing PathTracing;
 // CUBE_SIZE_XY^2 * CUBE_SIZE_Z cascade crosses 2 * 192 + 48 = 432 cell boundaries, so a walk that
 // reaches this ceiling has already left anything the grid can represent.
 static const uint kVoxelDDAMaxSteps = 768;
+// Cells in front of an area light that a voxel shadow segment leaves untested, as SoftwareModern's
+// direct shadow does (kSwModernVoxelShadowLayerCells): the voxels holding the emitter also hold
+// the ceiling it is mounted in, under that surface's material.
+static const float kVoxelLightLayerCells = 2.5f;
 static const float kAmbientCubeSkyVisibilityThresholdMin = 0.20f;
 static const float kAmbientCubeSkyVisibilityThresholdMax = 0.45f;
 
@@ -183,9 +187,10 @@ public struct FHiVoxelDDARayTracer : IRayTracer
             return false;
         }
 
-        // The voxel hit is the entry face of the emitter's occupied voxel, not the exact
-        // triangle plane. Accept that entry only when it is close to the requested endpoint
-        // and projects onto the target rectangle; another object remains a real occluder.
+        // The voxel hit lies on the plane the voxel's corner distances describe, or on the face of
+        // a cell whose corner sits on the emitter -- not on the exact triangle. Accept it only when
+        // it is close to the requested endpoint and projects onto the target rectangle; another
+        // object remains a real occluder.
         const float cubeUnit = max(GetAmbientCubeUnitAtPosition(rayOrigin), 0.0001f);
         const float endpointTolerance = max(cubeUnit * 2.5f, EPS2);
         const float hitDistance = dot(hitVertex.Position - rayOrigin, rayDirection);
@@ -213,13 +218,19 @@ public struct FHiVoxelDDARayTracer : IRayTracer
                u >= -0.5f && u <= 1.5f && v >= -0.5f && v <= 1.5f;
     }
 
-    // The hit is the entry face of the emitter's voxel plus the distance field's sub-cell offset,
-    // the same tolerance IsTargetAreaLightHit grants a shadow ray that ends on the light.
+    // A voxel hit on an emitter can lie up to a cell off its surface (a corner on the emitter stops
+    // the walk at the cell's face): the same tolerance IsTargetAreaLightHit grants a shadow ray that
+    // ends on the light.
     public float EmitterHitTolerance(float3 position)
     {
         return max(GetAmbientCubeUnitAtPosition(position) * 2.5f, EPS10);
     }
-    public bool TraceAreaLightSegment(float3 rayOrigin, float3 rayTarget, float epsilon,
+    // A voxel walk sees neither the housing of a recessed light nor the emitter apart from the surface
+    // it is mounted in. The housing is the analytic one shading uses (Common.GetAreaLightVisibleUV):
+    // a light point it hides from the receiver is blocked. The walk stops where the segment enters the
+    // emitter's layer -- a mounting surface cannot shadow its own light -- and, as TraceRay starts
+    // two cells out, it is shortened by those cells instead of running past the light.
+    public bool TraceAreaLightSegment(float3 receiver, float3 rayOrigin, float3 rayTarget, float epsilon,
                                       uint targetLightIndex)
     {
         const float3 segment = rayTarget - rayOrigin;
@@ -230,12 +241,52 @@ public struct FHiVoxelDDARayTracer : IRayTracer
         }
 
         const float3 rayDirection = segment / rayLength;
+        float walkEnd = rayLength - epsilon;
+        GPUScene gpuScene = Bindless.GetGpuscene();
+        if (targetLightIndex < gpuScene.Camera[0].LightCount)
+        {
+            const LightObject light = gpuScene.Lights[targetLightIndex];
+            if (light.lightType == LightTypeArea)
+            {
+                float2 visibleMin;
+                float2 visibleMax;
+                if (!Common.GetAreaLightVisibleUV(light, receiver, visibleMin, visibleMax))
+                {
+                    return true;
+                }
+                const float3 edgeU = light.p1.xyz - light.p0.xyz;
+                const float3 edgeV = light.p3.xyz - light.p0.xyz;
+                const float3 relative = rayTarget - light.p0.xyz;
+                const float uu = dot(edgeU, edgeU);
+                const float uv = dot(edgeU, edgeV);
+                const float vv = dot(edgeV, edgeV);
+                const float determinant = uu * vv - uv * uv;
+                if (determinant > EPS * EPS)
+                {
+                    const float du = dot(relative, edgeU);
+                    const float dv = dot(relative, edgeV);
+                    const float2 lightUv = float2((du * vv - dv * uv) / determinant,
+                                                  (dv * uu - du * uv) / determinant);
+                    if (any(lightUv < visibleMin - 1e-4f) || any(lightUv > visibleMax + 1e-4f))
+                    {
+                        return true;
+                    }
+                }
+                const float facing = abs(dot(rayDirection, normalize(light.normal_area.xyz)));
+                const float layer = kVoxelLightLayerCells * GetAmbientCubeUnitAtPosition(rayTarget);
+                walkEnd = min(walkEnd, rayLength - layer / max(facing, 1e-3f));
+            }
+        }
+
+        const float startSkip = 2.0f * max(GetAmbientCubeUnitAtPosition(rayOrigin), 0.0001f);
+        if (walkEnd <= startSkip)
+        {
+            return false;
+        }
         Vertex hitVertex;
         NodeProxy hitNode;
-        float4 hitColor;
-        float hitDistance;
-        if (!TraceRay(rayOrigin, rayDirection, rayLength - epsilon,
-                      hitVertex, hitNode, hitColor, hitDistance))
+        if (!TraceRayDDA(rayOrigin + rayDirection * startSkip, rayDirection, walkEnd - startSkip,
+                         hitVertex, hitNode))
         {
             return false;
         }
@@ -294,12 +345,15 @@ public struct FHiVoxelDDARayTracer : IRayTracer
 
             float offsetDist = 0;
             float clearanceVoxels = 1;
-            if (inSolid(voxelPos, rayDir, offsetDist, hitMatId, clearanceVoxels, Voxels, address, cubeUnit))
+            float3 hitNormal = normal;
+            const float3 cellMin = floor(voxelPos) * cubeUnit + cubeOffset;
+            const float cellExit = ddaBase + min(tMaxAxis.x, min(tMaxAxis.y, tMaxAxis.z));
+            const float3 entry = rayOrigin + rayDir * travelDistance;
+            if (inSolid(voxelPos, rayDir, (entry - cellMin) / cubeUnit, (cellExit - travelDistance) / cubeUnit,
+                        offsetDist, hitNormal, hitMatId, clearanceVoxels, Voxels, address, cubeUnit))
             {
-                outVertex.Normal = dot(normal, normal) > 0.0f ? normalize(normal) : normalize(-rayDir);
-                float3 voxelBoxMin = floor(voxelPos) * cubeUnit + cubeOffset - float3(0.01);
-                float3 voxelBoxMax = floor(voxelPos) * cubeUnit + cubeOffset + float3(cubeUnit);
-                outVertex.Position = Common.CalculateRayAABBEntry(rayOrigin, rayDir, voxelBoxMin, voxelBoxMax) + rayDir * offsetDist;
+                outVertex.Normal = dot(hitNormal, hitNormal) > 0.0f ? normalize(hitNormal) : normalize(-rayDir);
+                outVertex.Position = entry + rayDir * offsetDist;
                 outVertex.MaterialIndex = hitMatId;
                 outVertex.TexCoord = float2(0.5, 0.5);
                 return true;
@@ -448,7 +502,7 @@ public struct FAmbientCubeRayTracer : IRayTracer
     {
         return position;
     }
-    public bool TraceAreaLightSegment(float3 rayOrigin, float3 rayTarget, float epsilon,
+    public bool TraceAreaLightSegment(float3 receiver, float3 rayOrigin, float3 rayTarget, float epsilon,
                                       uint targetLightIndex)
     {
         return false;
@@ -491,7 +545,7 @@ public struct FAmbientCubeRayTracerIndirect : IRayTracer
     {
         return position;
     }
-    public bool TraceAreaLightSegment(float3 rayOrigin, float3 rayTarget, float epsilon,
+    public bool TraceAreaLightSegment(float3 receiver, float3 rayOrigin, float3 rayTarget, float epsilon,
                                       uint targetLightIndex)
     {
         return false;
@@ -598,7 +652,7 @@ public struct FMaskedHardwareRayTracer<let visibilityMask : uint, let sunMask : 
         return position + normalize(normal) * max(EPS2, minimumNormalOffset);
     }
 
-    public bool TraceAreaLightSegment(float3 rayOrigin, float3 rayTarget, float epsilon,
+    public bool TraceAreaLightSegment(float3 receiver, float3 rayOrigin, float3 rayTarget, float epsilon,
                                       uint targetLightIndex)
     {
         // Hardware ray queries already use an endpoint margin; the target light index is kept
@@ -780,10 +834,10 @@ public struct FSoftwareRayTracer : IRayTracer
         return DDARayTracer.GetAreaLightShadowOrigin(
             position, normal, lightPosition, minimumNormalOffset);
     }
-    public bool TraceAreaLightSegment(float3 rayOrigin, float3 rayTarget, float epsilon,
+    public bool TraceAreaLightSegment(float3 receiver, float3 rayOrigin, float3 rayTarget, float epsilon,
                                       uint targetLightIndex)
     {
-        return DDARayTracer.TraceAreaLightSegment(rayOrigin, rayTarget, epsilon, targetLightIndex);
+        return DDARayTracer.TraceAreaLightSegment(receiver, rayOrigin, rayTarget, epsilon, targetLightIndex);
     }
     // Screen-space hits sit on the depth buffer; the voxel walk's are the looser bound.
     public float EmitterHitTolerance(float3 position)

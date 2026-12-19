@@ -807,8 +807,18 @@ public float4 interpolateAmbientCubesRadiance(float3 inPos, float3 normal)
 // comes back as the L-infinity distance transform in cells, always >= 1: every cell whose index
 // differs from this one by less than that on all three axes is guaranteed empty, which is what
 // lets the DDA jump ahead. See FCPUProbeBaker::RebuildDistanceField for how the field is built.
-public bool inSolid(float3 pos, float3 rayDir, inout float offsetDist, inout uint matId, inout float clearanceVoxels,
-                      in VoxelData* Cubes, FAmbientCascadeAddress address, float cubeUnit)
+//
+// A voxel stores, for its minimum corner, the distance to the first surface along each of the six
+// axes when that is under one cell (VoxelizeCube). The surfaces inside the cell are the ones the
+// corner sees along +X, +Y and +Z; the plane through those intercepts stands in for them, and the
+// ray stops where it crosses that plane inside the cell. entry is where the ray entered the cell and
+// exitLength how far it runs through it, both in cells; hitOffset (world units, from entry) and
+// hitNormal (facing the ray) come back with a hit.
+// A corner on a surface or inside a solid (a zero distance) stops the ray at the entry: a ray that
+// slips past the plane of a solid's boundary cell still stops in the first cell inside it.
+public bool inSolid(float3 pos, float3 rayDir, float3 entry, float exitLength, inout float hitOffset,
+                    inout float3 hitNormal, inout uint matId, inout float clearanceVoxels,
+                    in VoxelData* Cubes, FAmbientCascadeAddress address, float cubeUnit)
 {
     clearanceVoxels = 1;
     // Early out if position is outside the probe grid
@@ -824,46 +834,41 @@ public bool inSolid(float3 pos, float3 rayDir, inout float offsetDist, inout uin
     matId = cube.matId;
 
     uint4 unpack0 = UnpackNibblesLow(cube.distanceToSolid);
-    if (cube.matId > 0)
+    if (cube.matId == 0)
     {
-        if (unpack0.y == 0)
+        clearanceVoxels = max(1.0f, float(unpack0.x));
+        return false;
+    }
+
+    uint4 unpack1 = UnpackNibblesHigh(cube.distanceToSolid);
+    // Corner distances in nibbles: 15 = nothing within the cell.
+    const float3 positive = float3(unpack1.x, unpack1.z, unpack0.z);
+    const float3 negative = float3(unpack1.y, unpack1.w, unpack0.w);
+    hitOffset = 0.0f;
+    if (min(min(positive.x, positive.y), positive.z) == 0.0f ||
+        min(min(negative.x, negative.y), negative.z) == 0.0f)
+    {
+        return true;
+    }
+
+    // Plane x / dx + y / dy + z / dz = 1 through the +axis intercepts (d in cells); an axis with
+    // no intercept drops out.
+    const float3 planeNormal = float3(positive.x < 15.0f ? 15.0f / positive.x : 0.0f,
+                                      positive.y < 15.0f ? 15.0f / positive.y : 0.0f,
+                                      positive.z < 15.0f ? 15.0f / positive.z : 0.0f);
+    const float approach = dot(planeNormal, rayDir);
+    if (abs(approach) > 1e-6f)
+    {
+        const float crossing = (1.0f - dot(planeNormal, saturate(entry))) / approach;
+        const float tolerance = 1e-3f;
+        if (crossing >= -tolerance && crossing <= exitLength + tolerance)
         {
-            offsetDist = 0;
-            return true;
-        }
-
-        // The per-face nibbles only matter once the voxel is known to be occupied, and rayDir is
-        // already unit length, so the axis weights are its components straight off.
-        uint4 unpack1 = UnpackNibblesHigh(cube.distanceToSolid);
-        float3 dir = -rayDir;
-
-        float distPZ = unpack0.z / 15.0f;
-        float distNZ = unpack0.w / 15.0f;
-        float distPX = unpack1.x / 15.0f;
-        float distNX = unpack1.y / 15.0f;
-        float distPY = unpack1.z / 15.0f;
-        float distNY = unpack1.w / 15.0f;
-
-        float wx_pos = (max(dir.x, 0.0));
-        float wx_neg = (max(-dir.x, 0.0));
-        float wy_pos = (max(dir.y, 0.0));
-        float wy_neg = (max(-dir.y, 0.0));
-        float wz_pos = (max(dir.z, 0.0));
-        float wz_neg = (max(-dir.z, 0.0));
-        float hitLength = wx_pos * distPX + wx_neg * distNX +
-                          wy_pos * distPY + wy_neg * distNY +
-                          wz_pos * distPZ + wz_neg * distNZ;
-
-        float hitLengthRef = abs(dir.x) + abs(dir.y) + abs(dir.z);
-
-        if (hitLength < hitLengthRef)
-        {
-            offsetDist = hitLength * cubeUnit;
+            hitOffset = clamp(crossing, 0.0f, max(exitLength, 0.0f)) * cubeUnit;
+            hitNormal = approach > 0.0f ? -planeNormal : planeNormal;
             return true;
         }
     }
 
-    clearanceVoxels = max(1.0f, float(unpack0.x));
     return false;
 }
 

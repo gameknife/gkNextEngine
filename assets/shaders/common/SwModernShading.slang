@@ -285,7 +285,7 @@ float3 SwModernUnshadowedLightIrradiance(float3 position, float3 normal)
 
 // A refracted ray walks through at most this many cells of its own glass (each crossing restarts the
 // walk one cell further on) before it gives up and reads the probes, and no farther than this.
-static const uint kSwModernTransmissionSegments = 8u;
+static const uint kSwModernTransmissionSegments = 16u;
 static const float kSwModernTransmissionDistance = 32.0f;
 
 // Soft visibility of a disc-shaped light sample through the voxels, by cone tracing the distance

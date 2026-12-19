@@ -61,7 +61,9 @@ public interface IRayTracer
     bool TraceSegment(float3 rayOrigin, float3 rayTarget, float epsilon);
     float3 GetAreaLightShadowOrigin(float3 position, float3 normal, float3 lightPosition,
                                     float minimumNormalOffset);
-    bool TraceAreaLightSegment(float3 rayOrigin, float3 rayTarget, float epsilon,
+    // receiver is the point being shaded; rayOrigin is the shadow origin GetAreaLightShadowOrigin
+    // made from it. A tracer that cannot see a recessed light's housing tests it there.
+    bool TraceAreaLightSegment(float3 receiver, float3 rayOrigin, float3 rayTarget, float epsilon,
                                uint targetLightIndex);
     // How far from an emitter's true surface a hit this tracer reports on it may lie. Triangle
     // tracers land on the surface; a voxel walk reports where it entered the emitter's cell.

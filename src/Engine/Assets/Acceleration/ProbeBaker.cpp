@@ -137,8 +137,12 @@ uint PackNibbles(glm::u32vec4 low, glm::u32vec4 high)
 #define FLOAT3 vec3
 #define FLOAT4 vec4
 
+// distance is how far along rayDir the corner sees a surface (zero when it sees the back of one, it
+// is inside a solid); nearEmitter is set when that surface emits. An emitter keeps its distance, so
+// a voxel walk stops on its surface like on any other, but a probe beside it is dropped like a
+// buried one (VoxelizeCube): its faces would hold the emitter's radiance.
 bool InsideGeometry(const FCPUTLASSnapshot& snapshot, FLOAT3& origin, FLOAT3 rayDir, VoxelData& outCube,
-                    float& distance, float cubeUnit)
+                    float& distance, bool& nearEmitter, float cubeUnit)
 {
     // Intersection test.
     vec3 outNormal;
@@ -164,9 +168,14 @@ bool InsideGeometry(const FCPUTLASSnapshot& snapshot, FLOAT3& origin, FLOAT3 ray
             }
 
             // A back-face hit indicates solid geometry; push the light probe outside it.
-            if (dot(outNormal, rayDir) > 0.0 || materialModel == Material::Enum::DiffuseLight)
+            if (dot(outNormal, rayDir) > 0.0)
             {
                 distance = 0;
+                return true;
+            }
+            if (materialModel == Material::Enum::DiffuseLight)
+            {
+                nearEmitter = true;
                 return true;
             }
         }
@@ -187,12 +196,13 @@ void VoxelizeCube(const FCPUTLASSnapshot& snapshot, VoxelData& cube, FLOAT3 orig
     float distNZ = 255.0f;
 
     // Cast six axis-aligned rays and retain their distances for later sampling decisions.
-    InsideGeometry(snapshot, origin, FLOAT3(0, 1, 0), cube, distPY, cubeUnit);
-    InsideGeometry(snapshot, origin, FLOAT3(0, -1, 0), cube, distNY, cubeUnit);
-    InsideGeometry(snapshot, origin, FLOAT3(1, 0, 0), cube, distPX, cubeUnit);
-    InsideGeometry(snapshot, origin, FLOAT3(-1, 0, 0), cube, distNX, cubeUnit);
-    InsideGeometry(snapshot, origin, FLOAT3(0, 0, 1), cube, distPZ, cubeUnit);
-    InsideGeometry(snapshot, origin, FLOAT3(0, 0, -1), cube, distNZ, cubeUnit);
+    bool nearEmitter = false;
+    InsideGeometry(snapshot, origin, FLOAT3(0, 1, 0), cube, distPY, nearEmitter, cubeUnit);
+    InsideGeometry(snapshot, origin, FLOAT3(0, -1, 0), cube, distNY, nearEmitter, cubeUnit);
+    InsideGeometry(snapshot, origin, FLOAT3(1, 0, 0), cube, distPX, nearEmitter, cubeUnit);
+    InsideGeometry(snapshot, origin, FLOAT3(-1, 0, 0), cube, distNX, nearEmitter, cubeUnit);
+    InsideGeometry(snapshot, origin, FLOAT3(0, 0, 1), cube, distPZ, nearEmitter, cubeUnit);
+    InsideGeometry(snapshot, origin, FLOAT3(0, 0, -1), cube, distNZ, nearEmitter, cubeUnit);
 
     // Each voxel now has a distance field that can be used for fast skipping.
     distPY = glm::fclamp(distPY / cubeUnit, 0.0f, 1.0f);
@@ -202,7 +212,7 @@ void VoxelizeCube(const FCPUTLASSnapshot& snapshot, VoxelData& cube, FLOAT3 orig
     distPZ = glm::fclamp(distPZ / cubeUnit, 0.0f, 1.0f);
     distNZ = glm::fclamp(distNZ / cubeUnit, 0.0f, 1.0f);
 
-    float inside = distPY * distNY * distPX * distNX * distPZ * distNZ;
+    float inside = nearEmitter ? 0.0f : distPY * distNY * distPX * distNX * distPZ * distNZ;
 
     // Nibble x is the L-infinity distance field. It is a whole-cascade sweep, so only a
     // placeholder goes in here; RebuildDistanceField() overwrites every voxel once the cascade

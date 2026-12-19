@@ -36,10 +36,12 @@ float AmbientCubeSkyVisibilityThreshold(float3 rayOrigin, float3 rayDirection)
 
 // Called by the voxel walk at every empty cell it passes, with the distance travelled from the ray
 // origin and that cell's clearance (the L-infinity distance field, in cells; at least 1). Returning
-// true ends the walk as if the ray had hit something.
+// true ends the walk as if the ray had hit something. A solid cell of material `materialIndex` ends
+// the walk only when StopsAt says so; otherwise the walk steps through it.
 public interface IVoxelWalkVisitor
 {
     [mutating] bool VisitEmptyCell(float travelDistance, float clearanceVoxels, float cubeUnit);
+    bool StopsAt(uint materialIndex);
 }
 
 public struct FNoVoxelWalkVisitor : IVoxelWalkVisitor
@@ -47,6 +49,10 @@ public struct FNoVoxelWalkVisitor : IVoxelWalkVisitor
     [mutating] public bool VisitEmptyCell(float travelDistance, float clearanceVoxels, float cubeUnit)
     {
         return false;
+    }
+    public bool StopsAt(uint materialIndex)
+    {
+        return true;
     }
 }
 
@@ -188,7 +194,7 @@ public struct FHiVoxelDDARayTracer : IRayTracer
         }
 
         // The voxel hit lies on the plane the voxel's corner distances describe, or on the face of
-        // a cell whose corner sits on the emitter -- not on the exact triangle. Accept it only when
+        // a cell whose corner is inside the emitter -- not on the exact triangle. Accept it only when
         // it is close to the requested endpoint and projects onto the target rectangle; another
         // object remains a real occluder.
         const float cubeUnit = max(GetAmbientCubeUnitAtPosition(rayOrigin), 0.0001f);
@@ -218,8 +224,8 @@ public struct FHiVoxelDDARayTracer : IRayTracer
                u >= -0.5f && u <= 1.5f && v >= -0.5f && v <= 1.5f;
     }
 
-    // A voxel hit on an emitter can lie up to a cell off its surface (a corner on the emitter stops
-    // the walk at the cell's face): the same tolerance IsTargetAreaLightHit grants a shadow ray that
+    // A voxel hit on an emitter can lie up to a cell off its surface (a corner inside the emitter
+    // stops the walk at that cell's face): the same tolerance IsTargetAreaLightHit grants a shadow ray that
     // ends on the light.
     public float EmitterHitTolerance(float3 position)
     {
@@ -357,8 +363,10 @@ public struct FHiVoxelDDARayTracer : IRayTracer
             const float3 cellMin = floor(voxelPos) * cubeUnit + cubeOffset;
             const float cellExit = ddaBase + min(tMaxAxis.x, min(tMaxAxis.y, tMaxAxis.z));
             const float3 entry = rayOrigin + rayDir * travelDistance;
-            if (inSolid(voxelPos, rayDir, (entry - cellMin) / cubeUnit, (cellExit - travelDistance) / cubeUnit,
-                        offsetDist, hitNormal, hitMatId, clearanceVoxels, Voxels, address, cubeUnit))
+            const bool solid = inSolid(voxelPos, rayDir, (entry - cellMin) / cubeUnit,
+                                       (cellExit - travelDistance) / cubeUnit, offsetDist, hitNormal, hitMatId,
+                                       clearanceVoxels, Voxels, address, cubeUnit);
+            if (solid && visitor.StopsAt(hitMatId))
             {
                 outVertex.Normal = dot(hitNormal, hitNormal) > 0.0f ? normalize(hitNormal) : normalize(-rayDir);
                 outVertex.Position = entry + rayDir * offsetDist;
@@ -366,7 +374,7 @@ public struct FHiVoxelDDARayTracer : IRayTracer
                 outVertex.TexCoord = float2(0.5, 0.5);
                 return true;
             }
-            if (visitor.VisitEmptyCell(travelDistance, clearanceVoxels, cubeUnit))
+            if (!solid && visitor.VisitEmptyCell(travelDistance, clearanceVoxels, cubeUnit))
             {
                 outVertex.Normal = normalize(-rayDir);
                 outVertex.Position = rayOrigin + rayDir * travelDistance;

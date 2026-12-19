@@ -334,6 +334,13 @@ struct FSwModernVoxelCone : IVoxelWalkVisitor
         Visibility = min(Visibility, lerp(1.0f, clearance / max(radius, 1e-4f), softness));
         return Visibility < 0.02f;
     }
+
+    // Glass does not stop the light. The path tracer brings what crosses it to the receiver as a
+    // caustic; without caustics, blocking it lost that light altogether (MaterialShowcase floor).
+    bool StopsAt(uint materialIndex)
+    {
+        return Bindless.GetGpuscene().GetMaterial(materialIndex).MaterialModel != MaterialDielectric;
+    }
 }
 
 

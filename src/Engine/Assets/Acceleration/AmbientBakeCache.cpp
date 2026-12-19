@@ -31,7 +31,8 @@ namespace
     // 7: the voxel bake's hits lie on the plane through the voxel's corner distances, and its light
     //    segments stop short of an area light's layer and see the analytic housing.
     // 8: the voxel bake's light segments also see an area light's louvres.
-    constexpr uint32_t kCacheVersion = 8u;
+    // 9: a voxel beside an emitter keeps the emitter's distance (only its inside marker is zero).
+    constexpr uint32_t kCacheVersion = 9u;
 
     // Streaming XXH64 so a multi-million-vertex scene never needs a staging byte buffer.
     class FHashStream

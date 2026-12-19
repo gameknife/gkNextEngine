@@ -123,6 +123,22 @@ clear pass）会把所有遍数归零。原来的 dirty revision / acknowledge �
 
 `VoxelData` 当前为 8 bytes：完整 `matId` 加一个打包的 8×4-bit distance/inside word。`AmbientCube` 为 40 bytes：六个方向色、sun direct、sky/emissive direct 以 RGB9E5 保存，另有六方向 8-bit sky visibility。不要引用旧文档中的 16-byte VoxelData、56-byte AmbientCube 或 RGBA8 face 布局。
 
+### 体素命中模型
+
+`VoxelizeCube`（ProbeBaker.cpp）从格子的最小角点沿六个轴各发一条一格长的射线，记下到第一个表面的距离
+（4 bit，15 = 一格内没有）；看到表面背面（角点在实心里）记 0。只要有一条射线一格内打到东西，`matId` 就非零。
+inside 位是六个距离的乘积，探针 gather 用它丢掉埋在几何里的探针；角点一格内有发光体时 inside 也记 0（那个
+探针的面会存下发光体的辐亮度），但各轴仍存真实距离。
+
+DDA 在 `inSolid` 里把格子里的表面近似成过 +X / +Y / +Z 三个截距的平面，射线在格子内穿过它的地方算命中，
+法线取平面法线；角点有一个距离为 0（在表面上或在实心里）就在进入格子处命中。所以实心最多比真实表面在各轴
+正方向厚一格。以前按射线来向取一个距离、从格子入口量起：沿 +X 走的射线晚一格才发现表面、停在表面后面，
+没有表面的轴还各加一格；发光体的距离也记 0，整格算实心，比真实大两格（MaterialShowcase 的发光球在地面上
+投出一米宽的假阴影）。SoftwareTracing 对参考：Cornell 0.150 → 0.085，playground 0.342 → 0.162。
+
+体素 tracer 的面积光阴影段见 [SoftwareModern 渲染家族](software-modern-rendering.md#局部光与阴影)：停在灯所在
+层之前，在接收点判断外壳与格栅，不越过终点。改这里的任何含义都要 bump `kCacheVersion`（体素烘焙随之变）。
+
 ## Cascade 布局
 
 每级都是 `192×192×48` 的网格，落在自己的世界晶格上，晶格相位是 `CalculateAmbientCubeOffset(unit, offsetBias)`。

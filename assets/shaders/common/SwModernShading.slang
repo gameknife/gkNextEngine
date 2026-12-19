@@ -245,9 +245,10 @@ struct FSkyIndirect : ISwModernIndirect
 }
 
 // Thickness, in cells, of the layer around a receiver or an emitter that a voxel shadow ray does not
-// test. Voxelization marks a probe corner when an axis ray of one cell from it reaches a surface
-// (ProbeBaker.cpp), and the walk treats a marked corner's whole cell as solid, so a surface reads as
-// solid up to two cells off it on the positive side of each axis.
+// test. The walk stops on the plane a voxel's corner distances describe, but a corner inside a solid
+// makes its whole cell solid, so a surface reads as solid up to a cell off it on the positive side of
+// each axis (inSolid). The layer was sized when every marked corner's cell read as solid, two cells
+// off the surface, and has not been narrowed since.
 static const float kSwModernVoxelShadowLayerCells = 2.5f;
 
 // Irradiance at a point from every finite light of its light-grid cell, without shadows: the

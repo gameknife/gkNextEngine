@@ -83,7 +83,7 @@ ISwModernIndirect
   - Diffuse / Specular 把查询点沿法线抬高一个当前 cascade 的 cell（`SurfaceOffsetCells=1`），避免
     贴地 probe 的自遮挡。两者都要时走 `DiffuseAndSpecular`，一次 gather 读两个方向
     （`interpolateAmbientCubes2`），1080p 省约 0.3 ms；
-  - Transmission 沿折射方向走体素 DDA（最多 8 段、32 m），穿过玻璃自己材质的格子（薄表面模型没有出射界面，
+  - Transmission 沿折射方向走体素 DDA（最多 16 段、32 m），穿过玻璃自己材质的格子（薄表面模型没有出射界面，
     前后两层壳都要穿过去），在第一个别的表面上着色：注册或未注册的发光体取其辐亮度，其余按本渲染器给自己
     表面的方式当 Lambert 面照亮——探针六面与可见天空（`Diffuse`）加所在 light-grid cell 每盏灯的解析积分，
     不算阴影。分辨率是体素格、法线是体素面的，但位置和颜色对；什么都没打到才退回原位置的探针与天空。只取
@@ -135,8 +135,20 @@ LightObject（点光与矩形面积光）在一次遍历里求值：光照网格
 每半秒重建一次，而外壳跟着灯一起动。移动中的灯不测，按无外壳处理。每帧最多测 1 ms。着色时
 `Common.GetAreaLightVisibleUV` 按接收点算出墙后露出的矩形：位于某条边外侧、离灯面高 h 的接收点，越过高 d
 的墙只能看到灯面上 h/(h−d) 倍偏移之外的部分。`IntegrateAreaLight` 积分、高光代表点和阴影测试点都只用
-这一块。追踪真实几何的渲染器（PathTracing、硬件探针烘焙）看得见外壳本身，不能再裁。体素烘焙本该裁，
-但它的阴影段终点落在吊顶体素里，格栅灯对命中点本来就没有光（[计划 SM-19](../plans/software-modern-physical-correctness-plan.md)）。
+这一块。追踪真实几何的渲染器（PathTracing、硬件探针烘焙）看得见外壳本身，不能再裁。
+
+墙只挡边外的接收点；灯面中间的格栅隔条对正下方的接收点也挡一部分（conf_room 的格栅灯约五分之一）。
+`MeasureLightHousing` 先测格栅：射线从灯面上发出、只走到灯面前 0.1 m 且一直在灯面上方，墙不参与；记下正前方
+被挡的比例，以及每个轴上被挡比例随视线正切的增长（30° / 50° 两档，宽 w、高 d 的隔条挡住
+(w + d·|tanθ|) / 灯长）。墙高再按格栅留下的部分拟合，两者合起来复现边外各视角的实测。模型以三个 10 bit 比例
+存进 `p0.w`（面积光原来不用它），`Common.GetAreaLightGrilleTransmission` 按接收点相对灯面中心的视线求透过率，
+超过 50° 不外推。`IntegrateAreaLight` 把灯面辐亮度乘这个透过率；体素 tracer 在灯面上划出同样比例的斜条纹，
+落进去的光源点算被挡。conf_room 对参考：SoftwareModern 0.215 → 0.213（暗四分位 +0.18 → +0.07），
+SoftwareTracing 直接光桌面 0.242 → 0.193（参考 0.197）。
+
+体素 tracer（SoftwareTracing、体素烘焙）的面积光阴影段（`FHiVoxelDDARayTracer.TraceAreaLightSegment`）用同一套
+外壳：墙和格栅在**接收点**上判断（接口多了 receiver 参数，三角形 tracer 忽略它），阴影段停在灯所在层（2.5 格）
+之前，并且不越过终点（以前从两格外起步、按全长走，会冲过灯两格）。
 
 不算阴影时，这套积分与路径追踪的直接光一致：在 SoftwareModern 里用 PT 的单样本估计公式 64 点求和，与解析值
 逐像素相同；Cornell 的 PT 直接光关掉阴影射线后与 SoftwareModern 只差体素阴影。
@@ -147,26 +159,27 @@ TAAU 积成半影。轮换用 `frame + frame / 2` 而不是 `frame`：棋盘格�
 画面上 TAAU 留下明显的点状噪声，所以保留 4 点。
 
 - **SoftwareModern**（`r.lightObject.voxelShadow`，默认开）：`FAmbientCubeIndirect.LightVisibility` 沿体素
-  DDA 测世界空间遮挡，屏幕外和被挡住的遮挡体同样有效。体素化在探针角点上发一格长的轴向射线，DDA 把被标记
-  角点的整格当实心，所以表面在各轴正方向上最多厚两格。射线两端因此各留 2.5 格不测：起点在射线离开接收面
+  DDA 测世界空间遮挡，屏幕外和被挡住的遮挡体同样有效。DDA 停在体素记录的表面平面上，但角点在实心内部的格子
+  整格算实心，表面在各轴正方向上最多厚一格（[体素命中模型](gi-cache-architecture.md#体素命中模型)；这两层是在
+  整格算实心、表面厚两格时定的，没有重新收窄过）。射线两端各留 2.5 格不测：起点在射线离开接收面
   这一层的地方（掠射角时更远），终点在进入面积光所在平面那一层之前（安装面挡不住自己的灯）。接收面一端没测的
   那段交给 4 步的屏幕空间接触阴影。体素是 0.25 m，阴影边缘带体素阶梯，小于约 0.6 m 的物体只有接触阴影。
+  玻璃不挡这条阴影（`IVoxelWalkVisitor::StopsAt`）：PT 把穿过玻璃球的光以焦散送到地面，没有焦散时挡住就把
+  这部分光整个丢了；其他体素行走仍在玻璃处停下。
   每个积分点代表灯面的四分之一（无 jitter 时用中心点代表整块灯），看作一个圆盘：DDA 经过的空格子里，距离场
   给出的到最近实心格的距离（L∞，整格）除以从接收点到灯的锥体在那里的半径，取最小值作可见度（距离场锥追踪，
   同 UE 的 distance field shadows），轴线进入实心格才算全遮。距离按整格计，锥体只有一两格宽时会画出距离场的
   等值线，所以软项在锥体半径从 1 格到 3 格之间淡入，更窄时仍是二值。接收面自身和面积光的安装面不算遮挡：
   格子的距离够到这两个平面（按 L∞ 度量，即欧氏距离除以法线的 L1 范数，否则倾斜的接收面会遮住自己）就跳过。
   半影是单侧的，细长的大灯又被近似成圆盘，所以小物体在大灯下的阴影仍比 PT 重：MaterialShowcase 的 6 m 灯带下，
-  PT 的地面几乎看不出球的阴影，这里仍有一圈淡的体素形状阴影。
+  PT 的地面几乎看不出球的阴影，这里地面暗 14%（关掉体素阴影后差 2% 以内）。原因是角点在球内的格子整格算实心
+  （比球面多出至多一格），以及 4 个积分点代表一块 6 × 3 m 的灯。
 - **NoAmbient** 没有体素，只有 `r.lightObject.screenSpaceShadow`（默认关）的屏幕空间阴影。打开它时两种渲染器
   都按 `screenSpaceShadowDistance` / `screenSpaceShadowSteps` 走完整的屏幕空间 march，SoftwareModern 里它与体素
   可见度相乘。
 
-代价（conf_room，1080p，SoftwareModern）：6.1 ms，其中体素 DDA 约 0.45 ms、接触阴影约 0.55 ms；解析面积光
-比 2×2 积分点快约 0.25 ms。Cornell 的球下与方块阴影区从 0.39 / 0.23 降到 0.005 / 0.04（PT 0.013 / 0.067）。
-
-已知缺口：嵌在格栅灯外壳里的灯，外壳挡住掠射方向的光。外壳在光源一端跳过的 2.5 格之内，体素也分辨不出，
-所以 conf_room 靠近天花板的墙面和远处桌面的高光比 PT 亮（左墙直接光 0.33 vs 0.21；PT 关掉阴影射线后是 0.33）。
+代价（conf_room，1080p，SoftwareModern）：整帧 4.6 ms，其中体素 DDA 约 0.45 ms、接触阴影约 0.55 ms；解析
+面积光比 2×2 积分点快约 0.25 ms。Cornell 的球下与方块阴影区从 0.39 / 0.23 降到 0.005 / 0.04。
 
 ## 光照通道拆分
 
@@ -246,6 +259,10 @@ Engine 注册默认值是：`r.gtao.enable=true`、`quality=1`、`radius=1.0`、
 追踪器，不能当参考：第一次弹射到达的表面从不抽太阳，之后 `SecondaryDirectMode` TerminateIfLit 在第一个
 被照亮的表面结束路径、丢掉那个表面自己的间接光——Cornell 天花板暗 12%，GIBootcamp 整体暗 9%、阴影里暗
 得更多。2026-12-19 之前计划与提交里记录的 PT 对比数值都来自它。
+
+PathTracing 画出的 HDR 天空背景比 PathTracingLite / SoftwareTracing / SoftwareModern 亮（MaterialShowcase
+3–50%，playground 3–5%；大气天空完全一致），四者调用的是同一个 `Common.SampleVisibleBackground`，原因未查。
+天空占画面大的场景（MaterialShowcase 上 40%）对比时去掉天空的行，否则背景差会算成着色误差。
 
 `r.ssr.enable`（默认开）、`r.ssr.steps`（32）、`r.ssr.maxRoughness`（0.6）控制反射；关掉时间接高光
 完全来自探针或天空。
